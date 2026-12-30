@@ -835,27 +835,33 @@ def sacks(k, foot, u, d, r, n=8, high=4.42, seed=1):
         k.rope([at(t) for t in np.linspace(0, 1, 9)], 0.013, vec(0.62, 0.47, 0.30), n=4)
         foot.stops(k, s, (u - 0.07, u + 0.07), (d[1], d[1] + 1.40), 2.75)
         k.rope([a - UP * 0.1, a - UP * high - s.out * 1.2 + UP * 0.05], 0.012, vec(0.62, 0.47, 0.30), n=4)
-    linen = vec(0.88, 1.12, 1.95)
+    from approach import CANVAS
+
+    # Coarse stuff, brown where it has not been washed often, and each hangs as its two pegs let it.
+    sacking = vec(0.330, 0.245, 0.145) / CANVAS
     for i in range(n):
         t = 0.06 + 0.88 * (i + 0.5) / n
-        wide, down = 0.70, 1.12 + 0.05 * cos(i * 2.1)
-        tone, blow, phase = linen * dice.uniform(0.72, 1.05), dice.uniform(-0.10, 0.22), dice.uniform(0, 6)
+        wide, down = 0.66 + 0.05 * cos(i * 3.7), 1.08 + 0.09 * cos(i * 2.1)
+        tone, blow, phase = sacking * dice.uniform(0.70, 1.25) * vec(1.0, *(dice.uniform(0.97, 1.10, 2))), dice.uniform(-0.10, 0.22), dice.uniform(0, 6)
+        skew, marked = dice.uniform(-0.05, 0.05), 1 if dice.random() < 0.72 else -1
         p, q = at(t - wide / 2 / long), at(t + wide / 2 / long)
-        nx, ny = (1, 1) if foot.afar else (3, 3)
-        spot = lambda x, y, way: p + (q - p) * x - UP * (down * y + 0.015) + s.along * (way * (0.012 + (0.0 if foot.afar else 0.055 * sin(pi * x) * sin(pi * min(y * 1.1, 1)))) + blow * y * y + (0.0 if foot.afar else 0.035 * y * sin(5 * x + phase)))
+        nx, ny = (1, 1) if foot.afar else (4, 3)
+        # Drawn in at the pegs and slack between them, and its two lower corners hang like ears.
+        droop = lambda x, y: 0.0 if foot.afar else 0.075 * sin(pi * x) * (1 - y) + 0.055 * abs(2 * x - 1) ** 2 * y + skew * (x - 0.5) * y
+        spot = lambda x, y, way: p + (q - p) * (0.5 + (x - 0.5) * (0.88 + 0.16 * y)) - UP * (down * y + 0.015 + droop(x, y)) + s.along * (way * (0.012 + (0.0 if foot.afar else 0.055 * sin(pi * x) * sin(pi * min(y * 1.1, 1)))) + blow * y * y + (0.0 if foot.afar else 0.035 * y * sin(5 * x + phase)))
         for way in (1, -1):
             for ix in range(nx):
                 for iy in range(ny):
                     c = [(ix / nx, iy / ny), ((ix + 1) / nx, iy / ny), ((ix + 1) / nx, (iy + 1) / ny), (ix / nx, (iy + 1) / ny)]
                     k.cloth.brush, k.cloth.shift = tone * (0.90 if foot.afar else 0.80 + 0.20 * (1 - iy / ny)), np.zeros(2)
                     k.cloth.face([spot(*e, way) for e in c], s.along * way, [(e[0] * wide, -e[1] * down) for e in c])
-            if foot.afar:
+            if foot.afar or way != marked:
                 continue
             for e in range(7):
                 # Three, and three, and one below.
                 x, y = (0.32 + 0.18 * (e % 3), 0.42 + 0.17 * (e // 3)) if e < 6 else (0.50, 0.76)
                 g = [spot(x + dx, y + dy, way * 1.0) + s.along * way * 0.012 for dx, dy in ((-0.035, -0.055), (0.035, -0.055), (0.035, 0.055), (-0.035, 0.055))]
-                k.cloth.brush = vec(0.62, 0.28, 0.28)
+                k.cloth.brush = vec(0.150, 0.042, 0.028) / CANVAS * (0.55 + 0.45 * ((e * 5 + i) % 3) / 2)
                 k.cloth.face(g, s.along * way, [(0, 0), (0.05, 0), (0.05, 0.1), (0, 0.1)])
 
 
