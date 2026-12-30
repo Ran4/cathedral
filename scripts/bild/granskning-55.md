@@ -31,7 +31,7 @@ rättelserna. **Nej** = ändra det som står och visa igen.
 | `wall_sleeper`, sovplatsen | **ja, med en ändring** | Snöret och rummet syns. Men kalken är ljusare än muren i sol, så från gränden ser den ut som en vit dörr. Halva ljuset, lite varmare, och sotad över eldstaden |
 | `wall_fire`, brandskjulet | **ja till formen** | Stegar, hakar och en hink på varje krok. Litet: hinkarna är rosa, gör dem läderbruna |
 | `wall_rakers`, gaturensarna | **ja, med en ändring** | Slam och aska läses rätt, och facken syns från gatan. Dyngan är gul och spetsig och läses som sand: mörkbrun, 0,9 m hög i stället för 1,35, med rund topp och ljusa halmstrån i ytan |
-| `wall_bakers`, riset | **ja, med en ändring** | Bakdukarna är rätta. Riset, se "Knippena av ris" |
+| `wall_bakers`, riset | **ja till formen** | Bakdukarna är rätta. Riset, se "Knippena av ris" |
 
 ## Söder och väster
 
@@ -60,19 +60,18 @@ De ska vara vardag mellan platserna, så ett ja här betyder att de fyller sin l
 |---|---|---|
 | `wall_reed`, halmskjul med tunnor | **ja till formen** | |
 | `wall_watch`, vaktens trappa | **ja till formen** | |
-| `wall_corner`, ved bakom stängsel | **ja, med risets ändring** | I övrigt klar |
+| `wall_corner`, ved bakom stängsel | **ja till formen** | Packas om när den slutliga `faggot` är inne |
 | `wall_stair`, trappa och kåltäppa | **ja till formen** | Bäst av de tio, för täppan syns från gatan |
 | `wall_alley`, ved och tvätt | **ja till formen** | Två travar, en hel och en nästan slut |
 | `wall_west`, två skjul | **ja till formen** | Gaveln är vit nära och på håll |
 | `wall_mended`, strävpelare och plank | **ja till formen** | Pelaren och planken syns som en sak |
-| `wall_ovens`, ris och tunnor | **ja, med risets ändring** | I övrigt klar |
+| `wall_ovens`, ris och tunnor | **ja till formen** | Packas om när den slutliga `faggot` är inne |
 | `wall_yarn`, plank och garn | **ja till formen** | Härvorna, se `wall_leases` |
-| `wall_byre`, ris och hage | **ja, med risets ändring** | I övrigt klar |
+| `wall_byre`, ris och hage | **ja till formen** | Packas om när den slutliga `faggot` är inne |
 
-**Knippena av ris** (`faggots`: bagarna, `ovens`, `byre` och `corner`): kärvarna med midja (`riset.patch`) är rätta. Men ändarna är släta skivor med årsringar, så från gatan ser högen ut
-som sågade stockar. Min patch ovanpå, `rattelser-55/riset-andarna.patch`: botten 0,16–0,28 av tonen och nästan utan ådring, 20 små avskurna kviständar vända mot gatan och 5 flisor i stället för 14, och den mörka kärnan
-slutar under den översta raden (den syns i dag som en svart vägg där översta knippen är tagna). *Provat i `fort.py`: läses som ris nära och från gatan, 14 621 trianglar blir 15 997 hos bagarna. Ådringen syns inte
-där.* Provat och förkastat: kvistar också i änden mot muren; de syns inte från sidan.
+**Knippena av ris** (`faggots`: bagarna, `ovens`, `byre` och `corner`): **ja till formen**, sett i Blender nära och från gatan (`riset-slutlig.patch` hos tråden som ritar norr). Kärvar med midja, mörk botten med
+avskurna kviständar, och ingen svart vägg där översta knippen är tagna. Trianglar: 14 804 hos bagarna (testet i `fronts/tests.rs` tillåter 15 000), 5 396, 4 862 och 5 687 i de andra tre.
+Provat och förkastat: kvistar också i änden mot muren; de syns inte från sidan.
 
 **Flätverket** (`wattle`) är rättat och läses inte längre som en korg.
 
