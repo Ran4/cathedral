@@ -1708,7 +1708,7 @@ def yarn(k, foot, r):
 @place("wall_byre", 5)
 def byre(k, foot, r):
     """Brushwood, and a shed with hay in it whose beasts are out by day."""
-    faggots(k, foot, (231.3, 239.3), (0.7, 2.1), 4, r)
+    faggots(k, foot, (231.3, 239.3), (0.7, 2.1), 2, r)
     fence(k, foot, [(251.3, 0.6), (251.3, 6.6), (263.3, 6.6), (263.3, 0.6)], "rails", 1.15, gate=(16.5, 2.3, 75), r=r, inside=-1)
     shed(k, foot, 253.3, 6.2, 4.0, back=3.9, front=2.35, roof="thatch", sides=("wattle", "wattle"), before="low", within=filled("hay", up=0.8), r=r)
 
@@ -1717,7 +1717,7 @@ def byre(k, foot, r):
 def corner(k, foot, r):
     fence(k, foot, [(376.3, 0.6), (376.3, 6.8), (391.3, 6.8), (391.3, 0.6)], "pales", 1.15, gate=(18.6, 2.3, 70), r=r, inside=-1)
     shed(k, foot, 378.0, 7.2, 4.4, back=4.1, front=2.4, roof="shakes", sides=("boards", "low"), within=filled("wood", share=0.8), r=r)
-    faggots(k, foot, (405.3, 412.3), (0.7, 2.1), 4, r)
+    faggots(k, foot, (405.3, 412.3), (0.7, 2.1), 2, r)
 
 
 @place("wall_west", 6)
@@ -1749,7 +1749,7 @@ def ovens(k, foot, r):
     for line_, kind, high in (([(241.1, 12.3), (241.1, 7.4)], "wattle", 1.15), ([(241.1, 7.4), (249.7, 7.4)], "wattle", 0.75), ([(253.1, 7.3), (253.1, 12.6)], "pales", 1.75),
                               ([(256.5, 7.4), (265.6, 7.4), (265.6, 12.4)], "rails", 1.25)):
         fence(k, foot, line_, kind, high, r=r, inside=-1)
-    faggots(k, foot, (242.4, 248.0), (10.0, 11.4), 4, r)
+    faggots(k, foot, (242.4, 248.0), (10.0, 11.4), 2, r)
     s = foot.side()
     casks(k, foot, s, (257.6, 262.6), (10.0, 11.6), 1.0, r)
     foot.stops(k, s, (257.6, 262.6), (10.6, 11.6), 1.0)
