@@ -2339,6 +2339,49 @@ mod tests {
         );
         assert_eq!(app.world().resource::<WorldMirror>().offers().len(), 2);
     }
+
+    /// Whoever is shut out reads how to get in, also while they look at somebody through the bars, and also when
+    /// there is no engine.
+    #[test]
+    fn the_watch_is_heard_first_and_without_an_engine() {
+        let watch = |hint, said| crate::city::GateWatch { hint, said };
+        for connected in [true, false] {
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins)
+                .insert_resource(offer_mirror(3.0))
+                .insert_resource(SmartActorRuntime {
+                    connected,
+                    ready: true,
+                    mirror_revision: Some(1),
+                    ..SmartActorRuntime::starting(true)
+                })
+                .init_resource::<ActorFocus>()
+                .init_resource::<InteractionState>()
+                .init_resource::<SmartActorHudState>()
+                .insert_resource(crate::city::MarkFocus {
+                    read_line: Some("a chalk cross".into()),
+                    mark_id: Some(1),
+                    distance_m: 1.0,
+                })
+                .insert_resource(watch("O: call", vec!["Late, are you?"]))
+                .add_systems(Update, reconcile_interaction_state);
+            app.world_mut().spawn((
+                PlayerController::default(),
+                GlobalTransform::from_translation(Vec3::ZERO),
+            ));
+            app.update();
+            let hud = app.world().resource::<SmartActorHudState>();
+            let line = if connected {
+                "O: call    a chalk cross"
+            } else {
+                "O: call"
+            };
+            assert_eq!(hud.focus_hint, line);
+            assert_eq!(hud.transient_text().as_deref(), Some("Late, are you?"));
+            let watch = app.world().resource::<crate::city::GateWatch>();
+            assert!(watch.said.is_empty(), "it is said once");
+        }
+    }
 }
 
 #[cfg(test)]

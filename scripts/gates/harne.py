@@ -9,7 +9,7 @@ from math import cos, pi, sin
 import numpy as np
 
 import parts
-from parts import CUT, DARK, OAK, RUBBLE, RUST, UP, WALL, Frame, Gate, Side, noise, vec
+from parts import CUT, DARK, FEET, OAK, RUBBLE, RUST, UP, WALL, Frame, Gate, Side, noise, span, vec
 from stone import stroke
 
 GATE = Gate(
@@ -141,6 +141,36 @@ def more(k, gate):
     x = gate.grate[0]
     k.dark.quad(*(vec(x + a, gate.string + 0.104, b) for a, b in ((-0.12, -6.95), (0.16, -6.95), (0.16, 6.95), (-0.12, 6.95))), normal=UP)
     parts.threshold(k, gate, ((x - 0.36, x + 0.42),))
+    crest(k, gate)
+
+
+# The grate goes up before it, and its rows stand before these when it is up.
+BEHIND, SILL, LIFT = 0.20, 8.09, 7.685
+
+
+def crest(k, gate):
+    """The grate is not as high as the arch. The point over it has bars of its own, that sit in the wall and never move."""
+    x, arch = gate.grate[0] + BEHIND, span(gate.inner, gate.half)
+    reach = lambda y: max(z for z in np.linspace(0, gate.half, 300) if arch.high(z) + 0.2 > y)
+    for z in np.linspace(-gate.half + 0.24, gate.half - 0.24, round((2 * gate.half - 0.48) / 0.43) + 1):
+        if arch.high(z) > SILL + 0.1:
+            k.plain(k.oak, Frame(x, z), (-0.055, 0.055), (SILL, arch.high(z) + 0.2), (-0.055, 0.055), OAK * 0.95, skip="ud", spread=0.2)
+    for y in np.arange(FEET + 0.30 + LIFT, arch.y + arch.b, 0.60):
+        if reach(y) > 0.4:
+            k.plain(k.oak, Frame(x + 0.075), (-0.035, 0.035), (y - 0.065, y + 0.065), (-reach(y), reach(y)), OAK * 0.85, skip="fb", spread=0.2)
+    k.plain(k.oak, Frame(x), (-0.06, 0.12), (SILL - 0.14, SILL + 0.14), (-reach(SILL), reach(SILL)), OAK * 1.05, skip="fb", spread=0.1)
+
+
+def own_afar(k, gate):
+    x, arch = gate.grate[0] + BEHIND, span(gate.inner, gate.half)
+    for way in (-1, 1):
+        k.oak.brush, k.oak.shift = OAK * 0.75, np.zeros(2)
+        for z in np.linspace(-gate.half + 0.3, gate.half - 0.3, round((2 * gate.half - 0.6) / 0.86) + 1):
+            if arch.high(z) > SILL + 0.1:
+                k.oak.quad(vec(x, SILL, z - 0.12), vec(x, SILL, z + 0.12), vec(x, arch.high(z), z + 0.12), vec(x, arch.high(z), z - 0.12), normal=vec(way, 0, 0))
+        for y in np.arange(SILL, arch.y + arch.b - 0.1, 1.2):
+            wide = max(z for z in np.linspace(0, gate.half, 100) if arch.high(z) > y)
+            k.oak.quad(vec(x, y - 0.13, -wide), vec(x, y - 0.13, wide), vec(x, y + 0.13, wide), vec(x, y + 0.13, -wide), normal=vec(way, 0, 0))
 
 
 def store_afar(k, gate):

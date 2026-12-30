@@ -82,6 +82,42 @@ fn the_sheet_carries_the_hour_only_when_the_world_has_a_clock() {
     );
 }
 
+/// Everybody knows that the gates are shut from the curfew until sunrise, and whoever is by one of the two that have a
+/// grate knows how one gets in there. By day neither costs a word, nor does the grate anywhere else.
+#[test]
+fn the_sheet_tells_of_the_shut_gates_and_of_the_grate_right_by_it() {
+    use cathedral_sim::{Office, WorldClock};
+
+    let env = prompt_env();
+    let mut world = seed_world();
+    let sven = actor("sv3n1");
+    // In the street within the Wool Gate, in the vault of the Harne Gate, and by the leaves of the Stone Gate.
+    let places = [
+        (Vec3::new(-24.0, 0.905, 336.0), true),
+        (Vec3::new(11.0, 0.905, -466.0), true),
+        (Vec3::new(340.0, 0.905, 95.0), false),
+        (Vec3::new(-20.0, 0.905, 114.0), false),
+    ];
+    for (at, grate) in places {
+        world.characters.get_mut(&sven).unwrap().state.position_m = at;
+        world.current_time = None;
+        assert!(sheet(&world, "sv3n1", &env)["you_are"].get("the_gate").is_none());
+        for office in Office::ALL {
+            world.current_time = Some(WorldClock::new(3600.0, office, 0, 0.05).at(0.0));
+            let shut = matches!(office, Office::Snuffing | Office::Watch | Office::Kindling);
+            assert_eq!(office.gates_are_shut(), shut);
+            let sheet = sheet(&world, "sv3n1", &env);
+            let hour = sheet["you_are"]["the_hour"].as_str().unwrap();
+            assert_eq!(hour.contains("shut"), shut, "{hour}");
+            let gate = sheet["you_are"].get("the_gate");
+            assert_eq!(gate.is_some(), shut && grate, "{at:?} {office:?}");
+            let prompt = render_prompt(&world, &sven, None, &env).unwrap();
+            let told = prompt.matches("The watch up in the tower lifts it").count();
+            assert_eq!(told, usize::from(shut && grate), "{at:?} {office:?}");
+        }
+    }
+}
+
 #[test]
 fn the_sheet_carries_weather_only_with_clock_and_weather_context() {
     use cathedral_sim::{Office, PrecipitationKind, WeatherKind, WeatherSample, WorldClock};

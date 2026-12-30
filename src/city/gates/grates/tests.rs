@@ -1,7 +1,8 @@
 use super::*;
 use crate::{
-    city::{coswald::tests::cities, gates::GateLeaf, terrain_trial::City},
-    controller::{ControllerPlugin, EYE_OFFSET, PhysicalPosition, TeleportPlayer},
+    city::{coswald::tests::cities, gates::GateLeaf},
+    controller::{ControllerPlugin, PhysicalPosition, TeleportPlayer},
+    ground::City,
     map::MapState,
     materials::WindowGlassMaterial,
     smart_actors::{
@@ -199,10 +200,11 @@ fn the_grates_follow_a_clock_that_leaps_and_need_none() {
 
     let mut gates = Gates::at(Office::Watch);
     assert!(gates.is_down(0) && gates.is_down(1) && gates.heard.is_empty());
-    // Set back to the day: at once, and without a sound.
+    // From there the afternoon is later the same day, so they go up as they do at sunrise.
     gates.strike(1, Office::Waning);
-    gates.after(TICK);
-    assert!(gates.is_down(0), "that is a later hour of the same day");
+    gates.after(RAISE_SECONDS + 0.2);
+    assert!(gates.is_up(0) && gates.is_up(1) && gates.heard.len() == 2);
+    // From the evening it is a clock that was set back: at once, and without a sound.
     let mut gates = Gates::at(Office::Snuffing);
     gates.strike(1, Office::Waning);
     gates.after(TICK);
@@ -348,28 +350,33 @@ fn a_grate_never_stays_halfway() {
         gates.go(site, 5.0);
         let mut between = 0.0;
         let mut longest = 0.0_f32;
-        let mut ups = 0;
-        for _ in 0..4_000 {
-            // They hop in and out under it, and now and then somebody calls.
+        let [mut ups, mut downs] = [0, 0];
+        for step in 0..4_000 {
+            // They hop in and out under it, go away for a while, and now and then somebody calls.
             let [player, other] = [dice(), dice()].map(|at| at * 5.0 - 2.5);
             let stopped = gates.points(site) < 2.0 * STANDING_M;
             gates.go(site, if stopped { player.signum() * 2.4 } else { player });
             gates.stand(person, site, if stopped { -2.4 } else { other });
+            if step % 100 >= 50 {
+                gates.go(site, -30.0);
+                gates.stand(person, site, -9.0);
+            }
             if dice() < 0.02 {
                 gates.go(site, 4.0);
                 gates.call();
             }
             gates.after(0.3);
             if gates.is_up(site) || gates.is_down(site) {
-                ups += usize::from(gates.is_up(site));
+                let up = gates.is_up(site);
+                [ups, downs] = [ups + usize::from(up), downs + usize::from(!up)];
                 between = 0.0;
             } else {
                 between += 0.3;
             }
             longest = longest.max(between);
         }
-        println!("{}: {longest:.1} s between, up {ups} times", SITES[site].title);
-        assert!(ups > 100);
+        println!("{}: {longest:.1} s between, {ups} up, {downs} down", SITES[site].title);
+        assert!(ups > 500 && downs > 500);
         assert!(longest < PATIENCE_SECONDS + RAISE_SECONDS + LOWER_SECONDS + 1.0);
     }
 }
@@ -664,7 +671,10 @@ fn walk(city: City) -> App {
             visible: false,
             ..default()
         },
-        CursorOptions::default(),
+        CursorOptions {
+            grab_mode: CursorGrabMode::Locked,
+            ..default()
+        },
     ));
     app.update();
     app

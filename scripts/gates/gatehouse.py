@@ -49,7 +49,7 @@ def openings(gate):
         ring = outline(gate, name)
         for e, row in enumerate(out[name]):
             a, b = np.array(ring[e]), np.array(ring[(e + 1) % 4])
-            if a[1] == b[1] == gate.half:
+            if max(abs(a[1] - gate.half), abs(b[1] - gate.half)) < 1e-6:
                 x = lambda u: float(a[0] + np.sign(b[0] - a[0]) * u)
                 out["hatch"] += [(x(u), y, w, h) for u, y, w, h, kind in row if kind == "window" and y < 3 and -gate.deep < x(u) < gate.rebate]
     return out
@@ -89,7 +89,7 @@ def build(name):
         "stone",
         ("arches", lambda k: parts.arches(k, gate, own.FIRES)), ("store", lambda k: getattr(own, "store", parts.store)(k, gate, wood(k))), ("towers", lambda k: parts.towers(k, held, holes)),
         ("sill", lambda k: parts.sill(k, gate)), ("own", lambda k: own.own(k, gate, holes)), *((("slots", lambda k: parts.slots(k, gate)),) if gate.bar else ()),
-        *((("slot", lambda k: parts.slot(k, gate)),) if gate.grate else ()), *((("more", lambda k: own.more(k, gate)),) if hasattr(own, "more") else ()),
+        *((("slot", lambda k: parts.slot(k, gate, holes["hatch"])),) if gate.grate else ()), *((("more", lambda k: own.more(k, gate)),) if hasattr(own, "more") else ()),
     )
     for finish in filter(None, (getattr(own, "finish", None),)):
         finish(gate, out["stone"])

@@ -51,7 +51,8 @@ def masonry(k, gate):
     else:
         strip(k, k.cut, m, inner, (0.0, 0.98), (-gate.deep, 0.06), CUT * 0.92, n, False)
     strip(k, k.cut, c, inner, (0.0, 1.05), (gate.rebate - gate.deep if gate.outer else -2 * gate.deep, 0.07), CUT * 0.90, n, True)
-    for s, arch, grow in ((m, first, 1.15), (c, inner, 1.0)):
+    # The wall begins behind the band of the arch. Where it began above it one saw the sky between them.
+    for s, arch, grow in ((m, first, 1.15 if gate.outer else 0.7), (c, inner, 0.7)):
         over(k, k.wall, s, WALL * 0.95, lambda u: min(arch.high(u, grow), gate.string - 0.01), lambda u: gate.string, half, n, 5, gate.string)
 
 

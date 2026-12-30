@@ -371,9 +371,10 @@ fn a_grate_goes_up_out_of_the_way_and_comes_down_to_the_ground() {
             let [low, high] = bounds(&grate.batches, |name| name.starts_with('~') == afar);
             let name = format!("{}, afar: {afar}: {low} {high}", rules.key);
             println!("{name}");
-            // Down in the hollow of the sill, and as high as what stops a body.
+            // Down in the hollow of the sill, and as high as what stops a body. From afar it has no beam on top.
             assert!((0.0..0.12).contains(&low.y), "{name}");
-            assert!((high.y - low.y - site.high_m).abs() < 0.15, "{name}");
+            let beam = if afar { 0.45 } else { 0.05 };
+            assert!((high.y - low.y - site.high_m).abs() < beam, "{name}");
             // Between its grooves in the walls.
             assert!(low.z < -6.6 && high.z > 6.6 && low.z.min(-high.z) > -7.3, "{name}");
             // It is no thicker than that either.

@@ -386,6 +386,9 @@ def arches(k, gate, fires=()):
             if gate.bar:
                 # The ends of the bar go up and down between them.
                 ends[1:1] = [gate.bar[0] - 0.36, gate.bar[0] + 0.36]
+            if gate.grate:
+                # And so do those of the grate.
+                ends[1:1] = [gate.grate[0] - 0.17, gate.grate[0] + 0.19]
             for a, b in zip(ends[::2], ends[1::2]):
                 k.plain(k.cut, f, (a, b), (y, y + 0.255), reach(out), CUT * (0.80 + 0.05 * i), skip="u", spread=0.06)
         if gate.outer:
@@ -431,8 +434,8 @@ def portcullis(k, gate):
         k.plain(k.oak, Frame(), (-0.10, 0.12), (top - 0.30, top - 0.02), (-gate.half + 0.05, gate.half - 0.05), OAK * 1.05, skip="fb", spread=0.1)
 
 
-def slot(k, gate):
-    """What it goes in: a groove down the wall on both sides, and across the vault."""
+def slot(k, gate, windows=()):
+    """What it goes in: a groove down the wall on both sides, and across the vault. It leaves out the windows in the north side."""
     x, arch = gate.grate[0], span(gate.inner, gate.half)
     k.dark.brush = vec(0.03, 0.027, 0.024)
     turn = np.linspace(pi, 0, 25)
@@ -442,7 +445,12 @@ def slot(k, gate):
         k.dark.quad(vec(x - 0.15, y0, u0), vec(x + 0.17, y0, u0), vec(x + 0.17, y1, u1), vec(x - 0.15, y1, u1), normal=vec(0, way[1], way[0]))
     for way in (-1, 1):
         z = way * (gate.half - 0.012)
-        k.dark.quad(vec(x - 0.15, STREET, z), vec(x + 0.17, STREET, z), vec(x + 0.17, arch.y, z), vec(x - 0.15, arch.y, z), normal=vec(0, 0, -way))
+        ends = [STREET, arch.y]
+        for u, y, w, h in windows if way > 0 else ():
+            if x - 0.15 < u + w / 2 + 0.12 and u - w / 2 - 0.12 < x + 0.17:
+                ends[1:1] = [y - h / 2 - 0.12, y + h / 2 + 0.12]
+        for low, top in zip(ends[::2], ends[1::2]):
+            k.dark.quad(vec(x - 0.15, low, z), vec(x + 0.17, low, z), vec(x + 0.17, top, z), vec(x - 0.15, top, z), normal=vec(0, 0, -way))
 
 
 def merlon(k, s, u, y, out, base, seed, wide=1.40, high=1.0, cap=True):

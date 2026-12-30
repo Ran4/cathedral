@@ -32,11 +32,14 @@ pub(super) struct Site {
     pub(super) key: &'static str,
     title: &'static str,
     /// The middle of the grate in the plan, and which way along Z the country is.
-    at: Vec2,
+    pub(super) at: Vec2,
     out: f32,
     /// How far it goes up, and how high it is.
-    lift_m: f32,
-    high_m: f32,
+    pub(super) lift_m: f32,
+    pub(super) high_m: f32,
+    /// Where the arch is higher than the grate its point has bars of its own, in the wall: from here to here. They
+    /// never move, and stop only who flies.
+    pub(super) crest: Option<[f32; 2]>,
     /// Who goes home through it with a wagon.
     party: Option<&'static str>,
     lever: &'static str,
@@ -50,6 +53,7 @@ pub(super) const SITES: [Site; 2] = [
         out: 1.0,
         lift_m: 7.055,
         high_m: 8.62,
+        crest: None,
         party: Some("brede_wool_gate"),
         lever: "CATHEDRAL_WOOL_GATE",
     },
@@ -60,6 +64,7 @@ pub(super) const SITES: [Site; 2] = [
         out: -1.0,
         lift_m: 7.685,
         high_m: 8.15,
+        crest: Some([7.95, 12.8]),
         party: None,
         lever: "CATHEDRAL_HARNE_GATE",
     },
@@ -68,6 +73,8 @@ pub(super) const SITES: [Site; 2] = [
 /// Half the passage, and half as thick as what stops a body.
 const HALF_WIDE_M: f32 = 7.0;
 const HALF_THICK_M: f32 = 0.17;
+/// So far within the grate are the bars in the point of an arch.
+pub(super) const BEHIND_M: f32 = 0.20;
 /// How high the points are over the ground when it is down.
 const POINTS_M: f32 = 0.045;
 const LOWER_SECONDS: f32 = 5.5;
@@ -147,6 +154,19 @@ pub(super) fn spawn(commands: &mut Commands, trial: Option<&View>) {
             site,
             foot: trial.map_or(0.0, |view| view.town_lift(&tower)),
         };
+        if let Some([from, to]) = site.crest {
+            let within = site.at.y - site.out * BEHIND_M;
+            let high = grate.foot + (from + to) * 0.5;
+            commands.spawn((
+                Name::new(format!("{} crest", site.title)),
+                Transform::from_xyz(site.at.x, high, within),
+                DynamicBarrier {
+                    half_size: Vec3::new(HALF_WIDE_M, (to - from) * 0.5, HALF_THICK_M),
+                    active: true,
+                },
+                SeeThrough,
+            ));
+        }
         commands.spawn((
             Name::new(format!("{} grate", site.title)),
             // Up, until a clock says otherwise.
