@@ -1,15 +1,14 @@
 # Granskning av formerna i bygge 55
 
-Status 2026-12-30, 18:30. **Formen är godkänd för alla nio platser i söder och väster, sju i norr och öster (och Stone Gate på nära håll), sju av sträckorna emellan och alla tolv
-fronterna.** De får packas slutligt när småsakerna i tabellen är rättade; de behöver inte visas igen före packningen. **Sista ordet sägs i spelet**, för
-inget här är sett där.
+Status 2026-12-30, 18:55. **Formen är godkänd för alla platser, alla tio sträckor emellan och alla tolv fronter.** De får packas slutligt när rättelserna i
+tabellerna är gjorda; de behöver inte visas igen före packningen. **Sista ordet sägs i spelet**, för inget här är sett där.
 
-**Väntar på en rättelse:** riset (bagarna, `ovens`, `byre`, `corner`), nässlorna, dyngan, sovplatsens kalk, och skärvhögarna vid ugnen. **Väntar på nya
-bilder:** den enkla formen i norr.
+**Rättelser som ska in före packningen:** riset (bagarna, `ovens`, `byre`, `corner`), dyngan, sovplatsens kalk och den svarta rännan över valvet där, skärvhögarna vid ugnen,
+och färgerna på fem av fronterna i den enkla formen. **Väntar på nya bilder:** den enkla formen i norr, och fronterna i lyktljus.
 
 **Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Hela norr och öster och flera av sträckorna
 också i den platta staden, med samma dom; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg.
-**Vad jag inte har sett:** något i spelet, fronterna i platta staden eller på håll, och natt och regn.
+**Vad jag inte har sett:** något i spelet, och natt och regn. Fronterna i platta staden och på håll har jag bara sett i `fort.py`.
 
 **Provat i en egen kopia** med snabbritaren, sedan återställt: det som är märkt *provat*. Övriga förslag är inte provade.
 
@@ -27,12 +26,12 @@ rättelserna. **Nej** = ändra det som står och visa igen.
 | `wall_wheels`, hjulmakaren | **ja till formen** | Hjulen står framför skjulet, och det röda och det blåa syns från gatan |
 | `wall_kiln`, ugnen | **ja, med en ändring** | Kupolen syns från gatan, men skärvhögarna ligger dolda bakom stenmuren. Gör dem 2,2 och 1,6 m höga i stället för 1,25 och 0,95: `(157.6, (2.3, 1.9), 2.2, 0.75), (160.8, (1.9, 1.6), 1.6, 0.35)`. *Provat i den platta staden: båda sticker då upp över muren med krukorna överst, för lika många trianglar.* De är också för mörka: högens botten 0,6 av tonen i stället för 0,42, och skärvorna 0,8–1,8 i stället för 0,6–1,6. Kupolens rutor: hälften så stor skillnad i ton |
 | `wall_leases`, lott 1 och 2 | **ja till formen** | Litet: varje härva är bredast upptill och ser ut som en vimpel. Vänd på det, smalast vid linan och bredast nertill. Gäller `wall_yarn` också |
-| `wall_low_leases`, lott 3 och 4 | **nej** | Nässlorna syns inte från gatan: de står mest vid muren (`1 + 11·r^1,7`), är högst 1,05 m och har för små blad, så lotten ser nyplanterad ut. *Provat: fler av samma sort hjälper inte. Med blad på 0,34 gånger 0,17 m, sex par per stjälk, 1,0–1,6 m höga och närmast stängslet (d 12,2 och inåt) syns de över stängslet.* 75 är för glest, ta omkring 110. Stryk grönkålen och varannan bädd; det betalar trianglarna. `nettle` i `parish.py` används på fler ställen, så skriv en egen |
+| `wall_low_leases`, lott 3 och 4 | **ja till formen** | 110 nässlor, 1,0–1,6 m, tätast vid stängslet (`nasslorna.patch`). Lotten ser övergiven ut från gatan och från hörnet. Från kv-O-07 skymmer grannens plank, och det får det |
 | `wall_stone_gate`, trappan | nära: **ja till formen**. På håll: visa igen | Räckena är inte svarta längre, och avsatsen möter murgången i båda städerna. På håll, se "Den enkla formen" |
 | `wall_sleeper`, sovplatsen | **ja, med en ändring** | Snöret och rummet syns. Men kalken är ljusare än muren i sol, så från gränden ser den ut som en vit dörr. Halva ljuset, lite varmare, och sotad över eldstaden |
 | `wall_fire`, brandskjulet | **ja till formen** | Stegar, hakar och en hink på varje krok. Litet: hinkarna är rosa, gör dem läderbruna |
 | `wall_rakers`, gaturensarna | **ja, med en ändring** | Slam och aska läses rätt, och facken syns från gatan. Dyngan är gul och spetsig och läses som sand: mörkbrun, 0,9 m hög i stället för 1,35, med rund topp och ljusa halmstrån i ytan |
-| `wall_bakers`, riset | **nej** | Bakdukarna är rätta. Riset, se "Knippena av ris" |
+| `wall_bakers`, riset | **ja, med en ändring** | Bakdukarna är rätta. Riset, se "Knippena av ris" |
 
 ## Söder och väster
 
@@ -61,24 +60,19 @@ De ska vara vardag mellan platserna, så ett ja här betyder att de fyller sin l
 |---|---|---|
 | `wall_reed`, halmskjul med tunnor | **ja till formen** | |
 | `wall_watch`, vaktens trappa | **ja till formen** | |
-| `wall_corner`, ved bakom stängsel | **väntar på riset** | I övrigt klar |
+| `wall_corner`, ved bakom stängsel | **ja, med risets ändring** | I övrigt klar |
 | `wall_stair`, trappa och kåltäppa | **ja till formen** | Bäst av de tio, för täppan syns från gatan |
 | `wall_alley`, ved och tvätt | **ja till formen** | Två travar, en hel och en nästan slut |
 | `wall_west`, två skjul | **ja till formen** | Gaveln är vit nära och på håll |
 | `wall_mended`, strävpelare och plank | **ja till formen** | Pelaren och planken syns som en sak |
-| `wall_ovens`, ris och tunnor | **väntar på riset** | I övrigt klar. Riset syns över stängslet |
+| `wall_ovens`, ris och tunnor | **ja, med risets ändring** | I övrigt klar |
 | `wall_yarn`, plank och garn | **ja till formen** | Härvorna, se `wall_leases` |
-| `wall_byre`, ris och hage | **väntar på riset** | I övrigt klar |
+| `wall_byre`, ris och hage | **ja, med risets ändring** | I övrigt klar |
 
-**Knippena av ris** (`faggots`: bagarna, `ovens`, `byre` och `corner`): de är nu kapade stockar i orange med vässade pålar i änden, och rakt framifrån
-ihåliga rör med svart botten. Pålarna kom av mitt eget råd om kvistar 0,3–0,5 m ut, så det drar jag tillbaka. Inga fler kvistar:
-
-1. Kvistarna i änden hälften så långa (0,1–0,2 m) och hälften så breda, lika många.
-2. Botten i änden brun, omkring hälften av knippets ton, inte svart.
-3. De sex långsidorna i olika ton, 0,6 till 1,3 omväxlande.
-4. Färgen från orange till gråbrun.
-
-Visa det en gång hos bagarna, nära och från gatan. Blir det ja där är de andra tre också ja.
+**Knippena av ris** (`faggots`: bagarna, `ovens`, `byre` och `corner`): kärvarna med midja (`riset.patch`) är rätta. Men ändarna är släta skivor med årsringar, så från gatan ser högen ut
+som sågade stockar. Min patch ovanpå, `rattelser-55/riset-andarna.patch`: botten 0,16–0,28 av tonen och nästan utan ådring, 20 små avskurna kviständar vända mot gatan och 5 flisor i stället för 14, och den mörka kärnan
+slutar under den översta raden (den syns i dag som en svart vägg där översta knippen är tagna). *Provat i `fort.py`: läses som ris nära och från gatan, 14 621 trianglar blir 15 997 hos bagarna. Ådringen syns inte
+där.* Provat och förkastat: kvistar också i änden mot muren; de syns inte från sidan.
 
 **Flätverket** (`wattle`) är rättat och läses inte längre som en korg.
 
@@ -119,7 +113,11 @@ Talen är mätta i bilderna över ett område där lite av bakgrunden är med, s
 
 ## Mitt emot
 
-Dömt ur `11bcb2a`, och 9, 11 och 12 ur `a276c668`, i Blender på dagen, den klättrande staden. Platta staden, lyktljus och den enkla formen är inte sedda.
+Dömt ur `11bcb2a`, och 9, 11 och 12 ur `a276c668`, i Blender på dagen, den klättrande staden. Den platta staden är sedd i `fort.py`: alla tolv läses. Lyktljus är inte sett.
+
+**På håll** är siluetten rätt för alla, men fem hade fel färg och skulle ha hoppat vid 95 m: 12 (gavlarna röda i stället för vita, säcken nästan svart), 11 (säckarna i bommen nästan svarta, säcken i luckan för ljus),
+6 (gavelns murgröna borta), 9 (burspråket dubbelt för ljust) och 1 (hinkarna en stor mörk låda). `rattelser-55/enkel-form-fronterna.patch` rättar dem; 9 och säcken i 11 är då inom 8 % av den riktiga i samma bild. Raderna från andra gator är
+oförändrade, siffra för siffra (`harne_road`, `cinder_row`, `needle` jämförda). Kvar och litet: den röda biten av markisen på 1 är vit på håll.
 
 | Hus | Dom | Ändra före packningen |
 |---|---|---|
