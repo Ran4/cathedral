@@ -7,8 +7,8 @@ inget här är sett där.
 **Väntar på en rättelse:** riset (bagarna, `ovens`, `byre`, `corner`), nässlorna, dyngan, sovplatsens kalk, skärvhögarna vid ugnen, och front 9, 11 och 12. **Väntar på nya
 bilder:** den enkla formen i norr.
 
-**Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Klockformarna, övningsplatsen, slussluckorna och flera av sträckorna
-också i den platta staden; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg.
+**Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Hela norr och öster och flera av sträckorna
+också i den platta staden, med samma dom; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg.
 **Vad jag inte har sett:** något i spelet, fronterna i platta staden eller på håll, och natt och regn.
 
 **Provat i en egen kopia** med snabbritaren, sedan återställt: det som är märkt *provat*. Övriga förslag är inte provade.
