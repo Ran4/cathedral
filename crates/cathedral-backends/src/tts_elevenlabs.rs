@@ -391,12 +391,13 @@ impl ElevenLabsTts {
         let voice_id = &self.casting(speaker, logical_voice).voice.voice.voice_id;
         let cloud = Arc::clone(self);
         let to = voice_id.clone();
+        let asked = Instant::now();
         self.lines.hold(voice_id, async move {
             let opened = cloud.open(cloud.api_key.as_ref()?, &to).await;
             if let Err(fault) = &opened {
                 // A dead network is asked again in a while, not every time.
                 let mut rest = cloud.rest.lock().expect("rest");
-                rest.note(fault.kind, Instant::now());
+                rest.note(fault.kind, asked, Instant::now());
                 log("tts", &format!("no line held to voice {to}: {fault}"));
             }
             opened.ok()
