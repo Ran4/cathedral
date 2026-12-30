@@ -440,10 +440,11 @@ mod tests {
         told().filter(|lantern| lantern.arm)
     }
 
-    /// Within the Wool Gate there are four, by Maren's Green two and by the Ilvane Chapel one, over the
-    /// heads of all who pass in either city, and each before a wall of its own house.
+    /// Within the Wool Gate there are four, by Maren's Green two, by the Ilvane Chapel one, and one under the
+    /// pole with the bush of the tavern across from the garden by the wall of the city, over the heads of all
+    /// who pass in either city, and each before a wall of its own house.
     #[test]
-    fn seven_hang_from_hooks() {
+    fn eight_hang_from_hooks() {
         let plan = super::super::plan::load();
         let mut houses = Vec::new();
         let hooks = told().filter(|lantern| !lantern.arm && !lantern.stall);
@@ -478,6 +479,7 @@ mod tests {
             "omb_f0057",
             "omb_f0230",
             "omb_f0231",
+            "omb_i0088",
             "omb_i0245",
             "omb_i0379",
             "omb_i0389",

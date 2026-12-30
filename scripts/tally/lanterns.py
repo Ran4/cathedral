@@ -9,6 +9,7 @@ all who pass in both cities.
 
 In every third open stall a small one hangs under the lintel, over the highest wares. Within the Wool Gate, by
 Maren's Green and by the Ilvane Chapel some hang from hooks under what the houses have there, and have no arm (`hook` in `approach.py`).
+So does the one of the tavern across from the garden by the wall of the city, under the pole of its bush.
 """
 import sys
 from pathlib import Path
@@ -125,6 +126,8 @@ WHERE = {
     "parish_close": [],
     "east_wall_road": [],
 }
+# Along these there are only those on hooks. No stall has one, and so `fronts.py` lays no more in the stalls there.
+HOOKS_ALONE = ("across_river_gates",)
 
 
 def busy(h, high):
@@ -200,7 +203,7 @@ def lit(street, by_id, hooks=()):
 
 def main():
     lines = []
-    for name in WHERE:
+    for name in (*WHERE, *HOOKS_ALONE):
         street = streets.STREETS[name]
         made = build(street)
         by_id = {h.id: h for h, *_ in made}

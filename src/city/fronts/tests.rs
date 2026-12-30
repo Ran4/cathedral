@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 29] = [
+const RULES: [Rules; 36] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -540,11 +540,142 @@ const RULES: [Rules; 29] = [
         least: 9_000,
         most: [20_000, 2_000],
     },
+    // Across the ring street from what stands by the wall of the city. Each house has a front on the two walls that
+    // one sees, and both are in one row.
+    Rules {
+        file: "across_masons",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [2, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 8,
+        joists: 2,
+        near: 0,
+        tiles: 400,
+        least: 4_000,
+        most: [6_000, 300],
+    },
+    Rules {
+        file: "across_kiln",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [6, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 25,
+        joists: 8,
+        near: 0,
+        tiles: 1_300,
+        least: 13_000,
+        most: [15_000, 600],
+    },
+    // Nailed up from side to side.
+    Rules {
+        file: "across_moulds",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [2, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 0,
+        joists: 5,
+        near: 0,
+        tiles: 400,
+        least: 4_500,
+        most: [7_000, 400],
+    },
+    Rules {
+        file: "across_river_gates",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [4, 0],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 40,
+        joists: 10,
+        near: 0,
+        tiles: 1_300,
+        least: 11_500,
+        most: [15_000, 900],
+    },
+    Rules {
+        file: "across_loads",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [4, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 25,
+        joists: 8,
+        near: 0,
+        tiles: 950,
+        least: 10_000,
+        most: [14_000, 500],
+    },
+    Rules {
+        file: "across_sacks",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [4, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 35,
+        joists: 9,
+        near: 0,
+        tiles: 900,
+        least: 8_000,
+        most: [11_000, 600],
+    },
+    Rules {
+        file: "across_bark",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [2, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 10,
+        joists: 3,
+        near: 0,
+        tiles: 700,
+        least: 4_000,
+        most: [6_000, 400],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
 /// and the yard on either side of it.
 const BETWEEN: [&str; 4] = ["omb_f0137", "omb_f0361", "omb_f0362", "omb_f0363"];
+
+/// These stand across the ring street from the places by the wall of the city, with a front on two walls.
+const ACROSS: [&str; 12] = [
+    "omb_f0246",
+    "omb_i0007",
+    "omb_i0015",
+    "omb_i0016",
+    "omb_i0088",
+    "omb_i0240",
+    "omb_i0254",
+    "omb_i0261",
+    "omb_i0263",
+    "omb_i0358",
+    "omb_i0520",
+    "omb_i0566",
+];
 
 fn cities() -> [(&'static str, Option<View>); 2] {
     [("level", None), ("terraces", Some(View::terraces()))]
@@ -663,6 +794,7 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
                 "omb_f0060" | "omb_f0416" | "omb_f0422" | "omb_f0424" | "omb_f0435"
                 | "omb_i0499" => 2,
                 "omb_f0244" | "omb_f0252" => 2,
+                across if ACROSS.contains(&across) => 2,
                 between if BETWEEN.contains(&between) => 2,
                 _ => 1,
             };
@@ -912,6 +1044,10 @@ fn the_street_has_its_windows_in_the_fronts_and_not_behind_them() {
             }
         }
         println!("FRONTS {} panes={panes} walls={walls}", rules.file);
+        if rules.panes == 0 {
+            assert_eq!(panes, 0, "{} is nailed up", rules.file);
+            continue;
+        }
         assert!(
             panes > rules.panes && walls * 3 > panes * 2,
             "{panes} {walls}"
@@ -1336,7 +1472,10 @@ fn nobody_sees_a_room_from_under_it() {
             }
         }
         println!("FRONTS {} boards={found} old={old}", rules.file);
-        assert!(found * 2 > rules.panes && old > 0, "{found} {old}");
+        // Across from the masons the sills are too high for that, and across from the moulds there is no window.
+        let none = ["across_masons", "across_moulds"].contains(&rules.file);
+        assert!(found * 2 > rules.panes || rules.panes == 0, "{found}");
+        assert_eq!(old == 0, none, "{}: {old}", rules.file);
     }
 }
 
@@ -1383,12 +1522,13 @@ fn the_glass_is_in_the_frames() {
         }
     }
     // Washing hangs in two of them, written leaves in one, the beds of the lodgers in one, the
-    // goods of the merchant in one and the glass of the guild in one.
+    // goods of the merchant in one, the glass of the guild in one and the wood for the kiln in one.
     let wanted = [
         "omb_f0085",
         "omb_f0361",
         "omb_f0362",
         "omb_i0186",
+        "omb_i0240",
         "omb_i0350",
         "omb_i0559",
     ];
@@ -1743,6 +1883,13 @@ fn a_street_can_be_left_out() {
         "west_field",
         "cinder_west_cross",
         "east_wall_road",
+        "across_masons",
+        "across_kiln",
+        "across_moulds",
+        "across_river_gates",
+        "across_loads",
+        "across_sacks",
+        "across_bark",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -2925,7 +3072,15 @@ fn a_front_has_the_colour_of_its_house() {
         "west_field",
         "cinder_west_cross",
         "east_wall_road",
+        "across_masons",
+        "across_kiln",
+        "across_moulds",
+        "across_river_gates",
+        "across_loads",
+        "across_sacks",
     ];
+    // The dust of the bark has dyed the front across from the mill.
+    assert!(off_colour(&plan, "across_bark") > 0.2);
     for file in washed {
         let off = off_colour(&plan, file);
         println!("FRONTS {file} colour off={off}");
