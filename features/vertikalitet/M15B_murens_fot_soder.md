@@ -1,4 +1,4 @@
-Status: 2026-12-30 · **orkestratorn har sagt ja till alla sju (1177). Alla har en första form i `scripts/tally/wallfoot_south.py`, men inget är packat, ritat i Blender eller byggt.** Till bygge 55 (`uppdrag/55.md`). Norr och öster har bellstand (`M15_vid_murens_fot.md`).
+Status: 2026-12-30 · **orkestratorn har sagt ja till alla sju (1177). Alla är skrivna i `scripts/tally/wallfoot_south.py`, räknade i båda städerna och sedda i en enkel förhandsbild. Inget är packat, ritat i Blender, kompilerat eller mätt.** Till bygge 55 (`uppdrag/55.md`). Norr och öster har bellstand (`M15_vid_murens_fot.md`).
 
 # M15B · Vid murens fot, söder, väster och nordvästra hörnet
 
@@ -100,14 +100,15 @@ Nitton sträckor i `SOUTH_WALL` (`scripts/tally/streets.py`), var och en med en 
 
 ## Farten
 
-* Högst 15 000 trianglar nära och 1 000 på håll per sträcka. **Högst 0,2 ms per plats, mätt var för sig** med `CATHEDRAL_NO_FRONTS=NAMN`.
+* Högst 15 000 trianglar nära och 1 000 på håll per sträcka. **Högst 0,2 ms per plats, mätt var för sig** med `CATHEDRAL_NO_FRONTS=NAMN`. **Inte mätt än.**
+* **Räknat 2026-12-30:** nära har `wall_bark` mest, 13 970, sedan `wall_slips` 13 269 och `wall_river` 12 424 (13 680 i platta staden). På håll har `wall_sacks` mest, 952, sedan `wall_river` 900.
 * Inga nya materialsorter, lyktor eller texturer. Den enkla formen ritas från samma kamera som den nära, från början.
 
 ## Beror på andra
 
 * **Tanners har sagt ja (1180):** kuporna och spaljéerna kommer i fyra av de sex täpporna, inte i de två där redskapsskjulen står mot muren. Muren är slät mellan x 142 och 181. Måtten efter Stone House ligger fast. Flyttas ett stängsel måste tanners få veta det.
 * **Gator:** gatans nya linje i väster, runt tornen, är skriven (1186) men inte ritad. Den är 4,0 m bred, 3,4 vid tornen på x 0 och 111 och 2,0 mellan x −93 och −125. Plats 4 och 6 står rätt även utan den, men då går man på jord.
-* **Folk:** gångnätet måste bakas om med hindren, för 62 av 211 stod närmare en gånglinje än dagens nät tillåter (räknat 2026-12-29, närmast 1,24 m). Gärna också ett par ärenden till sadlarna. Dit går ingen i dag. **Fyra personer börjar dagen mitt i det nya:** Bertran Hobbe (`e7mil`) i det tomma facket, som därför är det tredje, Gile Wren (`p006x`) och Warin Wren (`p007o`) i var sin täppa, och Dunstan Crake (`c3wnk`) två meter från ett skjul. Grindarna är vida nog att gå genom, men nätet måste veta det.
+* **Folk:** gångnätet måste bakas om med hindren, för i den klättrande staden står 65 av 222 närmare en gånglinje än dagens nät tillåter, och 61 i den platta (räknat 2026-12-30). Närmast är de yttre stolparna till säckarna, 1,14 m. De flesta är stängslen vid arrendena och säckarnas stolpar. Gärna också ett par ärenden till sadlarna. Dit går ingen i dag. **Fyra personer börjar dagen mitt i det nya:** Bertran Hobbe (`e7mil`) i det tomma facket, som därför är det tredje, Gile Wren (`p006x`) och Warin Wren (`p007o`) i var sin täppa, och Dunstan Crake (`c3wnk`) två meter från ett skjul. Grindarna är vida nog att gå genom, men nätet måste veta det.
 * **Bild:** `V-03` till `V-08` står i eller utanför muren. Förslag på nya lägen, som tillägg till de 52: (182,4; 333,6), (126,4; 331,6), (70,3; 333,4), (14,2; 333,6), (−41,9; 333,4), (−98,1; 332,4), alla mot söder.
 
 ## Det som fäller planen
