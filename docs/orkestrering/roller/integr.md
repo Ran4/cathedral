@@ -50,7 +50,7 @@ Inget är oincheckat hos mig.
 | `vertical/t10-mittemot-55` | maren, tolv hus |
 
 - **Börja med `indata/55/1160-…md`:** bilds tio värsta platser i ordning, vad som inte får röras och måttet att sikta på. Sedan uppdraget `55.md`, ägarnas planer (`1172`, `1177`), mina anteckningar (`LAS_MIG.md`, delvis äldre SHA:er än grenarna) och de 52 kamerorna (`jobb53-kvarteren.json`). Sökvägar som börjar med `/home/ran` i dem finns inte i molnet.
-- **Taket på 4 000 mesh-entiteter** (`batched_city_keeps_render_entity_count_bounded`): staden hade 3 745 med stadsmuren men före gators väggar. Varje ägare måste skriva hur många hen lägger till.
+- **Taket på 4 000 mesh-entiteter** (`batched_city_keeps_render_entity_count_bounded`): bygge 54 har 3 776, och bygge 55 har 3 924 med murens fot och fronterna mitt emot (provkört 2026-12-30 på `665764f9`, med provpackade former för 16 av de 32 platserna). Varje material på en plats är ett nät, nära och på håll var för sig. På håll läggs lika mörka material ihop till ett (`afar::dyed`, talen ur `scripts/tally/tints.py`). Varje ägare måste skriva hur många hen lägger till.
 - **Ny bakning i 54 och i 55 gör att äldre sparningar nekas.** Användaren har godkänt det. Skriv det i anvisningen.
 
 ## 4. Hela kedjan, och var den kan göras
