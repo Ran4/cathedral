@@ -1,4 +1,4 @@
-Status: 2026-12-30 · förslag i Blender, väntar på bilds och orkestratorns ja. Inte byggt och inte sett i spelet.
+Status: 2026-12-30 · ja från bild (1220) och orkestratorn till alla sex delarna, två ändringar i formen gjorda. Koden skriven, inte byggd och inte sett i spelet.
 
 # M5D · Den lilla kyrkans gård i nordost
 
@@ -16,7 +16,7 @@ och en veke behöver vax. Helgon, namn, gravplats och fest lämnas öppna.
 |---|---|---|---|
 | **Bikupemuren** | En mur som går i trappa ner mot grinden, med små tegeltak och sju valvade hål mot söder. I sex står halmkupor, en av dem gammal och grå, och ett är tomt. En halvgjord kupa står på en pall | Clemence Skep, honungssäljare på Wickmarket, har tjugo kupor bortom södra muren | Hennes blad: "What you want is a second stand of skeps before winter". Släkten Skep har sitt namn av halmkupan, och två av dem bor i grannhusen (`omb_i0005`, `omb_f0402`). Deras blad säger inget om bin |
 | **Grinden** | Fyra stolpar med ett eget litet tegeltak i hörnet där gatorna möts, bänkar på båda sidor, grinden öppen, en lykta | den som väntar på hjälp | "poor-relief space" |
-| **Äppelträdet** | Gammalt och lutande, hålls uppe av två klykor. Högt gräs, fallfrukt | | min egen idé, inget i loren kräver det |
+| **Äppelträdet** | Gammalt och lutande, tyngst åt det håll det lutar, och där håller en klyka uppe det. Fallfrukt, och gräs bara där ingen går | | min egen idé, inget i loren kräver det |
 | **Vedskjulet** | Ett långt, lågt tak av kluvna bräder på tolv fack med ett ristat märke över varje. **Fem är fulla, ett är halvt, resten nästan tomma** | Corin Quern (`omb_f0399`) vill hämta kvistar utan böter, Osanne Stott, 78 (`omb_i0399`), och Ewart Skep vill hålla veden torr | staden är byggd för 15 000 och har 5 000 |
 | **Ingens remsa** | Två murar av olika sten med knappt en meter emellan. I springan nässlor, ett hjul som har sjunkit ner till navet, en trasig kruka och en fläder som ingen får fälla. Ett snöre på pinnar | Betriss Clove (`omb_i0192`) och Osanne Stott synar gränser, Grigor Pike (`omb_i0397`) mäter | "a party wall, or a boundary" (`ward_politics.md`), talesättet "Nobody's ward" |
 | **Den täckta brunnen** | En låg ring av nött sten under ett ekluck med järn och bom. Två ämbar och ett ok som någon har ställt ifrån sig | grannarna, som har 201 meter till Bitter Well | "abandoned wells capped beneath yards" (`wells_and_water.md`) |
@@ -35,6 +35,7 @@ Fri bredd mellan hinder och vägg, räknad ur planen (folks gräns i 1163 är 2,
 | Var | Fritt |
 |---|---|
 | Genom grinden, mellan bänkarna | 1,8 m på 2 m längd |
+| Genom öppningen i muren vid (213,9; −242,5) | 1,65 m på en halv meters längd |
 | Norr om gården, mellan kupmuren och terrassmuren | 3,0 m i den klättrande staden. Den plana har ingen mur där, och 17 m till `omb_f0401` |
 | Mellan muren och `omb_f0405` | 4,0 m |
 | Mellan vedskjulet och `omb_i0399` | 4,5 m |
@@ -42,7 +43,7 @@ Fri bredd mellan hinder och vägg, räknad ur planen (folks gräns i 1163 är 2,
 | Mellan ingens remsa och `omb_f0405` | 6,4 m |
 | Vid korsningen, från muren till `omb_f0293` | 9,7 m |
 
-**Måtten räknas om 2026-12-30,** för grindens blad är vänt inåt sedan de togs.
+**Öppningen** finns för Grigor Pike (`p009u`), som börjar dagen under trädet. Hem är det 29 m den vägen och 78 m genom grinden.
 
 Ingen vagnsväg går inom 60 m (folk, 1163).
 
@@ -51,7 +52,7 @@ Ingen vagnsväg går inom 60 m (folk, 1163).
 * **Formen** är `scripts/tally/parish.py`, i kartans mått, med marken ur `scripts/tally/ground/parish_close.json` (`ground.py`). Raden heter `PARISH` i `streets.py`.
   Packas som en gata: `pack.py -- --fronts parish_close`.
 * **I spelet** är den en rad i `YARDS` i `src/city/fronts.rs`. Spak: `CATHEDRAL_NO_FRONTS=parish_close`.
-* **Hindren** är `thing` i `assets/places/parish_close.tsv`, 38 stycken i varje stad: murarna, grindens stolpar och bänkar, den öppna grinden, skjulet, trädets
+* **Hindren** är `thing` i `assets/places/parish_close.tsv`, 41 stycken i varje stad: murarna, stenarna vid öppningen, grindens stolpar och bänkar, den öppna grinden, skjulet, trädets
   stam och klykor, pallen och halmen, brunnen med ämbarna, och remsan. De kräver att näten bakas om. Löv, gräs, fallfrukt, träflis, brunnens hällar och
   mätsnöret, som man kliver över, stoppar ingen.
 * **Lyktan** hänger i grinden på en egen krok, 2,7 m över marken (`scripts/tally/lanterns.py`).
