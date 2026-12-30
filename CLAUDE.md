@@ -4,7 +4,7 @@
 
 The work is led from a Claude project; start with [docs/orkestrering/README.md](docs/orkestrering/README.md). A cloud
 machine has no `cathedral-alibi-build` service, so the next section does not apply there: run `cargo` directly, with
-`RUST_TEST_THREADS=2` in 16 GB of memory. It has no graphics card either, so never start the game there. The build needs
+`RUST_TEST_THREADS=3` in 16 GB of memory. It has no graphics card either, so never start the game there. The build needs
 the real LFS files; fetch only what you need unless you build, for the account has 10 GiB of downloads a month.
 
 ## Builds, tests and game runs: capped CPU

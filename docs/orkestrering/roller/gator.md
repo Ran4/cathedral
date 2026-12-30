@@ -29,10 +29,10 @@ Jag har gjort det som drar ned hela staden: vad marken mellan husen är, husens 
 | Gren | SHA | Vad |
 |---|---|---|
 | `vertical/t10-ytor-54` | `7a80e9b1` | Öppna ytor. **Inne i 54** |
-| `vertical/t10-vaggar-54` | `a01328c5992bb44684acf83e84a777f06c3584bb` | 54 punkt 6. **Levererad 09:20 till integr**, ligger ovanpå 54 (`b221cec`) |
+| `vertical/t10-vaggar-54` | `7ecffba981c78777ced3c0456818ed6068ee8b1e` | 54 punkt 6, med rättningarna efter första provkörningen. **Levererad 09:45 till integr**, ligger ovanpå 54 (`db0e2ee`) |
 | `vertical/t10-vastergatan-55` | `1b5218e64e51ccc044d82f35ba676c09b124ea81` | Gatan i väster till 55, med hela 54 och väggarna inslagna. Här ligger också kontrollerna i avsnitt 4 |
 
-Allt är incheckat. **Inget av väggarna eller gatan i väster är kompilerat, provkört, sett i spelet eller mätt.** Väggarna är räknade och ritade i Blender. Gatan i väster är bara skriven och läst.
+Allt är incheckat. **Väggarna är kompilerade och provkörda en gång: fem prov var röda och är rättade, men rättningen är inte kompilerad.** De är inte sedda i spelet och inte mätta. Gatan i väster är bara skriven och läst, och grenen saknar rättningarna ovan: slå in 54 i den först.
 
 ## 3. Vad som är kvar, i ordning
 
@@ -40,7 +40,7 @@ Allt är incheckat. **Inget av väggarna eller gatan i väster är kompilerat, p
 Godkänd som förslag av orkestratorn och av bild (den som dömer bilderna) 2026-12-30. Bilds ändringar är gjorda. Integr bygger den på användarens dator. Kvar är att rätta det som blir rött, och bilds dom i spelet.
 
 - **Vad:** fronter på tretton husväggar längs gatan `cinder_west_cross`, från (−213; 182) till (−45; 231), och nio fack på terrassmuren från (−111; 194) till (−33; 220): glasmästarnas rutor, en tom ram för tre pinade gesäller, ett vattensprutande odjur och en ljusstöparskylt. Alla terrassmurar har fått husens sten. Inga nya hinder.
-- **Tal i proven som är räknade för hand:** `RULES` för `cinder_west_cross` i `src/city/fronts/tests.rs`, 28 gavlar, 10 skyltar, 7 gallerier, + 4 i `window_candles/tests.rs`. Är bara talet fel: läs vad provet skriver ut, se efter att det är rimligt och ändra talet.
+- **Prov:** talen som räknades för hand (gavlar, skyltar, gallerier, kvällsljus, husens färg) var gröna i första körningen.
 - **Kameror** (`tp x höjd z yaw pitch`, bara den klättrande staden): `ner-014` = `-161.7 0.91 197.4 -109.7 3`, `ner-015` = `-110.1 0.91 209.9 -90 3`, `ner-016` = `-59.1 0.91 226.2 -113.2 3`. Muren klockan 12, 16, 20 och 23:30 och i regn. Den stora trappan på dagen och i regn.
 - **Det fäller:** glas som är ljusare än muren på natten, färger som hoppar vid 95 m, en ram som inte går att förstå som tom, eller en mur som är mörkare än förut. Stenens medelvärde är 0,0666 före och 0,0674 efter, räknat på bilderna.
 - **Fart:** högst 0,2 ms per plats. Spakar: `CATHEDRAL_NO_FRONTS=cinder_west_cross` och `CATHEDRAL_NO_FRONTS=dawn_bearer_wall`.
