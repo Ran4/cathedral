@@ -11,8 +11,9 @@ from scipy.spatial import cKDTree
 FURTHER_M, FURTHER = 10.0, 1.3
 # It is laid again if the ground lets them go about as straight as they did.
 ABOUT, ABOUT_M = 1.25, 3.0
-# An end of it that something has pushed aside is still the same end.
-PUSHED_M = 2.0
+# An end of it that something has pushed aside is still the same end. Where it met the middle of a
+# long link no node need be left, and then it is led to the nearest one in sight.
+PUSHED_M, SIGHT_M = 2.0, 8.0
 # Nobody chooses to stand as near a way as this (`exclusion_mask` in `bake_resident_places.py`). It
 # is looked for a little further off, or its corners would follow the edge of every place.
 PEOPLE_M, LOOK_M = 1.65, 1.85
@@ -96,7 +97,7 @@ def straight(points, clear):
     return way + [points[-1]] if points[-1] != way[-1] else way
 
 
-def keep_ways(old, nodes, edges, start, find, lay):
+def keep_ways(old, nodes, edges, start, find, lay, sees, log):
     """A link of the streets hangs on what one can see from its ends, so a barrel by a door can take
     one out where there is still room to walk. Lay such ways again, and return them, each by its
     length before and its corners. The next bake tries them first and lays them just so, and makes
@@ -104,37 +105,45 @@ def keep_ways(old, nodes, edges, start, find, lay):
 
     `edges()` are the links between `nodes`. `find(p, q, limit, way)` gives the corners of a way
     between two of them: `way`, if the ground still lets it be, or else a short one, or None if that
-    is over the limit. `lay(p, q, way)` adds it to both."""
+    is over the limit. `lay(p, q, way)` adds it to both, and `sees(a, b)` tells if one can go straight
+    from one place to another."""
     if not old:
         return []
-    kept = []
+    kept, lost = [], []
 
     def look():
         now = Links(nodes, edges())
         linked = sorted(now.reached(start))
-        tree = cKDTree([nodes[n] for n in linked])
-        # Where two ways cross, each can have a node in the same place.
-        for a, b in tree.query_pairs(1e-6):
-            now.add(linked[a], linked[b], 0.0)
-        return now, linked, tree
+        return now, linked, cKDTree([nodes[n] for n in linked])
 
     now, linked, tree = look()
 
     def node(point):
-        away, k = tree.query(point)
-        return linked[k] if away <= PUSHED_M else None
+        """How far it is to the end of a way that was here, and its nodes: where two ways cross, each
+        can have one in the same place."""
+        away, near = tree.query(point, k=min(24, len(linked)), distance_upper_bound=SIGHT_M)
+        near = sorted((round(float(d), 6), linked[k]) for d, k in zip(away, near) if k < len(linked))
+        shut = not sees(point, point)
+        for d, n in near:
+            if d == 0 or (d <= PUSHED_M if shut else sees(point, nodes[n])):
+                return d, [m for e, m in near if e == d and math.dist(nodes[m], nodes[n]) < 1e-6]
+        return 0.0, []
 
     def again(run, a, b, way=None):
         nonlocal now, linked, tree
-        p, q, round_m = node(a), node(b), max(run + FURTHER_M, run * FURTHER)
-        if p is None or q is None or p == q or now.between(p, q, round_m) <= round_m:
+        (from_a, ps), (from_b, qs) = node(a), node(b)
+        run += from_a + from_b
+        round_m = max(run + FURTHER_M, run * FURTHER)
+        if set(ps) & set(qs) or any(now.between(p, q, round_m) <= round_m for p in ps for q in qs):
             return
-        way = find(p, q, run * ABOUT + ABOUT_M, way)
-        if way:
-            lay(p, q, way)
-            # It can go over nodes that were there, and has some of its own.
-            now, linked, tree = look()
-            kept.append([run, *(list(map(float, corner)) for corner in way)])
+        way = find(ps[0], qs[0], run * ABOUT + ABOUT_M, way) if ps and qs else None
+        if not way:
+            lost.append((run, a, b))
+            return
+        lay(ps[0], qs[0], way)
+        # It can go over nodes that were there, and has some of its own.
+        now, linked, tree = look()
+        kept.append([run, *(list(map(float, corner)) for corner in way)])
 
     for run, *way in old.get("kept_ways", []):
         again(run, way[0], way[-1], way)
@@ -149,4 +158,7 @@ def keep_ways(old, nodes, edges, start, find, lay):
             rows.append((sum(math.dist(a, b) for a, b in zip(way, way[1:])), way[0], way[-1]))
     for row in sorted(rows):
         again(*row)
+    log(f"ways of before that were laid again: {len(kept)}, and lost: {len(lost)}")
+    for run, a, b in lost:
+        log("  lost: %.0f m from (%.1f, %.1f) to (%.1f, %.1f)" % (run, *a, *b))
     return kept

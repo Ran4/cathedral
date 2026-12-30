@@ -408,6 +408,7 @@ class Graph:
         self._kdt = None
         self.bare = None                # the ground before anything stands beside the doors
         self.people = None              # and how far each cell is from where somebody stood
+        self.roomy = None               # what of the ground has all the cells round it open
         self.led = {}                   # (leaf, street) -> the way round a thing that it had before
         self.leads = {}                 # and those of now
 
@@ -537,19 +538,25 @@ class Graph:
         if way and clear(way):
             return way
         shortest = self.surface.astar(a_cell, b_cell)
-        return self.off_the_people(a_cell, b_cell, length(shortest) * 1.25 + 3) or self.surface.string_pull(shortest)
+        if not shortest:
+            return None
+        return self.out_in_the_street(a_cell, b_cell, length(shortest) * 1.25 + 3) or self.surface.string_pull(shortest)
 
-    def off_the_people(self, a_cell, b_cell, limit):
-        """The corners of the shortest way that keeps off the places where people stand, or None if
-        that is over the limit."""
+    def out_in_the_street(self, a_cell, b_cell, limit):
+        """The corners of a short way that keeps off the places where people stand, or None if that is
+        over the limit. It is looked for a cell from the walls, or it would have a corner at every
+        step along one that is not straight in the grid."""
         grid, main = self.surface.grid, self.surface.main
         near = door_props.round_about(grid, [grid.world(*cell) for cell in (a_cell, b_cell)], 2.5)
         around = round(limit / CELL / 2)
         lo, hi = np.minimum(a_cell, b_cell) - around, np.maximum(a_cell, b_cell) + around
         lo, hi = np.maximum(lo, 0), np.minimum(hi, (grid.h - 1, grid.w - 1))
-        wide, close = (Surface(grid, main & (near | (self.people > far))) for far in (LOOK_M, PEOPLE_M))
-        path = wide._astar_window(a_cell, b_cell, lo[0], hi[0], lo[1], hi[1])
-        return close.string_pull(path) if path and length(path) <= limit else None
+        off, close = (self.people > far for far in (LOOK_M, PEOPLE_M))
+        for look, pull in (off & self.roomy, close), (off, close), (self.roomy, True):
+            path = Surface(grid, main & (near | look))._astar_window(a_cell, b_cell, lo[0], hi[0], lo[1], hi[1])
+            if path and length(path) <= limit:
+                return Surface(grid, main & (near | pull)).string_pull(path)
+        return None
 
 
 def length(cells):
@@ -817,6 +824,7 @@ def bake():
     graph = build_graph(plan, Surface(grid, streets))
     graph.surface = surface
     graph.bare, graph.people = bare, from_people(grid, main, old)
+    graph.roomy = ndimage.binary_erosion(main, np.ones((3, 3), bool))
     for way in old.get("leaf_ways", ()) if old else ():
         way = [grid.cell(*corner) for corner in way]
         graph.led[way[0], way[-1]] = way
@@ -895,6 +903,9 @@ def bake():
     forecourt = graph.attach_leaf(*FORECOURT_XZ)
 
     for ends in LINKS:
+        if not all(main[grid.cell(*end)] for end in ends):
+            log(f"a link left out, for something shuts an end of it: {ends}")
+            continue
         for end in ends:
             if grid.cell(*end) not in graph.node_at:
                 graph.attach_leaf(*end)
@@ -915,7 +926,7 @@ def bake():
                 return way
         a, b = (grid.cell(*end) for end in ends)
         # Out in the street if there is room, and not along the wall where people stand.
-        cells = graph.off_the_people(a, b, limit)
+        cells = graph.out_in_the_street(a, b, limit)
         if not cells:
             path = surface.astar(a, b)
             cells = surface.string_pull(path) if path and length(path) <= limit else ()
@@ -926,8 +937,8 @@ def bake():
             graph.connect_cells(grid.cell(*u), grid.cell(*v), 0.6)
 
     edges = lambda: ((a, b) for a in graph.adj for b in graph.adj[a])
-    kept_ways = keep_ways(old, graph.nodes, edges, forecourt, find, lay)
-    log(f"ways of before that were laid again: {len(kept_ways)}")
+    sees = lambda a, b: surface.segment_walkable(grid.cell(*a), grid.cell(*b))
+    kept_ways = keep_ways(old, graph.nodes, edges, forecourt, find, lay, sees, log)
 
     # self-check: every emitted edge must lie on walkable ground
     if "--check" in sys.argv:

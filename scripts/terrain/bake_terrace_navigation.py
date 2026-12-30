@@ -453,22 +453,30 @@ class Graph:
         self.nodes = [tuple(p) for p in doc["nodes"]]
         self.edges, self.spare = [], []
 
-    def lay(self, a, b, way, inner=()):
-        """Link two nodes along a way, with the inner nodes or spare ones on it."""
+    def lay(self, a, b, way, inner=(), join=False):
+        """Link two nodes along a way, with the inner nodes or spare ones on it. If it is to join the
+        others it takes the nodes that lie on it already."""
         inner, at = list(inner), a
+        here, known = {}, set()
+        if join:
+            known = {frozenset(edge[:2]) for edge in self.edges}
+            here = {self.nodes[n]: n for n in sorted({n for pair in known for n in pair}, reverse=True)}
         for k, (p, q) in enumerate(zip(way, way[1:])):
             steps = max(1, math.ceil((math.dist(p, q) - 1e-7) / LANE_M))
             for step in range(1, steps + 1):
                 n = b
                 if k + 2 < len(way) or step < steps:
                     point = tuple(round(u + (v - u) * step / steps, 8) for u, v in zip(p, q))
-                    if inner or self.spare:
+                    if point in here:
+                        n = here[point]
+                    elif inner or self.spare:
                         n = inner.pop(0) if inner else heapq.heappop(self.spare)
                         self.nodes[n] = point
                     else:
                         n = len(self.nodes)
                         self.nodes.append(point)
-                self.edges.append((at, n))
+                if n != at and frozenset((at, n)) not in known:
+                    self.edges.append((at, n))
                 at = n
         for n in inner:
             heapq.heappush(self.spare, n)
@@ -571,6 +579,7 @@ def mend(doc, graph, pinned, steps, surface, was):
 
     # Out in the street if there is room, and not along the wall where people stand.
     people = from_people(surface.grid, surface.main, was)
+    roomy = ndimage.binary_erosion(surface.main, np.ones((3, 3), bool))
 
     def find(p, q, limit, way):
         ends = [graph.nodes[n] for n in (p, q)]
@@ -579,14 +588,19 @@ def mend(doc, graph, pinned, steps, surface, was):
             if all(segment_exact(surface, u, v) for u, v in zip(way, way[1:])):
                 return way
         near = door_props.round_about(surface.grid, ends, 2.5)
-        wide, close = (Surface(surface.grid, surface.main & (near | (people > far))) for far in (LOOK_M, PEOPLE_M))
-        way = shortest(wide, *ends, limit)
-        if way:
-            return straight(way, lambda a, b: segment_exact(close, a, b))
+        off, close = (people > far for far in (LOOK_M, PEOPLE_M))
+        # A cell from the walls, or it would have a corner at every step along one that is not
+        # straight in the grid.
+        for look, pull in (off & roomy, close), (off, close), (roomy, True):
+            way = shortest(Surface(surface.grid, surface.main & (near | look)), *ends, limit)
+            if way:
+                ground = Surface(surface.grid, surface.main & (near | pull))
+                return straight(way, lambda a, b: segment_exact(ground, a, b))
         return shortest(surface, *ends, limit)
 
-    doc["kept_ways"] = keep_ways(was, graph.nodes, lambda: graph.edges, graph.start, find, graph.lay)
-    log(f"ways of before that were laid again: {len(doc['kept_ways'])}")
+    lay = lambda p, q, way: graph.lay(p, q, way, join=True)
+    sees = lambda a, b: segment_exact(surface, a, b)
+    doc["kept_ways"] = keep_ways(was, graph.nodes, lambda: graph.edges, graph.start, find, lay, sees, log)
 
     # A street node that nothing leads to any more is as spare as those between them.
     reached = Links(graph.nodes, graph.edges).reached(graph.start)
