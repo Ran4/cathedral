@@ -1050,7 +1050,7 @@ def rick(k, foot, u, d, high, r, legs=1.10, show=(-1, 1)):
         k.beam(s.at(u[0], floor + 0.07, b), s.at(u[1], floor + 0.07, b), 0.17, 0.18, wood, chip=0 if foot.afar else 0.015)
     y0, y1 = floor + 0.17, floor + 0.17 + high
     if foot.afar:
-        k.plain(k.oak, s.frame(), (u[0] + 0.05, u[1] - 0.05), (y0, y1), d, RAW_BARK * 0.85, spread=0)
+        k.plain(k.oak, s.frame(), (u[0] + 0.05, u[1] - 0.05), (y0, y1), d, RAW_BARK * 0.62, spread=0)
     else:
         k.plain(k.oak, s.frame(), (u[0] + 0.12, u[1] - 0.12), (y0, y1), (d[0] + 0.12, d[1] - 0.12), RAW_BARK * 0.30, skip="d", spread=0)
         for b, way in ((d[1] - 0.08, 1), (d[0] + 0.08, -1)):
@@ -1137,7 +1137,7 @@ def agreement(k, foot, f, n, r):
         # The first is grey, and the last is as good as new.
         t = i / max(n - 1, 1)
         g = f.on(r.uniform(-0.02, 0.02), -0.205 * (i + 1), 0.0, roll=r.uniform(-4, 4))
-        k.plain(k.oak, g, (-0.20, 0.20), (0.0, 0.185), (0.0, 0.022), GREY * (1 - t) * 1.2 + SPLIT * t * 1.05, spread=0.03, skip="b")
+        k.plain(k.oak, g, (-0.20, 0.20), (0.0, 0.185), (0.0, 0.022), GREY * (1 - t) * 1.2 + SPLIT * t * 1.05, spread=0.03)
         for j in range(3):
             k.plain(k.cloth, g, (-0.15, 0.15 - 0.07 * ((i + j) % 3)), (0.135 - 0.045 * j, 0.148 - 0.045 * j), (0.0, 0.024), vec(0.13, 0.12, 0.13), skip="lrudb", spread=0)
         k.tint(k.dark, wares.colour(RUDDLE), 0.0)
@@ -1447,7 +1447,7 @@ def barrow_house(k, foot, r):
     foot.stops(k, s, (u[0] - 0.42, u[1] + 0.35), (d[0] - 0.42, d[1] + 0.42), 3.1)
     for e in d:
         k.beam(s.at(u[0], foot.under_side(s, u[0], e) - 0.2, e), s.at(u[0], eaves + 0.05, e), 0.13, 0.13, wood * 0.8, up=s.out, chip=0, ends=False)
-    k.beam(s.at(u[0], eaves + 0.05, d[0] - 0.1), s.at(u[0], eaves + 0.05, d[1] + 0.1), 0.12, 0.14, wood * 0.8, chip=0)
+    k.beam(s.at(u[0], eaves + 0.02, d[0] + 0.06), s.at(u[0], eaves + 0.02, d[1] - 0.06), 0.12, 0.14, wood * 0.8, chip=0)
     for way in (-1, 1):
         k.beam(s.at(u[0], eaves + 0.08, mid + way * 1.3), s.at(u[0], top - 0.10, mid), 0.10, 0.12, wood * 0.8, up=s.along, chip=0, ends=False)
     # The barrow, with its shafts towards the street.
