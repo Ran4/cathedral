@@ -272,3 +272,46 @@ fn from_afar_it_is_the_same_wall_in_few_faces() {
     assert!((150_000..=340_000).contains(&near), "{near}");
     assert!((4_000..=14_000).contains(&plain), "{plain}");
 }
+
+/// From far away most pieces are one mesh, with all their faces, and as light as they were.
+#[test]
+fn from_afar_the_stone_of_a_piece_is_one_mesh() {
+    // The tint of each kind times its picture on average.
+    let light = |batch: &Batch| {
+        let tint = match batch.name {
+            "~wall" => 0.248,
+            "~cut" => 0.308,
+            "~stone" => 0.0287,
+            "~dark" => 0.070,
+            _ => 0.0,
+        };
+        let green = batch.mesh.colors.iter().map(|colour| colour[1]);
+        green.sum::<f32>() * tint
+    };
+    let [mut before, mut after] = [0; 2];
+    for (_, mut part) in parts(true) {
+        let counts = [false, true].map(|afar| faces(&part, afar));
+        let lit: f32 = part.batches.iter().map(light).sum();
+        before += part.batches.len();
+        part.batches = in_one_stone(std::mem::take(&mut part.batches));
+        after += part.batches.len();
+        assert_eq!([false, true].map(|afar| faces(&part, afar)), counts);
+        let now: f32 = part.batches.iter().map(light).sum();
+        assert!(
+            (now / lit - 1.0).abs() < 0.01,
+            "{}: {lit} {now}",
+            part.house
+        );
+        for batch in &part.batches {
+            let gone = ["~cut", "~stone", "~dark"].contains(&batch.name);
+            assert!(!gone, "{}: {}", part.house, batch.name);
+            let mesh = &batch.mesh;
+            let count = mesh.positions.len();
+            let others = [mesh.normals.len(), mesh.uvs.len(), mesh.colors.len()];
+            assert!(others == [count; 3] && batch.tangents.len() == count);
+            assert!(mesh.indices.iter().all(|k| (*k as usize) < count));
+        }
+    }
+    println!("meshes={before} and {after}");
+    assert!(after + 130 < before, "{before} {after}");
+}

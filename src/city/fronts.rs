@@ -25,7 +25,7 @@ pub(super) use works::{Lit, add_solids, floors, light_up, prism, stand};
 
 use super::{
     Building, Chamber, CityMaterials, CityPlan, FacadeOpening, MeshData, OPENING_DEPTH,
-    OpeningKind, ROOM_DEPTH, add_pane,
+    OpeningKind, ROOM_DEPTH, add_pane, afar,
     foundations::{FLOORS, TERRACED, column},
     gator::Look,
     pack::{self, Batch, Front, Fronts, Kind},
@@ -539,6 +539,10 @@ const SIGNLESS: [&str; 1] = ["omb_f0010"];
 const SQUARE_M: f32 = 8.0;
 /// Small things are gone where the haze has them.
 const FAR_M: Range<f32> = 190.0..220.0;
+/// What stands at the foot of the wall of the city is gone from here on. A shed of three metres is five points high
+/// there, on a screen of 1080.
+const WALL_GONE_M: f32 = 450.0;
+const BY_THE_WALL: &str = "wall_";
 /// The meshes of a stretch count from this high over the floors of its houses.
 const HALFWAY_M: f32 = 5.0;
 /// The brow of a gable and its tiles go this far out over its wall (`scripts/tally/fronts.py`).
@@ -1166,10 +1170,10 @@ struct Length {
 
 /// From where to where one sees a mesh of a street whose simple form takes over at a distance. It does so
 /// at once: changing dot by dot, a whole street looked like a net to one who stood still there, and the
-/// sky came through wherever one of the two forms had no face.
-fn range(material: &str, simple: bool, change: f32) -> Option<VisibilityRange> {
+/// sky came through wherever one of the two forms had no face. The simple form is seen up to `gone`.
+fn range(material: &str, simple: bool, change: f32, gone: f32) -> Option<VisibilityRange> {
     let never = 0.0..0.0;
-    let always = f32::MAX..f32::MAX;
+    let always = gone..gone;
     let change = (change > 0.0).then_some(change..change);
     let [start_margin, end_margin] = match (simple, change) {
         (true, change) => [change?, always],
@@ -1230,6 +1234,11 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         *sum += front.middle.extend(lift(front) + HALFWAY_M).xzy();
         *count += 1.0;
     }
+    let gone = if street.file.starts_with(BY_THE_WALL) {
+        WALL_GONE_M
+    } else {
+        f32::MAX
+    };
     let mut lengths = BTreeMap::<_, Length>::new();
     for front in fronts {
         if front.cities & city(front.house, trial) == 0 {
@@ -1260,6 +1269,11 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
                 "stone" => look.stone,
                 _ => [1.0; 3],
             };
+            // From far away the oak does for what is dark.
+            let (name, dye) = match afar::dyed(name, "oak") {
+                Some(dye) if simple => ("oak", dye),
+                _ => (name, dye),
+            };
             let length = lengths
                 .entry((front.stretch, simple, name))
                 .or_insert_with(|| Length {
@@ -1267,7 +1281,7 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
                     material: name,
                     mesh: MeshData::default(),
                     tangents: Vec::new(),
-                    range: range(name, simple, change),
+                    range: range(name, simple, change, gone),
                 });
             let all = &mut length.mesh;
             let first = all.positions.len() as u32;
