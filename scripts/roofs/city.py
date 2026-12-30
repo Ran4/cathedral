@@ -23,19 +23,26 @@ for who, home in json.loads((ROOT / "assets/world/homes.json").read_text())["hom
     LIVE.setdefault(home["building"], []).append(TRADE.get(who, ""))
 
 
+# The close of the small church in the north east is told by two houses across the way as well.
+TOLD = "parish_close"
+
+
 def fronts():
     """The walls with fronts, by house: the tables of scripts/tally, which say nothing else that is needed here. Those of a branch
-    that is on its way go in as well, by their files in ROOFS_STREETS."""
+    that is on its way go in as well, by their files in ROOFS_STREETS. What stands along the foot of the wall of the city is only told by a
+    house across the lane, which the city builds as ever."""
     walls = {}
     for source in (ROOT / "scripts/tally/streets.py", *map(Path, filter(None, os.environ.get("ROOFS_STREETS", "").split(":")))):
         stand_in, known = types.ModuleType("fronts"), {}
-        stand_in.Street = lambda name, middle, walls, **more: types.SimpleNamespace(name=name, walls=walls)
+        stand_in.Street = lambda name, middle, walls, *_, **more: types.SimpleNamespace(name=name, walls={} if name.startswith("wall_") else walls)
         kept, sys.modules["fronts"] = sys.modules.get("fronts"), stand_in
         exec(compile(source.read_text(), str(source), "exec"), known)
         sys.modules.pop("fronts")
         if kept:
             sys.modules["fronts"] = kept
         for street in known["STREETS"].values():
+            if street.name == TOLD:
+                continue
             for house, edge in street.walls.items():
                 walls.setdefault(house.split("/")[0], set()).add(edge)
     return walls
@@ -45,6 +52,11 @@ FRONTS = fronts()
 # The others with a name in a pack are all built by somebody else.
 OWN = set()
 for f in (ROOT / "assets/places").glob("*.bin"):
+    if f.name.startswith("wall_"):
+        # Told by a house, but not built on it.
+        continue
+    if f.stem == TOLD:
+        continue
     data = f.read_bytes()
     OWN |= {i for i in HOUSES if i.encode() in data and i not in FRONTS}
 MIDDLE = {i: np.mean(b["polygon"], 0) for i, b in HOUSES.items()}
