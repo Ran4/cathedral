@@ -64,7 +64,7 @@ mf-kiln-torkskjul	333.9	0.9	-84.23	-79.9	-3.6	13 regn	wall_kiln	krus och pannor 
 mf-muster-kvN09	315.63	0.9	-157.39	-29.1	-0.5	13 avgör natt	wall_muster	övningsplatsen från gatan
 mf-muster-krokar	333.51	0.9	-183.54	-87.1	4.2	13 regn	wall_muster	de tre tomma krokarna med ljusa avtryck och kritstreck
 mf-muster-planen	321.28	0.9	-154.67	-35.7	-2.0	13	wall_muster	pålarna framför tanners tavlor
-mf-sleeper-trappaC	312.42	0.9	-288.39	-43.7	3.2	13	wall_sleeper	trappan i norr
+mf-sleeper-trappaC	321.0	0.9	-318.0	-120.0	12.0	13	wall_sleeper	trappan i norr
 mf-sleeper-sovplats	325.55	0.9	-305.69	-95.7	-9.8	13 regn	wall_sleeper	den tomma sovplatsen under trappan
 mf-fire-kvO01	283.73	0.9	-427.14	89.5	1.6	15 kväll	wall_fire	brandskjulet och linan över gatan
 mf-fire-stegar	260.28	0.9	-432.3	142.7	1.4	15 regn	wall_fire	stegar, krokar och hinkar, en krok utan hink
@@ -154,3 +154,45 @@ cut-syd	-212.9	0.91	97.1	180	3	folk	the_cut	någon närmare än 30 m i två av t
 cut-mitt	-212.9	0.91	150	180	3	folk	the_cut	någon närmare än 30 m i två av tre bilder
 cut-bodarna-1	-212.9	0.91	112	150	3	folk	the_cut	gruppen vid boden, z 110 till 125
 cut-bodarna-2	-212.9	0.91	162	150	3	folk	the_cut	gruppen vid boden, z 160 till 175
+mur-grans-torn-nara	464	22	-60	90	-3	muren	stadsmuren	som i 54: tornen har den riktiga formen, 118 m
+mur-grans-torn-hall	474	22	-60	90	-3	muren	stadsmuren	som i 54: tornen har den enkla formen, muren den riktiga
+mur-grans-mur-nara	496	22	-60	90	-3	muren avgör	stadsmuren	som i 54: muren mitt i bilden har den riktiga formen, sidorna den enkla
+mur-grans-mur-hall	512	22	-60	90	-3	muren avgör	stadsmuren	som i 54: allt är den enkla formen
+mur-luft	318	31	-20	-40	-14	muren	stadsmuren	som i 54: längs gången och tinnarna
+hall-ute-syd-145	-500.5	22	-20	-90	-3	muren avgör	stadsmuren	utifrån på 145 m: mitten riktig, sidorna och tornen enkla. Skarven får inte synas
+hall-ute-syd-175	-531	22	-20	-90	-3	muren	stadsmuren	utifrån på 175 m: allt är enkelt
+hall-ute-vast-145	120	22	485	0	-3	muren	stadsmuren	utifrån på 145 m: mitten riktig, sidorna och tornen enkla. Skarven får inte synas
+hall-ute-vast-175	120	22	515	0	-3	muren	stadsmuren	utifrån på 175 m: allt är enkelt
+hall-ute-ost-145	60	22	-614	180	-3	muren	stadsmuren	utifrån på 145 m: mitten riktig, sidorna och tornen enkla. Skarven får inte synas
+hall-ute-ost-175	60	22	-644	180	-3	muren	stadsmuren	utifrån på 175 m: allt är enkelt
+hall-inne-norr-145	204.5	22	-20	-90	-3	muren avgör	stadsmuren	inifrån på 145 m, över taken: mitten riktig, sidorna och tornen enkla
+hall-inne-norr-175	174.5	22	-20	-90	-3	muren	stadsmuren	inifrån på 175 m, över taken: allt är enkelt
+hall-inne-ost-145	60	22	-322	0	-3	muren	stadsmuren	inifrån på 145 m, över taken: mitten riktig, sidorna och tornen enkla
+hall-inne-ost-175	60	22	-292	0	-3	muren	stadsmuren	inifrån på 175 m, över taken: allt är enkelt
+hall-inne-syd-145	-210.5	22	-60	90	-3	muren	stadsmuren	inifrån på 145 m, över taken: mitten riktig, sidorna och tornen enkla
+hall-inne-syd-175	-180.5	22	-60	90	-3	muren	stadsmuren	inifrån på 175 m, över taken: allt är enkelt
+hall-inne-vast-145	120	22	194.5	180	-3	muren	stadsmuren	inifrån på 145 m, över taken: mitten riktig, sidorna och tornen enkla
+hall-inne-vast-175	120	22	164.5	180	-3	muren	stadsmuren	inifrån på 175 m, över taken: allt är enkelt
+hall-langs-norr	332.5	0.91	8.9	-14	4	muren avgör	stadsmuren	från ringgatan längs muren: från 156 m är den enkel
+hall-langs-ost	100.6	0.91	-445.8	76	4	muren	stadsmuren	från ringgatan längs muren
+hall-langs-syd	-336	0.91	-58.3	166	4	muren	stadsmuren	från ringgatan längs muren
+hall-langs-vast	126.4	0.91	331.6	98	4	muren	stadsmuren	från ringgatan längs muren
+hall-torn-syd	-46	55.35	72	90	-10	muren avgör	från tornen	samma läge som him-torn-vast-dag: södra muren på 310 m, med det som står vid dess fot
+hall-torn-sydost	-46	55.35	72	27	-7	muren	från tornen	hörnet i sydost, mer än 450 m bort: murens fot är tom. Får inte se kal ut
+hall-torn-vast	-34	56	84	180	-12	muren	från tornen	västra muren på 255 m
+hall-torn-norr	80	45	-60	-90	-10	muren	från tornen	norra muren på 265 m
+hall-torn-ost	80	45	-60	0	-8	muren	från tornen	östra muren på 400 m
+hall-450-nara	86	45	-20	0	-6	muren	wall_rakers	strax innan 450 m: rakarnas gård syns, enkel
+hall-450-bort	86	45	-4	0	-6	muren	wall_rakers	strax efter 450 m: den är borta. Ingen ska märka det
+hall-harne-92	22.3	0.91	-373.2	-167.3	4	gator avgör	harne_road	92 m från mitten, riktig form: Harne Road mot väster
+hall-harne-98	21	0.91	-379	-167.3	4	gator avgör	harne_road	98 m från mitten, enkel form: samma bild
+hall-cut-92	-213.5	0.91	235.1	-0.6	4	gator avgör	cut_to_shambles	92 m från mitten, riktig form: The Cut vid Shambles
+hall-cut-98	-213.5	0.91	241.1	-0.6	4	gator avgör	cut_to_shambles	98 m från mitten, enkel form: samma bild
+hall-bron-97	-213.3	0.91	151.4	-175.3	4	gator	cut_to_chain_bridge	97 m från mitten, riktig form: The Cut mot Chain Bridge
+hall-bron-103	-213.8	0.91	145.4	-175.3	4	gator	cut_to_chain_bridge	103 m från mitten, enkel form: samma bild
+hall-slussen-92	-216	0.91	-248	-5.2	4	gator	cut_to_old_sluice	92 m från mitten, riktig form: The Cut mot Old Sluice
+hall-slussen-98	-216	0.91	-242	-5.2	4	gator	cut_to_old_sluice	98 m från mitten, enkel form: samma bild
+hall-fabric-87	215.1	0.91	101.6	-87.3	4	gator	fabric_way	87 m från mitten, riktig form: Fabric Way mot Stone Gate
+hall-fabric-93	209.1	0.91	101.9	-87.3	4	gator	fabric_way	93 m från mitten, enkel form: samma bild
+hall-kyrkan-101	141.2	0.91	-289.3	-112.1	2	gator	parish_close	101 m från mitten, riktig form: kyrkans gård med grinden
+hall-kyrkan-113	131.3	0.91	-295.7	-112.1	2	gator	parish_close	113 m från mitten, enkel form: samma bild

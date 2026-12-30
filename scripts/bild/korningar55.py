@@ -9,6 +9,8 @@
 
 Kolumnerna är desamma som i `korningar.tsv`. En kamera hör till en eller flera grupper, och gruppen säger ljuset:
 0930, 13, 15, 1736 (då solen når just den väggen), kväll, natt, regn, byte och folk. `avgör` tas i båda städerna.
+`muren` (stadsmuren på håll och från tornen) och `gator` (gator från 54 på var sida om bytet till enkel form) tas klockan 13.
+`muren` tas en gång till med `CATHEDRAL_FINE_EVERYWHERE=1`, som visar murens riktiga form hur långt bort den än är.
 """
 import csv
 import sys
@@ -24,8 +26,8 @@ def rows(name):
         return list(csv.DictReader(file, delimiter="\t"))
 
 
-def shots(cameras):
-    return [f"tp {c['x']} {c['y']} {c['z']} {c['yaw']} {c['pitch']}; sleep 1.5; shot {c['namn']}" for c in cameras]
+def shots(cameras, end=""):
+    return [f"tp {c['x']} {c['y']} {c['z']} {c['yaw']} {c['pitch']}; sleep 1.5; shot {c['namn']}{end}" for c in cameras]
 
 
 def leap(hours):
@@ -39,9 +41,9 @@ def main():
     of = lambda *groups: [c for c in cameras if set(groups) <= set(c["grupper"].split())]
     made = []
 
-    def run(job, name, city, office, folk, words, limit=1200):
+    def run(job, name, city, office, folk, words, limit=1200, day=3, lever=""):
         text = "; ".join(["wait-online", *words, "quit"])
-        made.append((job, name, city, limit, office, 3, f"CATHEDRAL_EXTRA_NPCS={folk} CATHEDRAL_DRIVE_RES=1920x1080", text))
+        made.append((job, name, city, limit, office, day, f"CATHEDRAL_EXTRA_NPCS={folk} CATHEDRAL_DRIVE_RES=1920x1080{lever}", text))
 
     run("55-a-ringen", "ringen-dag-1000", "terraces", "high_wick", 1000, ["weather clear", "sleep-sim 10", *shots(of("ringen"))])
     for city, word in (("terraces", "klattrande"), ("level", "platt")):
@@ -66,6 +68,13 @@ def main():
     run("55-d-byte", "byte-pa-hall", "terraces", "high_wick", 0, ["weather clear", "sleep-sim 10", *shots(of("byte"))], 900)
     cut = [[s + f"-{i}" for s in shots(of("folk"))] for i in (1, 2, 3)]
     run("55-e-folk", "cut-1000", "terraces", "dayspring", 1000, ["weather clear", f"sleep-sim {3 * HOUR:.0f}", *cut[0], "sleep-sim 63", *cut[1], "sleep-sim 63", *cut[2]], 1800)
+
+    # Den enkla formen på håll. Dag 2 klockan 13, som bilderna av muren i 54, så att de går att lägga bredvid.
+    noon = ["weather clear", *leap(6.0)]
+    run("55-g-hall", "hall-muren-klattrande", "terraces", "dayspring", 0, noon + shots(of("muren")), day=2)
+    run("55-g-hall", "hall-muren-fin-klattrande", "terraces", "dayspring", 0, noon + shots(of("muren"), "-fin"), day=2, lever=" CATHEDRAL_FINE_EVERYWHERE=1")
+    run("55-g-hall", "hall-gator-klattrande", "terraces", "dayspring", 0, noon + shots(of("gator")), day=2)
+    run("55-g-hall", "hall-platt", "level", "dayspring", 0, noon + shots(of("muren", "avgör") + of("gator", "avgör")), day=2)
 
     # Diset: som det är, med `CATHEDRAL_FAIR_HAZE=1.25` och med det gamla (`CATHEDRAL_DARK_HAZE`), efter varandra. Raderna är de i
     # `scripts/integr/indata/55/dis-korningar.tsv`; det som dömer ljusa hus och tak på håll kommer först, och den platta staden allra först.

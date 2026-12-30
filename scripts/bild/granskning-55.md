@@ -1,14 +1,12 @@
 # Granskning av formerna i bygge 55
 
-Status 2026-12-30, 18:55. **Formen är godkänd för alla platser, alla tio sträckor emellan och alla tolv fronter.** De får packas slutligt när rättelserna i
-tabellerna är gjorda; de behöver inte visas igen före packningen. **Sista ordet sägs i spelet**, för inget här är sett där.
-
-**Rättelser som ska in före packningen:** dyngan, sovplatsens kalk och den svarta rännan över valvet där, hålet i den stora skärvhögen vid ugnen,
-och de slutliga ändringarna av riset, nässlorna och fronternas enkla form, som deras ägare redan har. **Väntar på nya bilder:** murtrappan vid Stone Gate på håll.
+Status 2026-12-30, 19:10. **Allt är godkänt till formen, nära och på håll:** alla platser, alla tio sträckor emellan och alla tolv fronter. Rättelserna i tabellerna är
+gjorda och packade: norr och öster i `b8066883`, söder och väster i `0b48a31d`, fronterna i `946072a1`. **Sista ordet sägs i spelet**, för inget här är sett där.
 
 **Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Hela norr och öster och flera av sträckorna
-också i den platta staden, med samma dom; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg.
-**Vad jag inte har sett:** något i spelet, och natt och regn. Fronternas enkla form har jag bara sett i `fort.py`. Kvällens bilder visar himlens ljus klockan 19.30, utan lyktor och utan ljus i fönstren.
+också i den platta staden, med samma dom; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg. De slutliga formerna i norr och öster och
+fronternas har jag ritat om nära och på håll med nattens kameror i `fort.py`; de i söder har jag bara sett på ägarens tre bilder.
+**Vad jag inte har sett:** något i spelet, och natt och regn. Kvällens bilder visar himlens ljus klockan 19.30, utan lyktor och utan ljus i fönstren.
 
 **Provat i en egen kopia** med snabbritaren, sedan återställt: det som är märkt *provat*. Övriga förslag är inte provade.
 
@@ -24,13 +22,13 @@ rättelserna. **Nej** = ändra det som står och visa igen.
 | `wall_muster`, övningsplatsen | **ja till formen** | De tre tomma krokarna läses direkt. Före packningen: dämpa pålarnas färger, för de ser ut som plast. Blanda in omkring en tredjedel av varje färgs egen gråton och ta ner ljuset till 0,75. Orange blir rost, blått blir vejde. Den vita får vara |
 | `wall_masons`, murarna | **ja till formen** | Tre storlekar var för sig, med gång emellan, och marken framför den gamla lagningen är tom. I den klättrande staden ligger de delvis på kullerstenen. Det får de: räknat är det omkring 3 m fritt till vägens mitt |
 | `wall_wheels`, hjulmakaren | **ja till formen** | Hjulen står framför skjulet, och det röda och det blåa syns från gatan |
-| `wall_kiln`, ugnen | **ja, med en ändring** | Båda skärvhögarna sticker nu upp över stenmuren i båda städerna, och kupolens rutor är lugna (`ddcb0d5c`). Kvar: ett svart hål i toppen på den stora högen |
+| `wall_kiln`, ugnen | **ja till formen** | Båda skärvhögarna sticker nu upp över stenmuren i båda städerna, och kupolens rutor är lugna (`ddcb0d5c`). Toppen på den stora högen är hel |
 | `wall_leases`, lott 1 och 2 | **ja till formen** | Litet: varje härva är bredast upptill och ser ut som en vimpel. Vänd på det, smalast vid linan och bredast nertill. Gäller `wall_yarn` också |
 | `wall_low_leases`, lott 3 och 4 | **ja till formen** | 110 nässlor, 1,0–1,6 m, tätast vid stängslet (`nasslorna.patch`). Lotten ser övergiven ut från gatan och från hörnet. Från kv-O-07 skymmer grannens plank, och det får det |
-| `wall_stone_gate`, trappan | nära: **ja till formen**. På håll: visa igen | Räckena är inte svarta längre, och avsatsen möter murgången i båda städerna. På håll, se "Den enkla formen" |
-| `wall_sleeper`, sovplatsen | **ja, med en ändring** | Snöret och rummet syns. Men kalken är ljusare än muren i sol, så från gränden ser den ut som en vit dörr. Halva ljuset, lite varmare, och sotad över eldstaden |
+| `wall_stone_gate`, trappan | **ja till formen** | Räckena är inte svarta längre, och avsatsen möter murgången i båda städerna. På håll ligger avsats, räcke och steg på samma ställe, och träet är lika mörkt mot muren |
+| `wall_sleeper`, sovplatsen | **ja till formen** | *Gjort.* Snöret och rummet syns. Kalken var ljusare än muren i sol, så från gränden ser den ut som en vit dörr. Halva ljuset, lite varmare, och sotad över eldstaden |
 | `wall_fire`, brandskjulet | **ja till formen** | Stegar, hakar och en hink på varje krok. Litet: hinkarna är rosa, gör dem läderbruna |
-| `wall_rakers`, gaturensarna | **ja, med en ändring** | Slam och aska läses rätt, och facken syns från gatan. Dyngan är gul och spetsig och läses som sand: mörkbrun, 0,9 m hög i stället för 1,35, med rund topp och ljusa halmstrån i ytan |
+| `wall_rakers`, gaturensarna | **ja till formen** | Slam och aska läses rätt, och facken syns från gatan. Dyngan är gjord mörkbrun och rund (`b8066883`). Den var gul och spetsig: mörkbrun, 0,9 m hög i stället för 1,35, med rund topp och ljusa halmstrån i ytan |
 | `wall_bakers`, riset | **ja till formen** | Bakdukarna är rätta. Riset, se "Knippena av ris" |
 
 ## Söder och väster
@@ -91,7 +89,8 @@ nära (först på 117 m), men veden i `wall_alley` från 63 (rättat efter tråd
 | Plank på strö | 0,8 | Gavlarna lika ljusa som långsidan |
 
 **Norr på 100 m, ur `ddcb0d5c`:** `masons`, `wheels` och `muster` **ja**: siluett, tak (0,90–1,29 av den riktigas ljus) och stolpar stämmer i båda städerna; skjulens brädsidor är 1,2–2,2 gånger för ljusa, ta dem till
-omkring 0,6. `kiln` **ja** när stenmuren är omkring 1,75 gånger ljusare (0,57 nu); den svarta lådan under taket får hyllans bruna ton. Trappan vid `stone_gate` är hel men 0,48–0,59 av ljuset: **visa igen**.
+omkring 0,6. `kiln` **ja** när stenmuren är omkring 1,75 gånger ljusare (0,57 nu); den svarta lådan under taket får hyllans bruna ton. Trappan vid `stone_gate` var 0,48–0,59 av ljuset. **Allt det här är rättat i `b8066883`, och trappan har fått ja.**
+Alla 13 är ritade om nära och på håll. Kvar och litet: de gröna och blåa dörrarna i stängslet på lott 2 (`wall_leases`) är bruna på håll. Titta på dem vid bytet på 95 m; packa inte om bara för det.
 
 **Rättat av ägarna i `4a3e05a` och `68bc8117`,** men de nya är inte mätta. **Nytt på bladen från norr** (`7-langt-hall.jpg`), att rätta: garnet blir sju breda flaggor i andra färger än de riktiga (samma färger, en smal remsa per grupp av härvor); bönstörarna
 blir svarta taggar (en ljus stång på två stolpar räcker); skjulens tak blir omkring dubbelt så ljusa och stolparna försvinner (halva tonen, och behåll de två yttersta stolparna); murtrappans steg blir svarta och ljusa ränder
@@ -120,8 +119,8 @@ tavlor syns bara nära då, och det får de. Ruskan vid krogen är mörk mot mö
 varken fönster eller lyktor. I spelet kan fem hus få ljus i fönstren (6, 4, 7, 9 och 10), så de har alla fått en kvällsbild i kameralistan.
 
 **På håll** är siluetten rätt för alla, men fem hade fel färg och skulle ha hoppat vid 95 m: 12 (gavlarna röda i stället för vita, säcken nästan svart), 11 (säckarna i bommen nästan svarta, säcken i luckan för ljus),
-6 (gavelns murgröna borta), 9 (burspråket dubbelt för ljust) och 1 (hinkarna en stor mörk låda). `rattelser-55/enkel-form-fronterna.patch` rättar dem; 9 och säcken i 11 är då inom 8 % av den riktiga i samma bild. Raderna från andra gator är
-oförändrade, siffra för siffra (`harne_road`, `cinder_row`, `needle` jämförda). Kvar och litet: den röda biten av markisen på 1 är vit på håll.
+6 (gavelns murgröna borta), 9 (burspråket dubbelt för ljust) och 1 (hinkarna en stor mörk låda). **Rättat och packat i `946072a1`, och ja** efter att alla tolv ritats om: också pannväggen på 2 har sina färgfält, och vedgalleriet på 3 är mörkt med stolpar. Raderna från andra gator är
+oförändrade, siffra för siffra (`harne_road`, `cinder_row`, `needle`, `fabric_way`, `river_cartway` jämförda). Kvar och litet: den röda biten av markisen på 1 är vit på håll.
 
 | Hus | Dom | Ändra före packningen |
 |---|---|---|
@@ -154,8 +153,8 @@ Form, siluett, läge, vad som skymmer vad, om gatan blir smalare, om platsen gå
 
 ## Kamerorna till natten
 
-`indata/kameror-55.tsv` har 155 lägen, och `korningar55.py` gör dem och disets lista till 27 körningar med 471 bilder i `indata/korningar-55.tsv`. Räknat är drygt en
-och en halv timme tillsammans, och därtill 27 starter av spelet. Det är inte provkört.
+`indata/kameror-55.tsv` har 197 lägen, och `korningar55.py` gör dem och disets lista till 31 körningar med 553 bilder i `indata/korningar-55.tsv`. Räknat är omkring
+en timme och 40 minuter tillsammans, och därtill 31 starter av spelet. Det är inte provkört.
 
 | Jobb | Bilder | Vad |
 |---|---:|---|
@@ -164,11 +163,32 @@ och en halv timme tillsammans, och därtill 27 starter av spelet. Det är inte p
 | `55-c-ljus` | 161 | de 18 som alltid tas, och kväll, natt och regn |
 | `55-d-byte` | 16 | åtta platser på 97 och 93 m. Bilderna i ett par ska se lika ut |
 | `55-e-folk` | 12 | The Cut klockan 10, 10:30 och 11. Någon ska stå närmare än 30 m i två av tre |
+| `55-g-hall` | 82 | den enkla formen på håll: stadsmuren, gator från 54 och utsikten från tornen. Se nedan |
 | `55-f-dis` | 118 | diset, med och utan spakarna. Se nedan |
 
-- **Räcker inte natten:** ta `a`, `b` och `c` i den klättrande staden först, och de sex första i `f` (omkring 6 minuter och sex starter). De räcker för att välja disets styrka på dagen.
-- **Kontrollerat:** ingen kamera står i ett hus, utanför muren eller i ett hinder, räknat på formen i `fff30df` och `a865dbd`. Flyttas en plats, flytta kameran.
+- **Räcker inte natten:** ta `a`, `b` och `c` i den klättrande staden först, de tre klättrande i `g`, och de sex första i `f` (omkring 6 minuter och sex starter). De räcker för att välja disets styrka på dagen.
+- **Kontrollerat:** ingen kamera i gatuhöjd står i ett hus eller i ett hinder, och ingen har ett hus tätt framför sig, räknat på planen och på formen i `fff30df` och `a865dbd`. De nya på 22 m och högre är bara räknade mot planen. Flyttas en plats, flytta kameran.
 - **Flyttade efter fronternas rättelser:** `mitt-kiln-k3`, `mitt-river_gates-t1` och `mitt-loads-l3`. Nya: `mitt-sacks-sn4` och `mitt-bark-bn`.
+
+### Den enkla formen på håll
+
+Hopslagningen (`665764f9`) ritar det som är långt bort i färre nät, och det rör också former som fick ja i 54. Gatornas mörka ytor ligger i ekens nät, stadsmurens sten i ett enda nät med
+omräknade färger, och det som står vid murens fot försvinner helt på 450 m. Bara i spelet ser man om färgerna stämmer.
+
+**Muren byter form på 156 m från mitten av varje bit, tornen redan på 120 m.** På 100 till 150 m är alltså muren den riktiga och tornen den enkla. Därför är de flesta lägena på 145 m: mitten
+av bilden är då riktig, och sidorna och tornen enkla, i samma bild. På 175 m är allt enkelt.
+
+| Körning | Bilder | Så döms den |
+|---|---:|---|
+| `hall-muren-klattrande` | 30 | utifrån och inifrån på alla fyra sidor, längs muren från ringgatan, och från tornen. **Nej** om man ser var en bit slutar och nästa börjar, eller om tornen har en annan ton än muren |
+| `hall-muren-fin-klattrande` | 30 | samma lägen med `CATHEDRAL_FINE_EVERYWHERE=1`: muren har sin riktiga form överallt, och namnen slutar på `-fin`. Lägg paren bredvid varandra. Raden `[afar] CATHEDRAL_FINE_EVERYWHERE` ska stå i loggen. Spaken ändrar också annat på håll, men inte gatornas fronter |
+| `hall-gator-klattrande` | 12 | sex gator från 54, ett par var: tre meter före och tre meter efter bytet. Bilderna i ett par ska ha samma ton i portar, luckor och under utsprången |
+| `hall-platt` | 10 | de avgörande i den platta staden |
+
+- `mur-grans-…` och `mur-luft` har samma namn, läge, dag och klockslag som i 54. Lägg dem bredvid de bilderna.
+- `hall-450-nara` och `hall-450-bort` är gaturensarnas gård strax före och efter 450 m. **Nej** om man ser att den försvinner. `hall-torn-sydost` visar ett hörn där allt vid foten redan är borta.
+- Gatorna har ingen spak för den riktiga formen på håll. Är ett par tveksamt: kör `hall-gator-klattrande` en gång till med spelet från 54, om det ligger kvar på datorn.
+- Flyttad: `mf-sleeper-trappaC` stod med ett hus framför sig. Nu ser den trappan och sovplatsen.
 
 ## Diset
 
