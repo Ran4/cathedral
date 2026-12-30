@@ -1,6 +1,6 @@
 # folk · överlämning · 2026-12-30
 
-Jag äger gångnätet i båda städerna, hur invånarna går, vagnarnas spår, reglerna för var folk står och simuleringens fart per bildruta. **Till 55 återstår en sak: baka om näten när koden för muren är inne.** Då kommer också grupperna vid bodarna i The Cut med, av sig själva. Resten är klart.
+Jag äger gångnätet i båda städerna, hur invånarna går, vagnarnas spår, reglerna för var folk står och simuleringens fart per bildruta. **Näten till 55 är bakade 2026-12-30 och ligger på `claude/project-thread-6ivpav`.** Kvar är spelets egna prov på dem, gatstenen, och bilder och mätning på datorn.
 
 Folk, integr, bild, gator, bellstand, wickmarket, maren och tally är roller, alltså sessioner som äger var sin del. Två städer delar samma plan: den platta (`City::Level`) och den som klättrar (`City::Terraces`, förval). Allt måste hålla i båda.
 
@@ -24,22 +24,23 @@ Beskrivet i `features/runt_sakerna_vid_dorrarna.md`, `arenden_mellan_klockorna.m
 
 ## 2. Läget
 
-**`vertical/t3c-54-nod`, `80c5eee1a42cc8ae4d163eb13254a598c2d13282`:** näten för 54 och `scripts/folk/`. Den ersätter `vertical/t3c-54-nat`. Integr kör sista sviten på den och slår in den i 54 på datorn. All annan kod från mig är redan inne i 54. **Slå aldrig in `vertical/t3c-54-prov*`,** det är bara prov.
+**Näten till 55, `42165896` på `claude/project-thread-6ivpav`,** bakade från 54:s nät (`3e8892b`) med alla former vid muren och mitt emot den (`5e85457c`). Två bakningar ger samma filer. Utskriften ligger i `scripts/folk/indata/facit-55.txt`.
 
-| Räknat på 54:s nät | Platt | Klättrande |
+| Räknat på 55:s nät | Platt | Klättrande |
 |---|---:|---:|
-| Ställen där en väg går runt något nytt | 412 | 590 |
-| Längsta nya omväg mellan två dörrar | 10 m | 13 m |
-| Hus där inget folk får plats | 0 | 0 |
+| Länkar som är borta eller ligger på ett annat ställe | 0 | 0 |
+| Länkar som har fått en annan bredd | 146 | 167 |
+| Längsta nya omväg mellan två dörrar | 0 m | 0 m |
+| Hus som har förlorat sitt folk | 0 | 0 |
+| Platser där folk står (54) | 8 873 (8 868) | 7 143 (7 133) |
 
-**Sviten på näten strax före** (`066e22f`) hade ett enda fel i gångnätet, vid kyrkans gård (1252). Det är rättat i den här grenen, och sista sviten är inte körd när det här skrivs.
+I den klättrande staden lade bakningen själv tre vägar in: till gårdarna vid (157; −467) och (101; −467), och till (341; −91). I den platta behövdes inga. **Sparningar från 54 går inte att ladda i 55.**
 
 ## 3. Vad som är kvar
 
-1. **54, på datorn:** sviten, en sista export som jämförs med `collision_footprints.json` i grenen, och `scripts/gator/mask.py`. Bild har inte sett brädorna vid `omb_f0276` (171; −72), `omb_f0296` (245; −321), `omb_f0054` (−195; −331) och `omb_f0015` (−231; −125).
-2. **55, bakningen: avsnitt 4.** Först när 54 är i develop och alla 55:s grenar är hopslagna. **Bellstands och wickmarkets grenar går inte att kompilera förrän deras `assets/places/wall_*.bin` och `.tsv` är incheckade.** Ägarna packar dem i Blender. Marens fronter (`vertical/t10-mittemot-55`) och gators gata ställer inget i vägen. Metoden är godkänd av orkestratorn, och användaren har godkänt att äldre sparningar nekas.
-3. **Folk vid bodarna i The Cut, skrivet till 55** (`claude/project-thread-6ivpav`): tio platser i fyra grupper, `BOOTHS` i `scripts/bake_resident_groups.py`. **De finns i spelet först när näten är bakade.** Till dess är `people_stand_by_the_booths_of_the_cut` i `residents/turns/tests.rs` rött, med flit. Provbakat på 54:s mark: alla tio får plats i båda städerna, inga vägar ändras. På samma gren går sex av de hundra ärendena förbi packsadlarna innanför Wool Gate (`STREETS` i `residents/visits.rs`, åtta gator), och det kräver ingen bakning. Ingen har sett något av det i spelet.
-4. **Ärendenas fart mäts på datorn** med 53 och 54. Över 0,3 ms per bildruta tas de bort. Spaken är `CATHEDRAL_NO_VISITS=1`.
+1. **Spelets egna prov på 55:s näten.** Jag har inte kört dem. Ett tal är uträknat och inte provkört: 19 i `src/city/foundations/tests/doors.rs`, för dörren till `omb_f0031` står på den upphöjda kanten i The Cut. Sedan `scripts/gator/mask.py`.
+2. **Bilder:** `cut-syd` och `cut-mitt` klockan 10 till 11 med 1 000 extra, för grupperna vid bodarna (`BOOTHS` i `scripts/bake_resident_groups.py`), och innanför Wool Gate, där sex av de hundra ärendena nu går förbi packsadlarna. Ingen har sett något av det i spelet. Från 54 har bild inte sett brädorna vid `omb_f0276` (171; −72), `omb_f0296` (245; −321), `omb_f0054` (−195; −331) och `omb_f0015` (−231; −125).
+3. **Ärendenas fart mäts på datorn.** Över 0,3 ms per bildruta tas de bort. Spaken är `CATHEDRAL_NO_VISITS=1`.
 
 ## 4. Så bakar man i molnet
 
@@ -53,9 +54,9 @@ uv run --script scripts/gator/mask.py && uv run --script scripts/gator/mask.py -
 cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. sviten, med nya tal, se nedan
 ```
 
-**SHA är develop när 54 är inne.** `git log -1 --format=%h SHA -- assets/world/navigation.json` ska ge `80c5eee` eller en senare bakning för 54. Ger den `034a688` saknas en rättning. Checka in de fyra nätfilerna, `collision_footprints.json`, `door_props.json` och `places.json` och `homes.json` om de ändrats, tillsammans med talen i proven.
+**SHA är en commit med förra byggets nät,** för nästa bygge alltså en där 55 är inne. `git log -1 --format=%h SHA -- assets/world/navigation.json` ska då ge `42165896` eller en senare bakning. Checka in de fyra nätfilerna, `collision_footprints.json`, `door_props.json` och `places.json` och `homes.json` om de ändrats, tillsammans med talen i proven.
 
-**Läs utskriften.** `scripts/folk/indata/facit-54.txt` är den från 54.
+**Läs utskriften.** `scripts/folk/indata/facit-55.txt` är den från 55. **Pröva gärna i förväg,** innan formerna är packade: skriv deras `thing`-rader i `assets/places/NAMN.tsv` i en egen arbetskopia och kör `baka.sh` där. Så hittades tre startplatser i 55 i tid.
 
 | Ska stå | Står det något annat |
 |---|---|
@@ -69,11 +70,11 @@ cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. svit
 | `kolla.py`: 0 saker som en väg rör vid, ingen rad med `hjul` | lägg sakens namn i `NOT_THERE` i `scripts/door_props.py` och baka om. Här prövas **bara** sakerna vid dörrarna |
 | `ut.py`: 0 stängda, och bara `amt4p` utan väg | flytta hindret eller gårdens öppning. `amt4p` står i kyrkan, och kopian av vägsökningen saknar kyrkans gångar |
 | `gris_prov.py`: 9 av 9 hemma, 0 fel | `grisvag.py` visar vilken gris som fått en ny väg och vilka saker som stod i den gamla |
-| `bellfoot_prov.py`: `roda: 0` | något står i Bellfoot-gången |
+| `bellfoot_prov.py`: `roda: 0` | något står i Bellfoot-gången. Två röda med `git-lfs` i raden: hämta `assets/places/bellstand.bin` (6 MB) |
 
 **Tal i proven som ändras vid varje bakning:**
 - **`avtryck.py` skriver tre tal.** Det första och det tredje är den platta och den klättrande staden i `crates/cathedral-sim/src/nav/navigation_tests.rs`. Det i mitten är `checkpoint.geometry` i `src/smart_actors/local_engine.rs`.
-- **`tal.py`** ger platserna i `src/smart_actors/home_doors/tests.rs` (`count, distant`, nu 6830 och 24, med bodarna 6840 och 24 på 54:s mark), rummen i `ROOMS` i `crates/cathedral-sim/src/street_surface/tests/city.rs`, och 988 och 931 i `src/city/home_doors/tests.rs` (med bodarna 989 och 932 på 54:s mark). Ändras 988 gäller det också `src/city/footings/tests.rs` och `src/city/foundations/tests/doors.rs`.
+- **`tal.py`** ger platserna i `src/smart_actors/home_doors/tests.rs` (`count, distant`, nu 6840 och 24), rummen i `ROOMS` i `crates/cathedral-sim/src/street_surface/tests/city.rs`, och 989 och 932 i `src/city/home_doors/tests.rs`. Ändras 989 gäller det också `src/city/footings/tests.rs` och `src/city/foundations/tests/doors.rs`.
 - **Skriv aldrig in ett tal bara för att provet ber om det.** Säger `tal.py` något annat än provet är det ett fel att hitta.
 
 ## 5. Fällor
@@ -91,12 +92,12 @@ cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. svit
 
 ## 6. De som börjar dagen nära nya hinder
 
-Startplatsen är `spawn_location` i `lore/characters/*/ID_*.json`. Där måste det vara 35 cm fritt åt alla håll. `ut.py` prövar alla 519 i båda städerna. **Den som äger hindret flyttar det, inte personen.**
+Startplatsen är `spawn_location` i `lore/characters/*/ID_*.json`. Där måste det vara 35 cm fritt åt alla håll, och med 61 cm är platsen säkert öppen i nätets rutor om 25 cm. `scripts/murfot/personer.py` prövar norra och östra muren före bakningen. `ut.py` prövar alla 519 i båda städerna. **Den som äger hindret flyttar det, inte personen.**
 
 | Vid | Person (x; z) |
 |---|---|
-| Bellstand, innanför stängsel | `p0091` Clemence Quern (155,8; −467,2), ut runt (145,5; −448,5) och (142,6; −448,4) till noden (142,5; −444,9): **27,7 m av 30** · `p008e` Warin Tarn (78,8; −467,0), ut runt (76,4; −449,9) och (69,8; −450,0) till noden (68,6; −446,8): **27,3 m av 30**. Räknat rakt mellan de punkterna. Blir det för långt måste öppningen flyttas närmare |
-| Bellstand, övriga | `p004d` Renn Rusk (−173,2; −460,2), 60 cm fritt · `p009d` Grigor Sedge (342,4; 182,8) · `p007q` Jos Ashe (344,8; 43,8) · `p00ay` Colm Dunn (337,6; −166,1) · `p00ax` Pin Wren (335,9; −193,5) · `p00aw` Osanne Wren (330,8; −292,2) · `p003y` Segwin Sark (−54,2; −460,2) · `p004w` Ewart Mott (−26,2; −460,2) · `p001u` Tobin Toll (−82,2; −453,2) |
+| Bellstand, innanför stängsel | `p0091` Clemence Quern (155,8; −467,2), 0,64 m fritt, ut genom (145,5; −448,5): **26,3 m av 30** i den platta staden · `p008e` Warin Tarn (78,8; −467,0), 0,63 m fritt, ut genom (76,4; −449,9): **20,6 m av 30**. Räknat på 55:s nät. Blir det för långt måste öppningen flyttas närmare |
+| Bellstand, övriga | `p004d` Renn Rusk (−173,2; −460,2), 0,64 m fritt · `p009d` Grigor Sedge (342,4; 182,8), 0,70 m · `p007q` Jos Ashe (344,8; 43,8) · `p00ay` Colm Dunn (337,6; −166,1) · `p00ax` Pin Wren (335,9; −193,5) · `p00aw` Osanne Wren (330,8; −292,2) · `p003y` Segwin Sark (−54,2; −460,2) · `p004w` Ewart Mott (−26,2; −460,2), 0,64 m · `p001u` Tobin Toll (−82,2; −453,2) |
 | Wickmarket | `p006x` Gile Wren (323,8; 295,8), **minst plats av alla, 0,50 m** · `e7mil` Bertran Hobbe (−348,2; −12,2), i stallets tomma fack · `p007o` Warin Wren (330,8; 211,8) · `c3wnk` Dunstan Crake (−278,6; 336,8) · `fc2hb` Cobb Hobbe (−340,5; 155,8) · `g5brt` Bertran of the Ox (−347,2; −137,7) · `p0046` Renna Kern (197,4; 336,8) |
 | Kyrkans gård, i 54 | `p009u` Grigor Pike (218,8; −243,2): 26,3 m ut genom grinden i den platta staden. Flytta inte grinden längre bort |
 

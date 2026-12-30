@@ -66,7 +66,7 @@ Personer som passerar per timme, klockan 9 till 12, i Python med riktiga gångti
   sin egen dörr, som alla som har en. Det ritar spelet redan i 52, men i spelmotorns spår ser det ut som att de står kvar.
 * **När klockan går fort** (T-tangenten) ger sig ingen av, för de går lika sakta ändå och skulle komma hem mitt i natten. Ingen går heller till en plats där alla platser har en boende.
 * **Till 55, skrivet 2026-12-30, inte sett i spelet: folk vid bodarna i The Cut.** Tio platser på östra sidan: två grupper om tre som pratar med varandra (z 113 och 166) och två par som ser på varorna (z 117 och 169,5).
-  De ligger i `BOOTHS` i `scripts/bake_resident_groups.py` och kommer in i spelet med 55:s bakning. De är grupper som de andra, så de byts ut med grannar på dagen och går in på natten.
+  De ligger i `BOOTHS` i `scripts/bake_resident_groups.py` och är med i 55:s nät. De är grupper som de andra, så de byts ut med grannar på dagen och går in på natten.
 * **Till 55, skrivet: sex av de hundra ärendena går förbi packsadlarna** innanför Wool Gate, dit ingen gick. De är tagna från trappan, vägen till Ilvane och gränden vid Fabric Way, två från varje, så att det fortfarande är hundra.
 * Spaken för båda är `CATHEDRAL_NO_VISITS=1`. Över 0,3 ms per bildruta tas ärendena bort igen.
 
@@ -91,7 +91,7 @@ Norr om Tally Bridge räknade spåret till ingen före middag i 53. I bilderna g
 | The Cut vid repslagarbanan (`ner-012`) | 0 % | 83 % |
 | Därifrån mot Wickmarket (`ner-013`) | 0 % | 83 % |
 
-Andel av tiden mellan 10 och 11 när någon syns närmare än 30 m i The Cut, med 1 000 extra, räknat i simuleringen en gång i sekunden. Räkningen tar med den som är framför kameran, men vet inte om något skymmer. 55 är provbakat på 54:s mark:
+Andel av tiden mellan 10 och 11 när någon syns närmare än 30 m i The Cut, med 1 000 extra, räknat i simuleringen en gång i sekunden. Räkningen tar med den som är framför kameran, men vet inte om något skymmer. 55 är räknat på provbakade nät med samma platser:
 
 | Kamera | 54, klättrande | 55, klättrande | 54, platta | 55, platta |
 |---|---:|---:|---:|---:|

@@ -26,8 +26,8 @@ a promise that 20,000 people fit. Exhausting safe capacity leaves excess
 actors unspawned. The current bake places all 1,000/2,000 requests and about
 9,000 of a 20,000 request after accounting for the authored starting bodies.
 That and the measurements below are for the level city. The city that climbs
-has a bake of its own in `terraces/navigation.json`, with 7,133 places against
-8,868: it has more streets, where nobody may stand in the way, and nobody
+has a bake of its own in `terraces/navigation.json`, with 7,143 places against
+8,873: it has more streets, where nobody may stand in the way, and nobody
 chooses to stand on a steep one. All of 1,000 or 2,000 requests fit there too,
 by count.
 
@@ -42,7 +42,7 @@ errands (`round/residents/visits.rs`): between 08:00 and 11:30 and between
 streets to a free place by a door up to 260 m away, where they stand 20–60
 seconds before they go home. At most 48 are out at once. The 43 (45 in the
 level city) who stand together by the great stair and along Fabric Way, and the
-ten by the booths of the Cut from the bake of build 55 on, have
+ten by the booths of the Cut, have
 no free place among them. Between 07:30 and 14:30 one of a company at a time
 goes off to a neighbour's house, and that neighbour stands in for one to two
 hours (`round/residents/turns.rs`). Each of them has gone once a day before
