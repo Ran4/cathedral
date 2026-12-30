@@ -19,7 +19,7 @@ use crossbeam_channel::{Receiver, TryRecvError, bounded};
 use crate::{controller::PlayerController, fonts::CathedralFonts, smart_actors::HEARING_RADIUS_M};
 
 use super::{
-    SmartActorsConfig,
+    SmartActorRuntime, SmartActorsConfig,
     actors::{SPEECH_ANCHOR_Y, SpeechAnchor},
     bridge,
     hud::SmartActorHudState,
@@ -36,6 +36,12 @@ const AUDIO_SINK_START_TIMEOUT_SECONDS: f64 = 2.0;
 const AUDIO_PLAYBACK_TIMEOUT_SECONDS: f64 = 60.0;
 const MICROPHONE_SUSPEND_TIMEOUT_SECONDS: f64 = 2.0;
 const LOCAL_TTS_PLAYBACK_SPEED: f32 = 1.05;
+/// Between two voices: the beat the conversation floor also leaves.
+const BREATH_SECONDS: f64 = cathedral_sim::FLOOR_POST_UTTERANCE_BEAT_SECONDS;
+/// How long the microphone is closed for a cloud voice that is not here yet. An
+/// awake one comes well within that. For one that sleeps the player is heard
+/// again meanwhile.
+const CLOUD_VOICE_WAIT_SECONDS: f64 = 0.6;
 // Rodio applies inverse-square distance attenuation to spatial sources. Our
 // own speech_gain curve already defines the complete 3-20 m loudness policy,
 // so fit the whole hearing radius inside Rodio's unattenuated unit sphere and
@@ -767,6 +773,7 @@ pub fn start_ready_audio(
     sinks: Query<&SpatialAudioSink, With<NpcVoice>>,
     microphone: Option<Res<MicrophoneService>>,
     config: Res<SmartActorsConfig>,
+    runtime: Option<Res<SmartActorRuntime>>,
     mut hud: Option<ResMut<SmartActorHudState>>,
     handle: Option<Res<bridge::BridgeHandle>>,
 ) {
@@ -810,6 +817,10 @@ pub fn start_ready_audio(
             .find(|line| line.event_id == event_id)
         {
             line.audio_playing = false;
+            // It has been heard, and need not be read as well before the next
+            // voice. A short breath is all there is between two of them.
+            let shown = line.visible_since.map_or(0.0, |since| now - since);
+            line.minimum_seconds = line.minimum_seconds.min(shown + BREATH_SECONDS);
         }
     }
 
@@ -855,7 +866,22 @@ pub fn start_ready_audio(
                 notify_speech_presented(handle.as_deref(), &event_id);
                 continue;
             }
-            let _ = resume_microphone_after_voice(&mut state, microphone.as_deref());
+            // To close the microphone takes a frame or two and as long as the
+            // sound card needs. A cloud voice is a tenth of a second away, so it
+            // is closed meanwhile, and not when the sound is already here.
+            let sound_is_near = now - queued_at < CLOUD_VOICE_WAIT_SECONDS
+                && runtime
+                    .as_deref()
+                    .is_some_and(|runtime| runtime.tts_selected == bridge::TtsBackend::Cloud);
+            if sound_is_near && config.pause_microphone_during_npc_voice {
+                if let MicrophoneSuspensionReadiness::Failed(_) =
+                    microphone_suspension_readiness(&mut state, microphone.as_deref(), now)
+                {
+                    abandon_microphone_suspension(&mut state, microphone.as_deref());
+                }
+            } else {
+                let _ = resume_microphone_after_voice(&mut state, microphone.as_deref());
+            }
             return;
         }
 
@@ -1872,6 +1898,54 @@ mod tests {
         assert_eq!(state.subtitles.len(), 1);
         advance_subtitle_queue(&mut state, 600.1);
         assert!(state.subtitles.is_empty());
+    }
+
+    /// The sound card takes its time to let go of the microphone. With a cloud
+    /// voice that wait runs beside the network's, not after it.
+    #[test]
+    fn the_microphone_closes_while_a_cloud_voice_is_on_its_way() {
+        for (selected, closes) in [
+            (bridge::TtsBackend::Cloud, true),
+            (bridge::TtsBackend::Local, false),
+        ] {
+            let (microphone, commands) = MicrophoneService::command_harness_for_tests();
+            let mut state = SpeechPresentationState::default();
+            state.subtitles.push_back(SubtitleLine {
+                event_id: "speech-1".into(),
+                text: "Ilse: hello".into(),
+                minimum_seconds: 3.0,
+                visible_since: Some(0.0),
+                audio_playing: false,
+            });
+            state.audio_order.push_back(AudioExpectation {
+                event_id: "speech-1".into(),
+                position: Vec3::ZERO,
+                queued_at: 0.0,
+            });
+            let mut runtime = SmartActorRuntime::starting(false);
+            runtime.tts_selected = selected;
+            let mut app = App::new();
+            app.init_resource::<Time>()
+                .init_resource::<Assets<AudioSource>>()
+                .insert_resource(SmartActorsConfig {
+                    pause_microphone_during_npc_voice: true,
+                    ..default()
+                })
+                .insert_resource(state)
+                .insert_resource(runtime)
+                .insert_resource(microphone)
+                .add_systems(Update, start_ready_audio);
+            app.update();
+            let closed = matches!(commands.try_recv(), Ok(MicrophoneCommand::Suspend { .. }));
+            assert_eq!(closed, closes, "{selected:?}");
+
+            // It sleeps, and the player is heard again until it does speak.
+            let mut time = app.world_mut().resource_mut::<Time>();
+            time.advance_by(Duration::from_secs(1));
+            app.update();
+            let opened = matches!(commands.try_recv(), Ok(MicrophoneCommand::Resume));
+            assert_eq!(opened, closes, "{selected:?}");
+        }
     }
 
     /// A sleeping voice is given up after 2.5 s. The one behind it, whose sound

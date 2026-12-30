@@ -70,8 +70,8 @@ const STALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// The provider hangs up when it has heard nothing from us for twenty seconds,
 /// also while it is the one speaking.
 const KEEP_ALIVE: Duration = Duration::from_secs(8);
-/// On a line that has been spoken on before, the end of the last turn may come
-/// after the next one has been asked for. How long a sound may follow it.
+/// On a connection that was spoken on a moment ago, the end of that turn may
+/// come after the next one has been asked for. How long a sound may follow it.
 const AFTER_AN_OLD_END: Duration = Duration::from_secs(2);
 const MAX_ATTEMPTS: u32 = 2;
 const RETRY_PAUSE: Duration = Duration::from_millis(300);
@@ -202,7 +202,8 @@ impl fmt::Display for Fault {
 #[derive(Debug, Default)]
 struct Rest {
     after: Option<(FaultKind, Instant)>,
-    /// Outages in a row, and when the last was noted.
+    /// Outages in a row, and when the last was noted. A connection that opens
+    /// ends them.
     network_faults: u32,
     noted: Option<Instant>,
 }
@@ -230,6 +231,13 @@ impl Rest {
             _ => return,
         };
         self.after = Some((kind, now + pause));
+    }
+
+    fn connected(&mut self) {
+        self.network_faults = 0;
+        self.noted = None;
+        self.after
+            .take_if(|(kind, _)| *kind == FaultKind::Unreachable);
     }
 }
 
@@ -395,9 +403,12 @@ impl ElevenLabsTts {
         self.lines.hold(voice_id, async move {
             let opened = cloud.open(cloud.api_key.as_ref()?, &to).await;
             if let Err(fault) = &opened {
-                // A dead network is asked again in a while, not every time.
-                let mut rest = cloud.rest.lock().expect("rest");
-                rest.note(fault.kind, asked, Instant::now());
+                // One try that failed ahead of time is no reason to silence
+                // anybody. Whoever speaks tries for themselves.
+                if fault.kind != FaultKind::Unreachable {
+                    let mut rest = cloud.rest.lock().expect("rest");
+                    rest.note(fault.kind, asked, Instant::now());
+                }
                 log("tts", &format!("no line held to voice {to}: {fault}"));
             }
             opened.ok()
@@ -588,24 +599,39 @@ impl ElevenLabsTts {
         take: &mut Take<F>,
     ) -> Result<(), Fault> {
         let began = Instant::now();
+        let voice_id = &voice.voice.voice_id;
+        take.factor = 10f32.powf(voice.voice.gain_db / 20.0);
+        let mut taken = self.lines.take(voice_id).await;
+        if let Some(mut socket) = taken.socket.take() {
+            take.half = None;
+            take.connecting = began.elapsed();
+            let said = self
+                .say(&mut socket, voice_id, text, take, taken.old_end)
+                .await;
+            match said {
+                Ok(()) => {
+                    self.lines.give_back(voice_id, taken, socket);
+                    return Ok(());
+                }
+                // The provider had hung up on a line that was only waiting. This
+                // one has not been tried yet.
+                Err(fault) if fault.kind == FaultKind::Dropped && take.first_sound.is_none() => {
+                    hang_up(socket);
+                }
+                Err(fault) => {
+                    hang_up(socket);
+                    return Err(fault);
+                }
+            }
+        }
         // Nothing is left over from an attempt that broke off.
         take.half = None;
-        let voice_id = &voice.voice.voice_id;
-        let held = self.lines.take(voice_id).await;
-        let spoken_on = held.is_some();
-        let mut socket = match held {
-            Some(socket) => socket,
-            None => self.open(key, voice_id).await?,
-        };
+        let mut socket = self.open(key, voice_id).await?;
         take.connecting = began.elapsed();
-        take.factor = 10f32.powf(voice.voice.gain_db / 20.0);
-        let said = self
-            .say(&mut socket, voice_id, text, take, spoken_on)
-            .await;
+        let said = self.say(&mut socket, voice_id, text, take, false).await;
         if said.is_ok() {
-            self.lines.give_back(voice_id, socket);
+            self.lines.give_back(voice_id, taken, socket);
         } else {
-            self.lines.forget(voice_id);
             hang_up(socket);
         }
         said
@@ -637,20 +663,22 @@ impl ElevenLabsTts {
                 .map_err(|error| self.dropped(&error))?;
             Ok(socket)
         };
-        timeout(CONNECT_TIMEOUT, opening)
+        let socket = timeout(CONNECT_TIMEOUT, opening)
             .await
-            .unwrap_or_else(|_| Err(Fault::new(FaultKind::Unreachable, "no answer in time")))
+            .unwrap_or_else(|_| Err(Fault::new(FaultKind::Unreachable, "no answer in time")))?;
+        self.rest.lock().expect("rest").connected();
+        Ok(socket)
     }
 
-    /// Say one line on an open connection and hear it to its end. `spoken_on`
-    /// says that there may be something left of the line before it.
+    /// Say one line on an open connection and hear it to its end. `old_end` says
+    /// that the end of the line before it may still come.
     async fn say<F: FnMut(PcmChunk)>(
         &self,
         socket: &mut Socket,
         voice_id: &str,
         text: &str,
         take: &mut Take<F>,
-        mut spoken_on: bool,
+        mut old_end: bool,
     ) -> Result<(), Fault> {
         let line = json!({
             "inputs": [{"text": format!("{text} "), "voice_id": voice_id, "new_turn": true}],
@@ -713,10 +741,10 @@ impl ElevenLabsTts {
                 if take.first_sound.is_some() {
                     return Ok(());
                 }
-                if !spoken_on {
+                if !old_end {
                     return Err(Fault::new(FaultKind::Refused, "it ended without a sound"));
                 }
-                spoken_on = false;
+                old_end = false;
                 deadline = deadline.min(Instant::now() + AFTER_AN_OLD_END);
             }
         }
@@ -1004,6 +1032,46 @@ mod tests {
         server.wait_until("the hang-up", |asked| asked.first().is_some_and(|line| line.over));
         assert!(speak(&runtime, &client, "Are you there?").0.is_ok());
         assert_eq!(server.conversations().len(), 2);
+    }
+
+    /// M0's rule holds on a line that was opened ahead as well.
+    #[test]
+    fn a_line_without_a_sound_is_over_at_once_on_a_held_line_too() {
+        let end = json!({"is_final_audio_for_turn": true});
+        let server = MockVoices::start(vec![VoiceScript::Answer(vec![end])]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let client = Arc::new(client(&server.url(), &[]));
+        prepare(&runtime, &client, &line("").speaker);
+        let began = Instant::now();
+        let (outcome, _) = speak(&runtime, &client, "Hm.");
+        assert_eq!(refused(outcome), "ElevenLabs could not speak the line");
+        assert!(began.elapsed() < AFTER_AN_OLD_END, "nobody waited for more");
+        assert_eq!(server.conversations().len(), 1, "it was the held line");
+    }
+
+    /// A line that failed leaves nothing behind that stops the next one from
+    /// being opened ahead.
+    #[test]
+    fn a_line_is_held_again_after_one_that_failed() {
+        let server = MockVoices::start(vec![
+            VoiceScript::Refuse(400, "no"),
+            VoiceScript::Refuse(400, "no"),
+            VoiceScript::speaking(&[1]),
+        ]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let client = Arc::new(client(&server.url(), &[]));
+        let renna = line("").speaker;
+        prepare(&runtime, &client, &renna);
+        server.wait_until("the first no", |asked| asked.first().is_some_and(|line| line.over));
+        assert!(speak(&runtime, &client, "Hello?").0.is_err());
+        assert_eq!(server.conversations().len(), 2);
+
+        prepare(&runtime, &client, &renna);
+        server.wait_until("a line opened ahead", |asked| {
+            asked.len() == 3 && !asked[2].messages.is_empty()
+        });
+        assert!(speak(&runtime, &client, "Hello?").0.is_ok());
+        assert_eq!(server.conversations().len(), 3, "and spoken on");
     }
 
     /// Two people can share a voice, and one line cannot carry both.
