@@ -399,7 +399,7 @@ Två körningar ger samma filer, och `--check` godkänner den klättrande staden
 * **Graven, städet och allt som hette `later`** på nio gator. Ordet finns inte längre: en ny sak på en gata heter `thing`.
 * **Grupper om två och tre** vid stora trappan och längs Fabric Way (`scripts/bake_resident_groups.py`), 45 platser i den platta staden och 43 i den klättrande. De fylls före alla
   andra när spelet har extra invånare, varje grupp av ett hushåll från en dörr intill. De står vända mot varandra, minst sju meter från nästa grupp, utanför trappans bredd
-  och blicken mot rosen, och 2,2 m från vagnarna.
+  och blicken mot rosen, och 2,2 m från vagnarna. Till 55 kommer fyra grupper till, vid bodarna i The Cut (`BOOTHS`): 55 platser och 53.
 
 **Tre prov är omskrivna för att nätet nu känner till torget:** `everybody_walks_round_what_stands_here` på Maren's Green kräver att nätet är stängt mitt i varje sak och att
 magasinet är öppet, `tanners` detsamma för sina hus, och provet där Pip följer den som bär sill går mot magasinet, för fiskborden skymmer den gamla platsen.
