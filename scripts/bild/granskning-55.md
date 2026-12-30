@@ -1,10 +1,10 @@
 # Granskning av formerna i bygge 55
 
-Status 2026-12-30, 18:30. **Formen är godkänd för alla nio platser i söder och väster, sju i norr och öster (och Stone Gate på nära håll), sju av sträckorna emellan och nio av de tolv
+Status 2026-12-30, 18:30. **Formen är godkänd för alla nio platser i söder och väster, sju i norr och öster (och Stone Gate på nära håll), sju av sträckorna emellan och alla tolv
 fronterna.** De får packas slutligt när småsakerna i tabellen är rättade; de behöver inte visas igen före packningen. **Sista ordet sägs i spelet**, för
 inget här är sett där.
 
-**Väntar på en rättelse:** riset (bagarna, `ovens`, `byre`, `corner`), nässlorna, dyngan, sovplatsens kalk, skärvhögarna vid ugnen, och front 9, 11 och 12. **Väntar på nya
+**Väntar på en rättelse:** riset (bagarna, `ovens`, `byre`, `corner`), nässlorna, dyngan, sovplatsens kalk, och skärvhögarna vid ugnen. **Väntar på nya
 bilder:** den enkla formen i norr.
 
 **Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Hela norr och öster och flera av sträckorna
@@ -119,7 +119,7 @@ Talen är mätta i bilderna över ett område där lite av bakgrunden är med, s
 
 ## Mitt emot
 
-Dömt ur `11bcb2a` i Blender på dagen, den klättrande staden. Platta staden, lyktljus och den enkla formen är inte sedda.
+Dömt ur `11bcb2a`, och 9, 11 och 12 ur `a276c668`, i Blender på dagen, den klättrande staden. Platta staden, lyktljus och den enkla formen är inte sedda.
 
 | Hus | Dom | Ändra före packningen |
 |---|---|---|
@@ -131,10 +131,10 @@ Dömt ur `11bcb2a` i Blender på dagen, den klättrande staden. Platta staden, l
 | 6. Krogen | **ja till formen** | Bladen bär huset. Ruskan är liten och mörk mot ett mörkt hus: gör den omkring en och en halv gång så stor |
 | 7. Lakanen | **ja till formen** | |
 | 8. Den fulla luckan | **ja till formen** | |
-| 9. Det röda burspråket | **ja, med en ändring** | Nu läses det som en röd dörr. Gör det bredare och djupare: `oriels` från `(0.85, 1.0)` till `(1.45, 1.15)`. *Provat: då är det ett rött burspråk också från 40 m, för 34 trianglar till.* Rött får det vara, det hör ihop med den röda namntavlan i stallet mitt emot |
+| 9. Det röda burspråket | **ja till formen** | Bredare och djupare i `a276c668`, och nu ett burspråk. Rött får det vara, det hör ihop med den röda namntavlan i stallet mitt emot |
 | 10. Barnens tavlor | **ja till formen** | Katten syns från gatan |
-| 11. Säcken i falluckan | **ja, med en ändring** | Falluckan syns bara från gränden, och från gatan är huset ännu en last i en bom, som hus 1, 8 och 12. Byt plats på dem: falluckan på gatusidan, `("trap", -0.02)`, och listen runt gaveln, `("ledge",)`. *Provat: säcken sticker ner ur golvet över gatan mellan portarna, syns från `mitt-sacks-s2` och på 14 m, för lika många trianglar* |
-| 12. Barkdammet | **nej** | Fronten blir svagt rosa, och rosa puts finns redan på flera hus i staden. De bleka fälten efter luckorna, som gör det till damm och inte färg, finns inte i koden: `stain` gör bara mörkare. 1. Lägg ett blekt fält i luckans form, med skarp kant, bredvid varje fönster. 2. Färga timret mer (0,30 till 0,55) och markisen (omkring 0,8). *Provat bara punkt 2: fronten blir rödare men det räcker inte ensamt.* |
+| 11. Säcken i falluckan | **ja till formen** | Säcken sticker ner ur golvet mitt över dörren mot gatan (`a276c668`), och skuggan av den faller på dörren |
+| 12. Barkdammet | **ja till formen** | Nu en av de starkaste. Fronten är röd med timret, och de bleka fälten efter luckorna syns nära (`a276c668`). Litet: markisen och säckarna är korallröda i solen, ta ner dem till 0,8 av ljuset och lite mot brunt |
 
 ## Går att döma i Blender
 
@@ -152,13 +152,13 @@ Form, siluett, läge, vad som skymmer vad, om gatan blir smalare, om platsen gå
 
 ## Kamerorna till natten
 
-`indata/kameror-55.tsv` har 154 lägen, och `korningar55.py` gör dem och disets lista till 27 körningar med 464 bilder i `indata/korningar-55.tsv`. Räknat är drygt en
+`indata/kameror-55.tsv` har 155 lägen, och `korningar55.py` gör dem och disets lista till 27 körningar med 465 bilder i `indata/korningar-55.tsv`. Räknat är drygt en
 och en halv timme tillsammans, och därtill 27 starter av spelet. Det är inte provkört.
 
 | Jobb | Bilder | Vad |
 |---|---:|---|
 | `55-a-ringen` | 52 | samma kameror som i 53, med 1 000 extra. Lägg dem bredvid 53. Sex lägen i väster är flyttade in innanför muren |
-| `55-b-platser` | 111 | varje plats i sitt eget ljus: söder 9:30, norr 13, öster och nordväst 15, väster 17:36. De avgörande också i platta staden |
+| `55-b-platser` | 112 | varje plats i sitt eget ljus: söder 9:30, norr 13, öster och nordväst 15, väster 17:36. De avgörande också i platta staden |
 | `55-c-ljus` | 155 | de 18 som alltid tas, och kväll, natt och regn |
 | `55-d-byte` | 16 | åtta platser på 97 och 93 m. Bilderna i ett par ska se lika ut |
 | `55-e-folk` | 12 | The Cut klockan 10, 10:30 och 11. Någon ska stå närmare än 30 m i två av tre |
@@ -166,7 +166,7 @@ och en halv timme tillsammans, och därtill 27 starter av spelet. Det är inte p
 
 - **Räcker inte natten:** ta `a`, `b` och `c` i den klättrande staden först, och de sex första i `f` (omkring 6 minuter och sex starter). De räcker för att välja disets styrka på dagen.
 - **Kontrollerat:** ingen kamera står i ett hus, utanför muren eller i ett hinder, räknat på formen i `fff30df` och `a865dbd`. Flyttas en plats, flytta kameran.
-- **Flyttade efter fronternas rättelser:** `mitt-kiln-k3`, `mitt-river_gates-t1` och `mitt-loads-l3`. Ny: `mitt-sacks-s2b`.
+- **Flyttade efter fronternas rättelser:** `mitt-kiln-k3`, `mitt-river_gates-t1` och `mitt-loads-l3`. Nya: `mitt-sacks-sn4` och `mitt-bark-bn`.
 
 ## Diset
 

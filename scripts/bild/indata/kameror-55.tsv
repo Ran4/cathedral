@@ -128,10 +128,11 @@ mitt-loads-l1	-335.0	0.9	-6.0	-138.0	9.0	15 avgör regn	across_loads	balen i bom
 mitt-loads-l2	-334.0	0.9	8.0	-175.4	8.0	15 avgör	across_loads	burspråket med fönster åt sidorna
 mitt-loads-l3	-333.0	0.9	24.0	170.0	10.0	15	across_loads	burspråket nerifrån, med fönstren åt sidorna
 mitt-sacks-s1	319.5	0.9	284.0	174.7	8.0	0930 avgör kväll	across_sacks	barntavlorna, katten sist
-mitt-sacks-s2	329.0	0.9	236.0	36.9	8.0	0930 avgör	across_sacks	säcken i fallucken och råttlisten
-mitt-sacks-s2b	327.0	0.9	212.0	113.9	13.0	0930	across_sacks	säcken i falluckan, från gränden
+mitt-sacks-s2	329.0	0.9	236.0	36.9	8.0	0930 avgör	across_sacks	säcken i falluckan mot gatan, och säckarna i bommen
+mitt-sacks-sn4	323.6	0.9	228.8	36.9	16.0	0930	across_sacks	säcken i falluckan mot gatan, nära
 mitt-sacks-s3	327.0	0.9	205.0	141.8	9.0	0930	across_sacks	säckarna från andra hållet
 mitt-bark-b1	-335.0	0.9	-218.0	-144.0	8.0	15 avgör	across_bark	fronten röd av barkdamm
+mitt-bark-bn	-337.2	0.9	-204.2	-127.2	9.0	15	across_bark	de bleka fälten efter luckorna, nära
 mitt-bark-b2	-336.0	0.9	-172.0	-35.5	8.0	15	across_bark	samma från andra hållet
 byte-kiln-97	332.5	0.9	19.18	-2.7	3	byte	wall_kiln	97 m från mitten: enkel form. Får inte hoppa
 byte-kiln-93	332.5	0.9	14.89	-2.8	3	byte	wall_kiln	93 m från mitten: riktig form. Får inte hoppa
