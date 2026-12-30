@@ -119,8 +119,8 @@ Kvar till datorn, en natt: bilder av båda portarna öppna, stängda och halvvä
 ## Fel i dag som hittades på vägen
 
 **Folk står i River Gates och Stone Gates stängda blad.** I Stone Gate står två soldater (`p00ae` och `p00ag`) hela natten där bladen är. När det
-regnar före klockan 7 söker upp till tio personer skydd under samma valv, i bladen eller utanför dem, och nio i River Gate. Det syns i körningen från
-dag 5 i den klättrande staden. Att flytta dem kräver att gångnäten bakas om, och då går det inte att ladda sparningar från 55. Det görs
+regnar före klockan 7 söker andra skydd i samma valv, i bladen eller utanför dem: som mest åtta till i Stone Gate och nio i River Gate. Det
+gäller båda städerna. Att flytta dem kräver att gångnäten bakas om, och då går det inte att ladda sparningar från 55. Det görs
 därför inte här, utan föreslås till nästa gång näten ändå bakas.
 
 ## Valen
