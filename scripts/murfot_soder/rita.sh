@@ -15,5 +15,6 @@ if [ "$LAGE" != nej ]; then
   grep "packed\|rror" "$UT_/pack-$G.log"
 fi
 [ -f "$WALL/wall_build.py" ] && MUR="--citywall $WALL" || { MUR=; echo "utan stadsmur: $WALL saknas"; }
-$B scripts/tally/look.py -- "$UT_/bilder/$UT" "$@" --street $G --around 75 --half --hour ${T:-12} $MER --tex "$TEX" --city ${STAD:-terraces} --ground "$UT_/mark-$M.npz" --red no $MUR > "$UT_/look-$G.log" 2>&1 || { tail -25 "$UT_/look-$G.log"; echo "KLAR FEL"; exit 1; }
+STEN=; [ -f "$TEX/wall_stone_0.png" ] && STEN="--stone $TEX/wall_stone_0.png --wall $TEX/wall_stone_0.png"
+$B scripts/tally/look.py -- "$UT_/bilder/$UT" "$@" --street $G --around 75 ${HALV---half} $STEN --hour ${T:-12} $MER --tex "$TEX" --city ${STAD:-terraces} --ground "$UT_/mark-$M.npz" --red no $MUR > "$UT_/look-$G.log" 2>&1 || { tail -25 "$UT_/look-$G.log"; echo "KLAR FEL"; exit 1; }
 grep "drew\|rror" "$UT_/look-$G.log"; echo "KLAR $G $(date +%H:%M:%S)"

@@ -13,9 +13,16 @@ from wallfoot import (
 )
 
 CLAY = vec(0.0569, 0.0513, 0.0408)
-# Limewash and paint, by the colour that they are to have on oak.
-LIMED = vec(0.55, 0.52, 0.45)
-RED, BLUE, YELLOW, GREEN, ORANGE = vec(0.38, 0.045, 0.030), vec(0.040, 0.095, 0.28), vec(0.50, 0.33, 0.045), vec(0.055, 0.19, 0.065), vec(0.46, 0.155, 0.030)
+# Limewash and paint, by the colour that they are to have, and the plaster that limewash is drawn with.
+LIMED, PLASTER = vec(0.55, 0.52, 0.45), vec(0.378, 0.306, 0.182)
+RED, BLUE, YELLOW, GREEN, ORANGE = vec(0.38, 0.045, 0.030), vec(0.050, 0.100, 0.23), vec(0.50, 0.33, 0.045), vec(0.055, 0.19, 0.065), vec(0.42, 0.130, 0.030)
+
+def painted(colour, most=3.6, old=True):
+    """The brush for oak with a coat of paint. A corner can have no colour over 4 (`pack.py`), and a paint that is lighter keeps its hue."""
+    # Out of doors it fades, all but white: a third of it has gone to grey, and it is darker.
+    brush = (0.75 * (2 * colour + colour @ vec(0.21, 0.72, 0.07)) / 3 if old else colour) / UNDER_PAINT
+    return brush * min(1.0, most / float(brush.max()))
+
 
 # The broken moulds. "The mould is broken, and a recast bell keeps its name" (lore/core_lore/candor_and_churches.md).
 
@@ -100,7 +107,7 @@ def cope(k, foot, u, d, size, span, turn, r, text="", old=0.0, lean=0.0, sunk=0.
             q = [at(angle(*a), level(*a), 0.0), at(angle(*b), level(*b), 0.0), at(angle(*b), level(*b), rough(*b)), at(angle(*a), level(*a), rough(*a))]
             t = angle(*a)
             way = f.way(-cos(t), 0, -sin(t)) if number == 0 else f.way(cos(t), 0, sin(t)) if number == 1 else f.y
-            m_.brush, m_.shift = (red * 1.15 * (1 - 0.6 * old) + grey * 0.6 * old) / CLAY * dice.uniform(0.75, 1.1), dice.uniform(0, 1, 2)
+            m_.brush, m_.shift = (red * 1.04 * (1 - 0.6 * old) + grey * 0.6 * old) / CLAY * dice.uniform(0.75, 1.08), dice.uniform(0, 1, 2)
             m_.face(q, way, [(0, 0), (0.3, 0), (0.3, 0.15), (0, 0.15)])
     # The bands that the bell has over and under its motto, and the motto, pale with the ash that kept the metal off the clay.
     ash = vec(0.300, 0.262, 0.190) * (1.0 - 0.25 * old)
@@ -273,7 +280,7 @@ def rack(k, foot, u, r):
     # The heads that are gone: two beside each other in the second file, and one in the third.
     gone = (6, 7, 11)
     if foot.afar:
-        far.flat(k.oak, face, (u + 0.12, u + wide - 0.12), (g + 0.05, g + 2.95), 0.02, LIMED * 0.80 / UNDER_PAINT, 0)
+        far.flat(k.oak, face, (u + 0.12, u + wide - 0.12), (g + 0.05, g + 2.95), 0.02, painted(LIMED * 0.72, old=False), 0)
         for p in places:
             far.flat(k.oak, face, (p - 0.04, p + 0.04), (g + 0.1, g + 1.72), 0.10, SPLIT * 0.75)
         return
@@ -284,9 +291,9 @@ def rack(k, foot, u, r):
     a = u + 0.12
     while a < u + wide - 0.14:
         b = min(a + r.uniform(0.18, 0.28), u + wide - 0.12)
-        k.plain(k.oak, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), LIMED * r.uniform(0.90, 1.06) / UNDER_PAINT, skip="blrd")
+        k.plain(k.plaster, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), LIMED * r.uniform(1.00, 1.16) / PLASTER, skip="blrd")
         a = b
-    k.beam(face.at(u + 0.15, g + 2.42, 0.03), face.at(u + wide - 0.15, g + 2.42, 0.03), 0.05, 0.24, LIMED * 0.94 / UNDER_PAINT, up=UP, chip=0.012, cut=2.5)
+    k.beam(face.at(u + 0.15, g + 2.42, 0.03), face.at(u + wide - 0.15, g + 2.42, 0.03), 0.05, 0.24, LIMED * 1.02 / PLASTER, up=UP, chip=0.012, cut=2.5, m=k.plaster)
     for y, d in ((1.32, 0.17), (0.16, 0.42)):
         k.beam(face.at(u + 0.15, g + y, d - 0.04), face.at(u + wide - 0.15, g + y, d - 0.04), 0.09, 0.09, tone, chip=0.01, cut=2.5)
     for i, p in enumerate(places):
@@ -331,13 +338,13 @@ def pell(k, foot, u, d, r, paint, hat=False):
     f = foot.side(u, d, r.uniform(-20, 20) if not foot.afar else 0).frame(0, foot.ground(u, d), 0)
     if foot.afar:
         k.beam(f.at(0, -0.2, 0), f.at(0, 0.85, 0), 0.24, 0.24, BARK * 1.6, up=f.z, chip=0, ends=False)
-        k.beam(f.at(0, 0.85, 0), f.at(0, 1.85, 0), 0.24, 0.24, paint * 0.85 / UNDER_PAINT, up=f.z, chip=0)
+        k.beam(f.at(0, 0.85, 0), f.at(0, 1.85, 0), 0.24, 0.24, painted(paint) * 0.85, up=f.z, chip=0)
         return
     foot.stops(k, foot.side(u, d), (-0.25, 0.25), (-0.25, 0.25), 2.15)
     lean = r.uniform(-0.05, 0.05)
     k.tint(k.oak, BARK * 1.7, 0.1)
     k.lathe(k.oak, f, [(0.15, -0.3), (0.145, 0.85)], 8)
-    k.tint(k.oak, paint / UNDER_PAINT, 0.06)
+    k.tint(k.oak, painted(paint), 0.06)
     k.lathe(k.oak, f, [(0.146, 0.85), (0.108, 1.10), (0.104, 1.32), (0.140, 1.52), (0.138, 1.84 + lean), (0.0, 1.88)], 8)
     for y in np.arange(0.52, 0.84, 0.045):
         k.lashing(f.at(0, y, 0), f.y, 0.162, 0.040, vec(0.42, 0.33, 0.19) * r.uniform(0.8, 1.1))
@@ -706,7 +713,7 @@ def masons(k, foot, r):
 
 def leaned(k, foot, u, size, r, d=0.42, tone=1.0, spokes=10, paint=None):
     """A wheel that leans on the wall. One that has been painted is ready to be fetched."""
-    wood = GREY * 1.35 * tone if paint is None else paint / UNDER_PAINT
+    wood = GREY * 1.35 * tone if paint is None else painted(paint, 2.5)
     f = foot.side(u, d + size * 0.10, 0 if foot.afar else r.uniform(-5, 5)).frame(0, foot.ground(u, d), 0)
     f = f.on(0, size * 0.985, 0, pitch=-11 if f.on(pitch=-11).y @ foot.side().out < 0 else 11)
     if foot.afar:
@@ -824,7 +831,7 @@ BRICK, POT, SLIP = vec(0.190, 0.083, 0.045), vec(0.215, 0.105, 0.055), vec(0.170
 
 
 def pot(k, f, size, r, tone, kind):
-    k.clay.brush, k.clay.shift = tone * r.uniform(0.8, 1.15) / CLAY, np.zeros(2)
+    k.clay.brush, k.clay.shift = tone * r.uniform(0.75, 1.02) / CLAY, np.zeros(2)
     if kind == "jug":
         k.lathe(k.clay, f, [(0.06 * size, 0), (0.13 * size, 0.10 * size), (0.13 * size, 0.18 * size), (0.065 * size, 0.29 * size), (0.075 * size, 0.34 * size), (0.055 * size, 0.33 * size)], 6)
     elif kind == "bowl":
@@ -863,7 +870,7 @@ def kiln(k, foot, u, d, turn, r, size=2.25):
             # What the rain has brought down from the vent.
             soot *= 1.0 - (0.42 * np.clip(0.25 + float(noise([(5 * cos((a + b) / 2), 0.0, 5 * sin((a + b) / 2))], 103)[0]), 0, 1) * np.clip((y - 1.2) / 1.6, 0, 1) if not foot.afar else 0.10)
             old = y < 0.9
-            tone = (vec(0.128, 0.104, 0.074) if old else DAUB) * (0.90 + 0.35 * float(noise([(i * 0.6, y * 1.5, 4.0)], 101)[0]) + (0 if foot.afar else r.uniform(-0.17, 0.17))) * soot
+            tone = (vec(0.128, 0.104, 0.074) if old else DAUB) * (0.90 + 0.35 * float(noise([(i * 0.6, y * 1.5, 4.0)], 101)[0]) + (0 if foot.afar else r.uniform(-0.04, 0.04))) * soot
             k.clay.brush, k.clay.shift = tone / CLAY, np.zeros(2)
             k.clay.face(q, f.way(cos((a + b) / 2), (r0 - r1) * size / max(y1 - y0, 0.05) * 0.5, sin((a + b) / 2)), [(a * size, -y0), (b * size, -y0), (b * size, -y1), (a * size, -y1)])
     for m in mouths:
@@ -920,7 +927,7 @@ def potters(k, foot, r):
                     # Roof tiles on edge, a dozen at a time.
                     k.clay.brush, k.clay.shift = POT * r.uniform(0.75, 1.1) / CLAY, np.zeros(2)
                     for i in range(5):
-                        k.plain(k.clay, s.frame(x + 0.063 * i, g + y, deep - 0.28).on(roll=8), (0, 0.030), (0, 0.27), (-0.10, 0.10), POT * r.uniform(0.8, 1.1) / CLAY, skip="d")
+                        k.plain(k.clay, s.frame(x + 0.063 * i, g + y, deep - 0.28).on(roll=8), (0, 0.030), (0, 0.27), (-0.10, 0.10), POT * r.uniform(0.68, 0.92) / CLAY, skip="d")
                     x += 0.46
                     continue
                 if r.random() > 0.10:
@@ -931,8 +938,8 @@ def potters(k, foot, r):
             for z in (0.62, 1.72):
                 k.beam(s.at(x, foot.under_side(s, x, z), z), s.at(x, g + (1.8 if z < 1 else 0.55), z), 0.07, 0.07, GREY, up=s.out, chip=0, ends=False)
     shed(k, foot, 171.4, 10.2, 3.6, back=4.0, front=2.45, roof="shakes", sides=("low", "low"), within=drying, r=r, bay=3.4, tone=0.95)
-    # What cracked, thrown to the wall for forty years, with some that nearly came out right on top.
-    for u, wide, high, old in ((157.9, (1.9, 1.5), 1.25, 0.75), (160.4, (1.7, 1.4), 0.95, 0.35)):
+    # What cracked, thrown to the wall for forty years, so that one sees it from the lane over the stones, with some that nearly came out right on top.
+    for u, wide, high, old in ((157.6, (2.3, 1.9), 2.2, 0.75), (160.8, (1.9, 1.6), 1.6, 0.35)):
         heap_of_pots(k, foot, u, 1.7, wide, high, r, old)
     # The clay under its boards, and wood that is as dry as anyone here can get it.
     s, g = foot.side(174.6, 11.4), foot.ground(174.6, 11.4)
@@ -951,16 +958,51 @@ def potters(k, foot, r):
     weeds(k, foot, (154.8, 157.0), (3.4, 14.4), 30, r)
 
 
+def mound(k, m, f, wide, high, base, n=14, rings=5, rough=0.12, seed=1):
+    """A heap that is round at its top, where `Kit.heap` has a point."""
+    k.tint(m, base, 0.05)
+    at, up = {}, {}
+    for i in range(rings + 1):
+        t = 1 - (i / rings) ** 1.25
+        for j in range(n):
+            a = 2 * pi * j / n
+            e = t * (1 + rough * t * float(noise([(cos(a) * 1.7, t * 2, sin(a) * 1.7)], seed)[0]))
+            y = high * (1 - t ** 2.6) * (1 + rough * t * float(noise([(cos(a) * 2.9, t * 3, sin(a) * 2.9)], seed + 1)[0]))
+            fall = high * 2.6 * t ** 1.6
+            at[i, j] = f.at(wide[0] * e * cos(a), y - (0.03 if i == 0 else 0), wide[1] * e * sin(a))
+            up[i, j] = f.way(*unit(vec(fall * cos(a) / wide[0], 1.0, fall * sin(a) / wide[1])))
+    for i in range(rings):
+        for j in range(n):
+            q = [(i, j), (i, (j + 1) % n), (i + 1, (j + 1) % n), (i + 1, j)][: 3 if i == rings - 1 else 4]
+            m.face([at[e] for e in q], sum(up[e] for e in q), [((at[e] - f.o) @ f.x, (at[e] - f.o) @ f.z) for e in q], [up[e] for e in q])
+
+
+def dropped(p, faces):
+    """Where something comes to lie that falls down at `p`, and which way is up there."""
+    best, lies = p[1] - 9.0, UP
+    for a, b, c in faces:
+        m = np.array([[b[0] - a[0], c[0] - a[0]], [b[2] - a[2], c[2] - a[2]]])
+        if abs(np.linalg.det(m)) < 1e-6:
+            continue
+        s, t = np.linalg.solve(m, (p[0] - a[0], p[2] - a[2]))
+        if s > -1e-6 and t > -1e-6 and s + t < 1 + 1e-6 and a[1] + s * (b[1] - a[1]) + t * (c[1] - a[1]) > best:
+            best, way = a[1] + s * (b[1] - a[1]) + t * (c[1] - a[1]), unit(np.cross(b - a, c - a))
+            lies = way if way[1] > 0 else -way
+    return (vec(p[0], best, p[2]), lies) if best > p[1] - 9.0 else (p, UP)
+
+
 def heap_of_pots(k, foot, u, d, wide, high, r, old):
     f = foot.side(u, d).frame(0, foot.ground(u, d) - 0.04, 0)
     tone = POT * (1 - 0.45 * old)
     first = len(k.clay.p)
-    k.heap(k.clay, f, wide, high, tone * (0.60 if foot.afar else 0.42) / CLAY, n=7 if foot.afar else 14, rings=2 if foot.afar else 6, rough=0.2, seed=int(u))
+    under = len(k.clay.i)
+    k.heap(k.clay, f, wide, high, tone * (0.70 if foot.afar else 0.50) / CLAY, n=7 if foot.afar else 14, rings=2 if foot.afar else 6, rough=0.2, seed=int(u))
     foot.stops(k, foot.side(u, d), (-wide[0] * 1.12, wide[0] * 1.12), (-wide[1] * 1.12, wide[1] * 1.12), high * 1.25 + 0.40)
     if foot.afar:
         return
     # It is all of broken pieces, and none of it is as smooth as clay.
     crumbled(k.clay, first, r)
+    faces = [[k.clay.p[n] for n in t] for t in k.clay.i[under:]]
     for i in range(165):
         a, t = r.uniform(0, 2 * pi), r.random() ** 0.55
         p = f.at(wide[0] * t * cos(a), high * (1 - t ** 1.7) + 0.02, wide[1] * t * sin(a))
@@ -969,13 +1011,16 @@ def heap_of_pots(k, foot, u, d, wide, high, r, old):
             g = f.on(*((p - f.o) @ np.stack([f.x, f.y, f.z], 1)), turn=r.uniform(0, 90), pitch=r.uniform(-70, 70), roll=r.uniform(-60, 60))
             pot(k, g, r.uniform(0.9, 1.2), r, tone, ("jug", "bowl", "jar")[i % 3])
             continue
-        x = unit(r.normal(size=3) * vec(1, 0.5, 1))
-        z = unit(np.cross(x, unit(UP + r.normal(size=3) * 0.6)))
-        up = unit(np.cross(z, x))
-        up = up if up[1] > 0 else -up
+        # Each lies on the slope that is there, or a third of it would be in the earth.
+        p, lies = dropped(p, faces)
+        up = unit(lies + r.normal(size=3) * 0.35)
+        x = unit(np.cross(up, r.normal(size=3)))
+        z = np.cross(x, up)
+        p = p + lies * 0.03
         size = r.uniform(0.10, 0.24)
-        k.clay.brush = (SLIP if r.random() < 0.25 else tone) * r.uniform(0.6, 1.6) / CLAY
-        k.clay.face([p - x * size + up * 0.02, p - z * size * 0.7, p + x * size * 0.8 + up * 0.02, p + z * size * r.uniform(0.4, 0.9)], up, [(0, 0)] * 4)
+        # In the plain material, for it can be lighter than the picture of clay.
+        k.dark.brush, k.dark.shift = (SLIP if r.random() < 0.25 else tone) * r.uniform(0.75, 1.45) / far.DARK, np.zeros(2)
+        k.dark.face([p - x * size + up * 0.02, p - z * size * 0.7, p + x * size * 0.8 + up * 0.02, p + z * size * r.uniform(0.4, 0.9)], up, [(0, 0)] * 4)
 
 
 # The wall by the Stone Gate, and where the watch lets one lie.
@@ -1004,10 +1049,10 @@ def where_one_may_lie(k, foot, r):
         # Somebody limewashes it each spring, and so one sees from the lane that it is swept and empty.
         half = (u[1] - u[0]) / 2 + 0.07
         for q, way in (([(-half, -0.45), (half, -0.45)], f.z), ([(-half, -0.45), (-half, 0.02)], f.x), ([(half, -0.45), (half, 0.02)], -f.x)):
-            k.plaster.brush, k.plaster.shift = LIMED * 1.1 / vec(0.378, 0.306, 0.182), np.zeros(2)
+            k.plaster.brush, k.plaster.shift = LIMED * vec(0.44, 0.41, 0.36) / PLASTER, np.zeros(2)
             p = [f.at(x, y, z) for (x, z), y in ((q[0], -0.2), (q[1], -0.2), (q[1], 1.98 if q[0][1] != q[1][1] else 2.42), (q[0], 1.98 if q[0][1] != q[1][1] else 2.42))]
             # What light there is comes in from the lane.
-            k.plaster.face(p, way, [(x + z, -y) for (x, z), y in ((q[0], 0), (q[1], 0), (q[1], 2), (q[0], 2))], tones=[0.72, 0.72, 1.0, 1.0], probes=[e + f.z * 0.9 for e in p])
+            k.plaster.face(p, way, [(x + z, -y) for (x, z), y in ((q[0], 0), (q[1], 0), (q[1], 2), (q[0], 2))], tones=[0.90, 0.90, 0.50, 0.50], probes=[e + f.z * 0.9 for e in p])
         k.heap(k.oak, f.on(0, 0, -0.18), (0.55, 0.26), 0.09, vec(2.3, 2.6, 1.9), n=9, rings=2, seed=3)
         # A blanket, rolled, a pot with a mended handle, and a string of nutshells on a nail.
         k.pole(f.at(-0.38, 0.17, -0.20), f.at(0.18, 0.17, -0.22), 0.085, vec(0.115, 0.100, 0.085) / vec(0.332, 0.301, 0.257), k.sack, n=8, thin=1.0)
@@ -1079,7 +1124,7 @@ def hooks_and_ladders(k, foot, r):
             x = u[0] + 0.45 + 0.80 * i
             k.pole(s.at(x, g + 2.165, d[1] + 0.03), s.at(x, g + 2.195, d[1] + 0.21), 0.014, SPLIT * 0.7, n=5)
             f = s.frame(x, g + 1.725 + r.uniform(-0.004, 0.004), d[1] + 0.14).on(turn=r.uniform(-20, 20))
-            k.dark.brush, k.dark.shift = vec(0.170, 0.100, 0.060) * r.uniform(0.8, 1.3) / far.DARK, np.zeros(2)
+            k.dark.brush, k.dark.shift = vec(0.098, 0.056, 0.029) * r.uniform(0.75, 1.25) / far.DARK, np.zeros(2)
             k.lathe(k.dark, f, [(0.0, -0.01), (0.105, 0.0), (0.135, 0.30), (0.118, 0.30), (0.095, 0.05), (0.0, 0.05)], 9)
             for a, b in zip(np.linspace(0, pi, 6), np.linspace(0, pi, 6)[1:]):
                 k.pole(f.at(0.128 * cos(a), 0.29 + 0.17 * sin(a), 0), f.at(0.128 * cos(b), 0.29 + 0.17 * sin(b), 0), 0.009, HEMP_, k.rope_batch, n=4, thin=1.0, ends=False)
@@ -1126,21 +1171,24 @@ def rakers(k, foot, r):
     # Warin Tarn, who is one of them, begins his day at the wall, by the forks (p008e).
     for u in (154.6, 158.5, 162.4, 166.3):
         fence(k, foot, [(u, 0.5), (u, 4.9)], "stones", 1.15, r=r, inside=-1)
-    for u, tone, high, what in ((156.55, vec(0.115, 0.082, 0.042), 1.35, "dung"), (160.45, vec(0.118, 0.110, 0.099), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
+    for u, tone, high, what in ((156.55, vec(0.064, 0.042, 0.023), 0.90, "dung"), (160.45, vec(0.118, 0.110, 0.099), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
         # Heaped against the wall, with the last barrows before it.
         f = foot.side(u, 1.95).frame(0, foot.ground(u, 1.95), 0)
-        k.heap(k.dark, f, (1.66, 1.9), high, tone / far.DARK, n=7 if foot.afar else 22, rings=2 if foot.afar else 7, rough=0.14, seed=int(u))
+        # Dung lies round, and the others come to a point.
+        bow = 2.6 if what == "dung" else 1.7
+        heap = (lambda *a, **b: k.heap(*a, **b)) if what != "dung" else lambda *a, **b: mound(k, *a, **b)
+        heap(k.dark, f, (1.66, 1.9), high, tone / far.DARK, n=(9 if what == "dung" else 7) if foot.afar else 22, rings=(3 if what == "dung" else 2) if foot.afar else 7, rough=0.14, seed=int(u))
         if not foot.afar:
             loads = [(f, 1.66, 1.9, high)]
             for a, b, e in ((-0.85, 3.45, 0.80), (0.55, 3.75, 0.66), (0.95, 2.95, 0.72)):
                 g = foot.side(u + a, b).frame(0, foot.ground(u + a, b), 0)
-                k.heap(k.dark, g, (e, e * r.uniform(0.8, 0.95)), high * r.uniform(0.30, 0.46), tone * r.uniform(0.75, 1.3) / far.DARK, n=12, rings=4, rough=0.14, seed=int(u * 3 + b))
+                heap(k.dark, g, (e, e * r.uniform(0.8, 0.95)), high * r.uniform(0.30, 0.46), tone * r.uniform(0.75, 1.3) / far.DARK, n=12, rings=4, rough=0.14, seed=int(u * 3 + b))
                 loads.append((g, e, e * 0.85, high * 0.38))
             # Lumps of it, that rolled down.
             for i in range(110):
                 g, w0, w1, top = loads[0 if i % 2 else 1 + i // 2 % 3]
                 a, t, e = r.uniform(0, 2 * pi), r.random() ** 0.5, r.uniform(0.04, 0.12)
-                p = g.at(w0 * 1.04 * t * cos(a), top * (1 - t ** 1.7) + 0.02, w1 * 1.04 * t * sin(a))
+                p = g.at(w0 * 1.04 * t * cos(a), top * (1 - t ** bow) + 0.02, w1 * 1.04 * t * sin(a))
                 x = unit(r.normal(size=3) * vec(1, 0.4, 1))
                 z = unit(np.cross(x, UP + r.normal(size=3) * 0.4))
                 k.dark.brush, k.dark.shift = tone * r.uniform(0.55, 1.7) / far.DARK, np.zeros(2)
@@ -1153,7 +1201,7 @@ def rakers(k, foot, r):
             for i in range(170):
                 a, t = r.uniform(0, 2 * pi), r.random() ** 0.6
                 g, w0, w1, top = loads[i % 4]
-                p = g.at(w0 * t * cos(a), top * (1 - t ** 1.7) + 0.04, w1 * t * sin(a))
+                p = g.at(w0 * t * cos(a), top * (1 - t ** bow) + 0.04, w1 * t * sin(a))
                 w, x = vec(cos(a * 5), r.uniform(-0.1, 0.4), sin(a * 5)), vec(-sin(a * 5), 0, cos(a * 5)) * 0.011
                 k.tint(k.oak, vec(3.0, 2.7, 1.6) * r.uniform(0.5, 1.2), 0.05)
                 q = p + w * r.uniform(0.14, 0.36)

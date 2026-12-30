@@ -623,6 +623,8 @@ for those alone, and `ox` only within the Hungry Ox),
 `CATHEDRAL_BARE_SKY=1` (for measuring, or to lay two pictures side by side: a clear sky is empty, without the clouds of
 `scripts/sky/clouds.py`, and the two grey sheets are drawn under any sky, as before. The line `[weather] CATHEDRAL_BARE_SKY` in the log
 says that it took),
+`CATHEDRAL_DARK_HAZE=1` (to lay two pictures side by side: the haze of a fair day is as dark as before, from a tower a band between
+the city and the sky, and the gold in it after sunset as narrow. The line `[weather] CATHEDRAL_DARK_HAZE` in the log says that it took),
 `CATHEDRAL_NAMESAKE=1` (make certain that a shadow view of the sun gets the number of the
 camera, as chance may do at any start: all shadows are to stay) and `CATHEDRAL_NAMESAKE=stay`
 (leave it so, and whatever is only drawn near by, as people are, loses its shadow: what Bevy
