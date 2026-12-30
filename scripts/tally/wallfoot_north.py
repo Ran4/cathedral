@@ -397,8 +397,8 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
     base = GREY * 1.10
     foot.stops(k, foot.side(u, 0.0, turn), (-half - 0.35, half + 0.35), (0.0, lean + 0.62), high * 0.93)
     # The ring is in the post where `u` is less.
-    post_ = min((-half + 0.14, half - 0.14), key=lambda x: float(at(x, 3.3, 0) @ foot.side().along))
-    held = at(post_, 3.3, 0.27)
+    post_ = min((-half + 0.14, half - 0.14), key=lambda x: float(at(x, 3.9, 0) @ foot.side().along))
+    held = at(post_, 3.9, 0.27)
     end = held - UP * 0.17
     fast = (*foot_of(foot, end[0] + foot.middle[0], end[2] + foot.middle[1]), float(end[1] - foot.under(end)))
     if foot.afar:
@@ -413,7 +413,7 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
         for x in (-half, half):
             k.oak.quad(at(x, 0, -0.1), at(x, 0, 0.22), at(x, high, 0.22), at(x, high, -0.1), normal=f.x * np.sign(x))
         return fast
-    k.pole(at(post_, 3.3, 0.20), at(post_, 3.3, 0.30), 0.022, vec(2.2, 1.35, 0.85), k.iron, n=5)
+    k.pole(at(post_, 3.9, 0.20), at(post_, 3.9, 0.30), 0.022, vec(2.2, 1.35, 0.85), k.iron, n=5)
     turns = [held + (f.x * cos(t) - UP * (1 + sin(t))) * 0.085 for t in np.linspace(0, 2 * pi, 10)]
     for p, q in zip(turns, turns[1:]):
         k.pole(p, q, 0.012, vec(2.2, 1.35, 0.85), k.iron, n=4, thin=1.0, ends=False)
