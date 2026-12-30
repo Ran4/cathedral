@@ -2057,7 +2057,7 @@ fn what_stands_by_the_wall_leaves_the_houses_as_they_are() {
     const PLACES: [(&str, &str, usize, usize); 32] = [
         ("wall_masons", "omb_f0246", 16, 9_000),
         ("wall_stone_gate", "omb_i0246", 11, 6_000),
-        ("wall_wheels", "omb_i0037", 6, 7_000),
+        ("wall_wheels", "omb_i0037", 5, 7_000),
         ("wall_kiln", "omb_i0358", 11, 10_000),
         ("wall_muster", "omb_i0566", 22, 6_500),
         ("wall_sleeper", "omb_i0406", 5, 2_500),

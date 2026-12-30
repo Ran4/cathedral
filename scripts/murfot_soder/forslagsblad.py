@@ -3,12 +3,12 @@ from rot import HERE, IN, ROOT, TEX, UT
 import sys, os
 from PIL import Image, ImageDraw, ImageFont
 B=UT+'/bilder/'
-R=[('1','Det gamla Stone House',(('wall_river','S-07'),('wall_river','gallret'),('wall_loads','facket')),'Tullen håller varor där de förr höll folk. Ett av de sex facken är tomt men har tre namn'),
-   ('2','Säckarna och arrendena',(('wall_sacks','sackarna'),('wall_sacks','under'),('wall_slips','linet')),'Kornsäckar på tork tvärs över gatan, och sex täppor med en sak var'),
+R=[('1','Det gamla Stone House',(('wall_river','S-07'),('wall_river','gallret-nara'),('wall_loads','facket')),'Tullen håller varor där de förr höll folk. Ett av de sex facken är tomt men har tre namn'),
+   ('2','Säckarna och arrendena',(('wall_sacks','sackarna'),('wall_sacks','under'),('wall_slips','linet-kant')),'Kornsäckar på tork tvärs över gatan, och sex täppor med en sak var'),
    ('3','Barkkvarnen',(('wall_bark','kvarnen'),('wall_bark','fran-soder'),('wall_bark','S-04')),'En sten som rullar i sitt spår, och bark under tak på meterhöga stenar'),
-   ('4','Stöttorna över gränden',(('wall_shores','V-03'),('wall_shores','inunder'),('wall_shores','fran-norr')),'Husen lutar sig mot muren. Avtalet sitter på varje bjälke, med Ede Netts röda ringar'),
+   ('4','Stöttorna över gränden',(('wall_shores','V-03'),('wall_shores','inunder'),('wall_shores','tavlan')),'Husen lutar sig mot muren. Avtalet sitter på varje bjälke, med Ede Netts röda ringar'),
    ('5','Renns torra rum',(('wall_boat','sida'),('wall_boat','under'),('wall_boat','S-02')),'En uppochnervänd båt på ben. Bara halva golvet är lagt, av brädor som andra har tappat'),
-   ('6','Packsadlarna',(('wall_saddles','sadlarna'),('wall_saddles','kroken'),('wall_saddles','V-05')),'En krok för varje djur och en skåra för varje resa. En krok är tom'),
+   ('6','Packsadlarna',(('wall_saddles','sadlarna'),('wall_saddles','kroken'),('wall_saddles','V-05')),'En krok för varje djur och en skåra för varje resa. Under en grimma är stången tom'),
    ('7','Handkärrans hus',(('wall_barrow','huset'),('wall_barrow','S-08'),('wall_barrow','bortifran')),'Grändens enda kärra bor bättre än folk')]
 W,H,KANT,TXT=672,378,8,58
 def typ(n):

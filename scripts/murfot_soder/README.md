@@ -7,6 +7,7 @@ scripts/murfot_soder/allt.sh                          # alla prov, omkring fyra 
 R="uv run --no-project --with numpy --with scipy --with shapely --with pillow python -B"
 $R scripts/coswald/paint.py --png /tmp/murfot_soder/tex   # en gång: ek, sten och tegel till ritaren
 $R scripts/tally/paint.py --png /tmp/murfot_soder/tex     # en gång: säckväven
+$R scripts/gator/paint.py --only wall_stone --only-png --png /tmp/murfot_soder/tex   # en gång: husens sten, så att fältstenen får spelets färg
 $R scripts/murfot_soder/marknat.py                        # en gång: marken i den klättrande staden
 $R scripts/murfot_soder/fort.py wall_river /tmp/a.jpg 'S-07=-336,-58.3,180,3,55'   # snabb bild utan Blender, 10 sekunder
 scripts/murfot_soder/lista.sh wall_river --draft      # packar som utkast och ritar i Blender, omkring två minuter
@@ -30,3 +31,7 @@ $R scripts/murfot_soder/provrader.py                  # raderna till PLACES i sr
 | `forslagsblad.py` | bildbladet, av bilderna i `MURFOT_UT/bilder` |
 
 **`u`** är meter längs muren från hörnet där sidan börjar, **`d`** meter in från murens insida. En vy är `namn=x,z,yaw,pitch,bildvinkel`; yaw 0 ser mot −z och yaw 180 mot +z.
+
+**På en ny maskin** räcker `git lfs pull --include="assets/textures/ombreval_*.png,assets/places/market.bin"`, omkring 35 MB, för att rita. Med fyra
+kärnor tar en sträcka omkring en minut. Finns `wall_stone_0.png` bland de målade bilderna skickar `rita.sh` den till `look.py --stone`: då har
+fältstenen husens bild och husets ton, som i spelet. Utan den blir den för blå, för `its_own_stone` räknar bort tonen.

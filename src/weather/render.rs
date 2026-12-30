@@ -1116,7 +1116,12 @@ pub(super) fn compose_environment(
     let risen = smoothstep((sky.sun.y - 0.1) / 0.04) * (1.0 - smoothstep((lit - 0.07) / 0.45));
     let first = FIRST_LIGHT * key.luminance().min(0.07) * risen;
     let haze = LinearRgba::from_vec3(haze.to_linear().to_vec3() + first);
-    let haze = Color::from(Srgba::from(haze));
+    // The clouds are lit by what it was, and keep their colour.
+    let behind_the_clouds = Color::from(Srgba::from(haze));
+    // In steps, for each of them touches the materials of the domes.
+    let lighter = step(fair_day(sky.sun.y, cloud) * (1.0 - closed));
+    let haze = haze * (1.0 + (fair_haze() - 1.0) * lighter);
+    let haze = Color::from(Srgba::from(haze.with_alpha(1.0)));
     let high = sky.moon.map_or(sky.sun.y, |moon| moon.direction.y);
     let air = air_before_the_land(haze, key, step(high));
     let noon = LinearRgba::rgb(1.0, 0.93, 0.80);
@@ -1130,7 +1135,13 @@ pub(super) fn compose_environment(
     } else {
         FAIR_CLOUDS * (1.0 - smoothstep((cloud - 0.45) / 0.35)) * (1.0 - closed)
     };
-    let clouds = lit_clouds(haze, key, step(high), sky.moon.is_some());
+    let clouds = lit_clouds(behind_the_clouds, key, step(high), sky.moon.is_some());
+    // The moon has a light of its own in the haze.
+    let spread = if sky.moon.is_some() || dark_haze() {
+        0.0
+    } else {
+        smoothstep(-sun_deg / GOLD_SPREADS_DEG)
+    };
     sky.veils = [
         haze.with_alpha(closed),
         night_sky.with_alpha(dark),
@@ -1151,7 +1162,7 @@ pub(super) fn compose_environment(
         let (_, visibility) = fog_response(weather.fog, sight, height, sheltered);
         let (local_fog, _) = fog_response(banked, sight, height, sheltered);
         fog.color = haze;
-        fog.directional_light_color = sky.tint(
+        let toward_the_sun = sky.tint(
             Color::srgba(
                 0.92,
                 0.82 - 0.16 * gold,
@@ -1160,8 +1171,10 @@ pub(super) fn compose_environment(
             ),
             Color::srgba(0.59, 0.73, 0.95, 0.035 * (1.0 - cloud)),
         );
+        let share = 1.0 - GOLD_THINS * spread;
+        fog.directional_light_color = toward_the_sun.with_alpha(toward_the_sun.alpha() * share);
         // As wide as the glow over it, which is broad when the sun is low.
-        fog.directional_light_exponent = 20.0 - 11.0 * gold;
+        fog.directional_light_exponent = 20.0 - 11.0 * gold - 4.0 * spread;
         fog.falloff = FogFalloff::from_visibility_squared(visibility);
         if let Some(mut environment) = environment {
             environment.intensity = (0.65 * (1.0 - cloud * 0.60)).max(0.18);
@@ -1235,6 +1248,65 @@ pub(super) fn compose_environment(
 /// until half past seven in the evening it was twice as light as that sky, and the houses at the
 /// end of a street shone. So would the clouds before it.
 const HAZE_DIMS: f32 = 0.75;
+
+/// So much more light the haze has on a fair day. From a tower it lay as a dark band, grey and
+/// blue, between the city and the sky: 154, 171, 182 of 255 in pictures of the game, and the sky
+/// eight degrees up 182, 204, 219. Now it is 178, 192, 200. With twice the light it would be as
+/// light as that sky, but the roofs three hundred metres off stand in it too, and would be lost.
+const FAIR_HAZE: f32 = 1.44;
+
+/// How much of that there is. The lower the sun, the darker is the sky over the haze, and at six
+/// in the evening, as at six in the morning, the two are alike as they are. So the haze is lighter
+/// from there on up to where the sun stands at four in the afternoon. The clouds take the light of
+/// the sky away too, and under broken clouds the haze has always been light enough.
+fn fair_day(sun_up: f32, cloud: f32) -> f32 {
+    if dark_haze() {
+        return 0.0;
+    }
+    let high = smoothstep((sun_up - 0.29) / (0.62 - 0.29));
+    high * (1.0 - smoothstep((cloud - SHEETS_BEGIN) / (0.48 - SHEETS_BEGIN)))
+}
+
+/// Once the sun has set its gold spreads in the haze, until it is so many degrees under the
+/// horizon, and thins out by so much. The haze beside it is dark then, and seen from a tower it
+/// went over from blue to pink in a narrow, upright zone.
+const GOLD_SPREADS_DEG: f32 = 1.5;
+const GOLD_THINS: f32 = 0.2;
+
+/// `CATHEDRAL_DARK_HAZE=1` leaves the haze of a fair day as dark, and the gold in it after sunset
+/// as narrow, as both were before, to lay two pictures side by side.
+fn dark_haze() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let asked = std::env::var_os("CATHEDRAL_DARK_HAZE").is_some();
+        if asked {
+            info!("[weather] CATHEDRAL_DARK_HAZE: the haze of a fair day is as dark as before");
+        }
+        asked
+    })
+}
+
+/// `CATHEDRAL_FAIR_HAZE=1.25` tries another number, from 1 to 2, in place of [`FAIR_HAZE`]. The colour
+/// can be judged only in the game, and pale houses far off come near to that of the haze.
+fn fair_haze() -> f32 {
+    static ASKED: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let Some(asked) = std::env::var_os("CATHEDRAL_FAIR_HAZE") else {
+            return FAIR_HAZE;
+        };
+        let number = asked.to_str().and_then(|asked| asked.parse().ok());
+        match number.filter(|number| (1.0..=2.0).contains(number)) {
+            Some(number) => {
+                info!("[weather] CATHEDRAL_FAIR_HAZE: the haze of a fair day has {number} times the light");
+                number
+            }
+            None => {
+                warn!("[weather] CATHEDRAL_FAIR_HAZE: {asked:?} is no number from 1 to 2");
+                FAIR_HAZE
+            }
+        }
+    })
+}
 
 /// So much of the light of the blue behind the night is in the haze before it. In its own grey it
 /// lay as another field against the blue, seen from a tower. With all of the light, the houses that
