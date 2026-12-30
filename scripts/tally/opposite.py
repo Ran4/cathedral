@@ -31,7 +31,7 @@ BARK = vec(0.190, 0.092, 0.050)
 WHITE = [vec(0.36, 0.345, 0.30), vec(0.33, 0.31, 0.26), vec(0.38, 0.365, 0.33)]
 CHALK = vec(0.42, 0.41, 0.38)
 # Red ochre in oil, on the boards of the freight broker's bay.
-RED_BAY = vec(0.330, 0.085, 0.045)
+RED_BAY = vec(0.255, 0.100, 0.065)
 
 
 def plain(albedo):
@@ -497,17 +497,24 @@ def slate(k, f, out, size, cat, r):
         stroke((c[0] + wide * 0.36 * cos(a), c[1] + wide * 0.36 * sin(a)), (c[0] + wide * cos(a), c[1] + wide * sin(a)), 0.040)
 
 
+def ledge(k, h, gap=None):
+    """A ledge of limewashed stone round the house, right under the storey, that no rat gets past. It is broad, and white against the dark wall."""
+    s, low = h.side, min(p.feet[min(p.feet)] for p in h.parts) - 0.36
+    # The one along the street goes on round the corner.
+    ends = [(-h.half - 0.27, h.half)] if gap is None else [(-h.half, gap[0]), (gap[1], h.half)]
+    h.shut = getattr(h, "shut", []) + [((a + b) / 2, b - a, low, 0.19, 0.28, vec(0.40, 0.38, 0.33)) for a, b in ends]
+    for a, b in ends:
+        if b - a > 0.3:
+            k.plain(k.cut, s.frame(0, low, 0), (a, b), (0.0, 0.19), (0.0, 0.27), vec(1.10, 1.05, 0.95), skip="b")
+    return True
+
+
 def trap(k, h, clear, r, where):
-    """A trapdoor in the floor over the street, with a full sack halfway through it. And a ledge of stone under the storey,
-    that no rat gets past."""
+    """A trapdoor in the floor over the street, with a full sack halfway through it."""
     s = h.side
     u, foot, out = pole_of(h, where, 0.0)
-    p = next((p for p in h.parts if p.a <= u <= p.b), h.parts[0])
-    ledge = foot - 0.30
-    for a, b in ((p.a, u - 0.62), (u + 0.62, p.b)):
-        if b - a > 0.3:
-            k.plain(k.cut, s.frame(0, ledge, 0), (a, b), (-0.10, 0.05), (0.0, 0.15), vec(0.86, 0.72, 0.55) * 0.8, skip="b")
-    half, near, off = 0.48, max(0.16, out / 2 - 0.42), min(out - 0.10, out / 2 + 0.46)
+    ledge(k, h, (u - 0.68, u + 0.68))
+    half, near, off = 0.54, max(0.16, out / 2 - 0.46), min(out - 0.10, out / 2 + 0.50)
     mid = (near + off) / 2
     k.dark.brush = plain((0.012, 0.010, 0.009))
     k.dark.quad(s.at(u - half, foot - 0.012, near), s.at(u + half, foot - 0.012, near), s.at(u + half, foot - 0.012, off), s.at(u - half, foot - 0.012, off), normal=-UP)
@@ -518,8 +525,8 @@ def trap(k, h, clear, r, where):
     k.plain(k.oak, s.frame(u, foot - 0.05, near), (-half + 0.03, half - 0.03), (-down, 0.0), (-0.05, -0.01), OLD * 0.55, skip="")
     low = max(clear + 0.03, foot - 0.46)
     g = s.frame(u, low, mid)
-    k.sack.brush, k.sack.shift = SACKING * 1.55, r.uniform(0, 1, 2)
-    k.lathe(k.sack, g, [(0.0, 0.0), (0.22, 0.02), (0.31, 0.18), (0.32, max(0.3, foot - low + 0.06))], n=11)
+    k.sack.brush, k.sack.shift = SACKING * 1.95, r.uniform(0, 1, 2)
+    k.lathe(k.sack, g, [(0.0, 0.0), (0.28, 0.02), (0.38, 0.18), (0.39, max(0.3, foot - low + 0.06))], n=11)
     h.trap = (u, low, foot, mid)
     return foot - low > 0.2
 
@@ -579,7 +586,7 @@ def tavern(k, h, clear, r, where=None, end=1):
     return where is None or bush(k, h, clear, r, where)
 
 
-HUNG = dict(coats=coats, sheets=sheets, tavern=tavern, drawings=drawings, trap=trap)
+HUNG = dict(ledge=lambda k, h, clear, r: ledge(k, h), coats=coats, sheets=sheets, tavern=tavern, drawings=drawings, trap=trap)
 
 
 def afar(k, h):

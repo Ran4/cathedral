@@ -889,7 +889,7 @@ ACROSS = (
     ),
     across(
         "across_sacks", (318.0, 265.0), {"omb_i0263": 2, "omb_i0263/3": 3, "omb_i0016": 2, "omb_i0016/1": 1}, 19260, walk=[(318.5, 301.0), (326.0, 222.0), (330.0, 180.0)],
-        arms={"omb_i0016": (0.0, "sacks")}, across={"omb_i0263": ("drawings",), "omb_i0263/3": ("corner",), "omb_i0016": ("corner",), "omb_i0016/1": ("trap", 0.25)},
+        arms={"omb_i0016": (0.0, "sacks")}, across={"omb_i0263": ("drawings",), "omb_i0263/3": ("corner",), "omb_i0016": ("ledge",), "omb_i0016/1": ("trap", 0.25)},
     ),
     across("across_bark", (-319.0, -195.0), {"omb_i0007": 0, "omb_i0007/1": 1}, 19360, walk=[(-334.0, -240.0), (-336.0, -154.0), (-336.0, -130.0)], arms={"omb_i0007": (0.0, "bark")}, across={"omb_i0007": ("stained",), "omb_i0007/1": ("stained",)}),
 )

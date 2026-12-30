@@ -23,7 +23,7 @@ Sakerna är **påhittade** där inget annat står.
 | 8 | `across_loads` | `omb_i0261` 0, 1 | Stone House | en lucka så full att balarna buktar ut och hålls av rep, och en bal till i bommen | ingen boende, handel |
 | 9 | `across_loads` | `omb_i0520` 1, 3 | Stone House, kärran | ett rött burspråk med brädor framtill och fönster bara åt sidorna | Renn Crake, 24, fraktmäklare. Han vakar över facken han hyr ut |
 | 10 | `across_sacks` | `omb_i0263` 2, 3 | arrendena | tio barntavlor med samma ros i krita. Den sista är en katt | Grigor Kern, 25, informator, fattig |
-| 11 | `across_sacks` | `omb_i0016` 2, 1 | säckarna | två säckar i bommen, en full säck på väg upp genom en fallucka, och en list av sten som ingen råtta kommer förbi | förråd |
+| 11 | `across_sacks` | `omb_i0016` 2, 1 | säckarna | två säckar i bommen, en full säck på väg upp genom en fallucka, och en bred vitkalkad list som ingen råtta kommer förbi | förråd |
 | 12 | `across_bark` | `omb_i0007` 0, 1 | barkkvarnen | fronten färgad röd av barkdamm, blekt där luckorna brukar stå öppna | industri i planen |
 
 ## Mot det som står mitt emot
@@ -62,7 +62,7 @@ Trianglar utan markens del, med `scripts/tally/fronts.py`. Taket är 15 000 när
 | `across_moulds` | 5 464 | 273 |
 | `across_river_gates` | 13 022 | 738 |
 | `across_loads` | 11 622 | 411 |
-| `across_sacks` | 8 943 | 517 |
+| `across_sacks` | 8 953 | 523 |
 | `across_bark` | 4 772 | 286 |
 
 ## Kvar
