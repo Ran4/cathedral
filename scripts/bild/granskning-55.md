@@ -3,12 +3,12 @@
 Status 2026-12-30, 18:55. **Formen är godkänd för alla platser, alla tio sträckor emellan och alla tolv fronter.** De får packas slutligt när rättelserna i
 tabellerna är gjorda; de behöver inte visas igen före packningen. **Sista ordet sägs i spelet**, för inget här är sett där.
 
-**Rättelser som ska in före packningen:** riset (bagarna, `ovens`, `byre`, `corner`), dyngan, sovplatsens kalk och den svarta rännan över valvet där, hålet i den stora skärvhögen vid ugnen,
-och färgerna på fem av fronterna i den enkla formen. **Väntar på nya bilder:** murtrappan vid Stone Gate på håll, och fronterna i lyktljus.
+**Rättelser som ska in före packningen:** dyngan, sovplatsens kalk och den svarta rännan över valvet där, hålet i den stora skärvhögen vid ugnen,
+och de slutliga ändringarna av riset, nässlorna och fronternas enkla form, som deras ägare redan har. **Väntar på nya bilder:** murtrappan vid Stone Gate på håll.
 
 **Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Hela norr och öster och flera av sträckorna
 också i den platta staden, med samma dom; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg.
-**Vad jag inte har sett:** något i spelet, och natt och regn. Fronterna i platta staden och på håll har jag bara sett i `fort.py`.
+**Vad jag inte har sett:** något i spelet, och natt och regn. Fronternas enkla form har jag bara sett i `fort.py`. Kvällens bilder visar himlens ljus klockan 19.30, utan lyktor och utan ljus i fönstren.
 
 **Provat i en egen kopia** med snabbritaren, sedan återställt: det som är märkt *provat*. Övriga förslag är inte provade.
 
@@ -115,7 +115,9 @@ Talen är mätta i bilderna över ett område där lite av bakgrunden är med, s
 
 ## Mitt emot
 
-Dömt ur `11bcb2a`, och 9, 11 och 12 ur `a276c668`, i Blender på dagen, den klättrande staden. Den platta staden är sedd i `fort.py`: alla tolv läses. Lyktljus är inte sett.
+Dömt ur `11bcb2a`, och 9, 11 och 12 ur `a276c668`, i Blender på dagen, den klättrande staden. Den platta staden och kvällen klockan 19.30 är sedda i Blender (`09565faf`): **ja på alla tolv** i båda. Pannorna, lakanen, rockarna och den röda fronten bär bäst på kvällen. Barnens
+tavlor syns bara nära då, och det får de. Ruskan vid krogen är mörk mot mörkt, så lyktan där behövs: häng den **vid ruskan** på vägg 0, inte vid dörren, så att den lyser på bladen och ruskan. Ritaren tänder
+varken fönster eller lyktor. I spelet kan fem hus få ljus i fönstren (6, 4, 7, 9 och 10), så de har alla fått en kvällsbild i kameralistan.
 
 **På håll** är siluetten rätt för alla, men fem hade fel färg och skulle ha hoppat vid 95 m: 12 (gavlarna röda i stället för vita, säcken nästan svart), 11 (säckarna i bommen nästan svarta, säcken i luckan för ljus),
 6 (gavelns murgröna borta), 9 (burspråket dubbelt för ljust) och 1 (hinkarna en stor mörk låda). `rattelser-55/enkel-form-fronterna.patch` rättar dem; 9 och säcken i 11 är då inom 8 % av den riktiga i samma bild. Raderna från andra gator är
@@ -152,14 +154,14 @@ Form, siluett, läge, vad som skymmer vad, om gatan blir smalare, om platsen gå
 
 ## Kamerorna till natten
 
-`indata/kameror-55.tsv` har 155 lägen, och `korningar55.py` gör dem och disets lista till 27 körningar med 465 bilder i `indata/korningar-55.tsv`. Räknat är drygt en
+`indata/kameror-55.tsv` har 155 lägen, och `korningar55.py` gör dem och disets lista till 27 körningar med 471 bilder i `indata/korningar-55.tsv`. Räknat är drygt en
 och en halv timme tillsammans, och därtill 27 starter av spelet. Det är inte provkört.
 
 | Jobb | Bilder | Vad |
 |---|---:|---|
 | `55-a-ringen` | 52 | samma kameror som i 53, med 1 000 extra. Lägg dem bredvid 53. Sex lägen i väster är flyttade in innanför muren |
 | `55-b-platser` | 112 | varje plats i sitt eget ljus: söder 9:30, norr 13, öster och nordväst 15, väster 17:36. De avgörande också i platta staden |
-| `55-c-ljus` | 155 | de 18 som alltid tas, och kväll, natt och regn |
+| `55-c-ljus` | 161 | de 18 som alltid tas, och kväll, natt och regn |
 | `55-d-byte` | 16 | åtta platser på 97 och 93 m. Bilderna i ett par ska se lika ut |
 | `55-e-folk` | 12 | The Cut klockan 10, 10:30 och 11. Någon ska stå närmare än 30 m i två av tre |
 | `55-f-dis` | 118 | diset, med och utan spakarna. Se nedan |
