@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Formen finns, inget är byggt eller mätt.** Beställd ur bilds promenad (954, punkt 10) och nu punkt 6 i bygge 54. Wickmarket började, gator fortsätter på `vertical/t10-vaggar-54`.
+Status: 2026-12-30 · **Formen är packad och ritad i Blender. Inget är kompilerat, sett i spelet eller mätt.** Beställd ur bilds promenad (954, punkt 10) och nu punkt 6 i bygge 54. Wickmarket började, gator fortsätter på `vertical/t10-vaggar-54`.
 
 # M5C · Från The Cut till Wickmarket
 
@@ -67,6 +67,10 @@ glasmästarnas gillehus, ovanför ligger statyns gård med pilgrimer och gatufö
 * **Form:** `scripts/tally/trialwall.py`, raden `DAWN` i `scripts/tally/streets.py`, och `assets/places/dawn_bearer_wall.bin`. I spelet en rad i `YARDS`.
 * **Spak:** `CATHEDRAL_NO_FRONTS=dawn_bearer_wall`. Gatan har sin egen: `cinder_west_cross`.
 * **Inga hinder:** det som är lägre än 2,6 m över gatan ligger inom 16 cm från muren. Provet `the_lights_of_the_guild_hang_on_their_wall` räknar det ur packfilen.
-* **Trianglar:** omkring 20 000 nära och 350 på håll (från 95 m). Inga nya materialsorter.
+* **Glaset** sitter mot sten och får inget ljus bakifrån: ljuset går genom det två gånger. Rött, blått och grönt är därför mycket mörkare än i ett fönster (`HUES`,
+  bilds tabell i 1224), och ljust glas nästan som förut. Den tomma ramen har samma ljusa kalk som grannarna, och ändarna av avklippta blyspröt längs kanten.
+* **På håll:** den enkla formen tar över tvärt vid 95 m. Dess färger är därför uppmätta i packfilen (`MEANS`), ruta för ruta. Ändras glaset ska de mätas om.
+* **Murens sten** är husens (`wall_stone`), i alla terrassmurar och på den stora trappans sidor. I medeltal är den en procent ljusare än den gamla.
+* **Trianglar:** omkring 20 600 nära och 380 på håll. Inga nya materialsorter.
 * **Att läsa ur första provkörningen** (2026-12-30, gissade tal i proven): `RULES` för `cinder_west_cross` (`broad`, `loads`, `near`, `panes`, `joists`, `tiles`), gavlarna i
   `a_low_house_carries_out_its_gable_alone` (28), ljusen i `window_candles` (+4) och skyltarna i `only_one_sign_hung_in_a_front` (10, räknat för hand ur namnens hash).

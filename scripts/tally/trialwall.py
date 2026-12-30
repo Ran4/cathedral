@@ -48,6 +48,13 @@ LIGHTS = {
     2: ["clear", None, "clear"],
     3: [("gold", "wine", "sea", "straw", "jug", "rose"), ("sea", "milk", "wine", "gold", "bird", "oval"), ("ruby", "straw", "leaf", "gold", "lamp", "oval")],
 }
+# What one sees of each of them from far away, measured in the packed file: the mean of its ground with the border and the lead,
+# and that of the greatest piece in it. The simple form takes over at once, so it has to be as light as the other.
+MEANS = dict(
+    fish=(vec(0.088, 0.057, 0.059), vec(0.208, 0.182, 0.158)), bell=(vec(0.099, 0.051, 0.041), vec(0.139, 0.081, 0.044)), boat=(vec(0.138, 0.112, 0.065), vec(0.114, 0.092, 0.071)),
+    jug=(vec(0.097, 0.081, 0.050), vec(0.104, 0.089, 0.058)), bird=(vec(0.085, 0.062, 0.065), vec(0.190, 0.109, 0.038)), lamp=(vec(0.083, 0.082, 0.039), vec(0.194, 0.109, 0.036)),
+    clear=(vec(0.194, 0.216, 0.194),),
+)
 # Every piece with its colour: 0 is the first of the picture, 1 the second. They go from -1 to 1.
 DRAWN = {
     "fish": [
@@ -251,22 +258,21 @@ def niche(k, mason, s, u, soil, kind, r, simple):
     foot = soil + LOW + 0.16
     arch = Pointed(u, foot + 1.62, 0.62, 1.08)
     if simple:
-        k.plaster.brush, k.plaster.shift = LIME * 1.15, np.zeros(2)
+        k.plaster.brush, k.plaster.shift = LIME * 1.01, np.zeros(2)
         ring = arch.ring_of(foot, 0.0, 2)
-        k.plaster.brush = LIME * 1.15
         k.plaster.face([s.at(*p, 0.02) for p in ring], s.out, [(0, 0)] * len(ring))
         back = arch.ring_of(foot, 0.22, 2)
         k.dark.brush = afar.plain("cut", STONE * 0.85)
         k.dark.face([s.at(*p, 0.012) for p in back], s.out, [(0, 0)] * len(back))
         if kind:
             ring = arch.ring_of(foot, -0.02, 2)
-            # What one sees of it from far away is the mean of its pieces and of the lead between them.
-            edge, other, ground, *_ = ("clear",) * 3 if kind == "clear" else kind
-            k.dark.brush, k.dark.shift = colour((0.66 * HUES[ground] + 0.17 * HUES[edge] + 0.10 * HUES[other]) * (0.72 if kind == "clear" else 0.90)), np.zeros(2)
+            ground, *great = MEANS[kind if kind == "clear" else kind[4]]
+            k.dark.brush, k.dark.shift = colour(ground), np.zeros(2)
             k.dark.face([s.at(*p, 0.10) for p in ring], s.out, [(0, 0)] * len(ring))
-            if kind != "clear":
+            for hue in great:
                 y = foot + (arch.y + arch.b - foot) * 0.47
-                glass(k, s, [(u + 0.38 * cos(t), y + 0.54 * sin(t)) for t in np.linspace(0, 2 * pi, 9)[:-1]], 0.106, kind[3], 0.85)
+                k.dark.brush = colour(hue)
+                k.dark.face([s.at(u + 0.38 * cos(t), y + 0.54 * sin(t), 0.106) for t in np.linspace(0, 2 * pi, 9)[:-1]], s.out, [(0, 0)] * 8)
         return
     # The lime is thin at the foot, where the rain comes in.
     k.plaster.shift, own = r.uniform(0, 3, 2), r.uniform(0, 9)
@@ -363,7 +369,7 @@ def beast(k, s, u, soil, top, r, simple):
     fall = y - 0.10 - soil - 0.02
     wet = vec(0.017, 0.018, 0.015)
     if simple:
-        k.dark.brush, k.dark.shift = colour(wet * 1.6), np.zeros(2)
+        k.dark.brush, k.dark.shift = colour(vec(0.057, 0.053, 0.025)), np.zeros(2)
         k.dark.face([s.at(*p, 0.006) for p in ((line(0, m), y - 0.10 - fall), (line(n, m), y - 0.10 - fall), (line(n, 0), y - 0.10), (line(0, 0), y - 0.10))], s.out, [(0, 0)] * 4)
         return
     # It is the stone of the wall that is wet, so it has the picture of a stone, and an edge that goes in and out.
@@ -466,18 +472,24 @@ def seller(k, wood, s, u, soil, top, r, simple):
         k.lathe(k.dark, load.on(0.115 * cos(t) * (i > 0), 0.17 + 0.05 * (i % 2), 0.115 * sin(t) * (i > 0)), [(0.02, 0.0), (0.085, 0.02), (0.088, 0.05), (0.05, 0.085), (0.0, 0.095)], n=8)
 
 
-def ties(k, s, u, soil, top, r):
+def ties(k, s, u, soil, top, r, simple):
     """Where the wall has leant out they have drawn it back, with iron rods to the court and crosses of iron before them, and
     have set new stones."""
+    y, middle = soil + LOW + 0.06, (u[0] + u[1]) / 2 + 0.25
+    if simple:
+        end = min(top - 2.03, y + 8 * 0.235)
+        ring = [(-1.60, y), (1.85, y), (2.05, (y + end) / 2), (1.70, end), (-1.45, end), (-1.80, (y + end) / 2)]
+        k.dark.brush, k.dark.shift = afar.plain("cut", WARM * vec(0.96, 0.97, 1.02) * 0.80), np.zeros(2)
+        k.dark.face([s.at(middle + x, high, 0.02) for x, high in ring], s.out, [(0, 0)] * len(ring))
+        return
     iron = colour(vec(0.050, 0.030, 0.021))
-    for x, y in ((u[0] + 1.55, top - 1.35), (u[1] - 1.35, top - 1.55)):
+    for x, y_ in ((u[0] + 1.55, top - 1.35), (u[1] - 1.35, top - 1.55)):
         for turn in (38, -52):
-            f = s.frame(x, y, 0.0).on(roll=turn)
+            f = s.frame(x, y_, 0.0).on(roll=turn)
             k.plain(k.dark, f, (-0.40, 0.40), (-0.035, 0.035), (0.0, 0.035), iron, skip="b")
             for way in (-1, 1):
                 k.plain(k.dark, f.on(way * 0.40, 0, 0, roll=way * 48), sorted((0.0, way * 0.13)), (-0.03, 0.03), (0.0, 0.034), iron, skip="b")
-        k.pole(s.at(x, y, 0.03), s.at(x, y, 0.075), 0.055, iron, k.dark, 6, 0.9)
-    y, middle = soil + LOW + 0.06, (u[0] + u[1]) / 2 + 0.25
+        k.pole(s.at(x, y_, 0.03), s.at(x, y_, 0.075), 0.055, iron, k.dark, 6, 0.9)
     for row in range(8):
         if y > top - 2.15:
             break
@@ -618,8 +630,8 @@ def build(k, h, r, ours, simple=False):
             seller(k, wood, s, (a, b), soil, top, own, simple)
         elif what == "green":
             green(k, s, (a, b), top, own, simple)
-        elif not simple:
-            ties(k, s, (a, b), soil, top, own)
+        else:
+            ties(k, s, (a, b), soil, top, own, simple)
 
 
 def piece(ours, simple=False):
