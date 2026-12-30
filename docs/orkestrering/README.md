@@ -47,6 +47,8 @@ En tråd på datorn går genom Remote Control, när användaren har startat `cla
 
 **Grenar på GitHub:** `vertical/t10-murfot-55` (bellstand), `vertical/t10-murfot-soder-55` (wickmarket), `vertical/t10-mittemot-55` (maren), `vertical/t10-vastergatan-55` (gator, gatans nya linje i väster), `vertical/t0-bild-overlamning` (granskarens måttstock) och `vertical/t0-bygge-54`. Integratörens skript, som rollfilen lägger på en egen gren, finns redan i develop under `scripts/integr`.
 
+**Också till 55, efter bilderna av 54:** The Cut känns fortfarande gles. Av de tusen extra invånarna rör sig nu alltid minst två på gatan, mot ingen i 53, men de är långt bort, och bodarna i mitten och söder står öppna utan folk. Det som gör norra delen levande är en grupp på fyra till sju som **står** vid väggen. Ställ grupper vid bodarna i mitten och söder (rollfilen folk, `arenden_mellan_klockorna.md`). Diset från tornen i klart väder är för mörkt (rollfilen bild).
+
 ## Börja så här
 
 1. **Berätta för användaren vad du har förstått,** på högst tio rader, och vad du tänker göra först.

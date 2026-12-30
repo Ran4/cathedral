@@ -29,12 +29,7 @@ Exponeringen, `ev100` 12,8, står i `src/controller.rs`. Gatlyktorna (`src/city/
 
 JA redan, efter bilder ur spelet: kyrkans gård, fälten i väster, stadsmuren, muren och gavlarna vid Dawn Bearer, gatan med `omb_f0290` till
 `0295`, brädorna i gränderna, kartorna med sina lyktor, rågen, himlen, och att nätmönstret är borta när gatornas fronter byter form.
-**Ska dömas när bilderna finns:**
-
-| Vad | Titta efter |
-|---|---|
-| Nackar och kjolar på nära håll (`game-0-54-folk`) | ingen ljus rand i nacken, ingen himmel genom kjolen nedifrån i den stora trappan |
-| Folk som går ärenden längs The Cut, samma jobb | någon i rörelse på gatan i de flesta bilderna klockan 10 till 11 |
+Nackarna, kjolarna och ärendena längs The Cut har också fått JA. **54 är färdigdömt. Bara farten är kvar att mäta.**
 
 ### B. Bygge 55, vid murens fot
 
@@ -57,6 +52,9 @@ Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses
 ### D. Sett, men inte beställt
 
 - Rummet innanför hemdörren på Fabric Way är kolsvart när dörren öppnas, fast fönstret bredvid lyser.
+- **The Cut behöver folk som står** (till 55, folk). I 54 går i medel tre av de extra på gatan, men oftast mer än 30 m bort. Ställ två små grupper vid
+  bodarna på norra sidan, x omkring −203, vid z 110 till 125 och 160 till 175. Mål: någon närmare än 30 m i två av tre bilder från `cut-syd`,
+  `tp -212.9 0.91 97.1 180 3`, och `cut-mitt`, `tp -212.9 0.91 150 180 3`, klockan 10 till 11 med 1 000 extra.
 - **Diset i klart väder är för mörkt** (orkestratorn 2026-12-30, till 55 eller senare). Från tornen ligger det som ett gråblått band, 154, 171, 182
   av 255 mot 193, 209, 221 på himlen ovanför. Det ska vara nästan himlens färg vid horisonten. Felet är äldre än molnen.
   **Orsak:** en fast färg, `Color::srgb(0.67, 0.75, 0.79)`, i `compose_environment` i `src/weather/render.rs`. **Pröva först** omkring 1,45 gånger
