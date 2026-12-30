@@ -18,6 +18,7 @@ tunnan på Fabric Way (1166).
   marken har öppnats där: bakningen vet inte allt som står i staden, till exempel gödselhögarna. En grupp som har förlorat sin plats flyttar några steg.
 * **En väg som en tunna stänger läggs om** (`scripts/nav_links.py`), i stället för att folk får gå runt kvarteret. Den går ute i gatan om det går, för den kortaste går längs väggen, över platserna där andra står.
   Vägarna sparas hörn för hörn (`kept_ways`, `leaf_ways`), så att nästa bakning lägger dem likadant.
+* **Fyra gränder skulle annars bli tomma** (1222). Där står några korta brädor platt mot väggen i stället (`stand_boards`). De sticker ut 9 cm och tar ingen plats, så näten vet inte om dem.
 * **Spelaren går igenom som förut.** Sakerna är fortfarande inga hinder i `CollisionWorld`.
 * **Den vilsna hönan** (`src/city/missing_hen.rs`) står på tunnornas lock. Hon frågar nu om marken från platsen bredvid tunnan, för under den är den stängd.
 

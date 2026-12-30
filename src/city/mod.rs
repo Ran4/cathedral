@@ -6657,6 +6657,10 @@ fn build_street_props_for(
                 [direction, normal],
             );
             props.push(prop);
+            if !stands && spot == 0 {
+                let wall = position - Vec3::new(normal.x, 0.0, normal.y) * 0.55;
+                door_props::stand_boards(&mut timber, &building.id, wall, direction, normal);
+            }
             // Sometimes there are two barrels.
             if spot_hash % 4 == 0 && spot_hash % 7 == 0 {
                 #[cfg(test)]

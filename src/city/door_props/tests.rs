@@ -242,3 +242,21 @@ fn what_leaves_no_room_is_not_put_out_and_everything_else_is() {
         }
     }
 }
+
+/// The bakes know nothing of these boards, so they may not come nearer to anybody than the wall.
+#[test]
+fn the_boards_in_the_empty_alleys_stand_flat_against_the_wall() {
+    let mut wood = MeshData::default();
+    let foot = Vec3::new(3.0, 0.4, -7.0);
+    let [along, out] = [Vec2::new(0.6, 0.8), Vec2::new(0.8, -0.6)];
+    stand_boards(&mut wood, "omb_f0277", foot, along, out);
+    assert!(wood.positions.is_empty());
+    stand_boards(&mut wood, BARE[0], foot, along, out);
+    assert_eq!(wood.positions.len(), BOARDS.len() * 24);
+    for &[x, y, z] in &wood.positions {
+        let off = Vec2::new(x - foot.x, z - foot.z);
+        assert!((0.0..0.35 - 0.25).contains(&off.dot(out)), "{off}");
+        assert!(off.dot(along).abs() < 0.5, "{off}");
+        assert!((-0.001..1.2).contains(&(y - foot.y)), "{y}");
+    }
+}
