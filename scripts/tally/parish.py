@@ -46,12 +46,6 @@ STAIR = 0.12
 GATE, GATE_IN, GATE_WIDE = (237.35, -249.75), (-0.143, 0.990), 2.75
 LOW_NORTH = [(241.25, -243.6), (241.0, -246.6), (240.1, -248.7)]
 LOW_EAST = [(234.0, -250.9), (231.6, -252.2), (225.2, -254.5), (220.4, -253.9), (216.9, -250.6), (214.6, -245.6), (213.2, -239.0), (212.0, -231.0), (211.1, -223.3)]
-# A gap in it with a stone on edge at either side. Grigor Pike, who measures, begins his day under the tree, and would have
-# to go all the way round by the gate.
-GAP = (213.94, -242.47)
-GAP_ENDS = (214.125, -243.42), (213.725, -241.53)
-LOW_SOUTH = [GAP_ENDS[1], *LOW_EAST[6:]]
-LOW_EASTERN = [*LOW_EAST[:6], GAP_ENDS[0]]
 LOW_WEST = [(208.4, -200.2), (210.6, -196.4), (213.6, -193.6), (217.6, -192.52)]
 TREE = (229.2, -241.2)
 # The shed: the foot of its back wall from end to end, how deep it is, and how full each bay is.
@@ -853,7 +847,7 @@ def grows(x, z):
     to = lambda line: min(np.hypot(*(q - a - (b - a) * min(max((q - a) @ (b - a) / ((b - a) @ (b - a)), 0.0), 1.0))) for a, b in zip(map(np.array, line), map(np.array, line[1:])))
     wall = to(LOW_EAST) - 0.25
     stem = hypot(x - TREE[0], z - TREE[1])
-    walked = min(to(((236.6, -247.0), (234.6, -238.0), (239.4, -236.0))), to(((234.6, -240.0), (224.0, -233.4), (213.6, -227.0))), to((GAP, (224.0, -247.6), (236.0, -247.0))))
+    walked = min(to(((236.6, -247.0), (234.6, -238.0), (239.4, -236.0))), to(((234.6, -240.0), (224.0, -233.4), (213.6, -227.0))))
     if walked < 1.1:
         return 0.0
     thick = max(0.62 * np.exp(-((max(wall, 0.0) / 1.5) ** 2)), 0.60 * np.exp(-((stem / 1.7) ** 2)))
@@ -869,7 +863,7 @@ def gone_over(k, land, r):
             side = side if side @ (np.array((226.0, -225.0)) - a) > 0 else -side
             if r.random() < 0.85:
                 q = a + (b - a) * r.random() + side * (inset + r.uniform(-0.12, 0.35))
-                if laid(*q) != COBBLES and np.hypot(*(q - GAP)) > 1.2:
+                if laid(*q) != COBBLES:
                     tuft(k, land, *q, r.uniform(0.16, 0.42), r)
     for _ in range(9000):
         # Nobody mows it. It stands where nobody walks: along the low wall, round the stem and the crutches, and by the shed.
@@ -891,15 +885,7 @@ def close(k, h, city, r):
     if not city:
         return
     land, wood = Land(h, city), Framer(k, Mason(k), True)
-    low_wall(k, land, LOW_EASTERN, 1.08, 0.50, r, seed=5)
-    low_wall(k, land, LOW_SOUTH, 1.08, 0.50, r, seed=9)
-    for q, w in (GAP_ENDS, GAP_ENDS[::-1]):
-        # Whoever goes through holds on to these, and they are worn at the top.
-        way = np.subtract(q, w) / np.linalg.norm(np.subtract(q, w))
-        q = np.array(q) + way * 0.05
-        f = land.frame(*q, turn=degrees(atan2(-way[1], way[0])))
-        k.block(f, (-0.07, 0.07), (-0.3, 1.34), (-0.24, 0.24), CUT * r.uniform(0.80, 0.92), 0.03, spread=0.1, worn=0.25, skip="d")
-        stop(k, land, strip(q - way * 0.10, q + way * 0.10, 0.52), f.o[1] - 0.4, f.o[1] + 1.45)
+    low_wall(k, land, LOW_EAST, 1.08, 0.50, r, seed=5)
     low_wall(k, land, LOW_WEST, 1.05, 0.50, r, seed=6)
     hives(k, land, wood, r)
     maker(k, land, r)
@@ -1019,7 +1005,7 @@ def close_afar(k, h, city):
     into = unit(vec(GATE_IN[0], 0, GATE_IN[1]))
     s = Side(vec(GATE[0] - land.middle[0], 0, GATE[1] - land.middle[1]), vec(-into[2], 0, into[0]), -into)
     a, b = beside_gate(land, s)
-    for line in ([*LOW_NORTH, a], [b, *LOW_EASTERN], LOW_SOUTH, LOW_WEST):
+    for line in ([*LOW_NORTH, a], [b, *LOW_EAST], LOW_WEST):
         low_wall_afar(k, land, line, 1.08, 0.50)
     half, rise, _ = HOLE
     count = 0
