@@ -258,7 +258,7 @@ def leaves(m, centre, size, n, tone, r, big=(0.20, 0.34), flat=0.62):
     """A cloud of leaves round a place: each is a small folded piece, turned mostly outwards. Light gets in from outside."""
     way = r.normal(size=(n, 3))
     way /= np.linalg.norm(way, axis=1)[:, None]
-    deep = r.uniform(0.55, 1.0, n) ** 0.6
+    deep = r.uniform(0.50, 0.92, n) ** 0.6
     for w, t in zip(way, deep):
         p = centre + w * size * t
         out = unit(w * vec(1, 1, 1) + UP * 0.35 + r.normal(size=3) * 0.45)
@@ -481,12 +481,12 @@ def hives(k, land, wood, r):
 
 def sheaf(k, f, base, r):
     """A bundle of long straw with a string round its middle. It is thinnest there, and its ends are ragged."""
-    m, n = k.rope_batch, 13
+    m, n = k.rope_batch, 21
     for way in (1, -1):
         for i in range(n):
             a, b = 2 * pi * i / n, 2 * pi * (i + 1) / n
             at = lambda t, x, size: f.at(x * way, sin(t) * size, cos(t) * size)
-            long, size = r.uniform(0.38, 0.50), r.uniform(0.105, 0.130)
+            long, size = r.uniform(0.36, 0.52), r.uniform(0.095, 0.130)
             k.tint(m, base * r.uniform(0.55, 1.45) * vec(1, r.uniform(0.94, 1.04), r.uniform(0.80, 1.05)), 0.04)
             ring = [at(a, 0.0, 0.066), at(b, 0.0, 0.066), at(b, long, size * 0.95), at(a, long + r.uniform(-0.05, 0.05), size)]
             m.quad(*ring, normal=ring[0] + ring[2] - 2 * f.o)
@@ -800,12 +800,13 @@ def gone_over(k, land, r):
             side = side if side @ (np.array((226.0, -225.0)) - a) > 0 else -side
             if r.random() < 0.85:
                 q = a + (b - a) * r.random() + side * (inset + r.uniform(-0.12, 0.35))
-                tuft(k, land, *q, r.uniform(0.16, 0.42), r)
+                if laid(*q) != COBBLES:
+                    tuft(k, land, *q, r.uniform(0.16, 0.42), r)
     for _ in range(420):
         # Nobody mows it. It is thin where one walks from the gate to the hives, and there is none by the way.
         t, d = r.uniform(0, 2 * pi), 0.5 + 8.6 * r.random() ** 0.62
         x, z = TREE[0] - 0.8 + d * cos(t) * 0.92, TREE[1] + 1.3 + d * sin(t)
-        if within(x, z) and abs(x - 236.3 - 0.152 * (z + 243.0)) > 2.2 and (x < 236 or hypot(x - 239.5, z + 237.0) > 2.6):
+        if within(x, z) and laid(x, z) != COBBLES and abs(x - 236.3 - 0.152 * (z + 243.0)) > 2.2 and (x < 236 or hypot(x - 239.5, z + 237.0) > 2.6):
             tuft(k, land, x, z, r.uniform(0.10, 0.34), r)
     # The wall of the church and the back of the shed have it too.
     for a, b, n in (((220.0, -230.6), (243.2, -228.6), 34), ((216.9, -193.5), (219.9, -229.0), 46), ((211.0, -222.0), (209.3, -204.5), 26)):
@@ -925,7 +926,7 @@ def grass_afar(k, land):
     while len(places) < 95:
         t, d = r.uniform(0, 2 * pi), 0.5 + 8.6 * r.random() ** 0.62
         q = np.array((TREE[0] - 0.8 + d * cos(t) * 0.92, TREE[1] + 1.3 + d * sin(t)))
-        if within(*q) and abs(q[0] - 236.3 - 0.152 * (q[1] + 243.0)) > 2.2:
+        if within(*q) and laid(*q) != COBBLES and abs(q[0] - 236.3 - 0.152 * (q[1] + 243.0)) > 2.2:
             places.append(q)
     for q in places:
         t, tall, p = r.uniform(0, pi), r.uniform(0.18, 0.34), land.on(*q, -0.03)

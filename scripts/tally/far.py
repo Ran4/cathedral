@@ -25,7 +25,7 @@ BRIGHT = 4.0
 # What the near form shows in the places where this one has the material, against what it has there itself: before the
 # plaster there are more posts, braces and frames than are drawn here, and in the oak there are cracks. Without this
 # the walls would light up where the one takes over from the other.
-SEEN = dict(plaster=vec(0.72, 0.68, 0.62), oak=vec(0.52, 0.51, 0.51), tile=vec(1.0, 1.05, 1.06))
+SEEN = dict(plaster=vec(0.655, 0.62, 0.565), oak=vec(0.52, 0.51, 0.51), tile=vec(1.0, 1.05, 1.06))
 
 
 def plain(name, colour):
