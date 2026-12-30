@@ -767,7 +767,7 @@ def squares(k, foot, u, d, r, n=4, wide=2.05, gap=0.62):
                 continue
             for x in (0.40, wide / 2, wide - 0.40):
                 for z in (0.40, wide / 2, wide - 0.40):
-                    p = f.at(x, 0.11, z)
+                    p = f.at(x, 0.07, z)
                     for e in range(4):
                         w = e * 2.45 + i + j
                         green(k, p + UP * 0.012 * e, vec(cos(w), 0, sin(w)), 0.24, 0.29 - 0.014 * e, CABBAGE * vec(1.0, 1.05, 1.1) * (0.85 + 0.08 * e), 0.25 + 0.13 * e)
@@ -1547,7 +1547,7 @@ def bench(k, foot, s, u, d, high, r):
     a, b, y = (u[0] + u[1]) / 2, d[1] - 0.9, max(foot.under_side(s, e, d[1] - 0.9) for e in u)
     k.beam(s.at(a - 1.5, y + 0.46, b), s.at(a + 1.5, y + 0.46, b), 0.32, 0.07, SPLIT * 0.7, chip=0)
     for x in (-1.2, 1.2):
-        k.pole(s.at(a + x, y - 0.1, b), s.at(a + x, y + 0.43, b), 0.15, BARK * 1.6, n=4 if foot.afar else 7, thin=1.0)
+        k.pole(s.at(a + x, foot.under_side(s, a + x, b) - 0.1, b), s.at(a + x, y + 0.43, b), 0.15, BARK * 1.6, n=4 if foot.afar else 7, thin=1.0)
     if not foot.afar:
         for i in range(5):
             f = s.frame(a - 0.5 + 0.13 * i + r.uniform(-0.03, 0.03), y + 0.497, b + r.uniform(-0.08, 0.08))
