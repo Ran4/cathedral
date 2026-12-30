@@ -625,6 +625,8 @@ for those alone, and `ox` only within the Hungry Ox),
 says that it took),
 `CATHEDRAL_DARK_HAZE=1` (to lay two pictures side by side: the haze of a fair day is as dark as before, from a tower a band between
 the city and the sky, and the gold in it after sunset as narrow. The line `[weather] CATHEDRAL_DARK_HAZE` in the log says that it took),
+`CATHEDRAL_FAIR_HAZE=1.25` (to try how light the haze of a fair day is to be: so many times the light that it had, from 1 to 2, where the
+game has 1.44. The line `[weather] CATHEDRAL_FAIR_HAZE` in the log says that it took),
 `CATHEDRAL_NAMESAKE=1` (make certain that a shadow view of the sun gets the number of the
 camera, as chance may do at any start: all shadows are to stay) and `CATHEDRAL_NAMESAKE=stay`
 (leave it so, and whatever is only drawn near by, as people are, loses its shadow: what Bevy
