@@ -1054,13 +1054,20 @@ def bark_mill(k, foot, r):
     k.beam(c + UP * 1.08 - way * 0.35, spot(4.55, at, 1.13), 0.16, 0.18, wood * 1.15, chip=chip, cut=0 if foot.afar else 1.5)
     if not foot.afar:
         yoke(k, spot(4.35, at, 1.06), way, side, wood)
-        # Where it goes, the ground is worn into a ring.
+        # Where it goes, the ground is worn into a ring. It lies on what the plan has there, which is the yard of the tanners.
+        from parish import EARTH, laid
+
+        def worn(q, t):
+            a, b = u + q * cos(t), d + q * sin(t)
+            p = s.at(a, 0, b)
+            return s.at(a, foot.under_side(s, a, b) + laid(*(p[[0, 2]] + foot.middle)) - EARTH + 0.018, b)
+
         for q0, q1, tone in ((3.15, 3.55, 0.80), (3.55, 4.45, 0.55), (4.45, 4.85, 0.80)):
             for i in range(28):
                 a, b = 2 * pi * i / 28, 2 * pi * (i + 1) / 28
                 p = [(q0, a), (q1, a), (q1, b), (q0, b)]
                 k.dark.brush = wares.colour(vec(0.085, 0.064, 0.044) * tone * r.uniform(0.9, 1.1))
-                k.dark.quad(*(s.at(u + q * cos(t), foot.under_side(s, u + q * cos(t), d + q * sin(t)) + 0.030, d + q * sin(t)) for q, t in p), normal=UP)
+                k.dark.quad(*(worn(q, t) for q, t in p), normal=UP)
         # What has been ground, in tubs and sacks, and a shovel.
         for a, b, w in ((u - 0.95, d + 5.75, 0.42), (u - 0.02, d + 5.85, 0.36)):
             h = s.frame(a, foot.under_side(s, a, b), b)
@@ -1145,14 +1152,16 @@ def rick(k, foot, u, d, high, r, legs=1.10, show=(-1, 1)):
             while y < y1:
                 b = d[0] + 0.15
                 while b < d[1] - 0.1:
-                    f = cross(s, a, way).frame(b + (0.10 if int(round((y - y0) / 0.19)) % 2 else 0.0), y, r.uniform(-0.02, 0.05))
-                    q, w = r.uniform(0.085, 0.112) * (1.0 if fine else 1.45), r.uniform(0, 6)
-                    k.oak.brush = RAW_BARK * r.uniform(1.0, 2.2)
+                    # No two are as wide, and none lies quite where the one under it would have it.
+                    f = cross(s, a, way).frame(b + (0.10 if int(round((y - y0) / 0.19)) % 2 else 0.0) + r.uniform(-0.025, 0.025), y + r.uniform(-0.028, 0.028), r.uniform(-0.05, 0.06))
+                    q, w = r.uniform(0.070, 0.122) * (1.0 if fine else 1.45), r.uniform(0, 6)
+                    k.oak.brush = RAW_BARK * r.uniform(0.62, 1.45) * vec(1.0, r.uniform(0.95, 1.12), r.uniform(0.95, 1.2))
                     k.oak.face([f.at(q * cos(w + t), q * sin(w + t), 0.03) for t in np.linspace(0, 2 * pi, 7)[:-1]], f.z, [(0.1 * cos(t), 0.1 * sin(t)) for t in np.linspace(0, 2 * pi, 7)[:-1]])
                     # The hollow of it, and where it does not quite close.
-                    k.oak.brush = RAW_BARK * 0.22
+                    k.oak.brush = RAW_BARK * r.uniform(0.12, 0.30)
                     if fine:
-                        k.oak.face([f.at(q * e * cos(w + t), q * e * sin(w + t), 0.034) for e, t in ((0.70, 0.5), (0.74, 1.9), (0.72, 3.3), (0.76, 4.8), (1.02, 5.9))], f.z, [(0, 0)] * 5)
+                        thin, wide_ = r.uniform(0.62, 0.84), r.uniform(0.80, 1.04)
+                        k.oak.face([f.at(q * e * cos(w + t), q * e * sin(w + t), 0.034) for e, t in ((thin, 0.5), (thin * 1.06, 1.9), (thin * 0.92, 3.3), (wide_, 4.8), (1.03, 5.7))], f.z, [(0, 0)] * 5)
                     b += 0.215 if fine else 0.34
                 y += 0.19 if fine else 0.27
     # Straw over it, down over both its long sides.
