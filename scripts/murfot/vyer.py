@@ -13,7 +13,7 @@ def mark(x,z):
     n='norr' if x>225 and z>-200 or x>300 else 'ost'
     if n not in MARK: MARK[n]=np.load(HERE+'/ut/mark-'+n+'.npz')
     g=MARK[n]; i=int(round((x-float(g['x0']))/.5)); j=int(round((z-float(g['z0']))/.5)); h=g['h']; return float(h[min(max(i,0),h.shape[0]-1),min(max(j,0),h.shape[1]-1)])
-V=json.load(open(HERE+'/indata/vyer.json'))
+V=json.load(open(_os.environ.get('VYER') or HERE+'/indata/vyer.json'))
 def args(name,only=None):
     e,vs=V[name]; a,w,L,n=side(e); out=[]
     for lab,u,d,h,tu,td,th,fov in vs:
