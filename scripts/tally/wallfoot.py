@@ -33,7 +33,7 @@ THICK, WALK, OVER, STOPS = 3.2, 14.24, 0.75, 0.48
 OAK = vec(0.098, 0.070, 0.048)
 THATCH, HAY, BRUSH = vec(0.098, 0.077, 0.047) / OAK, vec(0.205, 0.160, 0.074) / OAK, vec(0.080, 0.058, 0.042) / OAK
 SOIL = vec(0.075, 0.054, 0.036)
-CABBAGE, LEEK, BEAN = vec(0.088, 0.110, 0.078), vec(0.075, 0.102, 0.060), vec(0.072, 0.082, 0.030)
+CABBAGE, LEEK, BEAN = vec(0.092, 0.106, 0.054), vec(0.078, 0.098, 0.046), vec(0.072, 0.082, 0.030)
 DYES = (UNDYED, UNDYED * 1.15, MADDER, WOAD, UNDYED * 0.85)
 
 
@@ -1240,7 +1240,7 @@ def crop(k, foot, s, u, d, what, r):
             p, size, turn = ground(mid + r.uniform(-0.05, 0.05), b), r.uniform(0.8, 1.15), r.uniform(0, 6)
             if tall:
                 k.pole(p - UP * 0.05, p + UP * tall * size, 0.02, vec(0.13, 0.12, 0.075) / PLASTER, k.plaster, n=4, ends=False)
-            tone = CABBAGE * (vec(1, 1, 1) if tall == 0 else vec(0.72, 0.85, 0.70)) * r.uniform(0.85, 1.2)
+            tone = CABBAGE * (vec(1, 1, 1) if tall == 0 else vec(0.76, 0.82, 0.68)) * r.uniform(0.85, 1.2)
             for i in range(7 if tall == 0 else 9):
                 w = turn + i * 2.4
                 out = vec(cos(w), 0, sin(w))
