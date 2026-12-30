@@ -931,7 +931,7 @@ def potters(k, foot, r):
     faggots(k, foot, (178.4, 182.2), (11.6, 12.8), 3, r)
     fence(k, foot, [(154.4, 0.5), (154.4, 14.8), (161.4, 15.2)], "stones", 1.0, r=r)
     fence(k, foot, [(170.4, 15.7), (184.0, 16.4), (184.0, 0.5)], "stones", 1.0, r=r)
-    weeds(k, foot, (154.8, 157.0), (3.4, 14.4), 40, r)
+    weeds(k, foot, (154.8, 157.0), (3.4, 14.4), 30, r)
 
 
 def heap_of_pots(k, foot, u, d, wide, high, r, old):
@@ -1099,7 +1099,7 @@ def rakers(k, foot, r):
         fence(k, foot, [(u, 0.5), (u, 4.9)], "stones", 1.15, r=r, inside=-1)
     for u, tone, high, what in ((156.55, vec(0.115, 0.082, 0.042), 1.35, "dung"), (160.45, vec(0.118, 0.110, 0.099), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
         # Heaped against the wall, with the last barrows before it.
-        f = foot.side(u, 1.75).frame(0, foot.ground(u, 1.75), 0)
+        f = foot.side(u, 1.95).frame(0, foot.ground(u, 1.95), 0)
         first = len(k.dark.p)
         k.heap(k.dark, f, (1.66, 1.9), high, tone / far.DARK, n=7 if foot.afar else 22, rings=2 if foot.afar else 7, rough=0.16 if foot.afar else 0.34, seed=int(u))
         if not foot.afar:
