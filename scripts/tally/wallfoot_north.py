@@ -308,7 +308,7 @@ def rack(k, foot, u, r):
         for i in range(5):
             k.dark.brush = vec(0.35, 0.27, 0.2)
             k.dark.quad(*(f.at(-0.21 + 0.085 * i + x, 0.12 + 0.17 * j + y, 0.032) for x, y in ((0, 0), (0.016, 0), (0.016, 0.10), (0, 0.10))), normal=f.z)
-    q = s.frame(u + wide - 1.5, g, 1.35)
+    q = s.frame(u + wide - 1.5, foot.under_side(s, u + wide - 1.5, 1.35) - 0.01, 1.35)
     k.plain(k.oak, q, (-0.17, 0.17), (0.40, 0.45), (-0.15, 0.15), GREY * 1.4)
     for x in (-0.12, 0.12):
         for z in (-0.10, 0.10):
@@ -643,7 +643,7 @@ def sorted_stones(k, foot, u, d, rows, r):
         for i in range(n):
             long, high, deep = size * (1.35, 0.80, 0.90)[0], size * 0.80, size * 0.90
             for y in range(lift if i < n - 1 else 1):
-                f = s.frame(x + long / 2, foot.under_side(s, x + long / 2, b) + y * (high + 0.03), b).on(turn=0 if foot.afar else r.uniform(-4, 4))
+                f = s.frame(x + long / 2, foot.under_side(s, x + long / 2, b) - 0.035 + y * (high - 0.012), b).on(turn=0 if foot.afar else r.uniform(-4, 4))
                 box = ((-long / 2, long / 2), (0, high), (-deep / 2, deep / 2), CUT * (0.95 if foot.afar else r.uniform(0.82, 1.12)))
                 if foot.afar:
                     k.plain(k.cut, f, *box, skip="bd")
@@ -752,7 +752,7 @@ def wheels(k, foot, r):
             k.lathe(k.iron, q.on(pitch=90), [(size, -0.035), (size, 0.035), (size - 0.014, 0.035), (size - 0.014, -0.035), (size, -0.035)], 18)
         for _ in range(26):
             a, e = r.uniform(0, 2 * pi), r.uniform(1.15, 1.9)
-            p = foot.p(u + e * cos(a), d + e * sin(a), 0.02)
+            p = foot.p(u + e * cos(a), d + e * sin(a), 0.010)
             w = vec(cos(a * 3), 0, sin(a * 3)) * r.uniform(0.05, 0.13)
             k.dark.brush, k.dark.shift = vec(0.25, 0.23, 0.22) * r.uniform(0.7, 1.4), np.zeros(2)
             k.dark.quad(p - w, p + vec(w[2], 0, -w[0]) * 0.5, p + w, p - vec(w[2], 0, -w[0]) * 0.5, normal=UP)
@@ -764,7 +764,8 @@ def wheels(k, foot, r):
         if foot.afar:
             return
         for x, z in ((-0.4, -0.35), (0.4, -0.35), (0, 0.45)):
-            k.pole(f.at(x * 1.2, 0, z * 1.2), f.at(x, 0.62, z), 0.04, GREY * 1.1, n=5)
+            k.pole(f.at(x, -0.06, z), f.at(x * 0.5, 0.57, z * 0.5), 0.04, GREY * 1.1, n=5)
+        k.lathe(k.oak, f, [(0.0, 0.565), (0.31, 0.565), (0.31, 0.605), (0.0, 0.605)], 9)
         k.lathe(k.oak, f, [(0.11, 0.60), (0.15, 0.68), (0.15, 0.80), (0.10, 0.90), (0.0, 0.90)], 10)
         for i in range(10):
             t = 2 * pi * i / 10
@@ -773,7 +774,7 @@ def wheels(k, foot, r):
         for i in range(5):
             a = u[1] - 0.35 - 0.36 * i
             for j in range(4):
-                k.pole(s.at(a, foot.under_side(s, a, d[0]) + 0.10 + 0.13 * j, d[0] + 0.05), s.at(a + 0.02, foot.under_side(s, a, d[0]) + 0.10 + 0.13 * j, d[0] + 0.85), 0.062, SPLIT * r.uniform(0.6, 1.0), n=5)
+                k.pole(s.at(a, foot.under_side(s, a, d[0]) + 0.05 + 0.125 * j, d[0] + 0.05), s.at(a + 0.02, foot.under_side(s, a, d[0] + 0.85) + 0.05 + 0.125 * j, d[0] + 0.85), 0.062, SPLIT * r.uniform(0.6, 1.0), n=5)
     shed(k, foot, 121.8, 8.2, 4.0, back=4.2, front=2.5, roof="shakes", sides=("boards", "low"), within=bench, r=r, bay=2.8)
     fence(k, foot, [(120.4, 0.5), (120.4, 13.6), (127.6, 14.2)], "rails", 1.15, r=r)
     fence(k, foot, [(132.0, 14.5), (141.4, 14.9)], "rails", 1.15, r=r)
@@ -1022,12 +1023,14 @@ def hooks_and_ladders(k, foot, r):
         for x in np.linspace(u[0] + 0.6, u[1] - 0.6, 4):
             for y in (0.48, 1.10, 1.72):
                 k.beam(t.at(x, g + y, 0), t.at(x, g + y + 0.03, 0.55), 0.06, 0.07, GREY * 1.1, chip=0)
-        # Buckets of leather on their pegs, and one peg where there is none.
+        # Buckets of leather on the pegs of a rail, and one peg where there is none.
+        k.beam(s.at(u[0] - 0.1, g + 2.20, d[1] + 0.03), s.at(u[1] + 0.1, g + 2.20, d[1] + 0.03), 0.05, 0.10, GREY * 1.2, chip=0, cut=2.6)
         for i in range(11):
             x = u[0] + 0.45 + 0.80 * i
+            k.pole(s.at(x, g + 2.165, d[1] + 0.03), s.at(x, g + 2.195, d[1] + 0.21), 0.014, SPLIT * 0.7, n=5)
             if i == 7:
                 continue
-            f = s.frame(x, g + 1.72 + r.uniform(-0.01, 0.01), d[1] + 0.02).on(turn=r.uniform(-20, 20))
+            f = s.frame(x, g + 1.725 + r.uniform(-0.004, 0.004), d[1] + 0.14).on(turn=r.uniform(-20, 20))
             k.dark.brush, k.dark.shift = vec(0.075, 0.046, 0.030) * r.uniform(0.8, 1.3) / far.DARK, np.zeros(2)
             k.lathe(k.dark, f, [(0.0, -0.01), (0.105, 0.0), (0.135, 0.30), (0.118, 0.30), (0.095, 0.05), (0.0, 0.05)], 9)
             for a, b in zip(np.linspace(0, pi, 6), np.linspace(0, pi, 6)[1:]):
