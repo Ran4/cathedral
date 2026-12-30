@@ -52,23 +52,26 @@ def campaign(edge, inner):
     return base
 
 
-# The stone that a gap was filled with. It is a third nearer to the wall in colour than that of the towers' feet.
-FILL = RUBBLE * vec(1.66, 1.62, 1.50)
+# The stone that a gap was filled with, as light as the file can hold it with room for its dirt.
+FILL = RUBBLE * vec(1.05, 1.025, 0.95)
+# Where a wall needs corners when water has been at its foot.
+MARKS = (0.4, 0.8, 1.2, 1.6, 2.1)
 
 
-def filled(k, s, rows, base, seed, sag=None, fill=FILL, span=None):
+def filled(k, s, rows, base, seed, sag=None, fill=FILL, span=None, wash=None):
     """A place that fell and was filled with whatever stone there was. `rows` are its courses from below, as (y0, y1, from, to). None of
     its stones is cut through where it ends: the stones of the wall go into it there, one more and the next less, as whoever filled it
     had to lay them. Within `span`, as (from, to), the wall itself ends, and nothing does that."""
     r = np.random.default_rng(seed)
     sunk = lambda q, d: [s.at(u, y - (sag(u, y) if sag else 0.0), d) for u, y in q]
     inside = lambda u: span is None or span[0] + 0.05 < u < span[1] - 0.05
+    wet = lambda p, q: [t * (wash(*c) if wash else 1.0) for t, c in zip(soiled(stains(p, None, 0.0, seed)), q)]
 
     def stone(u0, u1, y0, y1, d):
         k.tint(k.cut, base((u0 + u1) / 2, (y0 + y1) / 2) / WALL * CUT * vec(1.00, 0.935, 0.885) * r.uniform(0.84, 1.08), 0.0)
         q = [(u0 + 0.004, y0 + 0.004), (u1 - 0.004, y0 + 0.004), (u1 - 0.004, y1 - 0.004), (u0 + 0.004, y1 - 0.004)]
         p = sunk(q, d)
-        k.cut.face(p, s.out, [(u, -y) for u, y in q], tones=list(soiled(stains(p, None, None, seed))))
+        k.cut.face(p, s.out, [(u, -y) for u, y in q], tones=wet(p, q))
 
     def bed(u0, u1, y, low, high):
         """Flat stones along the top of it, or under it."""
@@ -84,7 +87,11 @@ def filled(k, s, rows, base, seed, sag=None, fill=FILL, span=None):
         for u, v in zip(us, us[1:]):
             q = [(u, y0), (v, y0), (v, y1), (u, y1)]
             p = sunk(q, 0.003)
-            k.stone.face(p, s.out, [(u, -y) for u, y in q], tones=list(soiled(stains(p, None, 0.0, seed))))
+            k.stone.face(p, s.out, [(u, -y) for u, y in q], tones=wet(p, q))
+        if span is None and b - a > 1.7 and r.random() < 0.75:
+            # Here and there a stone of the old wall was used again.
+            c, half = r.uniform(a + 0.75, b - 0.75), r.uniform(0.14, 0.30)
+            stone(c - half, c + half, y0, y1, 0.008)
         above, below = rows[i + 1] if i + 1 < len(rows) else None, rows[i - 1] if i else None
         for way, u in ((-1, a), (1, b)):
             if not inside(u):
@@ -92,13 +99,14 @@ def filled(k, s, rows, base, seed, sag=None, fill=FILL, span=None):
             # As far out as the courses over and under it go farther, so that these end behind a stone too.
             more = max([way * (row[2 if way < 0 else 3] - u) for row in (above, below) if row] + [0.0])
             out, into = min(max(more + 0.04, 0.07), 0.55), 0.24 + 0.30 * (i % 2) + r.uniform(-0.07, 0.07)
-            stone(*sorted((u + way * out, u - way * min(into, (b - a) * 0.4))), y0, y1, 0.008)
+            p, q = sorted((u + way * out, u - way * min(into, (b - a) * 0.4)))
+            stone(*((max(p, span[0]), min(q, span[1])) if span else (p, q)), y0, y1, 0.008)
         # What nothing of it lies on.
         if above is None:
             bed(a - 0.12 * inside(a), b + 0.12 * inside(b), y1, 0.09, 0.13)
         else:
             for u, v in ((a, above[2] - 0.3), (above[3] + 0.3, b)):
-                if v - u > 0.4:
+                if v - u > 0.25:
                     bed(u, v, y1, 0.09, 0.13)
         if below is None and y0 > PLINTH + 0.1:
             bed(a - 0.12, b + 0.12, y0, 0.14, 0.08)
@@ -137,19 +145,22 @@ def face(k, piece, s, inner, holes=(), sag=None, bare=(), wash=None, more=()):
     has chosen a place for."""
     u, seed = (piece.u0, piece.u1), 5000 + 100 * piece.edge + 10 * inner
     coursed(k, s, u, (FOOT, WALK), campaign(piece.edge, inner), holes, piece.bay / 4, seed, WALK, 0.0, seams=seed + 7 * piece.first + piece.run, sag=sag,
-            wash=wash, marks=(0.4, 0.8, 1.2, 1.6, 2.1) if wash else ())
-    for i, rows in enumerate([*gaps(piece, inner, bare, holes), *more]):
-        filled(k, s, rows, campaign(piece.edge, inner), seed + 50 * piece.first + i, sag)
+            wash=wash, marks=MARKS if wash else (), clear=0.02 if wash else 0.0)
+    taken = [(min(row[2] for row in rows) - 0.7, max(row[3] for row in rows) + 0.7) for rows in more]
+    fallen = [*gaps(piece, inner, [*bare, *taken], holes), *more]
+    for i, rows in enumerate(fallen):
+        filled(k, s, rows, campaign(piece.edge, inner), seed + 50 * piece.first + i, sag, wash=wash)
+    whole = lambda x, y: not any(y0 - 0.55 < y < y1 + 0.2 and a - 0.9 < x < b + 0.9 for rows in fallen for y0, y1, a, b in rows)
     free = lambda x: not any(a - 1.0 < x < b + 1.0 for a, b in bare)
     r = np.random.default_rng(seed + 3 * piece.first + 1)
     ledge(k, s, u, WALK - 0.30, 0.28, 0.20, CUT * 0.92, 4.0)
-    corbels(k, s, u, WALK - 0.74, 0.44, 0.52, CUT * 0.84, 1.31 if not inner else 2.62)
+    corbels(k, s, u, WALK - 0.74, 0.44, 0.52, CUT * 0.84, 1.5 if not inner else 2.62)
     plinth(k, s, piece, free, wash=wash)
     # The holes that the scaffolds of the masons stood in were never filled.
     for row, y in enumerate((3.35, 6.1, 8.9, 11.7)):
         for x in np.arange(u[0] + 1.2 + 0.7 * (row % 2), u[1] - 0.3, 2.9):
             x, h = x + r.uniform(-0.25, 0.25), y + r.uniform(-0.1, 0.1)
-            if r.random() < 0.25 or not free(x) or any(a - 0.4 < x < b + 0.4 and c - 0.4 < h < e + 0.4 for a, b, c, e in holes):
+            if r.random() < 0.25 or not free(x) or not whole(x, h) or any(a - 0.4 < x < b + 0.4 and c - 0.4 < h < e + 0.4 for a, b, c, e in holes):
                 continue
             k.iron.brush, k.iron.shift = vec(0.30, 0.25, 0.2), np.zeros(2)
             k.iron.quad(*(s.at(x + a, h + b, 0.006) for a, b in ((-0.075, -0.08), (0.075, -0.08), (0.075, 0.08), (-0.075, 0.08))), normal=s.out)
@@ -157,7 +168,7 @@ def face(k, piece, s, inner, holes=(), sag=None, bare=(), wash=None, more=()):
     for _ in range(int((u[1] - u[0]) * (0.55 if not inner else 0.35))):
         x, y = r.uniform(*u), 13.4 - 9.5 * r.random() ** 1.7
         w, h = r.uniform(0.28, 0.62), r.uniform(0.18, 0.34)
-        if free(x) and u[0] + 0.5 < x < u[1] - 0.5:
+        if free(x) and whole(x, y) and u[0] + 0.5 < x < u[1] - 0.5:
             k.tint(k.cut, CUT * vec(1.0, 0.97, 0.90) * r.choice([0.72, 1.05, 1.18]), 0.12)
             k.cut.quad(*(s.at(x + a, y + b, 0.010) for a, b in ((-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h))), normal=s.out)
 
@@ -183,20 +194,21 @@ def plinth(k, s, piece, free=lambda x: True, high=PLINTH, out=0.15, wash=None):
                 k.wall.face([s.at(x, FOOT, 0), s.at(x, FOOT, out), s.at(x, high, out), s.at(x, high + 0.16, 0)], s.way(way, 0, 0), [(0, 1.2), (out, 1.2), (out, -high), (0, -high)])
 
 
-def pier(k, s, u, wide, top, out, tone, seed, stages=2):
+def pier(k, s, u, wide, top, out, tone, seed, stages=2, wash=None):
     """A buttress, set back once on its way up, with cornerstones and a sloping head."""
     y = FOOT
     for stage in range(stages):
         d, half = out * (1.0 - 0.42 * stage / max(stages - 1, 1)) if stages > 1 else out, wide / 2 * (1 - 0.06 * stage)
         high = top if stage == stages - 1 else top * 0.52
-        coursed(k, s, (u - half, u + half), (y, high), WALL * tone, step=wide, seed=seed + stage, top=high + 1, foot=0.0, d=d, most=3, clear=0.08)
+        coursed(k, s, (u - half, u + half), (y, high), WALL * tone, step=wide, seed=seed + stage, top=high + 1, foot=0.0, d=d, most=3, clear=0.08, wash=wash, marks=MARKS if wash else ())
         for way in (-1, 1):
             f = Side(s.at(u + way * half, 0, 0), s.out, s.along * way)
-            coursed(k, f, (0, d), (y, high), WALL * tone * 0.92, step=2, seed=seed + stage, top=high + 1, foot=0.0, most=3, clear=0.08)
+            coursed(k, f, (0, d), (y, high), WALL * tone * 0.92, step=2, seed=seed + stage, top=high + 1, foot=0.0, most=3, clear=0.08,
+                    wash=(lambda _, v: wash(u, v)) if wash else None, marks=MARKS if wash else ())
             at, i = max(y, 0.0), 0
             while at < high - 0.2:
                 h = min(k.r.uniform(0.36, 0.58), high - at)
-                k.tint(k.cut, CUT * 0.86, 0.14)
+                k.tint(k.cut, CUT * 0.86 * (wash(u, at + h / 2) if wash else 1.0), 0.14)
                 a = u + way * (half + 0.012)
                 b = u + way * (half - (0.52 if i % 2 else 0.30))
                 k.cut.quad(s.at(a, at + 0.005, d + 0.014), s.at(b, at + 0.005, d + 0.014), s.at(b, at + h - 0.005, d + 0.014), s.at(a, at + h - 0.005, d + 0.014), normal=s.out)
@@ -287,7 +299,7 @@ def old_foot(r, long, high):
     return rows
 
 
-def tower(k, t):
+def tower(k, t, river=None):
     """A tower on the wall. "Foundation, repair date, roof, stair, and attached use differ" (`lore/places/03_new_places_and_infrastructure.md`)."""
     ring, r = corners(t), np.random.default_rng(300 + t.index)
     middle = sum(ring) / 4
@@ -296,6 +308,8 @@ def tower(k, t):
     # The oldest stand on boulders. Those at the corners are of that kind.
     boulders = r.uniform(2.6, 5.4) if t.corner else (r.uniform(1.2, 3.2) if r.random() < 0.35 else 0.0)
     string = 14.35
+    # What the river has made of the colour of those that stand by it.
+    wash = river if edge == 4 else None
     for e, slits in enumerate(loops(t)):
         a, b = ring[e], ring[(e + 1) % 4]
         out = unit(np.cross(b - a, UP))
@@ -304,9 +318,9 @@ def tower(k, t):
         inward = out @ vec(*np.insert(wall_plan.RING.mean(0) - t.middle, 1, 0)) > 0
         slots = [(u - 0.13, u + 0.13, y, y + 1.10) for u, y in slits]
         soot = [(u, y, 0.13, r.uniform(1.4, 3.0)) for u, y in slits if r.random() < 0.6]
-        coursed(k, s, (0, long), (FOOT, t.high), WALL * tone, slots, 2.0, seed, t.high, 0.0, soot=soot)
+        coursed(k, s, (0, long), (FOOT, t.high), WALL * tone, slots, 2.0, seed, t.high, 0.0, soot=soot, wash=wash, marks=MARKS if wash else ())
         if boulders:
-            filled(k, s, old_foot(np.random.default_rng(seed), long, boulders), lambda *_: WALL * tone, seed, fill=RUBBLE, span=(0, long))
+            filled(k, s, old_foot(np.random.default_rng(seed), long, boulders), lambda *_: WALL * tone, seed, fill=RUBBLE, span=(0, long), wash=wash)
         for u0, u1, y0, y1 in slots:
             slit(k, s, u0, u1, y0, y1)
         ledge(k, s, (0, long), string, 0.20, 0.13, CUT * 0.92, 4.0)

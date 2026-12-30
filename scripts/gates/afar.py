@@ -6,14 +6,14 @@ import numpy as np
 from parts import CUT, DARK, GAP, LAP, OAK, RUBBLE, RUST, UP, WALL, Frame, Side, gable, noise, soiled, span, stains, vec
 
 
-def sheet(k, m, s, us, ys, base, seed=3, top=None, foot=None, d=0.0, holes=()):
-    """A wall in few squares."""
+def sheet(k, m, s, us, ys, base, seed=3, top=None, foot=None, d=0.0, holes=(), wash=None):
+    """A wall in few squares. `wash` is as in `parts.coursed`."""
     m.brush, m.shift = np.asarray(base, float), np.zeros(2)
     for a, b in zip(us, us[1:]):
         for y0, y1 in zip(ys, ys[1:]):
             q = [(a, y0), (b, y0), (b, y1), (a, y1)]
             places = np.array([s.at(*p, d) for p in q])
-            m.face(places, s.out, [(p[0] + 0.7 * y0, -p[1]) for p in q], tones=list(soiled(stains(places, top, foot, seed))))
+            m.face(places, s.out, [(p[0] + 0.7 * y0, -p[1]) for p in q], tones=[t * (wash(*p) if wash else 1.0) for t, p in zip(soiled(stains(places, top, foot, seed)), q)])
 
 
 def strip(k, m, s, arch, r, d, base, n, soffit):
@@ -93,7 +93,7 @@ def store(k, gate):
         k.slate.face([s.at(*low, -2.9), s.at(*low, 0.47), s.at(*up, 0.47), s.at(*up, -2.9)], s.way(way * 0.8, 1, 0), [(0, 0), (3.3, 0), (3.3, -2.3), (0, -2.3)])
 
 
-def holed(k, s, long, ys, holes, brush, seed, top):
+def holed(k, s, long, ys, holes, brush, seed, top, wash=None):
     """A wall in few squares that leaves the windows open, as (u, y, wide, high). The city hangs its panes 19 cm behind the wall, and
     one sees them, and the light in them, four hundred metres off. `brush` tells the material and its colour by the height."""
     edges = sorted({*ys, *(round(y + way * h / 2, 3) for _, y, _, h in holes for way in (-1, 1) if ys[0] < y + way * h / 2 < ys[-1])})
@@ -106,7 +106,7 @@ def holed(k, s, long, ys, holes, brush, seed, top):
         for a, b in zip(at[::2], at[1::2]):
             if b - a > 0.02:
                 m, base = brush(mid)
-                sheet(k, m, s, (a, b), (y0, y1), base, seed, top, 0.0)
+                sheet(k, m, s, (a, b), (y0, y1), base, seed, top, 0.0, wash=wash)
 
 
 def towers(k, gate, outlines, openings):

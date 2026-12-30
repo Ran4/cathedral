@@ -183,7 +183,7 @@ def spear(k, s, r, u, y, lean, long):
         a, b, down = u + r.uniform(-0.035, 0.035), r.uniform(0.006, 0.014), r.uniform(0.16, 0.48)
         k.cut.brush, k.cut.shift = CUT * vec(0.98, 0.82, 0.68), np.zeros(2)
         q = [(a - b, y - 0.03), (a + b, y - 0.03), (a + b * 0.5 + 0.01 * i, y - 0.03 - down), (a - b * 0.5 + 0.01 * i, y - 0.03 - down * 0.9)]
-        k.cut.face([s.at(*c, 0.0125 + 0.001 * i) for c in q], s.out, [(c, -d) for c, d in q], tones=[0.86, 0.86, 1.05, 1.05])
+        k.cut.face([s.at(*c, 0.016 + 0.002 * i) for c in q], s.out, [(c, -d) for c, d in q], tones=[0.86, 0.86, 1.05, 1.05])
 
 
 # 2. "Wall walks roofed in exposed stretches, and timber hoardings stored rather than permanently mounted."
@@ -462,7 +462,7 @@ def far_espaliers(k, s, piece):
             k.plaster.brush, k.plaster.shift = LEAF * 0.85, np.zeros(2)
             for y in (0.75, 1.30, 1.85, 2.40):
                 half = 1.85 - 0.22 * (y - 0.7)
-                k.plaster.quad(*(s.at(foot + a, y + b, 0.12) for a, b in ((-half, -0.05), (half, -0.05), (half, 0.17), (-half, 0.17))), normal=s.out)
+                k.plaster.quad(*(s.at(foot + a, y + b, 0.12) for a, b in ((-half, 0.0), (half, 0.0), (half, 0.13), (-half, 0.13))), normal=s.out)
 
 
 # How the wall asks for them.

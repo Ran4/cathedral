@@ -44,7 +44,7 @@ def close(k, piece, u, way, crown, far=False):
     wash = (lambda x, y: wall_traits.silt(u, y)) if piece.edge == 4 else None
     if far:
         k.wall.brush, k.wall.shift = tone, np.zeros(2)
-        for y0, y1 in ((w.FOOT, 2.0), (2.0, WALK)):
+        for y0, y1 in ((w.FOOT, 0.2), (0.2, 2.0), (2.0, WALK)):
             q = [(0, y0), (THICK, y0), (THICK, y1), (0, y1)]
             p = [s.at(*e) for e in q]
             k.wall.face(p, s.out, [(x, -y) for x, y in q], tones=[t * (wash(*c) if wash else 1.0) for t, c in zip(soiled(stains(p, WALK, 0.0, 3)), q)])
@@ -89,7 +89,7 @@ def near(piece, crown=True):
         holes, bare, more, sag, wash = wall_traits.of(piece.edge, piece.u0, piece.u1, inner)
         w.face(k, piece, s, inner, holes, sag, bare, wash, wall_traits.chosen(piece.edge, piece.u0, piece.u1, inner))
         for u, wide, top, tone, seed in piers(piece, inner, bare):
-            w.pier(k, s, u, wide, top, 0.42, tone, seed)
+            w.pier(k, s, u, wide, top, 0.42, tone, seed, wash=wash)
         for make in more:
             make(k, s, piece)
         if not inner and crown and piece.edge != 2:
@@ -103,7 +103,7 @@ def near(piece, crown=True):
 
 def tower(t):
     k = parts.Works(6900 + t.index)
-    for _ in w.tower(k, t):
+    for _ in w.tower(k, t, wall_traits.silt):
         pass
     return k
 
@@ -118,7 +118,7 @@ def far(piece, crown=True):
             wall_traits.far_espaliers(k, s, piece)
         us = np.linspace(piece.u0, piece.u1, n + 1)
         for a, b in zip(us, us[1:]):
-            for y0, y1 in ((w.FOOT, 2.0), (2.0, WALK - 0.6), (WALK - 0.6, WALK)):
+            for y0, y1 in (*(((w.FOOT, 0.2), (0.2, 2.0)) if wash else ((w.FOOT, 2.0),)), (2.0, WALK - 0.6), (WALK - 0.6, WALK)):
                 shade = 0.62 if y0 > 12 else 1.0
                 k.wall.brush, k.wall.shift = base((a + b) / 2, (y0 + y1) / 2) * shade, np.zeros(2)
                 q = [(a, y0), (b, y0), (b, y1), (a, y1)]
@@ -171,14 +171,15 @@ def far_tower(t):
         out = w.unit(np.cross(b - a, w.UP))
         out = out if out @ (a - middle) > 0 else -out
         s = Side(a, b - a, out)
-        levels = [w.FOOT, max(old, 2.0), 9.0, t.high - 0.9, t.high]
+        wash = wall_traits.silt if edge == 4 else None
+        levels = [w.FOOT, 0.2, max(old, 2.0), t.high - 0.9, t.high] if wash else [w.FOOT, max(old, 2.0), 9.0, t.high - 0.9, t.high]
         for y0, y1 in zip(levels, levels[1:]):
-            m, base = (k.stone, w.RUBBLE * 0.9) if old and y0 == w.FOOT else (k.wall, WALL * tone * (0.66 if y1 == t.high else 1.0))
+            m, base = (k.stone, w.RUBBLE * 0.9) if old and y1 <= max(old, 2.0) else (k.wall, WALL * tone * (0.66 if y1 == t.high else 1.0))
             m.brush, m.shift = np.asarray(base, float), np.zeros(2)
             for u0, u1 in ((0, 6), (6, 12)):
                 q = [(u0, y0), (u1, y0), (u1, y1), (u0, y1)]
                 p = [s.at(*c) for c in q]
-                m.face(p, s.out, [(u, -y) for u, y in q], tones=list(soiled(stains(p, t.high, 0.0, 3))))
+                m.face(p, s.out, [(u, -y) for u, y in q], tones=[c * (wash(*e_) if wash else 1.0) for c, e_ in zip(soiled(stains(p, t.high, 0.0, 3)), q)])
         # Broader than they are, or one would not see them from there.
         for u, y in w.loops(t)[e]:
             k.dark.brush = vec(0.05, 0.043, 0.036)
@@ -244,7 +245,7 @@ def postern(t):
 def far_postern(t):
     k, top = parts.Works(1), t.eave
     for e, s, long, row, rise in t.sides():
-        afar.holed(k, s, long, (-0.05, 2.0, 14.0, top), [o[:4] for o in row], lambda y: (k.wall, t.base * 0.96 * (wall_traits.silt(0, y) if y < 2.2 else 1.0)), t.seed + 1 + e, top)
+        afar.holed(k, s, long, (-0.05, 0.2, 2.0, 14.0, top), [o[:4] for o in row], lambda y: (k.wall, t.base * 0.96), t.seed + 1 + e, top, wash=wall_traits.silt)
         k.plain(k.cut, s.frame(), (0, long), (top - 0.8, top - 0.22), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
         if rise:
             q = [(0, top - 0.2), (long, top - 0.2), (long / 2, top + rise)]
