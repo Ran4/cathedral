@@ -941,6 +941,7 @@ fn all_of_the_ground_and_the_walls_is_in_one_layout() {
     let world = app.world_mut();
     let mut ground = world.query_filtered::<(&Name, &Mesh3d), With<MeshMaterial3d<Ground>>>();
     let mut walls = world.query_filtered::<(&Name, &Mesh3d), With<MeshMaterial3d<Walls>>>();
+    let mut stones = world.query::<(&Name, Option<&MeshMaterial3d<Walls>>)>();
     let world = app.world();
     let meshes = world.resource::<Assets<Mesh>>();
     let mut counts = [0, 0];
@@ -963,6 +964,22 @@ fn all_of_the_ground_and_the_walls_is_in_one_layout() {
     }
     eprintln!("GATOR_LAYOUT ground={} walls={}", counts[0], counts[1]);
     assert!(counts.iter().all(|count| *count > 50), "{counts:?}");
+
+    // The walls of the terraces and the sides of their stairs are of one material with the feet of the houses.
+    // Built of another stone than `Sources` has for them, they would stay without the weather and the dirt.
+    let mut one = HashSet::new();
+    for part in ["House footings", "Terrace wall", "Terrace stair sides"] {
+        let mut found = 0;
+        for (name, own) in stones.iter(world) {
+            if name.starts_with(part) {
+                let own = own.unwrap_or_else(|| panic!("{name} is left as it was built"));
+                one.insert(own.0.id());
+                found += 1;
+            }
+        }
+        assert!(found > 0, "no {part}");
+        assert_eq!(one.len(), 1, "{part} is of another stone");
+    }
 
     // What a corner is told without need is what the shaders take it for when it tells nothing.
     let shader = include_str!("../../../assets/shaders/walls.wgsl");
