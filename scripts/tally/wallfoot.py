@@ -1043,7 +1043,8 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
 
 # A buttress of each time that the wall was mended: the old one of large stones, the one after the Great Rains of dressed
 # ones, and the one after the Hammering of whatever there was.
-MENDED = dict(old=(STONE * vec(0.92, 0.90, 0.86), 1.0), rains=(STONE * vec(1.22, 1.16, 1.04), 0.8), hammering=(STONE * vec(0.86, 0.78, 0.70), 1.25))
+# They are lighter than the picture of the fieldstone, which is nearly black between its stones: beside pale corners it looks like a hole.
+MENDED = dict(old=(STONE * vec(1.50, 1.44, 1.34), 1.0), rains=(STONE * vec(1.85, 1.75, 1.56), 0.8), hammering=(STONE * vec(1.40, 1.27, 1.14), 1.25))
 
 
 def buttress(k, foot, u, r, out=2.0, wide=2.2, high=8.4, time="old"):
@@ -1065,8 +1066,8 @@ def buttress(k, foot, u, r, out=2.0, wide=2.2, high=8.4, time="old"):
             faces += [([(e * wa, ya, 0.0), (e * wa, ya, da), (e * wb, yb, db), (e * wb, yb, 0.0)], s.way(e, 0, 0), 2) for e in (-1, 1)]
             for ring, way, flat in faces:
                 p = [s.at(u + x, y, d) for x, y, d in ring]
-                k.stone.brush, k.stone.shift = base * (0.80 if foot.afar else 1.0), np.array((u * 0.37 % 1, i * 0.3))
-                k.stone.face(p, way, [(q[flat] * rough, -q[1] * rough) for q in ring], tones=None if foot.afar else list(soiled(stains(np.array(p), b + 0.4, g, 21))))
+                k.stone.brush, k.stone.shift = base * (0.86 if foot.afar else 1.0), np.array((u * 0.37 % 1, i * 0.3))
+                k.stone.face(p, way, [(q[flat] * rough, -q[1] * rough) for q in ring], tones=None if foot.afar else list(0.5 + 0.5 * soiled(stains(np.array(p), b + 0.4, g, 21))))
         # Its head, that throws off the rain onto the next step or away from the wall.
         deep, back = d1 + 0.07, (stages[1][2] - 0.02 if i == 0 else 0.0)
         up = (deep - back) * 1.35
