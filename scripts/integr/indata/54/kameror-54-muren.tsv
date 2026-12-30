@@ -1,0 +1,38 @@
+namn	platt (tp)	klättrande (tp)	tid	väder	spak	vad
+mur-insida	331 0.95 -15 -14 9	331 0.95 -15 -14 9	10:00	clear		norra murens insida: lagningar i flera toner, sockel, strävpelare, hål efter ställningar
+mur-insida-forut	331 0.95 -15 -14 9	331 0.95 -15 -14 9	10:00	clear	CATHEDRAL_OLD_WALL=1	samma plats med de gamla lådorna
+mur-paron	329 0.95 292 -160 6	329 0.95 292 -160 6	15:00	clear		päronträd på spaljé, i solen
+mur-brasch	333.4 0.95 154.9 -66 14	333.4 0.95 154.9 -66 14	15:00	clear		Coswalds bräsch, skiften som hänger
+mur-ovning	325.9 0.95 -162.9 -60 8	325.9 0.95 -162.9 -60 8	15:00	clear		övningstavlorna och tre spjutspetsar
+mur-tak	281.5 0.95 -448.3 14 30	281.5 0.95 -448.3 14 30	13:00	clear		taket över vaktgången
+mur-vattenbage	-225.7 0.95 -450.1 -26 8	-225.7 0.95 -450.1 -26 8	14:00	clear		den igenmurade bågen
+mur-flodlinjer	-364 0.95 -182 -143 5	-364 0.95 -182 -143 5	17:00	clear		utanför muren vid floden: tre linjer av salt, slam som tonar ut uppåt
+mur-fangelset	-338 0.95 -31 68 13	-338 0.95 -31 68 13	10:00	clear		spåren efter det gamla Stone House
+mur-wool-ande	-24.5 0.95 322 180 12	-24.5 0.95 322 180 12	13:00	clear		murens två ändar vid Wool Gate har gavlar. Man får inte se in i muren
+mur-utifran	374 0.95 -52 35 9	374 0.95 -52 35 9	13:00	clear		från fälten: tinnar mot himlen
+mur-luft	318 31 -20 -40 -14	318 31 -20 -40 -14	13:00	clear		från luften: gången och tinnarna
+mur-grans-torn-nara	464 22 -60 90 -3	464 22 -60 90 -3	13:00	clear		strax innan tornen byter form
+mur-grans-torn-hall	474 22 -60 90 -3	474 22 -60 90 -3	13:00	clear		strax efter. Inget får blinka till
+mur-grans-mur-nara	496 22 -60 90 -3	496 22 -60 90 -3	13:00	clear		strax innan muren byter form
+mur-grans-mur-hall	512 22 -60 90 -3	512 22 -60 90 -3	13:00	clear		strax efter
+mur-insida-regn	331 0.95 -15 -14 9	331 0.95 -15 -14 9	12:00	rain 0.7		muren i regn
+mur-insida-natt	331 0.95 -15 -14 9	331 0.95 -15 -14 9	23:30	clear		muren på natten: inget får lysa
+mur-fangelset-natt	-338 0.95 -31 68 13	-338 0.95 -31 68 13	23:30	clear		kalken får inte lysa
+mur-paron-kvall	329 0.95 292 -160 6	329 0.95 292 -160 6	19:30	clear		päronen i kvällsljus
+stone-mark-dag	331 0.95 95 -90 -14	331 0.95 95 -90 -14	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	hällarna: ljusare, räfflorna hela vägen
+stone-mark-regn	331 0.95 95 -90 -14	331 0.95 95 -90 -14	12:00	rain 0.7	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	hällarna i regn
+stone-stad-stangd	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	10:00	clear	CATHEDRAL_RIVER_GATE=0 CATHEDRAL_STONE_GATE=0	ingen himmel mellan bladen
+stone-stad-natt-stangd	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	23:30	clear	CATHEDRAL_RIVER_GATE=0 CATHEDRAL_STONE_GATE=0	ingen blå strimma
+river-stad-natt-stangd	-321.5 0.95 -94 90 9	-321.5 0.95 -94 90 9	23:30	clear	CATHEDRAL_RIVER_GATE=0 CATHEDRAL_STONE_GATE=0	ingen blå strimma
+river-grans-nara	-468 22 -94.5 -90 -7	-468 22 -94.5 -90 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	117 m: den riktiga formen
+river-grans-hall	-473.5 22 -94.5 -90 -7	-473.5 22 -94.5 -90 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	122 m: den enkla, nu med fönster
+stone-grans-nara	461 22 94.5 90 -7	461 22 94.5 90 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	117 m: den riktiga formen
+stone-grans-hall	466.5 22 94.5 90 -7	466.5 22 94.5 90 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	122 m: den enkla, nu med fönster
+wool-grans-nara	-24.5 22 471.5 0 -7	-24.5 22 471.5 0 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	117 m: den riktiga formen
+wool-grans-hall	-24.5 22 477 0 -7	-24.5 22 477 0 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	122 m: den enkla, nu med fönster
+harne-grans-nara	10.5 22 -580 180 -7	10.5 22 -580 180 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	117 m: den riktiga formen
+harne-grans-hall	10.5 22 -585.5 180 -7	10.5 22 -585.5 180 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	122 m: den enkla, nu med fönster
+mur-paron-nara	330.6 0.95 296 -90 0	330.6 0.95 296 -90 0	15:00	clear		löv och päron på nära håll
+reed-inne	-297.5 0.95 -386.8 110 12	-297.5 0.95 -386.8 110 12	15:00	clear		Reed Posterns torn i murens sten, inifrån
+reed-ute	-368 0.95 -392 -108 8	-368 0.95 -392 -108 8	17:00	clear		samma torn utifrån, med muren på båda sidor
+mur-lagning-nara	281.5 0.95 -448.3 14 30	281.5 0.95 -448.3 14 30	15:00	clear		lagningar i trappsteg, ingen sten avskuren

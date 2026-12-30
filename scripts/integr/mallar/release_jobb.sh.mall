@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# integr. Releasebygge av @REV@, som användarens cargo build --release. Egen byggyta, utan nät. Kör ingenting.
+# Källträdet är det frysta trädet från @SVIT@. Programmet blir en bevismapp som byt_program.sh, prova.sh och mätraderna kan läsa.
+set -euo pipefail
+umask 077
+export TMPDIR=/home/ran/tmp/cathedralbevy LC_ALL=C.UTF-8
+root=/home/ran/src/rust/cathedralbevy
+integr=/home/ran/tmp/cathedralbevy/underlag/evidence/integr
+job=@JOBB@
+own=@OWN@
+plan=@PLAN@
+work="$integr/bevis/$job"
+ut=@UT@
+forra=@YTA@
+tree=@TREE@
+unit=/sys/fs/cgroup/system.slice/cathedral-alibi-build.service
+grep -Fq '/cathedral-alibi-build.service' /proc/self/cgroup
+sources() {
+    [[ "$PWD" == "$root" && $(realpath -e "$plan/trad") == "$plan/trad" && ! -e "$root/logs/capped_verification/STOP" ]]
+    [[ $(cat "$unit/cpu.max") =~ ^(40000|800000|1600000)\ 100000$ && $(cat "$unit/cpu.max.burst") == 0 ]]
+    cmp "$0" "$own/jobb.sh"
+    sha256sum --quiet -c "$own/indata.sha256"
+    (cd "$plan/trad" && sha256sum --quiet -c "$plan/kallor.sha256")
+}
+sources
+[[ $(cat "$plan/revision.txt") == @REV@ && ! -e "$ut" ]]
+fanns() { if [[ -e "$root/target" ]]; then echo 'target finns'; else echo 'target saknas'; fi; }
+mkdir "$work"
+echo "M2_EVIDENCE=$work"
+fanns > "$work/ren-fore.txt"
+private=$(mktemp -d "$integr/isolering/t49r-XXXXXXXX")
+printf '%s\n' "$private" > "$work/privat-sokvag.txt"
+stage() { printf '%s\t%s\t%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" "$(df -B1 --output=avail "$private" | tail -1 | tr -d ' ')" | tee -a "$work/etapper.tsv"; }
+finish() {
+    local rc=$?
+    trap - EXIT
+    kill $(jobs -p) 2>/dev/null || true
+    ( set -e; sources ) || rc=1
+    fanns | cmp -s - "$work/ren-fore.txt" && echo 'M2_PRODUKT=oförändrad' || echo 'M2_PRODUKT=ändrad under jobbet'
+    stage "slut-$rc"
+    exit "$rc"
+}
+trap finish EXIT
+/usr/bin/python3 -I -B "$own/matare.py" "$work" $$ < /dev/null &
+stage bygge
+[[ $(df -B1 --output=avail "$private" | tail -1 | tr -d ' ') -gt 45000000000 ]]
+mkdir "$private"/{home,tmp}
+# Den förra releasebyggets yta flyttas hit, så att bara det som är nytt byggs. Ett streck: från noll.
+if [[ $forra == - ]]; then mkdir "$private/mal"
+else [[ $forra == "$integr"/isolering/t49r-*/mal && $forra != *..* && $(stat -c %d "$forra") == $(stat -c %d "$private") ]]; mv --no-target-directory "$forra" "$private/mal"; fi
+rust=/home/ran/.rustup/toolchains/stable-x86_64-unknown-linux-gnu
+tradar=$(/usr/bin/python3 -I -B "$own/kor_prov.py")
+echo "M2_TRADAR release $tradar"
+box=(bwrap --die-with-parent --unshare-net --unshare-pid --ro-bind / / --proc /proc --dev /dev --tmpfs /home --tmpfs /tmp --tmpfs /run/user
+    --ro-bind "$rust" "$rust" --ro-bind /home/ran/.cargo/registry /home/ran/.cargo/registry --tmpfs "$tree")
+while IFS= read -r -d '' p; do box+=(--ro-bind "$p" "$tree/${p##*/}"); done < <(find "$plan/trad" -mindepth 1 -maxdepth 1 -print0)
+# Byggytan har samma plats i lådan varje gång, annars bygger cargo om allt när den byter mapp.
+box+=(--remount-ro "$tree" --bind "$private/home" "$private/home" --bind "$private/tmp" "$private/tmp" --bind "$private/mal" "$root/target" --chdir "$tree")
+kod=0; t=$SECONDS
+env -i HOME="$private/home" CARGO_HOME=/home/ran/.cargo PATH="$rust/bin:/usr/bin:/bin" LANG=C.UTF-8 TMPDIR="$private/tmp" \
+    CARGO_NET_OFFLINE=true CARGO_TERM_COLOR=never CARGO_BUILD_JOBS="$tradar" CARGO_TARGET_DIR="$root/target" \
+    timeout --kill-after=30 7000 "${box[@]}" cargo build --release --offline --locked > "$work/bygg.log" 2>&1 < /dev/null || kod=$?
+echo "M2_RELEASEBYGGE kod=$kod sekunder=$((SECONDS - t)) lådor=$(grep -c '^ *Compiling' "$work/bygg.log" || true) varningar=$(grep -c '^warning' "$work/bygg.log" || true)"
+if (( kod )); then grep -A14 '^error' "$work/bygg.log" | head -80 || tail -40 "$work/bygg.log"; exit 1; fi
+du -sh "$private/mal" | cut -f1 | sed 's/^/M2_BYGGYTA /'
+grep -aFq "$tree" "$private/mal/release/cathedralbevy" || { echo "M2_GRANSKA programmet är inte byggt i $tree"; exit 1; }
+mkdir -m 700 "$ut" "$ut"/{spel,program}
+ln "$private/mal/release/cathedralbevy" "$ut/spel/cathedralbevy"
+sha256sum "$ut/spel/cathedralbevy" > "$ut/spel/program.sha256"
+cp "$plan/revision.txt" "$ut/revision.txt"
+echo 'release' > "$ut/sort.txt"
+(cd "$ut" && sha256sum spel/cathedralbevy > program/KLART && cat program/KLART)
+/usr/bin/python3 -I -B "$own/matare.py" --summera "$work" || true
+date -u '+%Y-%m-%dT%H:%M:%SZ' > "$work/klart-utc.txt"

@@ -1,0 +1,102 @@
+# bild · överlämning · 2026-12-30
+
+**Rollen:** ser varje bild av staden och säger ja eller nej innan något går till `develop`. Äger allt ljus, himlen och vädret.
+**Läs först `scripts/bild/README.md`.** Där står hur en bild döms, hela listan över vad som fäller den, och kamerorna.
+
+## 1. Det jag äger
+
+| I repot | Vad |
+|---|---|
+| `scripts/bild/` | måttstocken, 18 fasta kameror, 184 färdiga körningar, tolv facitbilder och tre verktyg (`ark.py`, `mat.py`, `ton.py`) |
+| `src/weather/render.rs` | himlen, solen, molnen, diset och skuggljuset. `DAY_SHADE` 9 600, `NIGHT_SHADE` 5 000, `LOW_SUN` (1,12; 0,98; 0,91) |
+| `src/weather/render/moon.rs`, `cover.rs`, `materials.rs`, `mod.rs` | månen, var regnet slutar, våta ytor, väderklockan |
+| `scripts/sky/clouds.py` | gör `assets/textures/fair_clouds.ktx2` (LFS). Spak: `CATHEDRAL_BARE_SKY=1` |
+| `src/city/rye.rs`, `src/city/rye/` | rågen, landsvägarna och fälten utanför muren |
+| `src/city/route_boards.rs` | de fyra kartorna över vägarna, med en lykta var |
+| `src/terrain_trial.rs`, `src/terrain_trial/` | den gamla bildvärden, bara för prov. Ska bort, se 3 C |
+
+Exponeringen, `ev100` 12,8, står i `src/controller.rs`. Gatlyktorna (`src/city/hung_lanterns.rs`) är tallys, men ljusstyrkan dömer jag.
+
+## 2. Läget
+
+- **`vertical/t0-bild-overlamning`, `1392d0493011b84038a4a5044324f89e4e766fbf`:** bara `scripts/bild`, ovanpå bygge 54 (`59a8464`). Allt är incheckat.
+- **Himlen, kartorna och rågen ligger redan i 54** och kompilerar. Molnen syns i de första bilderna, men himlen är inte dömd. Kartorna
+  och rågen är inte sedda i spelet.
+- **`vertical/t0-utan-bildvard`, `3c0877f`:** tar bort bildvärden. Från 2026-12-23, måste göras om på ny bas.
+
+## 3. Det som är kvar
+
+### A. Bygge 54, som går vidare på ägarens dator
+
+JA redan, efter bilder ur spelet: kyrkans gård, fälten i väster, och att nätmönstret är borta när gatornas fronter byter form.
+**Ska dömas när bilderna finns:**
+
+| Vad | Titta efter |
+|---|---|
+| Fem rättningar från i dag | murarna i kyrkans gård inte gula, ruinens inte svarta, sken inne i ruinens eldstad, Edes märke brunare, hällarna vid brunnen mörkare |
+| Himlen | solskivan syns 19:51, ingen vågrät linje, molnen på natten inte ljusare än att det känns som natt |
+| Kartorna och rågen | kartan läsbar klockan 20, lika mörk som väggen klockan 22. Rågen inte ljusare än vägen på natten |
+| Stadsmuren | **JA** efter bilder ur spelet. Kvar: taket över vaktgången (`mur-tak`) ska inte ha prickiga streck av himmel mellan brädorna |
+| Muren under Dawn Bearer | glaset mörkare än muren på natten, den tomma ramen begriplig, den nya stenen lika bra vid den stora trappan |
+| Brädorna i fyra gränder | platt mot väggen, inte svarta |
+| Fronterna på `omb_f0290` till `0295` | två igenspikade hus, en grå och en brun filt på tork |
+
+### B. Bygge 55, vid murens fot
+
+Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses splattered about with not much interesting between each".
+**Ta om samma 52 kameror** (`kv-…` i `korningar.tsv`, namn `kvarteren-dag-1000`) och lägg dem bredvid bilderna från 53.
+
+- **Värst, i ordning:** `kv-N-01`, `S-07`, `O-07`, `O-03`, `N-07`, `O-08`, `S-04`, `N-02`, `V-03`, `N-08`. Wickmarket har söder, väster, `N-01` och `N-02`.
+  Bellstand har resten av norr och öster.
+- **Bra som de är, rör inte:** `OB-01`, `OM-01`, `OM-04`, `OM-05`, `S-09`, `S-10`, `S-13`, `N-04`, `N-10`, `N-11`, `OB-03`, `V-10`.
+- **`V-04` till `V-08` står utanför muren** och räknas inte. Nya lägen står i wickmarkets spec på `vertical/t10-murfot-soder-55`.
+- **Måttet:** det är 30 till 34 m mellan mur och hus. Låt skjul, odlingar och stängsel ta 10 till 20 m av bredden, så att det blir en
+  gata. Högst 60 m tomt i sträck. **Något över huvudet gör mest nytta per meter.**
+- **Säg nej till samma idé två gånger.** I 54 hade två roller bikupor i en mur. Bina hör till kyrkans gård, stängerna och bron till väster.
+
+### C. Bildvärden bort
+
+`src/terrain_trial` ritar bilder inifrån proven och ersätts av `CATHEDRAL_DRIVE`. **Ta bort den först när ingen körning använder den**
+(`z-utveckling` gjorde det till och med 51). Gör om `3c0877f` på ny bas i stället för att slå in den. Spelet ändras inte, bara proven.
+
+### D. Sett, men inte beställt
+
+- Rummet innanför hemdörren på Fabric Way är kolsvart när dörren öppnas, fast fönstret bredvid lyser.
+- Ska lyktorna i Tanners' Slip också släckas klockan 21? Frågan är aldrig besvarad.
+
+## 4. I molnet
+
+- **Allt i `scripts/bild` går att köra med `uv`** och läser inget utanför repot.
+- **`scripts/sky/clouds.py`** behöver numpy, numba och kommandot `zstd`. Bilden är klar, så det behövs bara om molnen ska ändras.
+- **Prov för min kod:** `cargo test --workspace weather`, och samma sak med `rye` och `route_boards`, ett filter i taget.
+- **Förslag dömer man på Blender-bilder** (`look.py` i varje mapp, Blender 5.3.1, Cycles på processorn). Det räcker för form och läge.
+- **Slutdomen kräver bilder ur spelet,** och de måste komma från en dator med grafikkort: JPEG, 1280 bred, omkring 150 kB. Kör raden ur
+  `korningar.tsv` med `CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1`.
+- **Utan sådana bilder: skriv "inte sett i spelet"** och ge inget ja till `develop`.
+- **Spelet utan grafikkort är oprövat.** Mesas lavapipe kan kanske rita det. Lämpligt första prov: en enda bild av `kv-OM-03` bredvid
+  `facit/54-kyrkans-gard-dag.jpg`. Farten kan aldrig mätas så.
+
+## Det här fäller en bild, i korthet
+
+Himmel genom något som ska vara tätt. Något som svävar. Flimmer, prickar eller hopp. Helt svart eller helt vitt. Något otänt som lyser på
+natten. Mark på natten utanför 12 till 25 av 255. En vågrät linje på himlen. Regn under tak. En plats som inte går att känna igen, eller
+som bara håller i den ena staden.
+
+## Beslut som gäller
+
+- Inga nya materialsorter. Inga nya personer. Inga högre hus. Högst 0,2 ms per bildruta och plats.
+- Skymningen är aldrig mörkare än natten med måne. Inget extra ljus i gränderna.
+- Gatlyktorna brinner från skymningen till 21:00.
+
+## 5. Fällor
+
+1. **Fältstenen är gulare i spelet än i Blender.** Två platser fick fel färg på sina murar samma dag.
+2. **Blender visar baksidor, spelet gör det inte.** Hål i tak och gavlar syns först i spelet.
+3. **0,6 på skärmen är omkring 0,35 i koden.** Räkna alltid om till linjärt ljus.
+4. **Färgat glas framför en mur är mörkt,** för ljuset går igenom det två gånger.
+5. **Stadens egna fönster sitter 15 cm in.** En slät enkel vägg på håll täcker dem.
+6. **Dag 2 börjar med våta gator,** och `weather clear` torkar dem inte. Ta torra bilder på dag 3.
+7. **Spelaren går 8 m i sekunden.** `hold KeyW 2` är 16 meter.
+8. **Säg inte att en bild är sedd på ett litet ark.** Jag har haft fel tre gånger av det skälet.
+9. **Rita den klättrande staden först,** och kontrollera sedan den platta.
+10. **Lyktor och eldar lyser bara framåt om ljuset står framför dem.** Kontrollera att det egna rummet inte blir svart.
