@@ -89,6 +89,53 @@ def chains(doc, own=None):
             yield chain
 
 
+def ground_of(path, grid):
+    """The ground as it lies in a file, or None if there is none that fits."""
+    bits = np.unpackbits(np.fromfile(path, np.uint8)) if path.exists() else ()
+    return bits[:grid.w * grid.h].reshape(grid.h, grid.w) > 0 if len(bits) >= grid.w * grid.h else None
+
+
+class Before:
+    """The streets of before, for asking how a door or a place was led to them."""
+
+    def __init__(self, doc, grid):
+        self.nodes, self.grid = doc["nodes"], grid
+        self.near = Links(self.nodes, doc["edges"]).near
+        self.at = {grid.cell(*self.nodes[n]): n for n in reversed(range(len(self.nodes)))}
+
+    def way(self, cell, here, clear, limit):
+        """The way from there by links that nothing shuts to the first of the cells `here`, by its
+        corners, or None if it is over the limit."""
+        start, came = self.at.get(cell), {}
+        far, heap = {start: 0.0}, [(0.0, start)] if start is not None else []
+        while heap:
+            d, n = heapq.heappop(heap)
+            if d > far[n]:
+                continue
+            end = self.grid.cell(*self.nodes[n])
+            if n != start and end in here and math.dist(self.grid.world(*end), self.nodes[n]) < 1e-3:
+                way = [n]
+                while way[-1] != start:
+                    way.append(came[way[-1]])
+                return self.corners([self.nodes[n] for n in reversed(way)])
+            for m, run in self.near[n].items():
+                if d + run <= limit and d + run < far.get(m, math.inf) and clear(self.nodes[n], self.nodes[m]):
+                    far[m], came[m] = d + run, n
+                    heapq.heappush(heap, (d + run, m))
+        return None
+
+    def corners(self, way):
+        """A long link has nodes along it, and they are not in the middle of any cell."""
+        corners = [way[0]]
+        for (px, pz), (qx, qz) in zip(way[1:], way[2:]):
+            x, z = corners[-1]
+            if abs((px - x) * (qz - z) - (pz - z) * (qx - x)) > 1e-5 * math.dist((x, z), (qx, qz)):
+                corners.append((px, pz))
+        cells = [self.grid.cell(*corner) for corner in (*corners, way[-1])]
+        middles = all(math.dist(self.grid.world(*cell), p) < 1e-3 for cell, p in zip(cells, (*corners, way[-1])))
+        return cells if middles else None
+
+
 def from_people(grid, main, was):
     """How far every cell of the ground is from the nearest place where somebody stood before. The
     streets of before went clear of them all, however near, and count as far away."""

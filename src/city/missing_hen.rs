@@ -38,12 +38,11 @@ const ROUND_CASK_M: f32 = 1.2;
 
 // Single casks beside doors with room to get down and run. Use the actual
 // prop positions so the lids follow any street lift.
-const DOORS: [&str; 27] = [
+const DOORS: [&str; 24] = [
     "omb_i0315",
     "omb_i0400",
     "omb_f0328",
     "omb_i0075",
-    "omb_f0171",
     "omb_f0104",
     "omb_f0051",
     "omb_f0415",
@@ -55,8 +54,6 @@ const DOORS: [&str; 27] = [
     "omb_i0237",
     "omb_f0283",
     "omb_f0090",
-    "omb_i0232",
-    "omb_f0259",
     "omb_f0356",
     "omb_f0173",
     "named_masons_lodge",

@@ -28,8 +28,10 @@ CASK, BRUSH_M = "cask.", 0.2
 # So wide must a way be left for the middle of a body, of what was as wide before. With a wall on
 # the other side that is 1.6 m from the thing to the wall.
 LANE_M = 0.75
-# The wheels of the wagon between the Lofts and the Draper's Reach come within 15 cm of this one.
-UNDER_WHEELS = {"omb_i0253.0"}
+# These stand where something passes that the bake knows nothing of, or that cannot give way: the
+# wheels of the wagons between the Lofts and the Draper's Reach and by the Stone Gate, and people
+# between a house and the dung heap before it, and between two and the goods on Alder Moorings.
+NOT_THERE = {"omb_i0253.0", "omb_f0065.1", "omb_i0320.1", "named_moorings_4.0"}
 # Nobody chooses to stand nearer than this to where one cannot walk, and two stand by a house at the
 # least (`bake_resident_places.py`). Those who stand together may stand closer
 # (`bake_resident_groups.py`).
@@ -115,10 +117,13 @@ class Households:
 
     def beside(self, main, ring):
         """How many places the patches round a thing have when this is the ground, or None if a house
-        has lost its last by it."""
+        has lost its last by it, or a company its own."""
         (x0, z0), (x1, z1) = np.min(ring, 0) - NEAR_M, np.max(ring, 0) + NEAR_M
         near = (self.ends[:, 0] <= x1) & (self.ends[:, 2] >= x0) & (self.ends[:, 1] <= z1) & (self.ends[:, 3] >= z0)
         now = {int(k): self.standing(main, k) for k in np.flatnonzero(near)}
+        # There are few companies, and they stand where the city would be empty without them.
+        if any(self.patches[k][1] == CLOSE_M and self.left[k] and not n for k, n in now.items()):
+            return None
         for house in {self.patches[k][0] for k in now}:
             mine = self.of[house]
             if max(self.left[k] for k in mine) >= PLACES > max(now.get(k, self.left[k]) for k in mine):
@@ -196,7 +201,7 @@ def put_out(main, grid, things, kept, was, log):
         for_a_house, why = name in before_this, "the wheels of a wagon"
         if for_a_house:
             margins = [margin for margin in margins if margin <= (before_this[name] or 0)]
-        for margin in margins if name not in UNDER_WHEELS else ():
+        for margin in margins if name not in NOT_THERE else ():
             now = before & ~beside(grid, ring, margin, box)
             # What the thing cuts off is a corner that nobody comes to.
             parts, _ = ndimage.label(now)

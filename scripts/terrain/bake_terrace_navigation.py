@@ -47,7 +47,7 @@ from bake_resident_places import (STANDING_COLLISION_CLEARANCE, bake_resident_pl
                                   segment_exact, without_people)
 from bake_route_clearance import corridor  # noqa: E402
 from nav_links import FURTHER, FURTHER_M, LOOK_M, PEOPLE_M, Links, chains  # noqa: E402
-from nav_links import from_people, keep_ways, over_people, straight  # noqa: E402
+from nav_links import from_people, ground_of, keep_ways, over_people, straight  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
                               between)
 
@@ -677,8 +677,8 @@ def reach_everywhere(graph):
             cells = np.argwhere(parts == k) * 2
             middle = cells[((cells - cells.mean(0))**2).sum(1).argmin()]
             place, n = grid.world(*middle), int(whose[tuple(middle)])
-            way = shortest(graph.surface, graph.nodes[n], place, far[tuple(middle)] * 1.1 + 1)
             graph.nodes.append(place)
+            way = graph.way(n, len(graph.nodes) - 1, far[tuple(middle)] * 1.1 + 1)
             graph.lay(n, len(graph.nodes) - 1, way)
             added += 1
 
@@ -722,6 +722,7 @@ def bake(opened_only=False):
 
     # What stands beside the doors, as in the level city. What a wall took a door from is let be.
     was = json.loads((OUT / "navigation.json").read_text()) if (OUT / "navigation.json").exists() else None
+    stood_on = ground_of(OUT / "navigation.bin", grid)
     streets = surface(False)
     kept = door_props.kept(ROOT, grid, stands_of(doc), doc) + list(door_props.by_the_ways(grid, KEPT))
     main, cleared, yielded = door_props.put_out(streets.main, grid, door_props.things(ROOT, True), kept, was, log)
@@ -762,7 +763,7 @@ def bake(opened_only=False):
                     for a, b in sorted({(min(e), max(e)) for e in graph.edges})]
     doc["grid"]["bitset_file"] = "terraces/navigation.bin"
     doc["grid"].update(hashes)
-    doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, was)
+    doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, was, stood_on)
     log(f"houses that have lost their people: {', '.join(without_people(was, doc)) or 'none'}")
     patches = doc["resident_places"]["patches"]
     log(f"{len(doc['nodes'])} nodes, {len(doc['edges'])} edges, {len(patches)} resident patches "

@@ -49,6 +49,7 @@ import heapq
 import json
 import math
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -57,7 +58,9 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import door_props
-from nav_links import ABOUT, ABOUT_M, FURTHER, FURTHER_M, LOOK_M, PEOPLE_M, from_people, keep_ways, over_people
+from bake_resident_places import segment_exact
+from nav_links import ABOUT, ABOUT_M, FURTHER, FURTHER_M, LOOK_M, PEOPLE_M, Before
+from nav_links import from_people, ground_of, keep_ways, over_people
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAN_PATH = ROOT / "lore/places/ombreval_buildings.json"
@@ -408,8 +411,10 @@ class Graph:
         self._kdt = None
         self.people = None              # how far each cell is from where somebody stood
         self.roomy = None               # what of the ground has all the cells round it open
-        self.led = {}                   # (leaf, street) -> the way round people that it had before
-        self.leads = {}                 # and those of now
+        self.led = {}                   # (leaf, which time it is asked for) -> the way that it had
+        self.leads = []                 # and the ways of now, in the order that they were laid
+        self.asked = Counter()          # how many times each leaf has been asked for
+        self.before = None              # the streets of before
 
     def add_node_cell(self, cell):
         if cell in self.node_at:
@@ -503,40 +508,39 @@ class Graph:
         if target is not None and target != leaf:
             self.link(leaf, target, half_width)
             return leaf
-        # No clear straight driveway: A* to the nearest node by distance.
-        tree = self.kdtree()
-        _, idxs = tree.query(self.nodes[leaf], k=min(24, len(self.nodes)))
-        for idx in np.atleast_1d(idxs):
-            idx = int(idx)
-            if idx == leaf:
-                continue
-            to = self.surface.grid.cell(*self.nodes[idx])
-            way = self.round_the_people(cell, to)
-            if way:
-                self.leads[cell, to] = way
-                for a, b in zip(way, way[1:]):
-                    self.connect_cells(a, b, min(half_width, 0.6))
-                return leaf
-            end = self.connect_cells(cell, to, half_width)
-            if end is not None:
-                return leaf
+        # The way that it had, for as long as nothing shuts it. One and the same cell can be asked
+        # for twice, by a place and by a plot.
+        clear = lambda way: way and way[-1] in self.node_at and all(map(self.surface.segment_walkable, way, way[1:]))
+        way, first = self.led.get((cell, self.asked[cell])), not self.asked[cell]
+        self.asked[cell] += 1
+        if not clear(way):
+            # Else to the nearest node by distance.
+            _, idxs = self.kdtree().query(self.nodes[leaf], k=min(24, len(self.nodes)))
+            ends = (self.surface.grid.cell(*self.nodes[int(idx)]) for idx in np.atleast_1d(idxs) if int(idx) != leaf)
+            way = next(filter(None, (self.way_to(cell, end) for end in ends)), None)
+            if way and first and self.before:
+                # A file of before this was written down does not say to which node it was led.
+                sees = lambda a, b: segment_exact(self.surface, a, b)
+                run = sum(map(math.dist, way, way[1:])) * CELL
+                had = self.before.way(cell, self.node_at, sees, max(run + FURTHER_M, run * FURTHER))
+                way = had if clear(had) else way
+        if way:
+            self.leads.append(way)
+            for a, b in zip(way, way[1:]):
+                self.connect_cells(a, b, half_width if len(way) == 2 else min(half_width, 0.6))
         return leaf
 
-    def round_the_people(self, a_cell, b_cell):
-        """The corners of a way to the street where the shortest would go over places where people
-        stood, or None. The old ways never do, but where something by a door has taken one, or the
-        end of it, the shortest left runs along the walls. The next bake takes the same one again, for
-        then other people stand there."""
-        clear = lambda way: all(map(self.surface.segment_walkable, way, way[1:]))
-        if self.people is None or self.surface.segment_walkable(a_cell, b_cell):
-            return None
-        way = self.led.get((a_cell, b_cell))
-        if way and clear(way):
-            return way
+    def way_to(self, a_cell, b_cell):
+        """The corners of a way to the street, or None. The shortest runs along the walls where one
+        cannot go straight. If it goes over places where people stood, take one that does not."""
+        if self.surface.segment_walkable(a_cell, b_cell):
+            return [a_cell, b_cell]
         shortest = self.surface.astar(a_cell, b_cell)
-        way = self.surface.string_pull(shortest or [])
-        if not over_people(self.surface.grid, self.people, [self.surface.grid.world(*cell) for cell in way]):
+        if not shortest:
             return None
+        way, grid = self.surface.string_pull(shortest), self.surface.grid
+        if self.people is None or not over_people(grid, self.people, [grid.world(*cell) for cell in way]):
+            return way
         run = length(shortest)
         return self.out_in_the_street(a_cell, b_cell, run * ABOUT + ABOUT_M, max(run + FURTHER_M, run * FURTHER)) or way
 
@@ -804,6 +808,7 @@ def bake():
 
     # A door is chosen before anything stands beside it, for that stands where the door is.
     old = json.loads(OUT_JSON.read_text()) if OUT_JSON.exists() else None
+    stood_on = ground_of(OUT_BIN, grid)
     hang = {d["building"]: d["edge"] for d in old["doors"]} if old else {}
     bare = Surface(grid, build_walkable(plan, grid))
     chosen = {}
@@ -823,9 +828,12 @@ def bake():
     graph.surface = surface
     graph.people = from_people(grid, main, old)
     graph.roomy = ndimage.binary_erosion(main, np.ones((3, 3), bool))
+    graph.before = Before(old, grid) if old else None
+    times = Counter()
     for way in old.get("leaf_ways", ()) if old else ():
         way = [grid.cell(*corner) for corner in way]
-        graph.led[way[0], way[-1]] = way
+        graph.led[way[0], times[way[0]]] = way
+        times[way[0]] += 1
 
     # A place stays where it was for as long as one can stand there, also when ground is opened
     # nearer to the middle of it. Whoever goes to the church stands before it and not among the
@@ -989,12 +997,12 @@ def bake():
         "reference": {"forecourt": forecourt},
         **told,
         "kept_ways": kept_ways,
-        "leaf_ways": [[grid.world(*cell) for cell in way] for way in graph.leads.values()],
+        "leaf_ways": [[grid.world(*cell) for cell in way] for way in graph.leads],
     }
     from bake_route_clearance import refine_routes
     refine_routes(surface, doc)
     from bake_resident_places import bake_resident_places, without_people
-    doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT, old=old)
+    doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT, old=old, before=stood_on)
     patches = doc["resident_places"]["patches"]
     log(f"resident places: {len(patches)} patches, {sum(p['capacity'] for p in patches)} spots")
     log(f"houses that have lost their people: {', '.join(without_people(old, doc)) or 'none'}")
