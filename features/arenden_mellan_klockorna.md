@@ -1,4 +1,4 @@
-Status: 2026-12-30 · **I develop sedan 51:** trettio är ute mellan klockorna. Sedan 52 står grupper vid trappan, på Gradine och på Fabric Way. Åttio korta ärenden för de extra invånarna är i 53. Tjugo till är skrivna till 54, inte byggda. Folk äger vem som går, vart och när. Figurer gör det som bärarna bär (962).
+Status: 2026-12-30 · **I develop sedan 51:** trettio är ute mellan klockorna. Sedan 52 står grupper vid trappan, på Gradine och på Fabric Way. Åttio korta ärenden för de extra invånarna är i 53. Tjugo till är skrivna till 54, inte byggda. Till 55 är grupper vid bodarna i The Cut skrivna, och sex ärenden förbi packsadlarna vid Wool Gate. Folk äger vem som går, vart och när. Figurer gör det som bärarna bär (962).
 
 # Ärenden mellan klockorna
 
@@ -65,6 +65,9 @@ Personer som passerar per timme, klockan 9 till 12, i Python med riktiga gångti
   dagen. Nu går en i taget bort till en grannes hus mellan 07:30 och 14:30, och den grannen står i stället för dem i en till två timmar. Var och en går en gång om dagen innan någon går igen, och alla är tillbaka före 18. På natten går de in genom
   sin egen dörr, som alla som har en. Det ritar spelet redan i 52, men i spelmotorns spår ser det ut som att de står kvar.
 * **När klockan går fort** (T-tangenten) ger sig ingen av, för de går lika sakta ändå och skulle komma hem mitt i natten. Ingen går heller till en plats där alla platser har en boende.
+* **Till 55, skrivet 2026-12-30, inte sett i spelet: folk vid bodarna i The Cut.** Tio platser på östra sidan: två grupper om tre som pratar med varandra (z 113 och 166) och två par som ser på varorna (z 117 och 169,5).
+  De ligger i `BOOTHS` i `scripts/bake_resident_groups.py` och kommer in i spelet med 55:s bakning. De är grupper som de andra, så de byts ut med grannar på dagen och går in på natten.
+* **Till 55, skrivet: sex av de hundra ärendena går förbi packsadlarna** innanför Wool Gate, dit ingen gick. De är tagna från trappan, vägen till Ilvane och gränden vid Fabric Way, två från varje, så att det fortfarande är hundra.
 * Spaken för båda är `CATHEDRAL_NO_VISITS=1`. Över 0,3 ms per bildruta tas ärendena bort igen.
 
 Andel av tiden mellan 9 och 12 när någon alls syns i bilds kameror, med 1 000 extra i den klättrande staden, räknat ur simuleringens spår:
@@ -87,3 +90,12 @@ Norr om Tally Bridge räknade spåret till ingen före middag i 53. I bilderna g
 | The Cut norr om Tally Bridge (`ner-011`) | 0 % | 90 % |
 | The Cut vid repslagarbanan (`ner-012`) | 0 % | 83 % |
 | Därifrån mot Wickmarket (`ner-013`) | 0 % | 83 % |
+
+Andel av tiden mellan 10 och 11 när någon syns närmare än 30 m i The Cut, med 1 000 extra, räknat i simuleringen en gång i sekunden. Räkningen tar med den som är framför kameran, men vet inte om något skymmer. 55 är provbakat på 54:s mark:
+
+| Kamera | 54, klättrande | 55, klättrande | 54, platta | 55, platta |
+|---|---:|---:|---:|---:|
+| `cut-syd` | 35 % | 100 % | 11 % | 100 % |
+| `cut-mitt` | 46 % | 100 % | 0 % | 100 % |
+
+Vid packsadlarna, mellan 08:00 och 11:30, är någon där 24 % av tiden i den klättrande staden och 42 % i den platta. Utan de sex ärendena är det 0 % i båda.

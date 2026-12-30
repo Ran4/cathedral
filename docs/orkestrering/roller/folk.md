@@ -1,6 +1,6 @@
 # folk · överlämning · 2026-12-30
 
-Jag äger gångnätet i båda städerna, hur invånarna går, vagnarnas spår, reglerna för var folk står och simuleringens fart per bildruta. **Till 55 återstår en sak: baka om näten när koden för muren är inne.** Resten är klart.
+Jag äger gångnätet i båda städerna, hur invånarna går, vagnarnas spår, reglerna för var folk står och simuleringens fart per bildruta. **Till 55 återstår en sak: baka om näten när koden för muren är inne.** Då kommer också grupperna vid bodarna i The Cut med, av sig själva. Resten är klart.
 
 Folk, integr, bild, gator, bellstand, wickmarket, maren och tally är roller, alltså sessioner som äger var sin del. Två städer delar samma plan: den platta (`City::Level`) och den som klättrar (`City::Terraces`, förval). Allt måste hålla i båda.
 
@@ -38,7 +38,7 @@ Beskrivet i `features/runt_sakerna_vid_dorrarna.md`, `arenden_mellan_klockorna.m
 
 1. **54, på datorn:** sviten, en sista export som jämförs med `collision_footprints.json` i grenen, och `scripts/gator/mask.py`. Bild har inte sett brädorna vid `omb_f0276` (171; −72), `omb_f0296` (245; −321), `omb_f0054` (−195; −331) och `omb_f0015` (−231; −125).
 2. **55, bakningen: avsnitt 4.** Först när 54 är i develop och alla 55:s grenar är hopslagna. **Bellstands och wickmarkets grenar går inte att kompilera förrän deras `assets/places/wall_*.bin` och `.tsv` är incheckade.** Ägarna packar dem i Blender. Marens fronter (`vertical/t10-mittemot-55`) och gators gata ställer inget i vägen. Metoden är godkänd av orkestratorn, och användaren har godkänt att äldre sparningar nekas.
-3. **Önskat av wickmarket, inte beställt:** några ärenden till packsadlarna innanför Wool Gate (södra muren, x 12 till 30), dit ingen går. En rad till i `STREETS` i `residents/visits.rs`: längden 7 blir 8, och andelarna ska fortfarande bli 100 (`CALLERS`).
+3. **Folk vid bodarna i The Cut, skrivet till 55** (`claude/project-thread-6ivpav`): tio platser i fyra grupper, `BOOTHS` i `scripts/bake_resident_groups.py`. **De finns i spelet först när näten är bakade.** Till dess är `people_stand_by_the_booths_of_the_cut` i `residents/turns/tests.rs` rött, med flit. Provbakat på 54:s mark: alla tio får plats i båda städerna, inga vägar ändras. På samma gren går sex av de hundra ärendena förbi packsadlarna innanför Wool Gate (`STREETS` i `residents/visits.rs`, åtta gator), och det kräver ingen bakning. Ingen har sett något av det i spelet.
 4. **Ärendenas fart mäts på datorn** med 53 och 54. Över 0,3 ms per bildruta tas de bort. Spaken är `CATHEDRAL_NO_VISITS=1`.
 
 ## 4. Så bakar man i molnet
@@ -62,6 +62,7 @@ cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. svit
 | `same` | checka inte in, leta felet |
 | ingen rad med `something shuts`, `no way of 150 m` eller `nobody in the streets can come to` | inget är skrivet. Raden säger vilken dörr eller plats det gäller. Ägaren flyttar hindret, sedan börjar man om från steg 1 |
 | `0 taken out`, `lost: 0` | läs raderna under och `omvagar.py`. Blir en väg mer än 30 m längre ska ägaren öppna en passage |
+| ingen rad med `a company by a booth, has no room`, och `rg_cut_112`, `_117`, `_165` och `_169` finns i båda näten | en ny form i The Cut står på bodens plats. Flytta gruppen i `BOOTHS`, högst 3 m i taget, så att den står kvar vid en öppen bod |
 | `houses that have lost their people: none` | hindret tar husets sista platser, och dess dörr går inte att öppna. Flytta hindret |
 | `nav_numbers.py`: omkring 200 flyttade nummer | normalt. En rad om `shelters.json` eller om en kodrad som verkligen menar en nod måste rättas |
 | `gardar.py`: 0 för nära, i båda städerna | **det vanligaste felet när något nytt ställs ut.** Några centimeter: `python3 gardar.py --flytta` i `scripts/folk/indata`, sedan `uv run --script scripts/shut_streets.py` (**inte** `baka.sh`, som lägger tillbaka de gamla näten), sedan `gardar.py` igen. Avstånd 0: vägen går rakt igenom något, leta felet |
@@ -72,7 +73,7 @@ cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. svit
 
 **Tal i proven som ändras vid varje bakning:**
 - **`avtryck.py` skriver tre tal.** Det första och det tredje är den platta och den klättrande staden i `crates/cathedral-sim/src/nav/navigation_tests.rs`. Det i mitten är `checkpoint.geometry` i `src/smart_actors/local_engine.rs`.
-- **`tal.py`** ger platserna i `src/smart_actors/home_doors/tests.rs` (`count, distant`, nu 6830 och 24), rummen i `ROOMS` i `crates/cathedral-sim/src/street_surface/tests/city.rs`, och 988 och 931 i `src/city/home_doors/tests.rs`. Ändras 988 gäller det också `src/city/footings/tests.rs` och `src/city/foundations/tests/doors.rs`.
+- **`tal.py`** ger platserna i `src/smart_actors/home_doors/tests.rs` (`count, distant`, nu 6830 och 24, med bodarna 6840 och 24 på 54:s mark), rummen i `ROOMS` i `crates/cathedral-sim/src/street_surface/tests/city.rs`, och 988 och 931 i `src/city/home_doors/tests.rs` (med bodarna 989 och 932 på 54:s mark). Ändras 988 gäller det också `src/city/footings/tests.rs` och `src/city/foundations/tests/doors.rs`.
 - **Skriv aldrig in ett tal bara för att provet ber om det.** Säger `tal.py` något annat än provet är det ett fel att hitta.
 
 ## 5. Fällor

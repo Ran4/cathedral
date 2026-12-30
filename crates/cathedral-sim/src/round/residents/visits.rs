@@ -11,15 +11,17 @@ const OUT: usize = 48;
 /// The middles of the ways that were still empty in build 52, and how many go over each: the great
 /// stair, its foot, the alley from the Gradine to Fabric Way, the way to the Ilvane anchorhold, and
 /// from there to the Bellstand. Then those that were in build 53: the Cut north of the Tally Bridge,
-/// and its end by the ropewalk. Fabric Way itself and the Gradine have their companies.
-const STREETS: [([f64; 2], usize); 7] = [
-    ([0.1, 157.0], 24),
+/// and its end by the ropewalk. Fabric Way itself and the Gradine have their companies. Last the
+/// lane inside the Wool Gate, between the wall and the pack saddles.
+const STREETS: [([f64; 2], usize); 8] = [
+    ([0.1, 157.0], 22),
     ([-8.4, 205.9], 8),
-    ([62.9, 127.4], 14),
-    ([149.0, -23.0], 26),
+    ([62.9, 127.4], 12),
+    ([149.0, -23.0], 24),
     ([80.1, -146.6], 8),
     ([-216.4, 115.6], 8),
     ([-215.6, 171.1], 12),
+    ([20.9, 334.4], 6),
 ];
 /// How far they live from there, and how far they go on from there, over the streets.
 const FROM_M: RangeInclusive<f64> = 10.0..=160.0;
