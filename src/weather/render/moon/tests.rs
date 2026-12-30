@@ -744,8 +744,11 @@ fn no_band_lies_between_the_land_and_the_sky() {
         // One step of 255 is about two hundredths of the light.
         let left = band(&mut app, &ALL_VEILS, land);
         assert!(left < 0.02, "{hour}: {left}");
+        // Control: without the air, the edge and the land the band shows. In the morning the haze is
+        // nearest to the land: four hundredths from it, and six before it was made lighter by day.
         let before = band(&mut app, &without, land);
-        assert!(before > 0.04, "{hour}: {before}");
+        println!("KAJ_BAND {hour}: {left:.4}, without {before:.4}");
+        assert!(before > 0.03, "{hour}: {before}");
     }
 
     // Nor is it enough to give the haze the colour of the land, for the haze before it hides that.
