@@ -249,7 +249,7 @@ def moulds(k, foot, r):
     shards(k, foot, 76.4, 14.4, (1.7, 1.1), 0.45, r, old=0.75, count=26)
     # Clay, straw and dung for the next.
     # Clemence Quern begins her day beside it, and waits for her money (p0091).
-    shed(k, foot, 76.2, 5.2, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
+    shed(k, foot, 76.32, 5.05, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
     weeds(k, foot, (72.0, 82.0), (16.2, 19.2), 50, r)
     weeds(k, foot, (71.7, 73.0), (3.4, 18.8), 40, r)
     weeds(k, foot, (74.4, 84.4), (21.3, 22.1), 26, r)
@@ -568,7 +568,7 @@ def river_gates(k, foot, r):
     Now a laundress has her lines from the rings in them."""
     # One on each side of a pier of the wall.
     # The nearer one stands steeper, for Renn Rusk begins his day before it, with mud on his coat (p004d).
-    ring = paddle(k, foot, 403.2, r, lean=1.6, seed=1, worn=True)
+    ring = paddle(k, foot, 403.2, r, lean=1.57, seed=1, worn=True)
     paddle(k, foot, 411.0, r, wide=4.6, high=6.0, lean=2.5, turn=5, slip=-3.5, seed=2)
     windlass(k, foot, 396.6, 3.7, r)
     # No line goes along the lane: it would hide the gates from whoever comes there.
@@ -700,7 +700,7 @@ def masons(k, foot, r):
     # Timber that has come in by the Stone Gate.
     lumber(k, foot, (144.0, 150.4), (4.9, 6.4), 1.25, r)
     lumber(k, foot, (151.8, 156.6), (4.7, 6.0), 0.85, r, tone=0.85)
-    leaning(k, foot, (151.6, 156.8), 8, 7.6, r)
+    leaning(k, foot, (151.6, 155.9), 7, 7.6, r)
     shed(k, foot, 143.6, 7.0, 3.2, back=3.9, front=2.5, roof="shakes", sides=("boards", "low"), within=filled("wood", up=0.85), r=r)
     fence(k, foot, [(142.0, 0.5), (142.0, 11.2), (150.0, 11.0)], "pales", 1.25, r=r)
     fence(k, foot, [(152.6, 11.0), (157.0, 10.9), (157.0, 7.6)], "pales", 1.25, r=r)
@@ -958,8 +958,9 @@ def potters(k, foot, r):
     weeds(k, foot, (154.8, 157.0), (3.4, 14.4), 30, r)
 
 
-def mound(k, m, f, wide, high, base, n=14, rings=5, rough=0.12, seed=1):
-    """A heap that is round at its top, where `Kit.heap` has a point."""
+def mound(k, m, f, wide, high, base, n=14, rings=5, rough=0.12, seed=1, bow=2.6, lumps=None):
+    """A heap that is whole at its top, where `Kit.heap` has a crack as soon as it is high. The larger `bow`, the rounder it is. With the dice
+    in `lumps` it gets the light of lumps, not that of cloth."""
     k.tint(m, base, 0.05)
     at, up = {}, {}
     for i in range(rings + 1):
@@ -967,14 +968,18 @@ def mound(k, m, f, wide, high, base, n=14, rings=5, rough=0.12, seed=1):
         for j in range(n):
             a = 2 * pi * j / n
             e = t * (1 + rough * t * float(noise([(cos(a) * 1.7, t * 2, sin(a) * 1.7)], seed)[0]))
-            y = high * (1 - t ** 2.6) * (1 + rough * t * float(noise([(cos(a) * 2.9, t * 3, sin(a) * 2.9)], seed + 1)[0]))
-            fall = high * 2.6 * t ** 1.6
+            y = high * (1 - t ** bow) * (1 + rough * t * float(noise([(cos(a) * 2.9, t * 3, sin(a) * 2.9)], seed + 1)[0]))
+            fall = high * bow * t ** (bow - 1)
             at[i, j] = f.at(wide[0] * e * cos(a), y - (0.03 if i == 0 else 0), wide[1] * e * sin(a))
             up[i, j] = f.way(*unit(vec(fall * cos(a) / wide[0], 1.0, fall * sin(a) / wide[1])))
     for i in range(rings):
         for j in range(n):
             q = [(i, j), (i, (j + 1) % n), (i + 1, (j + 1) % n), (i + 1, j)][: 3 if i == rings - 1 else 4]
-            m.face([at[e] for e in q], sum(up[e] for e in q), [((at[e] - f.o) @ f.x, (at[e] - f.o) @ f.z) for e in q], [up[e] for e in q])
+            p, way = [at[e] for e in q], sum(up[e] for e in q)
+            if lumps is not None:
+                way = np.cross(p[2] - p[0], p[-1] - p[1]) if len(p) == 4 else np.cross(p[1] - p[0], p[2] - p[0])
+                way = way if way[1] > 0 else -way
+            m.face(p, way, [((c - f.o) @ f.x, (c - f.o) @ f.z) for c in p], [up[e] for e in q] if lumps is None else None, tones=None if lumps is None else [lumps.uniform(0.78, 1.22)] * len(p))
 
 
 def dropped(p, faces):
@@ -994,14 +999,12 @@ def dropped(p, faces):
 def heap_of_pots(k, foot, u, d, wide, high, r, old):
     f = foot.side(u, d).frame(0, foot.ground(u, d) - 0.04, 0)
     tone = POT * (1 - 0.45 * old)
-    first = len(k.clay.p)
     under = len(k.clay.i)
-    k.heap(k.clay, f, wide, high, tone * (0.70 if foot.afar else 0.50) / CLAY, n=7 if foot.afar else 14, rings=2 if foot.afar else 6, rough=0.2, seed=int(u))
+    # It is all of broken pieces, and none of it is as smooth as clay.
+    mound(k, k.clay, f, wide, high, tone * (0.50 if foot.afar else 0.50) / CLAY, n=7 if foot.afar else 14, rings=2 if foot.afar else 6, rough=0.2, seed=int(u), bow=1.7, lumps=None if foot.afar else r)
     foot.stops(k, foot.side(u, d), (-wide[0] * 1.12, wide[0] * 1.12), (-wide[1] * 1.12, wide[1] * 1.12), high * 1.25 + 0.40)
     if foot.afar:
         return
-    # It is all of broken pieces, and none of it is as smooth as clay.
-    crumbled(k.clay, first, r)
     faces = [[k.clay.p[n] for n in t] for t in k.clay.i[under:]]
     for i in range(165):
         a, t = r.uniform(0, 2 * pi), r.random() ** 0.55
@@ -1017,7 +1020,7 @@ def heap_of_pots(k, foot, u, d, wide, high, r, old):
         x = unit(np.cross(up, r.normal(size=3)))
         z = np.cross(x, up)
         p = p + lies * 0.03
-        size = r.uniform(0.10, 0.24)
+        size = r.uniform(0.14, 0.32)
         # In the plain material, for it can be lighter than the picture of clay.
         k.dark.brush, k.dark.shift = (SLIP if r.random() < 0.25 else tone) * r.uniform(0.75, 1.45) / far.DARK, np.zeros(2)
         k.dark.face([p - x * size + up * 0.02, p - z * size * 0.7, p + x * size * 0.8 + up * 0.02, p + z * size * r.uniform(0.4, 0.9)], up, [(0, 0)] * 4)
@@ -1049,7 +1052,7 @@ def where_one_may_lie(k, foot, r):
         # Somebody limewashes it each spring, and so one sees from the lane that it is swept and empty.
         half = (u[1] - u[0]) / 2 + 0.07
         for q, way in (([(-half, -0.45), (half, -0.45)], f.z), ([(-half, -0.45), (-half, 0.02)], f.x), ([(half, -0.45), (half, 0.02)], -f.x)):
-            k.plaster.brush, k.plaster.shift = LIMED * vec(0.44, 0.41, 0.36) / PLASTER, np.zeros(2)
+            k.plaster.brush, k.plaster.shift = LIMED * vec(0.64, 0.55, 0.42) / PLASTER, np.zeros(2)
             p = [f.at(x, y, z) for (x, z), y in ((q[0], -0.2), (q[1], -0.2), (q[1], 1.98 if q[0][1] != q[1][1] else 2.42), (q[0], 1.98 if q[0][1] != q[1][1] else 2.42))]
             # What light there is comes in from the lane.
             k.plaster.face(p, way, [(x + z, -y) for (x, z), y in ((q[0], 0), (q[1], 0), (q[1], 2), (q[0], 2))], tones=[0.90, 0.90, 0.50, 0.50], probes=[e + f.z * 0.9 for e in p])
@@ -1171,7 +1174,7 @@ def rakers(k, foot, r):
     # Warin Tarn, who is one of them, begins his day at the wall, by the forks (p008e).
     for u in (154.6, 158.5, 162.4, 166.3):
         fence(k, foot, [(u, 0.5), (u, 4.9)], "stones", 1.15, r=r, inside=-1)
-    for u, tone, high, what in ((156.55, vec(0.064, 0.042, 0.023), 0.90, "dung"), (160.45, vec(0.118, 0.110, 0.099), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
+    for u, tone, high, what in ((156.55, vec(0.048, 0.034, 0.021), 0.90, "dung"), (160.45, vec(0.118, 0.110, 0.099), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
         # Heaped against the wall, with the last barrows before it.
         f = foot.side(u, 1.95).frame(0, foot.ground(u, 1.95), 0)
         # Dung lies round, and the others come to a point.
@@ -1222,7 +1225,7 @@ def rakers(k, foot, r):
             for e in (-0.09, 0.0, 0.09):
                 k.pole(f.at(e, 0.34, -0.22), f.at(e * 1.3, 0.0, 0.02), 0.010, (1.8, 1.5, 1.2), k.iron, n=4, thin=0.4)
     foot.stops(k, foot.side(148.9, 6.0), (-0.12, 0.12), (-0.12, 0.12), 1.7)
-    foot.stops(k, foot.side(), (149.9, 151.75), (0.0, 1.45), 1.8)
+    foot.stops(k, foot.side(), (149.9, 151.70), (0.0, 1.45), 1.8)
     # One sees over the pales by the lane, into the bays.
     fence(k, foot, [(147.8, 0.5), (147.8, 17.8)], "pales", 1.2, r=r, tone=0.9)
     fence(k, foot, [(147.8, 17.9), (155.0, 18.0)], "pales", 0.8, r=r, tone=0.9)
@@ -1286,7 +1289,7 @@ def on_its_shafts(k, foot, u, d, turn, r):
 def bakers(k, foot, r):
     """The brushwood of three bakers, by the Harne Gate, where it comes in. Each has his own way to stack it."""
     faggots(k, foot, (254.0, 261.2), (0.6, 2.1), 3, r)
-    faggots(k, foot, (254.6, 260.6), (3.6, 5.0), 2, r, tone=1.2)
+    faggots(k, foot, (254.6, 260.6), (3.05, 4.45), 2, r, tone=1.2)
     shed(k, foot, 263.0, 6.6, 3.2, back=4.0, front=2.5, roof="boards", sides=("low", "low"), within=filled("brush", up=0.95), r=r, bay=3.3)
     cordwood(k, foot, (271.0, 276.8), (0.7, 1.8), 1.9, r)
     faggots(k, foot, (272.0, 276.2), (3.4, 4.8), 1, r, tone=0.85)
@@ -1399,11 +1402,30 @@ def leases(k, foot, r):
     line(k, foot, (-86.7, -436.3), (311.4, 13.9), r, hung="yarn", seed=33)
 
 
+def tall_nettle(k, foot, u, d, tall, r):
+    """A nettle that has had a garden to itself, with leaves so large that one sees them from the street."""
+    from parish import NETTLE, PLASTER
+
+    p = foot.p(u, d, -0.03)
+    top = p + UP * tall + vec(r.uniform(-0.14, 0.14), 0, r.uniform(-0.14, 0.14))
+    k.plaster.brush, k.plaster.shift = NETTLE * vec(1.5, 1.1, 0.9) / PLASTER, np.zeros(2)
+    for e in (vec(0.012, 0, 0), vec(0, 0, 0.012)):
+        k.plaster.face([p - e, p + e, top], unit(vec(e[2], 0, e[0])), [(0, 0), (0.02, 0), (0.01, -tall)], probes=[p + UP * 0.6] * 3)
+    turn = r.uniform(0, pi)
+    for i in range(6):
+        t = 0.24 + 0.74 * i / 5
+        q, size = p + (top - p) * t, 1.12 - 0.62 * max(0.0, t - 0.35)
+        for e in (0, pi):
+            a = turn + i * pi / 2 + e + r.uniform(-0.25, 0.25)
+            out, side = vec(cos(a), r.uniform(-0.45, 0.15), sin(a)), vec(-sin(a), 0, cos(a)) * 0.085 * size
+            k.plaster.brush = NETTLE * r.uniform(0.7, 1.45) / PLASTER
+            tip = q + out * 0.34 * size
+            k.plaster.face([q, q + (tip - q) * 0.45 - side + UP * 0.02, tip, q + (tip - q) * 0.45 + side + UP * 0.02], UP + out * 0.4, [(0, 0), (0.05, 0.03), (0.1, 0), (0.05, -0.03)], tones=[0.65, 1.0, 1.1, 1.0], probes=[q + UP * 0.5 + out * 0.2] * 4)
+
+
 @place("wall_low_leases", 3)
 def low_leases(k, foot, r):
     """The two below the tower. The last has gone to nettles since its tenant did not come back."""
-    from parish import nettle
-
     # 3. Pales, with a row of beans against the sun.
     fence(k, foot, [(336.8, 0.5), (336.8, 13.2), (346.6, 13.2)], "pales", 1.2, gate=(20.6, 1.4, 90), r=r)
     beds(k, foot, 337.6, (3.4, 12.0), ("leek", "cabbage", "bare", "beans", "kale", "cabbage"), r)
@@ -1411,7 +1433,11 @@ def low_leases(k, foot, r):
     butt(k, foot, 340.4, 1.0, r)
     # 4. Nobody's now.
     fence(k, foot, [(347.0, 0.5), (347.0, 12.9), (356.6, 12.7), (356.6, 0.5)], "rails", 1.1, gate=(20.0, 1.6, 95), r=r, tone=0.85)
-    beds(k, foot, 348.0, (1.6, 11.6), ("fallow", "fallow", "kale", "fallow", "fallow", "fallow"), r)
+    beds(k, foot, 348.0, (1.6, 11.6), ("fallow", None, "fallow", None, "fallow", None), r)
     if not foot.afar:
-        for _ in range(52):
-            nettle(k, foot, *foot.xz(r.uniform(348.0, 356.0), 1.0 + 11.0 * r.random() ** 1.7), r.uniform(0.45, 1.05), r)
+        # They stand in thickets, thickest by the rails, where nobody has set foot since. Only before the gate is there a way in.
+        for _ in range(110):
+            u, d = r.uniform(347.35, 356.25), 12.2 - 9.8 * r.random() ** 1.7
+            if abs(u - 354.6) < 0.7 and d > 10.6:
+                u += 1.4 * (1 if u > 354.6 else -1)
+            tall_nettle(k, foot, u, d, r.uniform(1.0, 1.6), r)
