@@ -14,25 +14,21 @@ Rollen har även hetat coswald, skinners och taken. **Kvar att göra: bygge 55, 
 
 ## 2. Läget
 
-**Gren `vertical/t10-murfot-55`, SHA `fff30dfb09b45b11c9c766f3f088a00093125e14`.** Allt är incheckat, utom utkast av `assets/places/wall_*.bin`. **Grenen går inte att bygga förrän de är packade** (steg 3 nedan) och tallys `assets/places/parish_close.bin` ur 54 finns. Inslaget: en äldre version av 54 och gators öppna ytor `7a80e9b`.
+**2026-12-30 kväll: alla 13 sträckor är packade slutligt, incheckade och lämnade till tråden som slår ihop 55.** Gren `claude/project-thread-1t0quh`, `.bin` och `.tsv` i `b8066883`. Den gamla grenen `vertical/t10-murfot-55` är inslagen och används inte mer.
 
-- **Skrivet:** alla 13 sträckor, tre sorters prov, plan `features/vertikalitet/M15_vid_murens_fot.md` med tabell över plats, hus, kant och loregrund.
-- **Räknat i Python, båda städerna, 0 fel:** hinder, gångvägar, grindar, regntak, svävande delar, murens nya strävpelare. 9 000–14 800 trianglar nära för de stora, 3 700–4 000 för de två små, högst 954 på håll (tak 15 000 och 1 000).
-- **Ritat i Blender och rättat efter det:** alla 13. Så ser det ut: `scripts/murfot/indata/lage-2026-12-30.jpg`. Ugnen har ändrats lite sedan sin bild (ett lägre rislass).
-- **Inte gjort:** kompilerat, provkört, mätt, sett i spelet.
-
-**Godkänt:** planen, alla sju platser och de två mindre, av orkestratorn 2026-12-29 (leverans 1172). "Tre favoriter att lägga mest omsorg på: klockformarna med spegelvända bokstäver, de tre tomma krokarna och slussluckorna. Vid bräschen ingen skylt."
-**Inte godkänt än:** formen i bild. Varken orkestratorn eller granskaren (rollen bild) har sett ritningarna.
+- **Godkänt:** formen i bild för alla 13, nära och på håll, av granskaren 2026-12-30, och det gäller som klartecken från orkestratorn (17:19 UTC). Packa inte om dem. Användaren har fått bilder av alla 13 och har inte svarat.
+- **Räknat i Python, båda städerna, 0 fel:** hinder, hinder mot alla i rollistan (minst 0,61 m), gångvägar, grindar, mål, regntak. 3 816–14 856 trianglar nära och högst 994 på håll (tak 15 000 och 1 000).
+- **Sett i Blender ur de packade formerna:** alla 13 av granskaren, nära och på håll.
+- **Titta på i spelets bilder:** de gröna och blå dörrarna i stängslet på lott 2 (`wall_leases`) är bruna på håll.
+- **Inte gjort av den här rollen:** kompilerat, provkört, mätt, sett i spelet.
 
 ## 3. Kvar, i ordning
 
-1. **Slå in färdiga 54** (muren `scripts/wall`, `parish_close.bin`, gators ytor). Väntade krockar: `YARDS` och antalet i `src/city/fronts.rs`, `PLACES` i `fronts/tests.rs`, `scripts/gator/plots.tsv` (behåll allas rader).
-2. **Visa formen** för den som godkänner: de tre favoriterna först, sedan resten. Ett blad med 10–20 bilder räcker.
-3. **Packa slutligt, utan `--draft`:** `scripts/murfot/rita.sh packa wall_masons wall_stone_gate wall_wheels wall_kiln wall_muster wall_sleeper wall_fire wall_moulds wall_rakers wall_bakers wall_leases wall_low_leases wall_river_gates`. Checka in `assets/places/wall_*.bin` (LFS, omkring 23 MB) och `.tsv`.
+1. ~~Slå in 54, visa formen, packa slutligt~~: gjort 2026-12-30. Numren nedan är de gamla, för andra hänvisar till dem.
 4. **Kompilera och kör proven** `what_stands_by_the_wall_leaves_the_houses_as_they_are`, `one_goes_in_at_the_gates_by_the_wall` och `what_stands_on_the_street_stops_a_body`, sedan hela sviten. Kan falla: ett antal i `PLACES`, och `the_stone_ends_at_open_ground` tills steg 5 är gjort.
 5. **Gångnätet och marken, efter att hindren är med:** hindren är raderna `thing` i `assets/places/wall_*.tsv`. Exportera kollisionen, baka om näten i båda städerna (stegen står i rollen folks överlämning), kör sedan `uv run --script scripts/gator/mask.py` (en gång för alla ytor), sedan proven igen.
    - **Lägg en väg in i två gårdar,** annars når två personer inte närmaste gatunod inom 30 m: `p0091` genom öppningen vid (145,5; −448,5) och `p008e` genom den vid (76,4; −449,9). Rollen folk lovade göra det i bakningen av 55.
-   - **Elva i rollistan börjar dagen här:** `p009d p007q p00ay p00ax p00aw p0091 p008e p003y p004w p001u p004d`. Alla står fritt nu. Flytta saker, aldrig dem.
+   - **Elva i rollistan börjar dagen här:** `p009d p007q p00ay p00ax p00aw p0091 p008e p003y p004w p001u p004d`. Alla står fritt nu. Flytta saker, aldrig dem. `scripts/murfot/personer.py` räknar avståndet.
 6. **Bilder i spelet:** 61 kameror i `scripts/murfot/indata/kameror-55-murfot.tsv`. `kv-*` är granskarens egna från före-bilderna, `mf-*` är mina. Fyra tas 20:20, bilder tas bara 07:00–21:00.
 7. **Mät farten:** högst 0,2 ms per plats. Spak: `CATHEDRAL_NO_FRONTS=wall_moulds,wall_kiln,…`, med och utan i samma körning, aldrig mot en annan körning. Kräver grafikkort.
 8. **Senare:** sidan OM (sydöst, `kv-OM-02`) väntade på bilden av 54, för den ser in över tallys kyrkogård.
@@ -47,7 +43,7 @@ Rollen har även hetat coswald, skinners och taken. **Kvar att göra: bygge 55, 
 
 ## 4. Så gör man om det
 
-**`scripts/murfot/README.md` har alla kommandon.** Inget i skripten pekar utanför repot. Behövs: Blender 5.3.1, `uv`, Python med numpy, scipy, pillow och shapely, `zstd` för texturer och Git LFS. Ritningen använder processorn, inget grafikkort. Alla kontroller är körda från `scripts/murfot/` 2026-12-30 09:28, på alla 13 sträckor, med 0 fel. **`rita.sh` är nyskriven efter min egen version och inte provkörd än,** eftersom ritningskön här är upptagen med 54.
+**`scripts/murfot/README.md` har alla kommandon.** Inget i skripten pekar utanför repot. Behövs: Blender 5.3.1, `uv`, Python med numpy, scipy, pillow och shapely, `zstd` för texturer och Git LFS. Ritningen använder processorn, inget grafikkort. Alla kontroller är körda från `scripts/murfot/` 2026-12-30, på alla 13 sträckor, med 0 fel. `rita.sh` är körd i molnet med Blender 5.3.1 samma dag: utkast, slutlig packning, fötter och bilder. `kolla.sh` kör alla kontroller på drygt två minuter.
 
 **Ändra en plats:** koden i `wallfoot_north.py`, titta med `titt.py`, räkna med `fronts.py NAMN`, kör kontrollerna, packa och rita. Flyttas en sträcka eller byter den hus: kör `uv run scripts/tally/ground.py NAMN` först, och ändra `PLACES`. Mått: `u` är meter längs murens sida från hörnet, `d` meter ut från murens insida.
 
@@ -63,3 +59,6 @@ Rollen har även hetat coswald, skinners och taken. **Kvar att göra: bygge 55, 
 8. **Kontrollera formen, inte bara talen:** en hög fem centimeter in i muren gav 16 hörn utan hinder.
 9. **Grindar ska stå öppna 88–95°,** annars kommer spelaren inte in. Suggans är stängd med flit.
 10. **wickmarket använder samma `wallfoot.py`.** Ändrar du en del där ändras deras bilder och trianglar. Deras gren: `vertical/t10-murfot-soder-55`. Har den `climb` kvar ska den bort: trappan har stegen på håll själv nu.
+11. **`hinder.py` ser inte rollistan,** bara gator, dörrar och de vanliga invånarnas platser. Kör `personer.py` också: den fann fem som stod i eller för nära något.
+12. **Den enkla formen blir lätt för ljus:** spåntak, brädsidor och ris behövde ungefär halva tonen. Trappan var i stället för mörk. Rita samma bild med `FAR=yes` och `FAR=no` och jämför.
+13. **`wall_bakers` har 14 804 trianglar och `wall_moulds` 994 på håll.** Lägg inget mer där.
