@@ -14,10 +14,13 @@ Inget är sett i spelet.
    rörliga gallret möter. På dagen hänger gallret framför det, så då ser porten ut som i dag. 280 trianglar nära och 68 på håll. På håll blir det en mesh till.
 2. **Kragstenarna** under valvet går rakt igenom gallret, i båda portarna. De ska ha en springa där, som River Gates har för bommen.
 3. **Skåran** för gallret är målad rakt över en glugg i västra väggen i Harne Gate. Den ska sluta vid gluggens karm.
-4. **Den enkla formen** har en springa ovanför bågen där himlen syns, från landsidan på mer än 120 meters håll. Den finns redan i 53, i Harne Gate,
+4. **Den enkla formen** har en springa ovanför bågen där himlen syns, från landsidan på mer än 120 meters håll. Den finns redan i 55, i Harne Gate,
    Wool Gate och Stone Gate. Den rättas i samma packning. 55 väntar inte på det.
 
-Allt fyra finns som en färdig lapp mot `d85615d4`: `/mnt/project-files/portarna-pa-natten/domen/harne-spets.patch`. Den är ritad men inte packad och inte byggd.
+Alla fyra finns som en färdig lapp mot `d85615d4`: `/mnt/project-files/portarna-pa-natten/domen/harne-spets.patch`. Den är ritad men inte packad och inte byggd.
+
+Raden i specen om att det går att flyga över gallret i Harne Gate stämmer då inte längre. Trianglarna nära blir 1 178 fler än i 55 för de två portarna
+tillsammans, och taket från Wickmarket har 1 614 kvar.
 
 Litet, inget krav: de två resta bommarna i Harne Gate står utanför gallret, där vakten inte når dem på natten.
 
