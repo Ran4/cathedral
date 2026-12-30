@@ -123,6 +123,7 @@ WHERE = {
     "ilvane_nursery": [],
     # Under the roof of the gate.
     "parish_close": [],
+    "east_wall_road": [],
 }
 
 

@@ -722,4 +722,22 @@ PARISH = Street(
     walk=[(266, -251), (257, -254), (238, -255), (214, -262), (204, -266)],
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH)}
+# Past the close to the town wall, between six houses where nobody in the cast lives: the plan has a workshop, four that trade
+# and one home. The city is built for three times as many as it has, so two of the six are nailed up. The highest still
+# stands on its feet because of the beam that holds it off the workshop across the way.
+WALLSIDE = Street(
+    "east_wall_road", (240.5, -277.0), {"omb_f0290": 2, "omb_f0291": 2, "omb_f0292": 2, "omb_f0293": 0, "omb_f0294": 0, "omb_f0295": 0},
+    width=7.8, dice=(17760, 171000, 172000, 17790, 17820),
+    last=(0.75, 1.0), first=(0.6, 0.85), step=(0.22, 0.36), most=1.35, brow=(0.15, 0.24), brow_most=1.55, halves=(0.2, 0.32), loft=(0.7, 0.95),
+    arm=3.1, rise=lambda h: (1.2, 1.3) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=92.0, boarded=0.16, limes=(0.24, 0.26, 0.18, 0.18, 0.14), homes=0.5, few=0.6, washed=True,
+    vacant={"omb_f0291": 0.0, "omb_f0294": 0.0},
+    pents={"omb_f0290", "omb_f0293"},
+    arms={"omb_f0295": (0.25, "cask"), "omb_f0290": (0.0, "basket")},
+    signs={"omb_f0292": [(0.28, -0.9, (1, 2))]},
+    # What the city has set down by the door. And nothing is for sale where nobody is.
+    taken={"omb_f0295": (-2.3, 2.3), "omb_f0291": (-9.0, 9.0), "omb_f0294": (-9.0, 9.0)},
+    shores=[("omb_f0290", "omb_f0294", (240.0, -270.0), 5.85, 17048)],
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE)}
