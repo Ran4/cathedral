@@ -16,7 +16,7 @@ ABOUT, ABOUT_M = 1.25, 3.0
 PUSHED_M, SIGHT_M = 2.0, 8.0
 # Nobody chooses to stand as near a way as this (`exclusion_mask` in `bake_resident_places.py`). It
 # is looked for a little further off, or its corners would follow the edge of every place.
-PEOPLE_M, LOOK_M = 1.65, 1.85
+TAKES_M, PEOPLE_M, LOOK_M = 1.6, 1.65, 1.85
 
 
 class Links:
@@ -43,6 +43,19 @@ class Links:
                     far[m] = d + run
                     heapq.heappush(heap, (d + run, m))
         return math.inf
+
+    def past(self, start, ends):
+        """How far it is to each of the ends, by none of the others."""
+        far, heap = {start: 0.0}, [(0.0, start)]
+        while heap:
+            d, n = heapq.heappop(heap)
+            if d > far[n] or n in ends and n != start:
+                continue
+            for m, run in self.near[n].items():
+                if d + run < far.get(m, math.inf):
+                    far[m] = d + run
+                    heapq.heappush(heap, (d + run, m))
+        return far
 
     def reached(self, start):
         seen, stack = {start}, [start]
@@ -77,14 +90,31 @@ def chains(doc, own=None):
 
 
 def from_people(grid, main, was):
-    """How far every cell of the ground is from the nearest place where somebody stood before."""
+    """How far every cell of the ground is from the nearest place where somebody stood before. The
+    streets of before went clear of them all, however near, and count as far away."""
     free = np.ones(main.shape, bool)
     places = was["resident_places"]["patches"] if was else ()
     for spot in (spot for patch in places for spot in patch["spots"]):
         free[grid.cell(*spot["xz"])] = False
     if free.all():
         return np.full(main.shape, np.inf, np.float32)
-    return (ndimage.distance_transform_edt(free) * grid.cell_m).astype(np.float32)
+    away = (ndimage.distance_transform_edt(free) * grid.cell_m).astype(np.float32)
+    ends = np.array([[was["nodes"][n] for n in edge[:2]] for edge in was["edges"]])
+    for a, b in ends:
+        along = np.linspace(a, b, max(2, math.ceil(math.dist(a, b) / 0.01)))
+        cells = ((along - (grid.x0, grid.z0)) / grid.cell_m).astype(int)
+        away[cells[:, 1], cells[:, 0]] = np.inf
+    return away
+
+
+def over_people(grid, people, way):
+    """Would a way take a place where somebody stood? None of the ways of before does."""
+    for a, b in zip(way, way[1:]):
+        along = np.linspace(a, b, max(2, math.ceil(math.dist(a, b) / 0.1)))
+        cells = ((along - (grid.x0, grid.z0)) / grid.cell_m).astype(int)
+        if (people[cells[:, 1], cells[:, 0]] < TAKES_M).any():
+            return True
+    return False
 
 
 def straight(points, clear):
@@ -103,13 +133,13 @@ def keep_ways(old, nodes, edges, start, find, lay, sees, log):
     length before and its corners. The next bake tries them first and lays them just so, and makes
     the same streets from the file that this one writes.
 
-    `edges()` are the links between `nodes`. `find(p, q, limit, way)` gives the corners of a way
-    between two of them: `way`, if the ground still lets it be, or else a short one, or None if that
-    is over the limit. `lay(p, q, way)` adds it to both, and `sees(a, b)` tells if one can go straight
+    `edges()` are the links between `nodes`. `find(p, q, limit, far, way)` gives the corners of a
+    way between two of them: `way`, if the ground still lets it be, or else a short one. That may be
+    as long as `far` if it keeps off the people, and None is over the limit. `lay(p, q, way)` adds it to both, and `sees(a, b)` tells if one can go straight
     from one place to another."""
     if not old:
         return []
-    kept, lost = [], []
+    kept, lost, gone = [], [], []
 
     def look():
         now = Links(nodes, edges())
@@ -136,7 +166,10 @@ def keep_ways(old, nodes, edges, start, find, lay, sees, log):
         round_m = max(run + FURTHER_M, run * FURTHER)
         if set(ps) & set(qs) or any(now.between(p, q, round_m) <= round_m for p in ps for q in qs):
             return
-        way = find(ps[0], qs[0], run * ABOUT + ABOUT_M, way) if ps and qs else None
+        if not ps or not qs:
+            gone.append((run, a, b))
+            return
+        way = find(ps[0], qs[0], run * ABOUT + ABOUT_M, round_m, way)
         if not way:
             lost.append((run, a, b))
             return
@@ -158,7 +191,22 @@ def keep_ways(old, nodes, edges, start, find, lay, sees, log):
             rows.append((sum(math.dist(a, b) for a, b in zip(way, way[1:])), way[0], way[-1]))
     for row in sorted(rows):
         again(*row)
-    log(f"ways of before that were laid again: {len(kept)}, and lost: {len(lost)}")
+    # Where a crossing is gone as well, the ways that met there are one from each of the crossings
+    # round it to the next.
+    crossings, gone = Links([], []), [(run, tuple(a), tuple(b)) for run, a, b in gone]
+    for run, a, b in gone:
+        crossings.add(a, b, run)
+    left = sorted(point for point in crossings.near if node(point)[1])
+    through = []
+    for k, a in enumerate(left):
+        far = crossings.past(a, set(left))
+        through += [(far[b], a, b) for b in left[k + 1:] if b in far]
+    gone = []
+    for row in sorted(through):
+        again(*row)
+    log(f"ways of before that were laid again: {len(kept)}, of them {len(through)} looked for past a crossing "
+        f"that is gone, and lost: {len(lost) + len(gone)}")
+    lost += gone
     for run, a, b in lost:
         log("  lost: %.0f m from (%.1f, %.1f) to (%.1f, %.1f)" % (run, *a, *b))
     return kept

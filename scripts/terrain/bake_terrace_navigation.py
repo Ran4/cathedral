@@ -46,7 +46,8 @@ from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build
 from bake_resident_places import (STANDING_COLLISION_CLEARANCE, bake_resident_places,  # noqa: E402
                                   segment_exact, without_people)
 from bake_route_clearance import corridor  # noqa: E402
-from nav_links import LOOK_M, PEOPLE_M, Links, chains, from_people, keep_ways, straight  # noqa: E402
+from nav_links import FURTHER, FURTHER_M, LOOK_M, PEOPLE_M, Links, chains  # noqa: E402
+from nav_links import from_people, keep_ways, over_people, straight  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
                               between)
 
@@ -448,10 +449,47 @@ def shortest(surface, a, b, limit):
 class Graph:
     """The nodes and links of the city while they are laid."""
 
-    def __init__(self, doc, surface):
+    def __init__(self, doc, surface, was):
         self.surface, self.start = surface, doc["reference"]["forecourt"]
         self.nodes = [tuple(p) for p in doc["nodes"]]
         self.edges, self.spare = [], []
+        self.people = from_people(surface.grid, surface.main, was)
+        # The ways round people that the streets of before had, by their ends, and those of now.
+        self.led = {(tuple(way[0]), tuple(way[-1])): way for way in was.get("leaf_ways", ())} if was else {}
+        self.leads = {}
+
+    def way(self, a, b, limit, surface=None):
+        """The corners of the shortest way between two nodes, or None if it is over the limit. If it
+        would go over places where people stood, take one that does not. The next bake takes the
+        same one again, for then other people stand there."""
+        surface, ends = surface or self.surface, (self.nodes[a], self.nodes[b])
+        way = shortest(surface, *ends, limit)
+        if not way or len(way) == 2:
+            return way
+        before = self.led.get(ends)
+        if before and all(segment_exact(surface, p, q) for p, q in zip(before, before[1:])):
+            way = [tuple(corner) for corner in before]
+        elif over_people(surface.grid, self.people, way):
+            run = length(way)
+            way = self.out_in_the_street(surface, ends, limit, max(run + FURTHER_M, run * FURTHER)) or way
+        else:
+            return way
+        self.leads[ends] = way
+        return way
+
+    def out_in_the_street(self, surface, ends, limit, far):
+        """The corners of a short way, or None if it is over the limit. One that keeps off the places
+        where people stand may be as long as `far`. It is looked for a cell from the walls, or it
+        would have a corner at every step along one that is not straight in the grid."""
+        near = door_props.round_about(surface.grid, ends, 2.5)
+        off, close = (self.people > away for away in (LOOK_M, PEOPLE_M))
+        roomy = ndimage.binary_erosion(surface.main, np.ones((3, 3), bool))
+        for look, pull, most in (off & roomy, close, far), (off, close, far), (roomy, True, limit):
+            way = shortest(Surface(surface.grid, surface.main & (near | look)), *ends, most)
+            if way:
+                ground = Surface(surface.grid, surface.main & (near | pull))
+                return straight(way, lambda a, b: segment_exact(ground, a, b))
+        return None
 
     def lay(self, a, b, way, inner=(), join=False):
         """Link two nodes along a way, with the inner nodes or spare ones on it. If it is to join the
@@ -517,7 +555,7 @@ def lay_again(doc, graph):
     taken = []
     for a, *inner, b in broken:
         run = length([doc["nodes"][n] for n in (a, *inner, b)])
-        way = shortest(graph.surface, graph.nodes[a], graph.nodes[b], run + AGAIN_M) if is_open(a) and is_open(b) else None
+        way = graph.way(a, b, run + AGAIN_M) if is_open(a) and is_open(b) else None
         if way:
             graph.lay(a, b, way, inner)
         else:
@@ -570,7 +608,7 @@ def mend(doc, graph, pinned, steps, surface, was):
         limit = run + STAIR_SLACK_M if stair else TIMES * run + SLACK_M
         if now.between(p, q, limit) <= limit:
             continue
-        way = shortest(surface, graph.nodes[p], graph.nodes[q], run * 1.1 + 1)
+        way = graph.way(p, q, run * 1.1 + 1, surface)
         assert way, (graph.nodes[p], graph.nodes[q], run)
         now.add(p, q, length(way))
         graph.lay(p, q, way)
@@ -578,25 +616,14 @@ def mend(doc, graph, pinned, steps, surface, was):
     log(f"links added: {count}, {runs:.0f} m")
 
     # Out in the street if there is room, and not along the wall where people stand.
-    people = from_people(surface.grid, surface.main, was)
-    roomy = ndimage.binary_erosion(surface.main, np.ones((3, 3), bool))
 
-    def find(p, q, limit, way):
+    def find(p, q, limit, far, way):
         ends = [graph.nodes[n] for n in (p, q)]
         if way:
             way = [ends[0], *map(tuple, way[1:-1]), ends[1]]
             if all(segment_exact(surface, u, v) for u, v in zip(way, way[1:])):
                 return way
-        near = door_props.round_about(surface.grid, ends, 2.5)
-        off, close = (people > far for far in (LOOK_M, PEOPLE_M))
-        # A cell from the walls, or it would have a corner at every step along one that is not
-        # straight in the grid.
-        for look, pull in (off & roomy, close), (off, close), (roomy, True):
-            way = shortest(Surface(surface.grid, surface.main & (near | look)), *ends, limit)
-            if way:
-                ground = Surface(surface.grid, surface.main & (near | pull))
-                return straight(way, lambda a, b: segment_exact(ground, a, b))
-        return shortest(surface, *ends, limit)
+        return graph.out_in_the_street(surface, ends, limit, far) or shortest(surface, *ends, limit)
 
     lay = lambda p, q, way: graph.lay(p, q, way, join=True)
     sees = lambda a, b: segment_exact(surface, a, b)
@@ -713,7 +740,7 @@ def bake(opened_only=False):
     streets.ways = [(*a, *b) for wall in ground.walls for a, b in zip(wall, wall[1:])]
     if (bare & streets.main).any():
         log(f"the ground steps without a wall in {(bare & streets.main).sum()} open cells")
-    graph = Graph(doc, streets)
+    graph = Graph(doc, streets, was)
     pinned = lay_again(doc, graph)
     use_up(graph, mend(doc, graph, pinned, steps, past_the_rooms(plan, streets), was))
     doc["laid"] = len(graph.nodes)
@@ -727,7 +754,7 @@ def bake(opened_only=False):
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)
     raw, hashes = bits(whole())
     doc["cleared_props"], doc["props_for_homes"] = cleared, yielded
-    doc.pop("leaf_ways", None)
+    doc["leaf_ways"] = list(graph.leads.values())
     doc["generated_by"] = "scripts/terrain/bake_terrace_navigation.py"
     doc["ground"] = "terraces"
     doc["nodes"] = [list(p) for p in graph.nodes]

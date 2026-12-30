@@ -57,7 +57,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import door_props
-from nav_links import LOOK_M, PEOPLE_M, from_people, keep_ways
+from nav_links import ABOUT, ABOUT_M, FURTHER, FURTHER_M, LOOK_M, PEOPLE_M, from_people, keep_ways, over_people
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAN_PATH = ROOT / "lore/places/ombreval_buildings.json"
@@ -406,10 +406,9 @@ class Graph:
         self.node_at = {}               # (row, col) -> node index
         self.adj = {}                   # node -> dict[node] = half_width
         self._kdt = None
-        self.bare = None                # the ground before anything stands beside the doors
-        self.people = None              # and how far each cell is from where somebody stood
+        self.people = None              # how far each cell is from where somebody stood
         self.roomy = None               # what of the ground has all the cells round it open
-        self.led = {}                   # (leaf, street) -> the way round a thing that it had before
+        self.led = {}                   # (leaf, street) -> the way round people that it had before
         self.leads = {}                 # and those of now
 
     def add_node_cell(self, cell):
@@ -512,7 +511,7 @@ class Graph:
             if idx == leaf:
                 continue
             to = self.surface.grid.cell(*self.nodes[idx])
-            way = self.round_the_things(cell, to)
+            way = self.round_the_people(cell, to)
             if way:
                 self.leads[cell, to] = way
                 for a, b in zip(way, way[1:]):
@@ -523,38 +522,37 @@ class Graph:
                 return leaf
         return leaf
 
-    def round_the_things(self, a_cell, b_cell):
-        """The corners of a way to the street that something by a door has taken the old one from, or
-        None if nothing has. The shortest one round it runs along the walls, where people stand, so
-        take one that keeps off them if there is one that is about as short. The next bake takes
-        the same one again, for then other people stand there."""
+    def round_the_people(self, a_cell, b_cell):
+        """The corners of a way to the street where the shortest would go over places where people
+        stood, or None. The old ways never do, but where something by a door has taken one, or the
+        end of it, the shortest left runs along the walls. The next bake takes the same one again, for
+        then other people stand there."""
         clear = lambda way: all(map(self.surface.segment_walkable, way, way[1:]))
-        if self.bare is None or self.surface.segment_walkable(a_cell, b_cell):
-            return None
-        before = self.bare.astar(a_cell, b_cell)
-        if not before or clear(self.bare.string_pull(before)):
+        if self.people is None or self.surface.segment_walkable(a_cell, b_cell):
             return None
         way = self.led.get((a_cell, b_cell))
         if way and clear(way):
             return way
         shortest = self.surface.astar(a_cell, b_cell)
-        if not shortest:
+        way = self.surface.string_pull(shortest or [])
+        if not over_people(self.surface.grid, self.people, [self.surface.grid.world(*cell) for cell in way]):
             return None
-        return self.out_in_the_street(a_cell, b_cell, length(shortest) * 1.25 + 3) or self.surface.string_pull(shortest)
+        run = length(shortest)
+        return self.out_in_the_street(a_cell, b_cell, run * ABOUT + ABOUT_M, max(run + FURTHER_M, run * FURTHER)) or way
 
-    def out_in_the_street(self, a_cell, b_cell, limit):
-        """The corners of a short way that keeps off the places where people stand, or None if that is
-        over the limit. It is looked for a cell from the walls, or it would have a corner at every
-        step along one that is not straight in the grid."""
+    def out_in_the_street(self, a_cell, b_cell, limit, far):
+        """The corners of a short way, or None if it is over the limit. One that keeps off the places
+        where people stand may be as long as `far`. It is looked for a cell from the walls, or it
+        would have a corner at every step along one that is not straight in the grid."""
         grid, main = self.surface.grid, self.surface.main
         near = door_props.round_about(grid, [grid.world(*cell) for cell in (a_cell, b_cell)], 2.5)
-        around = round(limit / CELL / 2)
+        around = round(far / CELL / 2)
         lo, hi = np.minimum(a_cell, b_cell) - around, np.maximum(a_cell, b_cell) + around
         lo, hi = np.maximum(lo, 0), np.minimum(hi, (grid.h - 1, grid.w - 1))
-        off, close = (self.people > far for far in (LOOK_M, PEOPLE_M))
-        for look, pull in (off & self.roomy, close), (off, close), (self.roomy, True):
+        off, close = (self.people > away for away in (LOOK_M, PEOPLE_M))
+        for look, pull, most in (off & self.roomy, close, far), (off, close, far), (self.roomy, True, limit):
             path = Surface(grid, main & (near | look))._astar_window(a_cell, b_cell, lo[0], hi[0], lo[1], hi[1])
-            if path and length(path) <= limit:
+            if path and length(path) <= most:
                 return Surface(grid, main & (near | pull)).string_pull(path)
         return None
 
@@ -823,7 +821,7 @@ def bake():
     streets = door_props.largest(streets & main)
     graph = build_graph(plan, Surface(grid, streets))
     graph.surface = surface
-    graph.bare, graph.people = bare, from_people(grid, main, old)
+    graph.people = from_people(grid, main, old)
     graph.roomy = ndimage.binary_erosion(main, np.ones((3, 3), bool))
     for way in old.get("leaf_ways", ()) if old else ():
         way = [grid.cell(*corner) for corner in way]
@@ -918,7 +916,7 @@ def bake():
         log(f"ways left out, for something shuts them: {', '.join(shut)}")
 
 
-    def find(p, q, limit, way):
+    def find(p, q, limit, far, way):
         ends = [graph.nodes[n] for n in (p, q)]
         if way:
             way = [ends[0], *map(tuple, way[1:-1]), ends[1]]
@@ -926,7 +924,7 @@ def bake():
                 return way
         a, b = (grid.cell(*end) for end in ends)
         # Out in the street if there is room, and not along the wall where people stand.
-        cells = graph.out_in_the_street(a, b, limit)
+        cells = graph.out_in_the_street(a, b, limit, far)
         if not cells:
             path = surface.astar(a, b)
             cells = surface.string_pull(path) if path and length(path) <= limit else ()
