@@ -967,6 +967,30 @@ if OPT["citywall"]:
                 p[:, 1] += float(ground(*tower_.middle)) - BASE
                 p[:, [0, 2]] -= np.float32(PLACE)
                 mesh(tower_.name, p, a["n"], a["uv"], a["c"], a["i"], own.get(name) or own["tile"])
+    # What the game itself lays on it (`build_fortifications` in src/city/mod.rs): the walk, 4.7 m wide, and the roofs of the towers.
+    slate_ = material("slate", linear((0.72, 0.75, 0.78)), T / "ombreval_slate.png", both=True)
+    for piece in wall_plan.pieces():
+        if off_road(np.array(piece.middle)) >= 75:
+            continue
+        a_, d_, _, n_ = wall_plan.side(piece.edge)
+        for i_ in range(piece.count):
+            ends = [a_ + d_ * (piece.u0 + piece.bay * (i_ + e)) for e in (0, 1)]
+            high = [float(ground(*e)) - BASE for e in ends]
+            inner, outer = ([e + n_ * w for e in ends] for w in (2.35, -2.35))
+            for p, q in (inner, outer):
+                c = np.array([(e[0] - PLACE[0], h + y, e[1] - PLACE[1]) for e, h, y in ((p, high[0], 14.0), (q, high[1], 14.0), (q, high[1], 14.24), (p, high[0], 14.24))])
+                mesh("walk", c, None, np.array([(0, 0), (piece.bay, 0), (piece.bay, 0.24), (0, 0.24)]) / 4, np.ones((4, 3)), np.array([(0, 1, 2), (0, 2, 3)]), city["paving"])
+            ring = [*zip(inner, high), *zip(outer[::-1], high[::-1])]
+            for y in (14.0, 14.24):
+                c = np.array([(e[0] - PLACE[0], h + y, e[1] - PLACE[1]) for e, h in ring])
+                mesh("walk", c, None, np.array([e for e, _ in ring]) / 4, np.ones((4, 3)), np.array([(0, 1, 2), (0, 2, 3)]), city["paving"])
+    for tower_ in wall_plan.towers():
+        if off_road(np.array(tower_.middle)) < 90:
+            y = float(ground(*tower_.middle)) - BASE + tower_.high
+            eaves = [(*(tower_.middle + np.array(c) * 6.65 * 2**0.5), y - 0.05) for c in ((0, -1), (1, 0), (0, 1), (-1, 0))]
+            for p, q in zip(eaves, eaves[1:] + eaves[:1]):
+                c = np.array([(e[0] - PLACE[0], e[2], e[1] - PLACE[1]) for e in (p, q, (*tower_.middle, y + 5.15))])
+                mesh("tower roof", c, None, np.array([(0, 0), (13.3, 0), (6.65, -8.4)]) / 7, np.ones((3, 3)), np.array([(0, 1, 2)]), slate_)
 
 # People, for the scale of it.
 folk = material("folk", (0.10, 0.075, 0.055))
