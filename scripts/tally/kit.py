@@ -90,14 +90,14 @@ class Batch:
             self.c.append(self.brush if tones is None else self.brush * tones[k])
         self.i += [(first, first + k - 1, first + k) for k in range(2, len(points))]
 
-    def quad(self, a, b, c, d, normal=None, normals=None, long=1):
+    def quad(self, a, b, c, d, normal=None, normals=None, long=1, probes=None):
         """Four corners in space. The grain of the picture runs up b-c, or along a-b."""
         a, b, c, d = (np.asarray(q, float) for q in (a, b, c, d))
         x = unit(b - a)
         flat = [((q - a) @ x, -np.linalg.norm((q - a) - x * ((q - a) @ x))) for q in (a, b, c, d)]
         if long == 0:
             flat = [(v, -u) for u, v in flat]
-        self.face([a, b, c, d], np.cross(b - a, d - a) if normal is None else normal, flat, normals)
+        self.face([a, b, c, d], np.cross(b - a, d - a) if normal is None else normal, flat, normals, probes=probes)
 
     def arrays(self):
         p, i = np.array(self.p).reshape(-1, 3), np.array(self.i, int).reshape(-1, 3)
