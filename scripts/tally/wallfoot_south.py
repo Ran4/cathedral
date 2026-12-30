@@ -309,7 +309,7 @@ def stone_house(k, foot, r):
         whole = end > DEEP - 1
         # The city wall has its holes for them three metres and five centimetres over its own line, which goes with the ground.
         hole = crown(foot, a) - WALK + HIGH
-        k.beam(s.at(a, hole, -0.05), s.at(a, (g + HIGH - 0.05) if whole else hole - 0.30, end), 0.20, 0.23, OAKEN * (0.80 if whole else 0.62), chip=0 if foot.afar else 0.025, cut=0 if foot.afar else 2.3, ends=not foot.afar)
+        k.beam(s.at(a, hole, -0.05), s.at(a, (g + HIGH - 0.05) if whole else hole - 0.20, end), 0.20, 0.23, OAKEN * (0.80 if whole else 0.62), chip=0 if foot.afar else 0.025, cut=0 if foot.afar else 2.3, ends=not foot.afar)
     held(k, foot, s, g, cage, r)
     if not foot.afar:
         weeds(k, foot, (39.0, 54.8), (DEEP + 0.03, DEEP + 0.45), 46, r)
@@ -552,7 +552,7 @@ def boom(k, foot, r):
         a = pi / 4 + pi / 2 * i
         k.rope([f.at(0.35 * cos(a), 0.50, 0.35 * sin(a)), butt], 0.013, vec(0.62, 0.47, 0.30), n=4)
     tip = p + way * 6.15
-    k.rope([tip, tip - UP * 1.6 + s.along * 0.05, tip - UP * 3.25], 0.013, vec(0.62, 0.47, 0.30), n=4)
+    k.rope([tip, tip - UP * 1.6 + s.along * 0.05, tip - UP * 3.05], 0.013, vec(0.62, 0.47, 0.30), n=4)
 
 
 def waiting(k, foot, r):
@@ -572,7 +572,7 @@ def waiting(k, foot, r):
             k.block(f, z, (-0.3, 0.55), (d0 + 0.15, d1 - 0.15), CUT * 0.8, 0.02, skip="d")
         k.dark.brush, k.dark.shift = vec(0.62, 0.66, 0.60), np.zeros(2)
         k.dark.quad(f.at(a0 + 0.1, 0.42, d0 + 0.1), f.at(a1 - 0.1, 0.42, d0 + 0.1), f.at(a1 - 0.1, 0.42, d1 - 0.1), f.at(a0 + 0.1, 0.42, d1 - 0.1), normal=UP)
-    foot.stops(k, s, (a0, a1), (d0, d1), 0.62)
+    foot.stops(k, s, (a0 - 0.03, a1 + 0.03), (d0 - 0.03, d1 + 0.03), 0.62)
     import approach
     for a in (44.0, 46.6):
         h = s.frame(a, foot.under_side(s, a, 20.6), 20.6)
@@ -1531,11 +1531,11 @@ def bench(k, foot, s, u, d, high, r):
             k.lathe(k.oak, f, [(0.028, 0.0), (0.028, 0.02), (0.0, 0.02)], 6)
 
 
-def over_lane(k, foot, u, house, end, r, hung="yarn", seed=3, high=4.3):
-    """A line from a house to a post by the wall."""
+def over_lane(k, foot, u, house, end, r, hung="yarn", seed=3, high=4.3, out=1.75):
+    """A line from a house to a post by the wall. It stands so far `out` that its stay does not go into the wall, or close to the wall, which then
+    holds the stay, where people have to get by."""
     d = house_face(foot, u, house)
-    # The post stands so far from the wall that its stay does too.
-    line(k, foot, foot.xz(u, d), (end, 1.75), r, high=high, hung=hung, tall=4.6, seed=seed)
+    line(k, foot, foot.xz(u, d), (end, out), r, high=high, hung=hung, tall=4.6, seed=seed)
 
 
 @place("wall_reed", 4)
@@ -1593,7 +1593,7 @@ def alley(k, foot, r):
     """Wood for the winter, bought while it is cheap, and washing over the narrow place."""
     cordwood(k, foot, (141.1, 150.1), (0.9, 2.1), 1.5, r)
     buttress(k, foot, 180.2, r, time="old", high=7.6, wide=2.2)
-    over_lane(k, foot, 210.1, "omb_i0492", 210.4, r, hung="wash", seed=7)
+    over_lane(k, foot, 210.1, "omb_i0492", 210.4, r, hung="wash", seed=7, out=0.5)
 
 
 @place("wall_ovens", 6)
