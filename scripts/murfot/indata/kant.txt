@@ -1,0 +1,1 @@
+wall_masons=0 wall_stone_gate=1 wall_wheels=1 wall_kiln=1 wall_muster=1 wall_sleeper=1 wall_fire=2 wall_moulds=3 wall_rakers=3 wall_bakers=3 wall_leases=3 wall_river_gates=3 wall_proof=3 wall_low_leases=3

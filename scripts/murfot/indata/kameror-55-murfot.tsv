@@ -1,0 +1,62 @@
+id	port	hojd	x	y	z	yaw_deg	pitch_deg	timme	ev100	sikt_m	bildvinkel	motiv
+kv-N-03	open	mark	330.1	1.55	179.7	-5.4	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-N-04	open	mark	332.5	1.55	122.8	0	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-N-05	open	mark	332.5	1.55	65.9	0	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-N-06	open	mark	332.5	1.55	8.9	0	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-N-07	open	mark	326.6	1.55	-47.7	6.2	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-N-08	open	mark	320.4	1.55	-104.3	6.2	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-N-09	open	mark	314.6	1.55	-160.9	3.2	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-N-10	open	mark	311.4	1.55	-217.8	3.2	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-N-11	open	mark	308.2	1.55	-274.7	3.2	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-O-01	open	mark	282.6	1.55	-428	82.7	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-O-02	open	mark	222	1.55	-435.8	82.7	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-O-03	open	mark	161.5	1.55	-443.5	82.7	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-O-04	open	mark	100.6	1.55	-445.8	88.6	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-O-05	open	mark	39.6	1.55	-447.4	88.6	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-O-06	open	mark	-21.4	1.55	-447.2	91.4	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-O-07	open	mark	-82.4	1.55	-445.7	91.4	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-O-08	open	mark	-143.3	1.55	-443.7	94.3	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-OM-01	open	mark	289	1.55	-111.2	38.7	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-OM-02	open	mark	251.7	1.55	-158.2	21.8	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-OM-03	open	mark	234.1	1.55	-230	-8.7	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-OM-04	open	mark	240.8	1.55	-273.5	-8.7	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+kv-OM-05	open	mark	258.5	1.55	-330.2	-24.8	3	-	-	-	-	bilds egen kamera från 1160, för att lägga bredvid 53
+mf-masons-kvN03	open	mark	330.43	1.55	178.75	-27.8	0.9	-	-	-	60	lagningsplatsen från gatan. VYN SOM AVGÖR
+mf-masons-bagen	open	mark	333.89	1.55	167.51	-55.8	2.9	-	-	-	60	valvet på sin stomme, halva stenarna på plats
+mf-masons-brackan	open	mark	334.53	1.55	147.99	-97.1	6.0	-	-	-	70	marken framför den gamla lagningen ska vara tom
+mf-stone_gate-trappan	open	mark	332.82	1.55	51.01	-38.5	8.2	-	-	-	66	trappan möter murgången, inget glapp överst
+mf-stone_gate-tappan	open	mark	331.54	1.55	26.04	-39.6	-1.7	-	-	-	60	täppan med halmskjulet
+mf-wheels-kvN06	open	mark	329.80	1.55	-7.92	-18.9	-0.8	-	-	-	50	hjulen och vagnen från gatan. VYN SOM AVGÖR
+mf-wheels-hjulen	open	mark	332.56	1.55	-42.10	-75.8	-5.2	-	-	-	62	hjulen i storleksordning, ett nytt bland dem
+mf-kiln-kvN07	open	mark	326.19	1.55	-47.08	-21.0	-0.1	-	-	-	60	ugnen från gatan. VYN SOM AVGÖR
+mf-kiln-kvN07-kvall	open	mark	326.19	1.55	-47.08	-21.0	-0.1	20:20	-	-	60	samma vy i kvällsljus
+mf-kiln-ugnen	open	mark	330.00	1.55	-66.50	-41.0	0.3	-	-	-	62	ugnen nära: sot över munnen, den igenmurade dörren
+mf-kiln-torkskjul	open	mark	333.90	1.55	-84.23	-79.9	-3.6	-	-	-	62	krus och pannor på tork
+mf-muster-kvN09	open	mark	315.63	1.55	-157.39	-29.1	-0.5	-	-	-	62	övningsplatsen från gatan. VYN SOM AVGÖR
+mf-muster-krokar	open	mark	333.51	1.55	-183.54	-87.1	4.2	-	-	-	58	de tre tomma krokarna med ljusa avtryck och kritstreck. SKA SYNAS I SKUGGAN
+mf-muster-planen	open	mark	321.28	1.55	-154.67	-35.7	-2.0	-	-	-	62	pålarna framför tanners tavlor
+mf-sleeper-trappaC	open	mark	312.42	1.55	-288.39	-43.7	3.2	-	-	-	64	trappan i norr
+mf-sleeper-sovplats	open	mark	325.55	1.55	-305.69	-95.7	-9.8	-	-	-	55	den tomma sovplatsen under trappan
+mf-fire-kvO01	open	mark	283.73	1.55	-427.14	89.5	1.6	-	-	-	60	brandskjulet och linan över gatan
+mf-fire-stegar	open	mark	260.28	1.55	-432.30	142.7	1.4	-	-	-	60	stegar, krokar och hinkar, en krok utan hink
+mf-moulds-kvO03	open	mark	162.02	1.55	-445.06	61.5	1.2	-	-	-	60	klockformarna från gatan. VYN SOM AVGÖR
+mf-moulds-kvO03-kvall	open	mark	162.02	1.55	-445.06	61.5	1.2	20:20	-	-	60	samma vy i kvällsljus
+mf-moulds-valsprak	open	mark	155.04	1.55	-443.82	26.8	-3.6	-	-	-	55	valspråken spegelvända i formarna. SKA GÅ ATT LÄSA MED EN SPEGEL
+mf-moulds-garden	open	mark	144.08	1.55	-446.71	-3.7	-1.8	-	-	-	65	gården innanför, skärvhögarna mot muren
+mf-rakers-kvO04	open	mark	100.82	1.55	-444.38	60.7	-1.1	-	-	-	60	gaturensarnas fack och fähuset. VYN SOM AVGÖR
+mf-rakers-facken	open	mark	75.30	1.55	-455.38	1.1	-5.6	-	-	-	68	halm, aska och slam hålls isär
+mf-rakers-fahus	open	mark	119.50	1.55	-445.74	42.5	-0.1	-	-	-	60	fähuset och hagen
+mf-bakers-kvO06	open	mark	-14.56	1.55	-447.14	54.2	-0.1	-	-	-	60	bagarnas ris och linan över gatan. VYN SOM AVGÖR
+mf-bakers-riset	open	mark	-30.76	1.55	-457.33	-27.0	-3.2	-	-	-	60	risknippena nära
+mf-leases-ovan	open	mark	-54.55	1.55	-446.37	62.3	-3.9	-	-	-	60	garnet över gatan och de två övre lotterna. VYN SOM AVGÖR
+mf-leases-ovan-kvall	open	mark	-54.55	1.55	-446.37	62.3	-3.9	20:20	-	-	60	samma vy i kvällsljus
+mf-leases-dorrar	open	mark	-73.53	1.55	-445.50	32.4	-4.7	-	-	-	62	stängslet av gamla dörrar
+mf-leases-stian	open	mark	-80.11	1.55	-454.28	33.2	-9.1	-	-	-	60	suggorna i stian under torvtaket
+mf-low_leases-kvO07	open	mark	-99.55	1.55	-446.10	58.0	-4.1	-	-	-	60	de två nedre lotterna. VYN SOM AVGÖR
+mf-low_leases-nasslorna	open	mark	-129.54	1.55	-445.42	-42.7	-1.3	-	-	-	60	lotten som ingen har kommit tillbaka till
+mf-river_gates-kvO08	open	mark	-142.84	1.55	-445.06	68.1	-0.0	-	-	-	60	tvätten och portarna från gatan. VYN SOM AVGÖR
+mf-river_gates-kvO08-kvall	open	mark	-142.84	1.55	-445.06	68.1	-0.0	20:20	-	-	60	samma vy i kvällsljus
+mf-river_gates-portar	open	mark	-163.08	1.55	-446.77	38.7	3.2	-	-	-	62	båda portarna, en på var sida om strävpelaren
+mf-river_gates-nara	open	mark	-170.90	1.55	-452.92	28.7	6.5	-	-	-	66	portarna nära: vattenlinjerna och den blanka rännan
+mf-river_gates-bakat	open	mark	-185.51	1.55	-443.33	-60.7	1.7	-	-	-	62	från andra hållet
+mf-river_gates-tvatten	open	mark	-149.60	1.55	-448.33	23.4	-1.5	-	-	-	62	lakanen nära, inga hårda hörn
