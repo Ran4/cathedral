@@ -84,7 +84,7 @@ def cope(k, foot, u, d, size, span, turn, r, text="", old=0.0, lean=0.0, sunk=0.
                 if side:
                     tones = [0.80 + 0.35 * float(noise([(e[0] * 0.9, e[1] * 0.8, 9.0 + seed)], 82)[0]) for e in c]
                     moss = old > 0.5 and float(noise([(i * 0.7, j * 0.6, 3.0 + seed)], 83)[0]) > 0.12
-                    m_.brush = outer * (vec(0.62, 0.92, 0.55) if moss else 1.0)
+                    m_.brush = outer * (vec(0.68, 0.84, 0.58) if moss else 1.0)
                 else:
                     # Soot, and paler where the metal took the skin off.
                     tones = [0.95 + 0.45 * float(noise([(e[0] * 0.8, e[1] * 0.9, 5.0 + seed)], 84)[0]) for e in c]
@@ -1248,11 +1248,13 @@ def leases(k, foot, r):
     g = foot.spans(hut, (a, b), (0.4, 2.6))[1]
     ring = [hut.at(a - 0.35, g + 1.18, 2.95), hut.at(b + 0.35, g + 1.18, 2.95), hut.at(b + 0.35, g + 1.75, 0.35), hut.at(a - 0.35, g + 1.75, 0.35)]
     n = 1 if foot.afar else 6
-    turf = lambda i, j: ring[0] + (ring[1] - ring[0]) * i / n + (ring[3] - ring[0]) * j / n + UP * (0.20 + (0 if foot.afar else 0.05 * float(noise([(i * 0.9, j * 0.8, 7.0)], 111)[0])))
+    turf = lambda i, j: ring[0] + (ring[1] - ring[0]) * i / n + (ring[3] - ring[0]) * j / n + UP * (0.20 + (0 if foot.afar else 0.10 * float(noise([(i * 0.9, j * 0.8, 7.0)], 111)[0])))
     for i in range(n):
         for j in range(n):
             q = [turf(i, j), turf(i + 1, j), turf(i + 1, j + 1), turf(i, j + 1)]
-            k.dark.brush, k.dark.shift = vec(0.070, 0.082, 0.034) * (1 if foot.afar else r.uniform(0.8, 1.2)) / far.DARK, np.zeros(2)
+            # Green where it stays wet, and dry and brown where the sun has it.
+            dry = 0.45 if foot.afar else float(np.clip(0.5 + 1.1 * noise([(i * 0.55, j * 0.55, 3.0)], 112)[0], 0, 1))
+            k.dark.brush, k.dark.shift = (vec(0.056, 0.062, 0.028) * (1 - dry) + vec(0.092, 0.074, 0.040) * dry) * (1 if foot.afar else r.uniform(0.75, 1.25)) / far.DARK, np.zeros(2)
             k.dark.face(q, UP + hut.out * 0.2, [(0, 0)] * 4)
     for p, q in zip(ring, ring[1:] + ring[:1]):
         mid = (p + q) / 2 - sum(ring) / 4

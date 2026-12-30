@@ -33,7 +33,7 @@ THICK, WALK, OVER, STOPS = 3.2, 14.24, 0.75, 0.48
 OAK = vec(0.098, 0.070, 0.048)
 THATCH, HAY, BRUSH = vec(0.098, 0.077, 0.047) / OAK, vec(0.205, 0.160, 0.074) / OAK, vec(0.080, 0.058, 0.042) / OAK
 SOIL = vec(0.075, 0.054, 0.036)
-CABBAGE, LEEK, BEAN = vec(0.085, 0.120, 0.075), vec(0.070, 0.115, 0.060), vec(0.060, 0.095, 0.035)
+CABBAGE, LEEK, BEAN = vec(0.088, 0.110, 0.078), vec(0.075, 0.102, 0.060), vec(0.072, 0.082, 0.030)
 DYES = (UNDYED, UNDYED * 1.15, MADDER, WOAD, UNDYED * 0.85)
 
 
@@ -238,10 +238,11 @@ def wattle(k, foot, line, high, r, tone, inside):
             y0, y1 = 0.03 + j * high / rows, 0.03 + (j + 1) * high / rows
             k.tint(k.oak, tone * shades[(j + i // 5) % rows], 0.08)
             for way in (1, -1):
-                # Flat, but its light goes round it as on a rod. The rods lie, and so does the grain.
-                d, under, over = way * 0.015, s.out * way - UP * 0.8, s.out * way + UP * 0.8
+                # Flat, but its light goes round it a little. The rods lie, and so does the grain, which is drawn so narrow that each strip looks
+                # like three or four of them.
+                d, under, over = way * 0.015, s.out * way - UP * 0.35, s.out * way + UP * 0.35
                 p = [s.at(0, g0 + y0, e + d), s.at(long, g1 + y0, -e + d), s.at(long, g1 + y1, -e + d), s.at(0, g0 + y1, e + d)]
-                k.oak.face(p, s.out * way, [(y0, 0), (y0, -long), (y1, -long), (y1, 0)], [under, under, over, over])
+                k.oak.face(p, s.out * way, [(3.4 * y0, 0), (3.4 * y0, -long), (3.4 * y1, -long), (3.4 * y1, 0)], [under, under, over, over])
 
 
 def rails(k, foot, line, high, r, tone, inside):
@@ -408,7 +409,7 @@ def thatch(k, a, b, c, d, r, tone=1.0, thick=0.27):
             n = np.cross(p[1] - p[0], p[3] - p[0])
             out = up * 1.0 + (-y * 1.4 if j < 2 else -y * 0.6 if j == 2 else 0)
             moss = float(noise([p[0] / 1.5], 64)[0]) > 0.30 and j > 2
-            k.oak.brush, k.oak.shift = THATCH * tone * (vec(0.62, 0.95, 0.55) if moss else 1.0), shift
+            k.oak.brush, k.oak.shift = THATCH * tone * (vec(0.70, 0.86, 0.60) if moss else 1.0), shift
             k.oak.face(p, n if n @ out > 0 else -n, [((e - a) @ x, -((e - a) @ y)) for e in p], tones=[tones[e] for e in q])
     k.tint(k.oak, THATCH * tone * 0.30, 0.05)
     k.oak.quad(a + y * 0.10, b + y * 0.10, c, d, normal=-up)
@@ -567,7 +568,7 @@ def screen(k, foot, s, u, top, r, tone, kind):
                 for way in (1, -1):
                     ya, yb = 0.03 + j * 0.12, 0.03 + (j + 1) * 0.12
                     p = [s.at(a, ground(a) + ya, e + way * 0.01), s.at(b, ground(b) + ya, -e + way * 0.01), s.at(b, ground(b) + yb, -e + way * 0.02), s.at(a, ground(a) + yb, e + way * 0.02)]
-                    k.oak.face(p, s.out * way, [(ya, 0), (ya, a - b), (yb, a - b), (yb, 0)], tones=[0.7, 0.7, 1.1, 1.1])
+                    k.oak.face(p, s.out * way, [(3.4 * ya, 0), (3.4 * ya, a - b), (3.4 * yb, a - b), (3.4 * yb, 0)], tones=[0.8, 0.8, 1.05, 1.05])
         return
     a, mid = u[0], (u[0] + u[1]) / 2
     while a < u[1] - 0.02:
