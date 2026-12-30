@@ -1,0 +1,571 @@
+{
+ "text": "Mätningen av 53, natten till 2026-12-31, fyra jobb. platser: 53 mot 52, utan de nya portarna (CATHEDRAL_OLD_GATES) och utan kalken (CATHEDRAL_NO_RUTS), sju platser, fyra varv. arenden: med och utan CATHEDRAL_NO_VISITS mellan omkring 09:50 och 10:35 i 1x, fyra varv. start: 53 mot 52, tre varv kallt och varmt. Allt i release med 1 000 extra. Fyll med mat53(nyckel, plan52, rel52, plan53, rel53). Gränser: 0,2 ms per port, 0,3 ms för ärendena, annars bort. taken (1198, 1199): TK05 och TK07 på 52e-release, åtta varv med och utan CATHEDRAL_PLAIN_ROOFS, sedan två varv var med CATHEDRAL_PERF=systems, som läses för sig med scripts/perf_stages.py.",
+ "platser": [
+  [
+   "matt",
+   "53-1",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "52-1",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "utanportar-1",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_OLD_GATES=1",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "utankalk-1",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_NO_RUTS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "utankalk-2",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_NO_RUTS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "utanportar-2",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_OLD_GATES=1",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "52-2",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "53-2",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "52-3",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "53-3",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "utankalk-3",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_NO_RUTS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "utanportar-3",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_OLD_GATES=1",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "utanportar-4",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_OLD_GATES=1",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "utankalk-4",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_NO_RUTS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "53-4",
+   "terraces",
+   "900",
+   "@P53@",
+   "@R53@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "52-4",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -321.5 0.95 -94.0 90 9; sleep 20; tp 323.5 0.95 95.5 -90 8; sleep 20; tp -22 0.95 324 180 11; sleep 20; tp 13.0 0.95 -434 2 12; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; tp 65.0 0.91 114.9 160.6 3; sleep 20; tp 0 0.95 200 0 5; sleep 20; quit"
+  ]
+ ],
+ "arenden": [
+  [
+   "matt",
+   "arenden-med-1",
+   "terraces",
+   "1200",
+   "@P53@",
+   "@R53@",
+   "KONTOR:dayspring:3,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 420; tp -14.4 0.91 222.0 -24.5 3; sleep 25; tp 65.0 0.91 114.9 160.6 3; sleep 25; tp 58.2 0.91 134.5 -21.3 3; sleep 25; tp 0 40 200 180 -12; sleep 25; quit"
+  ],
+  [
+   "matt",
+   "arenden-utan-1",
+   "terraces",
+   "1200",
+   "@P53@",
+   "@R53@",
+   "KONTOR:dayspring:3,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_NO_VISITS=1",
+   "wait-online; weather clear; sleep-sim 420; tp -14.4 0.91 222.0 -24.5 3; sleep 25; tp 65.0 0.91 114.9 160.6 3; sleep 25; tp 58.2 0.91 134.5 -21.3 3; sleep 25; tp 0 40 200 180 -12; sleep 25; quit"
+  ],
+  [
+   "matt",
+   "arenden-utan-2",
+   "terraces",
+   "1200",
+   "@P53@",
+   "@R53@",
+   "KONTOR:dayspring:3,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_NO_VISITS=1",
+   "wait-online; weather clear; sleep-sim 420; tp -14.4 0.91 222.0 -24.5 3; sleep 25; tp 65.0 0.91 114.9 160.6 3; sleep 25; tp 58.2 0.91 134.5 -21.3 3; sleep 25; tp 0 40 200 180 -12; sleep 25; quit"
+  ],
+  [
+   "matt",
+   "arenden-med-2",
+   "terraces",
+   "1200",
+   "@P53@",
+   "@R53@",
+   "KONTOR:dayspring:3,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 420; tp -14.4 0.91 222.0 -24.5 3; sleep 25; tp 65.0 0.91 114.9 160.6 3; sleep 25; tp 58.2 0.91 134.5 -21.3 3; sleep 25; tp 0 40 200 180 -12; sleep 25; quit"
+  ],
+  [
+   "matt",
+   "arenden-utan-3",
+   "terraces",
+   "1200",
+   "@P53@",
+   "@R53@",
+   "KONTOR:dayspring:3,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_NO_VISITS=1",
+   "wait-online; weather clear; sleep-sim 420; tp -14.4 0.91 222.0 -24.5 3; sleep 25; tp 65.0 0.91 114.9 160.6 3; sleep 25; tp 58.2 0.91 134.5 -21.3 3; sleep 25; tp 0 40 200 180 -12; sleep 25; quit"
+  ],
+  [
+   "matt",
+   "arenden-med-3",
+   "terraces",
+   "1200",
+   "@P53@",
+   "@R53@",
+   "KONTOR:dayspring:3,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 420; tp -14.4 0.91 222.0 -24.5 3; sleep 25; tp 65.0 0.91 114.9 160.6 3; sleep 25; tp 58.2 0.91 134.5 -21.3 3; sleep 25; tp 0 40 200 180 -12; sleep 25; quit"
+  ],
+  [
+   "matt",
+   "arenden-med-4",
+   "terraces",
+   "1200",
+   "@P53@",
+   "@R53@",
+   "KONTOR:dayspring:3,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 420; tp -14.4 0.91 222.0 -24.5 3; sleep 25; tp 65.0 0.91 114.9 160.6 3; sleep 25; tp 58.2 0.91 134.5 -21.3 3; sleep 25; tp 0 40 200 180 -12; sleep 25; quit"
+  ],
+  [
+   "matt",
+   "arenden-utan-4",
+   "terraces",
+   "1200",
+   "@P53@",
+   "@R53@",
+   "KONTOR:dayspring:3,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_NO_VISITS=1",
+   "wait-online; weather clear; sleep-sim 420; tp -14.4 0.91 222.0 -24.5 3; sleep 25; tp 65.0 0.91 114.9 160.6 3; sleep 25; tp 58.2 0.91 134.5 -21.3 3; sleep 25; tp 0 40 200 180 -12; sleep 25; quit"
+  ]
+ ],
+ "start": [
+  [
+   "matt",
+   "start-53-1-kall",
+   "terraces",
+   "300",
+   "@P53@",
+   "@R53@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "mattvarm",
+   "start-53-1-varm",
+   "terraces",
+   "300",
+   "@P53@",
+   "@R53@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "matt",
+   "start-52-1-kall",
+   "terraces",
+   "300",
+   "@P52@",
+   "@R52@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "mattvarm",
+   "start-52-1-varm",
+   "terraces",
+   "300",
+   "@P52@",
+   "@R52@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "matt",
+   "start-52-2-kall",
+   "terraces",
+   "300",
+   "@P52@",
+   "@R52@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "mattvarm",
+   "start-52-2-varm",
+   "terraces",
+   "300",
+   "@P52@",
+   "@R52@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "matt",
+   "start-53-2-kall",
+   "terraces",
+   "300",
+   "@P53@",
+   "@R53@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "mattvarm",
+   "start-53-2-varm",
+   "terraces",
+   "300",
+   "@P53@",
+   "@R53@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "matt",
+   "start-53-3-kall",
+   "terraces",
+   "300",
+   "@P53@",
+   "@R53@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "mattvarm",
+   "start-53-3-varm",
+   "terraces",
+   "300",
+   "@P53@",
+   "@R53@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "matt",
+   "start-52-3-kall",
+   "terraces",
+   "300",
+   "@P52@",
+   "@R52@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ],
+  [
+   "mattvarm",
+   "start-52-3-varm",
+   "terraces",
+   "300",
+   "@P52@",
+   "@R52@",
+   "CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; sleep 6; quit"
+  ]
+ ],
+ "taken": [
+  [
+   "matt",
+   "tak-1",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "slata-1",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "slata-2",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "tak-2",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "tak-3",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "slata-3",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "slata-4",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "tak-4",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "tak-5",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "slata-5",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "slata-6",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "tak-6",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "tak-7",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "slata-7",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "slata-8",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "tak-8",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=1,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "system-tak-1",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=systems,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "system-slata-1",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=systems,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "system-slata-2",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=systems,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_PLAIN_ROOFS=1",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ],
+  [
+   "matt",
+   "system-tak-2",
+   "terraces",
+   "900",
+   "@P52@",
+   "@R52@",
+   "KONTOR:high_wick:2,CATHEDRAL_PERF=systems,CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -38 0.9 108 135 0; sleep 20; tp 2 0.9 173 180 -10; sleep 20; quit"
+  ]
+ ]
+}
