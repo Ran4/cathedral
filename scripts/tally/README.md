@@ -29,13 +29,16 @@ Formen till bron, tullens torn, magasinets lofter, vågen med sin bod, varorna o
 | `ground.py` | Mäter marken framför husen i den klättrande staden och skriver `ground/GATA.json` |
 | `market.py` | Frukten, ostarna och vaxet på stadens gemensamma stånd (`src/city/market_stalls.rs`). Packas med `pack.py -- --market` till `assets/places/market.bin` |
 | `look.py` | Ritar platsen i Blender med spelets ljus, utan att bygga spelet |
+| `feet.py` | Tar ner fötterna på det som står bredvid gatan, där jorden ligger lägre än planens mark |
+| `prov/` | Små speglar av proven i Rust, och `hojder.py` som gör höjdfilen till `--ground`. Se `prov/README.md` |
+| `indata/` | Bilderna till `--tex`, höjderna i nordöstra hörnet, kameror och listan över gårdens hinder |
 
 ```sh
 blender --background --threads 2 --python scripts/tally/pack.py               # --draft går fortare, för en första titt
 blender --background --threads 2 --python scripts/tally/look.py -- UTMAPP lore tallage --sun evening --tex TEXTURMAPP
 ```
 
-`TEXTURMAPP` har PNG-kopior av `coswald_stone`, `coswald_oak`, `coswald_tile` och `tally_sacking` med reliefer. Den sista
+`TEXTURMAPP` är `scripts/tally/indata` och har PNG-kopior av `coswald_stone`, `coswald_oak`, `coswald_tile` och `tally_sacking` med reliefer. Den sista
 skrivs av `paint.py --png TEXTURMAPP`, och utan `--png` blir det `.ktx2` till spelet. Checka in `tally.bin` och `.ktx2`
 först när de levereras.
 
