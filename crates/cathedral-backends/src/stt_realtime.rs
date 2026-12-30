@@ -37,6 +37,7 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use cathedral_sim::{RealtimeResult, StatusEvent, Subsystem};
+use reqwest::header::AUTHORIZATION;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -44,6 +45,7 @@ use crate::{
     config::{RealtimeSettings, SpeechSettings},
     events::BackendSender,
     runtime::BackendRuntime,
+    websocket::{self, NotOpened, Socket},
     worker::truncate,
 };
 
@@ -601,11 +603,13 @@ impl SessionTask {
     /// `_scrubbed_reason` (`speech_client.py:958-963`) — an error message that
     /// echoes the request must never carry the key into a log or the HUD.
     fn scrub(&self, message: &str) -> String {
-        let mut message = truncate(message, MAX_MESSAGE_CHARS);
-        if let Some(key) = self.api_key.as_deref().filter(|key| !key.is_empty()) {
-            message = message.replace(key, "***");
-        }
-        message
+        // Before it is cut: a key that the cut falls in the middle of is no
+        // longer recognised, and most of it would still be there.
+        let message = match self.api_key.as_deref().filter(|key| !key.is_empty()) {
+            Some(key) => message.replace(key, "***"),
+            None => message.to_string(),
+        };
+        truncate(&message, MAX_MESSAGE_CHARS)
     }
 
     fn result(&self, result: RealtimeResult) {
@@ -627,36 +631,21 @@ impl SessionTask {
 // ------------------------------------------------------------ real websocket
 
 struct WebsocketTransport {
-    socket: tokio_tungstenite::WebSocketStream<
-        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
-    >,
+    socket: Socket,
 }
 
 impl WebsocketTransport {
     async fn open(url: &str, api_key: &str) -> Result<Box<dyn RealtimeTransport>, String> {
-        use tokio_tungstenite::tungstenite::{
-            client::IntoClientRequest,
-            http::{HeaderValue, header::AUTHORIZATION},
-        };
-
-        let mut request = url
-            .into_client_request()
-            .map_err(|error| format!("{}: {error}", error_kind(&error)))?;
-        let bearer = HeaderValue::from_str(&format!("Bearer {api_key}"))
-            .map_err(|_| "InvalidHeader: the API key is not a valid header value".to_string())?;
-        request.headers_mut().insert(AUTHORIZATION, bearer);
-
-        let (socket, _response) = tokio_tungstenite::connect_async(request)
+        let bearer = format!("Bearer {api_key}");
+        let socket = websocket::open(&websocket::client(), url, &[], (AUTHORIZATION, &bearer))
             .await
-            .map_err(|error| format!("{}: {error}", error_kind(&error)))?;
+            .map_err(|error| match error {
+                // The player reads this, so the status and not the page after it.
+                NotOpened::Refused { status, .. } => format!("RealtimeError: {status}"),
+                error => format!("RealtimeError: {error}"),
+            })?;
         Ok(Box::new(Self { socket }))
     }
-}
-
-fn error_kind<E>(_error: &E) -> &'static str {
-    // Python published `type(error).__name__`; tungstenite's variants are not
-    // worth enumerating — what matters is that the text is scrubbed and short.
-    "RealtimeError"
 }
 
 impl RealtimeTransport for WebsocketTransport {

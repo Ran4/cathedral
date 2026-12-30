@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Portvägen innanför Stone Gate finns i develop sedan 50,** sedd i spelet i båda städerna och mätt till 0,06 ms på grafikkortet. **Murarmästarens gata (`north_cross_2`) är skriven till 51, inte byggd.** Gren: `vertical/t10-north-cross-2`. Se avsnittet med det namnet nedan.
+Status: 2026-12-30 · **Klar i develop:** portvägen innanför Stone Gate (50) och murarmästarens gata (51), sedda i spelet i båda städerna och mätta.
 Utkastet från 2026-12-19 ligger på `vertical/m10a-norrport` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 # M10A · Portvägen, från Stone Gate ner till Coswalds gård

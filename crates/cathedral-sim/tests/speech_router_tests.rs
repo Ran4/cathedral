@@ -19,8 +19,8 @@ use cathedral_sim::{
     ActorId, Capabilities, Engine, EngineCommand, EngineConfig, EngineMessage, FakeCognition,
     NullSight, RealtimeResult, SpeechError, SpeechEventId, StatusEvent, SttBackendKind,
     SttSubmitError, Subsystem, Transcription, TranscriptionJobId, TranscriptionOutcome, Tts,
-    TtsBackendKind, TtsOutcome, TtsRequest, TtsSubmitError, Vec3, WorldSeed, apply_action,
-    speech_reading_seconds,
+    TtsBackendKind, TtsOutcome, TtsRequest, TtsSpeaker, TtsSubmitError, Vec3, WorldSeed,
+    apply_action, speech_reading_seconds, speech_router::VOICE_RENEWAL_SECONDS,
 };
 use prompt_support::{areas, catalog, prompt_env};
 use serde_json::json;
@@ -165,6 +165,7 @@ struct VoiceState {
     available: bool,
     refuse: Option<TtsSubmitError>,
     submitted: Vec<TtsRequest>,
+    prepared: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -186,6 +187,10 @@ impl VoiceProbe {
     fn submitted(&self) -> Vec<TtsRequest> {
         self.0.borrow().submitted.clone()
     }
+
+    fn prepared(&self) -> Vec<String> {
+        self.0.borrow().prepared.clone()
+    }
 }
 
 impl Tts for VoiceProbe {
@@ -203,6 +208,11 @@ impl Tts for VoiceProbe {
     }
 
     fn warm(&mut self, _kind: TtsBackendKind) {}
+
+    fn prepare(&mut self, _voice_key: &str, speaker: &TtsSpeaker) {
+        let id = speaker.actor_id.as_str().to_string();
+        self.0.borrow_mut().prepared.push(id);
+    }
 }
 
 // -------------------------------------------------------------------- harness
@@ -388,6 +398,16 @@ impl Harness {
         self.send(EngineCommand::Transcription(
             TranscriptionOutcome::Realtime(result),
         ))
+    }
+
+    fn say(&mut self, text: &str) -> Vec<EngineMessage> {
+        self.spatial_seq += 1;
+        self.send(EngineCommand::PlayerSay {
+            request_id: format!("say-{}", self.spatial_seq),
+            text: text.into(),
+            position_m: PLAYER_SPAWN,
+            spatial_seq: self.spatial_seq,
+        })
     }
 
     fn npc(&mut self, actor: &str, verb: &str, args: serde_json::Value) {
@@ -1676,6 +1696,86 @@ fn only_an_audible_voiced_npc_line_is_ever_synthesized() {
     assert!(!harness.engine.floor_busy(harness.now));
 }
 
+/// The connection to a cloud voice takes as long to open as the voice takes to
+/// sound, so it is told who will answer before they do.
+#[test]
+fn the_voice_of_whoever_the_player_talks_to_is_kept_ready() {
+    let tts = VoiceProbe::available();
+    let mut harness = Builder::default()
+        .voices(TtsBackendKind::Cloud, tts.clone())
+        .build();
+    harness.advance(1.0);
+    harness.poll();
+    assert!(tts.prepared().is_empty(), "nobody is talked to");
+
+    // Conny stands nearest.
+    harness.say("Good day to you.");
+    harness.poll();
+    assert_eq!(tts.prepared(), ["cb947"]);
+    harness.advance(VOICE_RENEWAL_SECONDS - 0.1);
+    harness.poll();
+    assert_eq!(tts.prepared().len(), 1, "not in every frame");
+    harness.advance(0.2);
+    harness.poll();
+    assert_eq!(tts.prepared().len(), 2, "again, while the talk is warm");
+    harness.advance(60.0);
+    harness.poll();
+    assert_eq!(tts.prepared().len(), 2, "and no longer than that");
+}
+
+#[test]
+fn a_voice_is_made_ready_when_the_player_begins_to_speak() {
+    let tts = VoiceProbe::available();
+    let mut harness = Builder::default()
+        .voices(TtsBackendKind::Cloud, tts.clone())
+        .build();
+    harness.send(EngineCommand::PlayerUtteranceStarted {
+        wav_basename: WAV.into(),
+    });
+    harness.poll();
+    assert_eq!(tts.prepared(), ["cb947"], "before a word of it is known");
+
+    // It was a cough.
+    harness.send(EngineCommand::PlayerAudioAbort {
+        wav_basename: WAV.into(),
+    });
+    harness.advance(VOICE_RENEWAL_SECONDS + 1.0);
+    harness.poll();
+    assert_eq!(tts.prepared().len(), 1);
+}
+
+/// The local voice has no connection, and nobody pays for one unasked.
+#[test]
+fn only_a_chosen_cloud_voice_is_made_ready() {
+    for selected in [TtsBackendKind::Local, TtsBackendKind::Off] {
+        let tts = VoiceProbe::available();
+        let mut harness = Builder::default().voices(selected, tts.clone()).build();
+        harness.send(EngineCommand::PlayerUtteranceStarted {
+            wav_basename: WAV.into(),
+        });
+        harness.say("Good day to you.");
+        harness.poll();
+        assert!(tts.prepared().is_empty(), "{selected:?}");
+    }
+}
+
+/// "…" is a line to read. Sent to a voice it is a wait for a sound that never
+/// comes, with everybody else's lines behind it.
+#[test]
+fn a_line_without_a_word_in_it_is_only_read() {
+    let tts = VoiceProbe::available();
+    let mut harness = Builder::default()
+        .voices(TtsBackendKind::Cloud, tts.clone())
+        .build();
+    harness.npc("k0fb1", "say", json!({"text": "…"}));
+    let messages = harness.poll();
+    assert!(messages.iter().any(|message| matches!(message, EngineMessage::Speech { .. })));
+    assert!(!messages.iter().any(|message| matches!(message, EngineMessage::TtsFailed { .. })));
+    assert!(tts.submitted().is_empty());
+    harness.advance(speech_reading_seconds("…") + 0.01);
+    assert!(!harness.engine.floor_busy(harness.now));
+}
+
 /// 19. `test_tts_mode_is_captured_when_each_utterance_is_queued`
 #[test]
 fn the_voice_backend_is_captured_when_the_utterance_is_queued() {
@@ -1689,6 +1789,7 @@ fn the_voice_backend_is_captured_when_the_utterance_is_queued() {
     let first = speech_event_id(&messages);
     assert_eq!(tts.submitted()[0].kind, TtsBackendKind::Local);
     assert_eq!(tts.submitted()[0].voice_key, "ilse");
+    assert_eq!(tts.submitted()[0].speaker.actor_id.as_str(), "k0fb1");
 
     // The player switches to the cloud voice while the first line is still
     // synthesizing. That must not re-route the line already in flight…
@@ -1713,6 +1814,7 @@ fn the_voice_backend_is_captured_when_the_utterance_is_queued() {
     let messages = harness.poll();
     let second = speech_event_id(&messages);
     assert_eq!(tts.submitted()[1].kind, TtsBackendKind::Cloud);
+    assert_eq!(tts.submitted()[1].speaker.actor_id.as_str(), "cb947");
 
     let samples: Arc<[i16]> = Arc::from([1, 2]);
     let messages = harness.send(EngineCommand::Tts(TtsOutcome::Chunk {
