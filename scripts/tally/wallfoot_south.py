@@ -814,7 +814,7 @@ def squares(k, foot, u, d, r, n=4, wide=2.05, gap=0.62):
                     p = f.at(x, 0.07, z)
                     for e in range(4):
                         w = e * 2.45 + i + j
-                        green(k, p + UP * 0.012 * e, vec(cos(w), 0, sin(w)), 0.24, 0.29 - 0.014 * e, CABBAGE * vec(1.12, 1.02, 0.78) * (0.85 + 0.08 * e), 0.25 + 0.13 * e)
+                        green(k, p + UP * 0.012 * e, vec(cos(w), 0, sin(w)), 0.24, 0.29 - 0.014 * e, CABBAGE * (0.85 + 0.08 * e), 0.25 + 0.13 * e)
 
 
 def sacks(k, foot, u, d, r, n=8, high=4.42, seed=1):
@@ -1178,7 +1178,7 @@ def bark(k, foot, r):
 # 4. Shoring, and what was agreed about it.
 
 
-RUDDLE, RINGS = vec(0.30, 0.055, 0.030), ((0.95, 1.11), (1.18, 1.23))
+RUDDLE, RINGS = vec(0.150, 0.036, 0.022), ((0.95, 1.11), (1.18, 1.23))
 SHORES = ((475.8, "omb_i0319", 4.55, 3), (478.1, "omb_i0319", 4.70, 5), (480.9, "omb_i0319", 4.50, 2), (502.4, "omb_f0252", 4.65, 5), (505.7, "omb_f0252", 4.50, 4))
 
 
@@ -1208,7 +1208,7 @@ def agreement(k, foot, f, n, r):
         k.plain(k.oak, g, (-0.20, 0.20), (0.0, 0.185), (0.0, 0.022), GREY * (1 - t) * 1.2 + SPLIT * t * 1.05, spread=0.03)
         for j in range(3):
             k.plain(k.cloth, g, (-0.15, 0.15 - 0.07 * ((i + j) % 3)), (0.135 - 0.045 * j, 0.148 - 0.045 * j), (0.0, 0.024), vec(0.13, 0.12, 0.13), skip="lrudb", spread=0)
-        k.tint(k.dark, wares.colour(RUDDLE) * 0.95, 0.0)
+        k.tint(k.dark, wares.colour(RUDDLE), 0.0)
         k.dark.face([g.at(0.13 + 0.030 * cos(w), 0.045 + 0.030 * sin(w), 0.025) for w in np.linspace(0, 2 * pi, 7)[:-1]], g.z, [(0, 0)] * 6)
     for z, y0, y1 in ((0.20, 0.05, 0.17), (-0.06, 0.05, 0.17)):
         k.oak.brush = wood * 0.9
@@ -1243,7 +1243,7 @@ def prop(k, foot, u, house, high, n, r):
         k.beam(b - way * 0.13 + UP * y - side * 0.24, b - way * 0.13 + UP * y + side * 0.24, 0.13, 0.05, SPLIT * 0.9, chip=0)
     f = Side(a, way, side).frame()
     for e0, e1 in RINGS:
-        k.plain(k.dark, f, (e0 + 0.45, e1 + 0.45), (-0.129, 0.129), (-0.109, 0.109), wares.colour(RUDDLE) * r.uniform(0.8, 1.0), skip="lr", spread=0)
+        k.plain(k.dark, f, (e0 + 0.45, e1 + 0.45), (-0.129, 0.129), (-0.109, 0.109), wares.colour(RUDDLE) * r.uniform(0.85, 1.1), skip="lr", spread=0)
     middle = a + (b - a) * 0.52 - UP * 0.10
     for out in (1, -1):
         h = Side(middle + side * out * 0.112, way * out, side * out).frame()

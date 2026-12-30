@@ -33,7 +33,7 @@ THICK, WALK, OVER, STOPS = 3.2, 14.24, 0.75, 0.48
 OAK = vec(0.098, 0.070, 0.048)
 THATCH, HAY, BRUSH = vec(0.098, 0.077, 0.047) / OAK, vec(0.205, 0.160, 0.074) / OAK, vec(0.080, 0.058, 0.042) / OAK
 SOIL = vec(0.075, 0.054, 0.036)
-CABBAGE, LEEK, BEAN = vec(0.085, 0.120, 0.075), vec(0.070, 0.115, 0.060), vec(0.060, 0.095, 0.035)
+CABBAGE, LEEK, BEAN = vec(0.092, 0.106, 0.054), vec(0.078, 0.098, 0.046), vec(0.072, 0.082, 0.030)
 DYES = (UNDYED, UNDYED * 1.15, MADDER, WOAD, UNDYED * 0.85)
 
 
@@ -225,23 +225,27 @@ def wattle(k, foot, line, high, r, tone, inside):
     barred(k, foot, line, high + 0.18)
     if foot.afar:
         return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 2.1 / OLD)
-    rows, tone = round(high / 0.135), tone * BRUSH * 2.0 / OLD
-    cells = stations(line, 0.50)
-    shades = [r.uniform(0.72, 1.28) for _ in range(rows)]
+    rows, tone = round(high / 0.115), tone * BRUSH * 2.0 / OLD
+    cells = stations(line, 0.60)
+    shades = [r.uniform(0.84, 1.18) for _ in range(rows)]
     for i, (a, b, last) in enumerate(cells):
         s, long = foot.plane(a, b, inside)
         g0, g1 = foot.y(*a), foot.y(*b)
         for t, g in ((0.0, g0), (long, g1))[: 2 if last else 1]:
             k.pole(s.at(t, g - 0.25, 0), s.at(t + r.uniform(-0.02, 0.02), g + high + r.uniform(0.03, 0.14), 0), 0.024, tone * 0.8, n=5)
         for j in range(rows):
-            e = 0.036 * (1 if (i + j) % 2 else -1)
+            e = 0.028 * (1 if (i + j) % 2 else -1)
             y0, y1 = 0.03 + j * high / rows, 0.03 + (j + 1) * high / rows
             k.tint(k.oak, tone * shades[(j + i // 5) % rows], 0.08)
             for way in (1, -1):
-                # Flat, but its light goes round it as on a rod. The rods lie, and so does the grain.
-                d, under, over = way * 0.015, s.out * way - UP * 0.8, s.out * way + UP * 0.8
+                # Flat, but its light goes round it a little. The rods lie, and so does the grain, which is drawn so narrow that each strip looks
+                # like three or four of them.
+                d, under, over = way * 0.015, s.out * way - UP * 0.2, s.out * way + UP * 0.2
                 p = [s.at(0, g0 + y0, e + d), s.at(long, g1 + y0, -e + d), s.at(long, g1 + y1, -e + d), s.at(0, g0 + y1, e + d)]
-                k.oak.face(p, s.out * way, [(y0, 0), (y0, -long), (y1, -long), (y1, 0)], [under, under, over, over])
+                # The shade is asked for well clear of the rods, or each end of a strip would lie in that of its neighbours, like a chessboard. They
+                # are a little darker where they go behind a stake.
+                near, off = (1.10, 0.74) if e * way > 0 else (0.74, 1.10)
+                k.oak.face(p, s.out * way, [(4.2 * y0, 0), (4.2 * y0, -long), (4.2 * y1, -long), (4.2 * y1, 0)], [under, under, over, over], tones=[near * 0.94, off * 0.94, off, near], probes=[q + s.out * way * 0.25 for q in p])
 
 
 def rails(k, foot, line, high, r, tone, inside):
@@ -408,7 +412,7 @@ def thatch(k, a, b, c, d, r, tone=1.0, thick=0.27):
             n = np.cross(p[1] - p[0], p[3] - p[0])
             out = up * 1.0 + (-y * 1.4 if j < 2 else -y * 0.6 if j == 2 else 0)
             moss = float(noise([p[0] / 1.5], 64)[0]) > 0.30 and j > 2
-            k.oak.brush, k.oak.shift = THATCH * tone * (vec(0.62, 0.95, 0.55) if moss else 1.0), shift
+            k.oak.brush, k.oak.shift = THATCH * tone * (vec(0.70, 0.86, 0.60) if moss else 1.0), shift
             k.oak.face(p, n if n @ out > 0 else -n, [((e - a) @ x, -((e - a) @ y)) for e in p], tones=[tones[e] for e in q])
     k.tint(k.oak, THATCH * tone * 0.30, 0.05)
     k.oak.quad(a + y * 0.10, b + y * 0.10, c, d, normal=-up)
@@ -560,14 +564,15 @@ def screen(k, foot, s, u, top, r, tone, kind):
         for i, (a, b) in enumerate(zip(us, us[1:])):
             for t in (a, b) if i == n - 1 else (a,):
                 k.pole(s.at(t, ground(t) - 0.1, 0), s.at(t, top(t), 0), 0.028, BRUSH * 1.8, n=4, ends=False)
-            rows = round((min(top(a), top(b)) - ground(a)) / 0.12)
+            rows = round((min(top(a), top(b)) - ground(a)) / 0.13)
             for j in range(rows):
-                e = 0.034 * (1 if (i + j) % 2 else -1)
-                k.tint(k.oak, BRUSH * r.choice([1.6, 2.0, 2.4]), 0.08)
+                e = 0.028 * (1 if (i + j) % 2 else -1)
+                k.tint(k.oak, BRUSH * r.choice([1.8, 2.0, 2.2]), 0.08)
                 for way in (1, -1):
-                    ya, yb = 0.03 + j * 0.12, 0.03 + (j + 1) * 0.12
+                    ya, yb = 0.03 + j * 0.13, 0.03 + (j + 1) * 0.13
+                    near, off = (1.10, 0.74) if e * way > 0 else (0.74, 1.10)
                     p = [s.at(a, ground(a) + ya, e + way * 0.01), s.at(b, ground(b) + ya, -e + way * 0.01), s.at(b, ground(b) + yb, -e + way * 0.02), s.at(a, ground(a) + yb, e + way * 0.02)]
-                    k.oak.face(p, s.out * way, [(ya, 0), (ya, a - b), (yb, a - b), (yb, 0)], tones=[0.7, 0.7, 1.1, 1.1])
+                    k.oak.face(p, s.out * way, [(4.2 * ya, 0), (4.2 * ya, a - b), (4.2 * yb, a - b), (4.2 * yb, 0)], tones=[near * 0.94, off * 0.94, off, near], probes=[q + s.out * way * 0.25 for q in p])
         return
     a, mid = u[0], (u[0] + u[1]) / 2
     while a < u[1] - 0.02:
@@ -672,27 +677,34 @@ def faggot(k, a, b, size, r, tone=1.0, bare=True, top=True):
     base = BRUSH * tone * r.choice([0.75, 0.95, 1.2, 1.5])
     x = unit(np.cross(axis, UP))
     y = np.cross(x, axis)
+    # The grain of the bark is drawn narrow, so that it looks like many rods and not like one log.
+    first = len(k.oak.uv)
+    if top or bare:
+        k.pole(a, b, size, base, n=6, thin=0.96 if top else 1.0, spread=0.1, ends=False)
+    for i in range(first, len(k.oak.uv)):
+        k.oak.uv[i] = k.oak.uv[i] * (4.0, 1.0)
     if top:
-        k.pole(a, b, size, base, n=6, thin=0.96, spread=0.1)
         c = a + (b - a) * 0.72
         k.pole(c - axis * 0.018, c + axis * 0.018, size * 1.05, SPLIT * 0.55, n=6, thin=1.0, ends=False)
-    else:
-        if bare:
-            k.pole(a, b, size, base, n=6, thin=1.0, spread=0.1, ends=False)
-        k.tint(k.oak, base * 0.8, 0.1)
-        ring = [(cos(pi * i / 3), sin(pi * i / 3)) for i in range(6)]
-        # The other end is seen only where one comes round the pile.
-        for e, way in ((b, axis), (a, -axis))[: 2 if bare else 1]:
-            k.oak.face([e + (x * c + y * s) * size for c, s in ring], way, [(c * size, s * size) for c, s in ring])
-    twigs = 5 if top else 4
-    for i in range(twigs):
-        w = 2 * pi * i / twigs + r.uniform(-0.3, 0.3)
-        out = x * cos(w) + y * sin(w)
-        p, side = b + out * size * r.uniform(0.35, 0.95), np.cross(axis, out) * 0.020
-        tip = p + axis * r.uniform(0.10, 0.26) + out * r.uniform(0.0, 0.07)
-        k.tint(k.oak, base * r.uniform(0.8, 1.6), 0.1)
-        for way in (1, -1):
-            k.oak.face([p - side, p + side, tip], out * way, [(0, 0), (0.04, 0), (0.02, -0.2)])
+    # At its end one looks in between the twigs, where it is dark, and sees their pale cuts, none as far out as the next.
+    for e, way in ((b, axis), (a, -axis))[: 2 if bare or top else 1]:
+        k.oak.brush, k.oak.shift = base * r.uniform(0.18, 0.28), np.zeros(2)
+        ring = r.uniform(0.84, 1.06, 6)
+        k.oak.face([e - way * 0.04 + (x * cos(pi * i / 3 + 0.3) + y * sin(pi * i / 3 + 0.3)) * size * f for i, f in enumerate(ring)], way, [(0, 0)] * 6)
+    for i in range(10):
+        w, far_, z = 2.4 * i + r.uniform(-0.4, 0.4), size * ((i + 0.4) / 10) ** 0.5 * r.uniform(0.84, 0.98), r.uniform(0.019, 0.035)
+        p = b + (x * cos(w) + y * sin(w)) * far_ + axis * r.uniform(-0.03, 0.10)
+        k.oak.brush = SPLIT * r.uniform(0.38, 0.95) * tone
+        t0 = r.uniform(0, 2)
+        k.oak.face([p + (x * cos(t0 + t) + y * sin(t0 + t)) * z for t in (0.0, 2.1, 4.2)], axis, [(0, 0), (0.004, 0), (0, 0.004)], probes=[p + axis * 0.15] * 3)
+    if top or bare:
+        # It spreads at the end like a broom.
+        for i in range(7):
+            w, half = 2 * pi * (i + r.uniform(-0.2, 0.2)) / 7, pi / 7 * 0.90
+            ring = [b - axis * 0.13 + (x * cos(w + t) + y * sin(w + t)) * size * 0.99 for t in (-half, half)]
+            tip = b + axis * r.uniform(0.0, 0.24) + (x * cos(w) + y * sin(w)) * size * r.uniform(1.0, 1.45)
+            k.oak.brush, k.oak.shift = base * r.uniform(0.65, 1.9), r.uniform(0, 1, 2)
+            k.oak.face([*ring, tip], x * cos(w) + y * sin(w), [(0, 0), (0.3, 0), (0.15, -0.4)], probes=[tip + (x * cos(w) + y * sin(w)) * 0.1 + axis * 0.1] * 3)
 
 
 def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
@@ -1043,7 +1055,8 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
 
 # A buttress of each time that the wall was mended: the old one of large stones, the one after the Great Rains of dressed
 # ones, and the one after the Hammering of whatever there was.
-MENDED = dict(old=(STONE * vec(0.92, 0.90, 0.86), 1.0), rains=(STONE * vec(1.22, 1.16, 1.04), 0.8), hammering=(STONE * vec(0.86, 0.78, 0.70), 1.25))
+# They are lighter than the picture of the fieldstone, which is nearly black between its stones: beside pale corners it looks like a hole.
+MENDED = dict(old=(STONE * vec(1.50, 1.44, 1.34), 1.0), rains=(STONE * vec(1.85, 1.75, 1.56), 0.8), hammering=(STONE * vec(1.40, 1.27, 1.14), 1.25))
 
 
 def buttress(k, foot, u, r, out=2.0, wide=2.2, high=8.4, time="old"):
@@ -1065,8 +1078,8 @@ def buttress(k, foot, u, r, out=2.0, wide=2.2, high=8.4, time="old"):
             faces += [([(e * wa, ya, 0.0), (e * wa, ya, da), (e * wb, yb, db), (e * wb, yb, 0.0)], s.way(e, 0, 0), 2) for e in (-1, 1)]
             for ring, way, flat in faces:
                 p = [s.at(u + x, y, d) for x, y, d in ring]
-                k.stone.brush, k.stone.shift = base * (0.80 if foot.afar else 1.0), np.array((u * 0.37 % 1, i * 0.3))
-                k.stone.face(p, way, [(q[flat] * rough, -q[1] * rough) for q in ring], tones=None if foot.afar else list(soiled(stains(np.array(p), b + 0.4, g, 21))))
+                k.stone.brush, k.stone.shift = base * (0.86 if foot.afar else 1.0), np.array((u * 0.37 % 1, i * 0.3))
+                k.stone.face(p, way, [(q[flat] * rough, -q[1] * rough) for q in ring], tones=None if foot.afar else list(0.5 + 0.5 * soiled(stains(np.array(p), b + 0.4, g, 21))))
         # Its head, that throws off the rain onto the next step or away from the wall.
         deep, back = d1 + 0.07, (stages[1][2] - 0.02 if i == 0 else 0.0)
         up = (deep - back) * 1.35
@@ -1167,8 +1180,10 @@ def line(k, foot, house, post, r, high=4.3, hung="wash", tall=4.6, seed=3, tone=
                 for way in (1, -1):
                     c = [(ix / m, iy / rows), ((ix + 1) / m, iy / rows), ((ix + 1) / m, (iy + 1) / rows), (ix / m, (iy + 1) / rows)]
                     k.cloth.brush, k.cloth.shift = dye / CANVAS, np.zeros(2)
+                    # The picture of canvas is of coarse stuff with seams: here it is half as large, and goes to and fro between two of them.
+                    weave = lambda e: (e[0] * wide * 1.8, 2.0 * (0.39, 0.82)[round(e[1] * rows) % 2])
                     for tri in (c[:3], [c[0], *c[2:]]):
-                        k.cloth.face([spot(narrow(*e), e[1], way) for e in tri], s.out * way, [(e[0] * wide, -e[1] * down) for e in tri], tones=[0.90 + 0.12 * sin(2.4 * m * e[0] + phase) * (0 if foot.afar else 1) for e in tri])
+                        k.cloth.face([spot(narrow(*e), e[1], way) for e in tri], s.out * way, [weave(e) for e in tri], tones=[0.90 + 0.12 * sin(2.4 * m * e[0] + phase) * (0 if foot.afar else 1) for e in tri])
 
 
 # What grows there.
@@ -1229,7 +1244,7 @@ def crop(k, foot, s, u, d, what, r):
             p, size, turn = ground(mid + r.uniform(-0.05, 0.05), b), r.uniform(0.8, 1.15), r.uniform(0, 6)
             if tall:
                 k.pole(p - UP * 0.05, p + UP * tall * size, 0.02, vec(0.13, 0.12, 0.075) / PLASTER, k.plaster, n=4, ends=False)
-            tone = CABBAGE * (vec(1, 1, 1) if tall == 0 else vec(0.72, 0.85, 0.70)) * r.uniform(0.85, 1.2)
+            tone = CABBAGE * (vec(1, 1, 1) if tall == 0 else vec(0.76, 0.82, 0.68)) * r.uniform(0.85, 1.2)
             for i in range(7 if tall == 0 else 9):
                 w = turn + i * 2.4
                 out = vec(cos(w), 0, sin(w))
