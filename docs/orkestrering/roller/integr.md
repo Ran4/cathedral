@@ -24,7 +24,7 @@ Ingen del av staden. Jag är den enda som slår ihop ägarnas grenar till ett by
 | **develop** | `develop` | `afde54b5` | bygge 52 och ElevenLabs-rösterna. Provspelet är releasen av `85b592e7`, samma spel |
 | **53** | `vertical/t0-53-till-develop-3` | `c2e07412` | stadsportarna, rågen, diset, ärenden. Svit grön (3 666), `prova.sh` grön, bild har sagt ja. **Väntar bara på fartmätningen** i natt |
 | **54** | `vertical/t0-bygge-54` | `59a8464e` | allt planerat är inne utom det i avsnitt 3. Senaste körningen: 3 641 gröna. **Tre prov är väntat röda tills nya gångvägar är bakade:** `the_cut_collides_exactly_the_riser_and_the_bollards`, `everybody_walks_round_what_stands_here` och `what_stands_on_the_street_is_in_nobodys_way`, och det långsamma `no_walkable_cell_is_solid`. Allt annat rött är ett fel. Stadsmuren är grön, gators väggar byggs nu |
-| **55** | finns inte än | | skapas från 54 när 54 är grön |
+| **55** | `claude/project-thread-lpwqsx` | `0dc20ab1` | skapat från `3e8892b` (54). Murens fot på 32 platser, tolv fronter mitt emot med sina tak, folk vid bodarna i The Cut, gatan innanför västra muren, ljusare dis, nya gångvägar och gatubilder. 3 924 mesh-entiteter, 3 228 386 trianglar från Wickmarket (tak 3 230 000). Riktade prov gröna till `b78eae26`, hela sviten körs. Kvar: natprov, nattens bilder (`scripts/bild/indata/korningar-55.tsv`), `prova.sh` och fartmätning |
 | Mina skript | `vertical/t0-overlamning-integr` | `408afbf5` | ovanpå develop, rör inget i spelet |
 
 Inget är oincheckat hos mig.
