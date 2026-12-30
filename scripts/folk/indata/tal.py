@@ -1,5 +1,7 @@
-"""Talen som en bakning ändrar i proven.  tal54.py [FÖRE]   (FÖRE = mapp med de gamla näten, facit: 988, 931, (7091, 26), 1313 …)
-Skrivet 2026-12-30 utan att köras. Stämmer inte "förr" med facit är räkningen fel, inte proven."""
+"""Talen som en bakning ändrar i proven: före -> efter.  tal.py [FÖRE]
+
+Talet "före" ska vara det som står i provet i dag. Är det inte det räknar det här skriptet fel, och inte provet. Efter bygge
+54 är de 988, 931, (6830, 24) och 1312. Nycklarna nedan heter efter talen i bygge 53."""
 from vag import ROT, HAR, ARB
 import json, math, re, sys
 import numpy as np

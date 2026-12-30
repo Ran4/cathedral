@@ -43,7 +43,8 @@ def level_city():
     streets = level.Surface(grid, main)
     streets.ways = []
     level.log(f"ground that has been opened, and is not made use of: {(main & ~stood_on).sum()} cells")
-    outside = level.build_walkable(plan, grid, footprints=level.collision_footprints() + level.whole_houses(plan))
+    solid = level.collision_footprints() + level.not_exported(False) + level.whole_houses(plan)
+    outside = level.build_walkable(plan, grid, footprints=solid)
     outside = level.Surface(grid, door_props.largest(outside & main))
     graph = terraces.lay_shut(doc, streets, outside)
     terraces.see_rooms(graph)

@@ -44,7 +44,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import door_props  # noqa: E402
 from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build_walkable,  # noqa: E402
-                             collision_footprints, only_opened, stands_of)
+                             collision_footprints, not_exported, only_opened, stands_of)
 from bake_resident_places import (STANDING_COLLISION_CLEARANCE, bake_resident_places,  # noqa: E402
                                   segment_exact, without_people)
 from bake_route_clearance import corridor  # noqa: E402
@@ -141,11 +141,7 @@ def footprints(plan):
                 made[k] = [(px + dx, pz + dz) for px, pz in ring]
                 break
     # Only this city has a lane under the Cut, with what people have put out there.
-    for line in (ROOT / "assets/places/cut_to_shambles.tsv").read_text().splitlines():
-        word, _, _, _, _, *ring = line.split("\t")
-        if word == "thing":
-            made.append([(float(x), float(z)) for x, z in zip(ring[::2], ring[1::2])])
-    return made
+    return made + not_exported(True)
 
 
 # --------------------------------------------------------------------------- #

@@ -153,7 +153,9 @@ After step 1, `uv run --script scripts/shut_streets.py` leads people round it in
 the same with `--check` says whether it would make the same again. It lays again only the links
 that are shut, from the last node before the thing to the first after it. Every other link and
 number stays, so that people go where they went. After a full bake one of them can find a door by
-another street: thirteen tests failed that way once. Then steps 3 and 4 and 11. It stops if a door
+another street: thirteen tests failed that way once. Then steps 3 and 4 and 11.
+`scripts/folk/baka.sh` does it with all the checks. What the places in `assets/places` call a `thing` and
+the export has not, such as the crown of a tree over the heads of people, is gone round as well. It stops if a door
 or a place is shut, and then a full bake has to find another. New ground is not made use of, and
 `--check` of the full bakes says that they differ.
 
