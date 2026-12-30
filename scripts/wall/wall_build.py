@@ -13,7 +13,9 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE)]
 sys.dont_write_bytecode = True
 
-import wall_parts as w  # noqa: E402
+import wall_parts as w  # noqa: E402  (it knows the way to scripts/gates)
+import afar  # noqa: E402
+import gatehouse  # noqa: E402
 import wall_plan  # noqa: E402
 import wall_traits  # noqa: E402
 from wall_parts import CUT, OAK, WALL, Side, parts, soiled, stains, vec  # noqa: E402
@@ -201,6 +203,63 @@ def packed(a):
     first = np.arange(len(uv))
     first[i.reshape(-1)] = np.repeat(i[:, 0], 3)
     a["uv"] = uv - 8 * np.round(uv[first] / 8)
+
+
+class Postern:
+    """The tower beside the Reed Postern is a house of the plan. The city hangs its windows and its door and lays its roof, and it has
+    the stone of the wall that it stands in and nothing of its own. Its heights are over its floor."""
+
+    name, house, eave = "postern 01", "gate_reed_1", 17.0
+    ring = [vec(x, 0, z) for x, z in gatehouse.HOUSES[house]["polygon"]]
+    middle = sum(ring)[[0, 2]] / 4
+    # A gate without a passage, to ask for the windows by.
+    holes = gatehouse.openings(parts.Gate(name="reed", middle=(0.0, 0.0), turn=0.0, half=0.0, towers=(house,), tower_eave=eave))[house]
+    seed = 6980
+
+    def sides(self):
+        for e, row in enumerate(self.holes):
+            a, b = self.ring[e], self.ring[(e + 1) % 4]
+            out = np.cross(b - a, w.UP)
+            out = out if out @ (a - sum(self.ring) / 4) > 0 else -out
+            yield e, Side(a, b - a, out), float(np.linalg.norm(b - a)), row, parts.gable([p[[0, 2]] for p in self.ring], e)
+
+    @staticmethod
+    def base(u, y):
+        return wall_traits.silt(lambda *_: WALL * vec(*w.TONES[4]))(u, y)
+
+
+def postern(t):
+    k, top = parts.Works(t.seed), t.eave
+    for e, s, long, row, rise in t.sides():
+        holes, seed = [(u - wide / 2, u + wide / 2, y - high / 2, y + high / 2) for u, y, wide, high, _ in row], t.seed + 1 + e
+        w.coursed(k, s, (0, long), (-0.05, top), t.base, holes, 2.0, seed, top, 0.0, new=w.mended(20 + e, True), seams=seed)
+        for u, y, wide, high, kind in row:
+            # Dressed stones on both sides, as at the gates.
+            for way in (-1, 1):
+                k.tint(k.cut, CUT * 0.86, 0.10)
+                x, low = sorted((u + way * wide / 2, u + way * (wide / 2 + (0.26 if kind == "door" else 0.19)))), max(y - high / 2, 0.0)
+                k.cut.quad(s.at(x[0], low, 0.02), s.at(x[1], low, 0.02), s.at(x[1], y + high / 2, 0.02), s.at(x[0], y + high / 2, 0.02), normal=s.out)
+        w.ledge(k, s, (0, long), top - 0.52, 0.30, 0.24, CUT * 0.92, 4.0)
+        w.corbels(k, s, (0, long), top - 0.94, 0.42, 0.20, CUT * 0.84, 1.7)
+        w.quoins(k, t.ring[e], (t.ring[e - 1] - t.ring[e], s.along), (0.0, top - 0.94), base=CUT * 0.76)
+        if rise:
+            w.coursed(k, s, (0, long), (top - 0.22, top + rise), t.base, step=2.4, seed=seed + 5, top=top + rise + 0.5, high=lambda u, long=long, rise=rise: top + rise * (1 - abs(2 * u / long - 1)), d=0.02)
+    return k
+
+
+def far_postern(t):
+    k, top = parts.Works(1), t.eave
+    for e, s, long, row, rise in t.sides():
+        afar.holed(k, s, long, (-0.05, 2.0, 14.0, top), [o[:4] for o in row], lambda y: (k.wall, t.base(0, y) * 0.96), t.seed + 1 + e, top)
+        k.plain(k.cut, s.frame(), (0, long), (top - 0.8, top - 0.22), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
+        if rise:
+            q = [(0, top - 0.2), (long, top - 0.2), (long / 2, top + rise)]
+            k.wall.brush, k.wall.shift = t.base(0, top) * 0.96, np.zeros(2)
+            k.wall.face([s.at(*p, 0.02) for p in q], s.out, [(u, -y) for u, y in q], tones=[0.95, 0.95, 0.75])
+        for x in ((0, 0.7), (long - 0.7, long)):
+            k.cut.brush, k.cut.shift = CUT * 0.76, np.zeros(2)
+            k.cut.quad(*(s.at(u, y, 0.02) for u, y in ((x[0], 0.0), (x[1], 0.0), (x[1], top - 0.8), (x[0], top - 0.8))), normal=s.out)
+    return k
 
 
 def made(k):

@@ -1,5 +1,5 @@
 use super::*;
-use crate::city::{coswald::tests::cities, plan, wall_ground::Rect};
+use crate::city::{coswald::tests::cities, gates::works::tests::pierced, plan, wall_ground::Rect};
 use std::{collections::BTreeSet, f32::consts::SQRT_2};
 
 fn faces(part: &Hall, afar: bool) -> usize {
@@ -68,7 +68,7 @@ fn every_bay_and_every_tower_has_its_stone() {
         }
         let towers = parts.iter().filter_map(|(of, _)| match of {
             Of::Tower(number) => Some(*number),
-            Of::Side(_) => None,
+            Of::Side(_) | Of::Postern => None,
         });
         let own: BTreeSet<_> = towers.collect();
         assert!(own.iter().eq(line.towers.keys()), "{which:?}: {own:?}");
@@ -139,6 +139,28 @@ fn the_wall_is_shut_where_it_stops_at_a_gate() {
         }
     }
     assert!((6..=12).contains(&seen), "{seen}");
+}
+
+/// It is a house, and stands where the plan has it: on its floor, open where the city hangs its windows.
+#[test]
+fn the_tower_at_the_postern_has_the_stone_of_the_wall_and_the_windows_of_the_city() {
+    assert!(carves(POSTERN) && !carves("gate_wool_1"));
+    let city = plan::load();
+    let house = city.buildings.iter().find(|house| house.id == POSTERN);
+    let house = house.unwrap();
+    let parts = parts(true);
+    let (_, part) = parts.iter().find(|(of, _)| *of == Of::Postern).unwrap();
+    for (which, view, _) in &cities() {
+        let line = line(&city, view.as_ref());
+        let floor = view.as_ref().map_or(0.0, |view| view.town_lift(POSTERN));
+        assert_eq!(line.at(Of::Postern, part.place), floor);
+        for afar in [false, true] {
+            let walls: Vec<_> = triangles(part, afar).collect();
+            let name = format!("{which:?}, afar: {afar}");
+            let seen = pierced(&walls, house, view.as_ref(), &name, false);
+            assert!((45..=65).contains(&seen), "{seen}");
+        }
+    }
 }
 
 fn covers(&[a, b, c]: &[Vec2; 3], at: Vec2) -> bool {
@@ -221,13 +243,19 @@ fn from_afar_it_is_the_same_wall_in_few_faces() {
                 [low.min(at), high.max(at)]
             })
         });
-        let most = if matches!(of, Of::Side(_)) { 400 } else { 130 };
+        let most = match of {
+            Of::Side(_) => 400,
+            Of::Tower(_) => 130,
+            Of::Postern => 500,
+        };
         assert!(faces(part, true) <= most, "{}", part.house);
         assert!(faces(part, false) < 12_000, "{}", part.house);
         near += faces(part, false);
         plain += faces(part, true);
         // It goes into the ground also where that falls away, and is as high and as broad in both forms.
-        assert!(fine[0].y < -1.1 && simple[0].y < -1.1, "{}", part.house);
+        // Under the postern the ground is level.
+        let deep = if *of == Of::Postern { -0.03 } else { -1.1 };
+        assert!(fine[0].y < deep && simple[0].y < deep, "{}", part.house);
         for (a, b) in [(fine[0], simple[0]), (fine[1], simple[1])] {
             let apart = (a - b).abs();
             assert!(apart.max_element() < 0.7, "{}: {apart}", part.house);

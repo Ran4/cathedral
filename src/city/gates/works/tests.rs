@@ -408,6 +408,61 @@ fn openings(house: &Building, view: Option<&View>) -> Vec<Vec<FacadeOpening>> {
     openings
 }
 
+/// Whether the walls of this house of the plan have a hole where the city hangs a window or a door, and are whole
+/// everywhere else. They are as they stand in the plan, over the floor of the house. This many are open.
+pub(in crate::city) fn pierced(
+    walls: &[[Vec3; 3]],
+    tower: &Building,
+    view: Option<&View>,
+    name: &str,
+    wicket: bool,
+) -> usize {
+    let mut seen = 0;
+    let ring: Vec<Vec2> = tower.polygon.iter().map(|&at| Vec2::from(at)).collect();
+    let inside = ring.iter().sum::<Vec2>() / ring.len() as f32;
+    for (edge, row) in openings(tower, view).iter().enumerate() {
+        let [a, b] = [ring[edge], ring[(edge + 1) % ring.len()]];
+        let (along, long) = (b - a).normalize_and_length();
+        let out = (a - inside).reject_from_normalized(along).normalize();
+        // Those in the plane of this side, as they lie along it and up.
+        let own = walls
+            .iter()
+            .filter(|face| face.iter().all(|at| (at.xz() - a).dot(out).abs() < 0.015));
+        let own: Vec<_> = own
+            .map(|face| face.map(|at| Vec2::new((at.xz() - a).dot(along), at.y)))
+            .collect();
+        let at = |u: f32, y: f32| covered(&own, Vec2::new(u, y));
+        let name = format!("{name}, {} side {edge}", tower.id);
+        for hole in row {
+            let [u, y] = [hole.along, hole.center_y];
+            let [w, h] = [hole.width, hole.height].map(|size| size * 0.5 - 0.03);
+            for (x, up) in [(0.0, 0.0), (w, h), (-w, h), (w, -h), (-w, -h)] {
+                assert!(
+                    !at(u + x, y + up),
+                    "{name}: stone in the window at {u}, {y}"
+                );
+            }
+            seen += 1;
+        }
+        let (whose, side, middle, half) = WICKET;
+        let wicket = wicket && tower.id == whose && edge == side;
+        assert!(!wicket || !at(middle, 1.0), "the wicket is walled up");
+        // The slits at the top are the only other holes.
+        for i in 1..(long * 2.0) as usize {
+            for j in 1..30 {
+                let [u, y] = [i, j].map(|k| k as f32 * 0.5 - 0.13);
+                let open = row.iter().any(|hole| {
+                    (hole.along - u).abs() < hole.width * 0.5 + 0.02
+                        && (hole.center_y - y).abs() < hole.height * 0.5 + 0.02
+                });
+                let open = open || wicket && (u - middle).abs() < half + 0.02 && y < 2.12;
+                assert!(open || at(u, y), "{name}: no wall at {u}, {y}");
+            }
+        }
+    }
+    seen
+}
+
 /// The city hangs its windows and doors in holes that `scripts/gates` left by the same rule, and
 /// everywhere else there is stone.
 /// The panes hang behind the wall, and one sees them from four hundred metres off, so the plain form has the holes too.
@@ -435,50 +490,9 @@ fn the_towers_have_a_hole_for_every_window_and_no_other() {
             let mut seen = 0;
             for tower in towers {
                 assert!(carves(&tower.id));
-                let ring: Vec<Vec2> = tower.polygon.iter().map(|&at| Vec2::from(at)).collect();
-                let inside = ring.iter().sum::<Vec2>() / ring.len() as f32;
-                for (edge, row) in openings(tower, view.as_ref()).iter().enumerate() {
-                    let [a, b] = [ring[edge], ring[(edge + 1) % ring.len()]];
-                    let (along, long) = (b - a).normalize_and_length();
-                    let out = (a - inside).reject_from_normalized(along).normalize();
-                    // Those in the plane of this side, as they lie along it and up.
-                    let own = walls
-                        .iter()
-                        .filter(|face| face.iter().all(|at| (at.xz() - a).dot(out).abs() < 0.015));
-                    let own: Vec<_> = own
-                        .map(|face| face.map(|at| Vec2::new((at.xz() - a).dot(along), at.y)))
-                        .collect();
-                    let at = |u: f32, y: f32| covered(&own, Vec2::new(u, y));
-                    let name = format!("{city:?} {} side {edge}, afar: {afar}", tower.id);
-                    for hole in row {
-                        let [u, y] = [hole.along, hole.center_y];
-                        let [w, h] = [hole.width, hole.height].map(|size| size * 0.5 - 0.03);
-                        for (x, up) in [(0.0, 0.0), (w, h), (-w, h), (w, -h), (-w, -h)] {
-                            assert!(
-                                !at(u + x, y + up),
-                                "{name}: stone in the window at {u}, {y}"
-                            );
-                        }
-                        seen += 1;
-                    }
-                    let (whose, side, middle, half) = WICKET;
-                    let wicket = tower.id == whose && edge == side;
-                    let through = afar || !at(middle, 1.0);
-                    assert!(!wicket || through, "the wicket is walled up");
-                    // The slits at the top are the only other holes.
-                    for i in 1..(long * 2.0) as usize {
-                        for j in 1..30 {
-                            let [u, y] = [i, j].map(|k| k as f32 * 0.5 - 0.13);
-                            let open = row.iter().any(|hole| {
-                                (hole.along - u).abs() < hole.width * 0.5 + 0.02
-                                    && (hole.center_y - y).abs() < hole.height * 0.5 + 0.02
-                            });
-                            let open =
-                                open || wicket && (u - middle).abs() < half + 0.02 && y < 2.12;
-                            assert!(open || at(u, y), "{name}: no wall at {u}, {y}");
-                        }
-                    }
-                }
+                let name = format!("{city:?}, afar: {afar}");
+                // From afar nobody sees that it is open.
+                seen += pierced(&walls, tower, view.as_ref(), &name, !afar);
             }
             // One or two doors, and up to sixteen windows on each of eight sides.
             println!("{city:?}: {seen} windows and doors at the {}", site.title);

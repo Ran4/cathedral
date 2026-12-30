@@ -55,6 +55,8 @@ if __name__ == "__main__":
     start = time.time()
     all_ = [(p, build.made(build.near(p)), build.made(build.far(p)), [walk(p)]) for p in plan.pieces()]
     all_ += [(t, build.made(build.tower(t)), build.made(build.far_tower(t)), [eaves(t)]) for t in build.TOWERS]
+    t = build.Postern()
+    all_.append((t, build.made(build.postern(t)), build.made(build.far_postern(t)), []))
     print("built", round(time.time() - start), "s", flush=True)
     boxes = []
     for _, near, _, over in all_:

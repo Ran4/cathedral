@@ -7,7 +7,7 @@
 //! hanging their windows and doors, and lights them.
 
 #[cfg(test)]
-mod tests;
+pub(in crate::city) mod tests;
 
 use super::{GateKind, GateLeaf, RiverGateBar, trial::RiverSocket};
 use crate::city::{

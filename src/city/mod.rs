@@ -1595,8 +1595,9 @@ fn build_buildings(
         let at_marens = maren::carves(&building.id);
         // The cloth halls are `drapers`'s own, but for their doors.
         let is_hall = drapers::carves(&building.id);
-        // The walls of the towers of a gate are `gates`'s, but not their windows and roofs.
-        let is_gate = gates::works::carves(&building.id);
+        // The walls of the towers of a gate are `gates`'s, but not their windows and roofs. The one
+        // at the postern has the stone of the wall.
+        let is_gate = gates::works::carves(&building.id) || wall_stone::carves(&building.id);
         if is_sluice || is_tower || at_marens || is_hall {
             sluice::keep_door(&mut openings);
         } else if !carved {

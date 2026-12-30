@@ -38,12 +38,22 @@ pub(super) fn old() -> bool {
     *OLD.get_or_init(|| std::env::var_os("CATHEDRAL_OLD_WALL").is_some())
 }
 
-/// What a part of the file is: a few bays of one side of the wall, by the number of that side in the plan, or a
-/// tower by its number.
+/// What a part of the file is: a few bays of one side of the wall, by the number of that side in the plan, a tower
+/// by its number, or the tower beside the Reed Postern.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Of {
     Side(u32),
     Tower(u32),
+    Postern,
+}
+
+/// The tower beside the Reed Postern. It is a house of the plan: the city hangs its windows and its door in the holes
+/// of this stone, and lays its roof.
+const POSTERN: &str = "gate_reed_1";
+
+/// Whether the walls of this house are drawn here.
+pub(super) fn carves(house: &str) -> bool {
+    !old() && house == POSTERN
 }
 
 fn parts(meshes: bool) -> Vec<(Of, Hall)> {
@@ -57,6 +67,7 @@ fn parts(meshes: bool) -> Vec<(Of, Hall)> {
             let of = match (kind, number) {
                 (Some("wall"), Some(side)) => Of::Side(side),
                 (Some("tower"), Some(number)) => Of::Tower(number),
+                (Some("postern"), Some(1)) => Of::Postern,
                 _ => panic!("no part of the wall is called {}", part.house),
             };
             (of, part)
@@ -73,6 +84,8 @@ struct Line {
     /// By the side in the plan: both ends of each bay.
     bays: BTreeMap<u32, Vec<[(Vec2, f32); 2]>>,
     towers: BTreeMap<u32, f32>,
+    /// The floor of the tower beside the postern.
+    postern: f32,
 }
 
 impl Line {
@@ -117,6 +130,7 @@ impl Line {
         match of {
             Of::Side(side) => self.along(side, place),
             Of::Tower(number) => self.towers.get(&number).copied().unwrap_or(0.0),
+            Of::Postern => self.postern,
         }
     }
 }
@@ -126,7 +140,10 @@ fn line(plan: &CityPlan, trial: Option<&View>) -> Line {
         return Line::default();
     };
     let ring = stand::ring(plan, &|at| view.ground(at), &|id| view.town_lift(id));
-    Line::of(&ring.unwrap_or_else(|fault| panic!("{fault}")).masonry)
+    Line {
+        postern: view.town_lift(POSTERN),
+        ..Line::of(&ring.unwrap_or_else(|fault| panic!("{fault}")).masonry)
+    }
 }
 
 pub(super) fn spawn(
@@ -145,7 +162,7 @@ pub(super) fn spawn(
     for (of, part) in parts(true) {
         let reach = match of {
             Of::Side(_) => REACH_M,
-            Of::Tower(_) => 0.0,
+            Of::Tower(_) | Of::Postern => 0.0,
         };
         let [near, afar] = near_and_far(NEAR_M + reach, f32::INFINITY);
         let [small, _] = near_and_far(SMALL_M + reach, SMALL_M + reach);
@@ -201,6 +218,11 @@ pub(super) fn spawn(
 
 /// The stone of a tower that one sees close by is the tower, as its box was.
 fn named(of: Of, part: &str, kind: &str, title: &str, far: bool) -> String {
+    let part = if of == Of::Postern {
+        "Reed Postern tower"
+    } else {
+        part
+    };
     match of {
         Of::Tower(number) if !far && kind == "wall" => format!("Wall tower {number:02}"),
         _ if far => format!("The far {part}, {title}"),
