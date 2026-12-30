@@ -33,6 +33,7 @@ run() {
     echo "--- $*" | sed "s#$FOLK_ARBETE#target/folk#g"
     uv run --quiet --no-project --with numpy --with scipy --with pillow python -B "$@" || { echo "FAILED: $1"; same=1; }
 }
+run gardar.py  # Too near by some centimetres? Then "gardar.py --flytta", shut_streets.py, and this again.
 run kolla.py
 run omvagar.py "$FORE" "$EFTER"
 run omvagar.py "$FORE/terraces" "$EFTER/terraces"

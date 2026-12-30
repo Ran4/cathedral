@@ -203,6 +203,25 @@ def collision_footprints():
     return json.loads(COLLISION_PATH.read_text())["footprints"]
 
 
+def not_exported(terraced):
+    """What the places say stands in the streets and yards and the export has not: the crown of a tree
+    over the heads of people, and what only the terraced city has. The tests of the places let nobody
+    walk there, so people go round it. "thing" in assets/places, with the cities of each as a number."""
+    known = {tuple(sorted((round(x, 1), round(z, 1)) for x, z in ring)) for ring in collision_footprints()}
+    rings = []
+    for table in sorted((ROOT / "assets/places").glob("*.tsv")):
+        for row in table.read_text().splitlines():
+            word, *told = row.split("\t")
+            if word != "thing" or not int(told[1]) & (2 if terraced else 1):
+                continue
+            ring = [(float(x), float(z)) for x, z in zip(told[4::2], told[5::2])]
+            near = {tuple(sorted((round(x + dx, 1), round(z + dz, 1)) for x, z in ring))
+                    for dx in (-0.02, 0, 0.02) for dz in (-0.02, 0, 0.02)}
+            if not near & known:
+                rings.append(ring)
+    return rings
+
+
 def whole_houses(plan):
     """The plan of every house that stands on the ground, in the numbers of the export."""
     solid = (b for b in plan["buildings"] if b["id"] not in SKIP_DOOR_IDS and b.get("use") != "bridge")
@@ -221,7 +240,7 @@ def build_walkable(plan, grid, *, nave=False, footprints=None):
     an overhead structure's collider starts above head height, so it is absent
     from the export and the covered way beneath it stays open."""
     if footprints is None:
-        footprints = collision_footprints()
+        footprints = collision_footprints() + not_exported(False)
 
     img = Image.new("L", (grid.w, grid.h), 0)
     draw = ImageDraw.Draw(img)
@@ -822,7 +841,7 @@ def bake():
     # The roads of the plan keep out of the houses, also where one has a room that is open: a road
     # drawn across Saint Maren's would go in at the gate of its yard, and out again. What leads
     # through a house is in `WAYS`.
-    streets = build_walkable(plan, grid, footprints=collision_footprints() + whole_houses(plan))
+    streets = build_walkable(plan, grid, footprints=collision_footprints() + not_exported(False) + whole_houses(plan))
     streets = door_props.largest(streets & main)
     graph = build_graph(plan, Surface(grid, streets))
     graph.surface = surface
