@@ -37,6 +37,8 @@ const BOARD_SEAT_OFFSET_M: f32 = BACKING_DEPTH_M * 0.5 + BOARD_STANDOFF_M;
 /// Half the timber backing, frame included: how far the board reaches sideways
 /// along the façade from `position`.
 const BOARD_HALF_SPAN_M: f32 = (BOARD_WIDTH_M + FRAME_WIDTH_M * 2.0) * 0.5;
+/// How much of the light of its picture the paper gives back.
+const PAPER: f32 = 0.6;
 /// How far beside the frame a lantern hangs (`hung_lanterns.rs`).
 const LANTERN_BESIDE_M: f32 = 0.72;
 
@@ -232,10 +234,12 @@ fn load_map_texture(asset_server: &AssetServer) -> Handle<Image> {
 
 /// Paper, in the light of the wall that it hangs on. It gave out a light of its own, for the ink to
 /// be read in the shade of a gate, and shone like a window at night. By day the shade is light
-/// enough to read it in, and in the evening there is a lantern beside it.
+/// enough to read it in, and in the evening there is a lantern beside it. The picture is that of new
+/// paper, which was four times as light as the wall of the Seven Lofts at night. This has hung there
+/// for years.
 fn map_material(texture: Handle<Image>) -> StandardMaterial {
     StandardMaterial {
-        base_color: Color::WHITE,
+        base_color: Color::linear_rgb(PAPER, PAPER, PAPER),
         base_color_texture: Some(texture),
         perceptual_roughness: 1.0,
         reflectance: 0.0,
@@ -489,7 +493,11 @@ mod tests {
         let texture = Handle::<Image>::default();
         let material = map_material(texture.clone());
         assert_eq!(material.base_color_texture, Some(texture));
-        assert_eq!(material.base_color, Color::WHITE);
+        // Duller than the picture, and of no other colour.
+        let LinearRgba {
+            red, green, blue, ..
+        } = material.base_color.to_linear();
+        assert!(red == green && green == blue && (0.5..0.7).contains(&red));
         assert_eq!(material.reflectance, 0.0);
         // It shone at night, when nothing shone on it.
         assert!(!material.unlit);
