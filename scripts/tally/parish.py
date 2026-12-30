@@ -177,6 +177,18 @@ def along(line, step):
     return out + [(np.array(line[-1], float), run)]
 
 
+def close_stone(k, m, f, x, y, z, tone):
+    """A stone that stands close against others. Its corners are in its neighbours, and there it would be black: its light is
+    taken before the middle of each face."""
+    k.tint(m, tone, 0.10)
+    c = lambda a, b, d: f.at(x[a], y[b], z[d])
+    for way, q in (((-1, 0, 0), ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0))), ((1, 0, 0), ((1, 0, 0), (1, 0, 1), (1, 1, 1), (1, 1, 0))), ((0, 1, 0), ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1))),
+                   ((0, 0, -1), ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0))), ((0, 0, 1), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)))):
+        ring, out = [c(*e) for e in q], f.way(*way)
+        middle = sum(ring) / 4
+        m.quad(*ring, normal=out, probes=[middle + (e - middle) * 0.5 + out * 0.09 + UP * 0.03 for e in ring])
+
+
 def low_wall(k, land, line, high, thick, r, base=STONE, cap="cocks", seed=5, step=1.1, solid=True):
     """A wall of field stones that follows the ground, with a row of upright stones on it or flat ones."""
     m = k.stone
@@ -235,9 +247,9 @@ def low_wall(k, land, line, high, thick, r, base=STONE, cap="cocks", seed=5, ste
         if cap == "cocks":
             # On edge and close together, all leaning the same way. None is a third higher than the one beside it.
             tall = float(np.clip(tall * r.uniform(0.84, 1.19), 0.17, 0.27))
-            half = thick / 2 - lean + r.uniform(-0.03, 0.05)
+            half = thick / 2 - lean + r.uniform(0.0, 0.035)
             high_, roll = (0.13, slope + r.uniform(-3, 3)) if lying else (tall, slope - 8 + r.uniform(-1.2, 1.2))
-            k.plain(m, f.on(roll=roll, pitch=r.uniform(-3, 3)), (-long / 2 - 0.006, long / 2 + 0.006), (-0.06, high_), (-half, half), tone, skip="d")
+            close_stone(k, m, f.on(roll=roll, pitch=r.uniform(-2, 2)), (-long / 2 - 0.006, long / 2 + 0.006), (-0.06, high_), (-half, half), tone)
         else:
             half = thick / 2 + r.uniform(0.0, 0.05)
             k.plain(m, f.on(roll=slope + r.uniform(-1.5, 1.5), turn=r.uniform(-2, 2)), (-long / 2 + 0.006, long / 2 - 0.006), (-0.03, r.uniform(0.07, 0.11)), (-half, half), tone)
