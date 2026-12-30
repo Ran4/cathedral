@@ -22,6 +22,8 @@ struct Rules {
     spikes: Option<f32>,
     /// How far down its grate comes when it is up.
     grate: Option<f32>,
+    /// How high the walls of the passage go straight up, and how high the arch is three metres from its middle.
+    arch: [f32; 2],
 }
 
 const RULES: [Rules; 4] = [
@@ -31,6 +33,7 @@ const RULES: [Rules; 4] = [
         shuts: true,
         spikes: None,
         grate: None,
+        arch: [3.0, 7.0],
     },
     Rules {
         key: "stone",
@@ -38,6 +41,7 @@ const RULES: [Rules; 4] = [
         shuts: true,
         spikes: Some(7.76),
         grate: None,
+        arch: [3.0, 7.0],
     },
     Rules {
         key: "wool",
@@ -45,6 +49,7 @@ const RULES: [Rules; 4] = [
         shuts: false,
         spikes: None,
         grate: Some(7.0),
+        arch: [5.9, 7.8],
     },
     Rules {
         key: "harne",
@@ -52,6 +57,7 @@ const RULES: [Rules; 4] = [
         shuts: false,
         spikes: None,
         grate: Some(7.6),
+        arch: [3.3, 10.0],
     },
 ];
 
@@ -389,6 +395,38 @@ fn a_grate_goes_up_out_of_the_way_and_comes_down_to_the_ground() {
         let slot = slot.flat_map(triangles).flatten();
         let slot = slot.filter(|at| (at.x - line.x).abs() < 0.3 && at.z.abs() < 7.3 && at.y > 0.5);
         assert!(slot.count() > 8, "{}: no slot at {}", rules.key, line.x);
+        // Nothing is in its way as it goes up and down: neither the stones that the arch comes down on, nor the bars in
+        // the point of the arch.
+        let masonry = in_the_passage(rules);
+        let [low, high] = bounds(&grate.batches, |name| !name.starts_with('~'));
+        let struck = |from: f32, to: f32| {
+            meets(&masonry, |at| {
+                let along = (low.x + from..high.x + to).contains(&(at.x - line.x));
+                let [wall, vault] = rules.arch;
+                let wide = at.z.abs() < 6.9 && at.y < wall || at.z.abs() < 3.0 && at.y < vault;
+                along && wide && at.y > 0.1
+            })
+        };
+        assert_eq!(struck(0.0, 0.0), None, "{}", rules.key);
+        // Control: one that hung a hand further in would meet them.
+        assert!(struck(0.2, 0.2).is_some(), "{}", rules.key);
+
+        // The point of a high arch has bars that begin behind the top of a grate that is down.
+        for name in ["oak", "~oak"] {
+            let bars = stone.batches.iter().filter(|batch| batch.name == name);
+            let bars = bars.flat_map(triangles).filter(|face| {
+                let within = |at: &Vec3| (at.x - line.x - grates::BEHIND_M).abs() < 0.13;
+                face.iter().all(|at| within(at) && at.y > 7.0)
+            });
+            let bars: Vec<_> = bars.flatten().collect();
+            assert_eq!(bars.is_empty(), site.crest.is_none(), "{name}");
+            let Some([from, to]) = site.crest else { continue };
+            let [low, top] = [f32::min, f32::max].map(|end| bars.iter().map(|at| at.y).reduce(end));
+            let (low, top) = (low.unwrap(), top.unwrap());
+            println!("{} {name}: bars from {low} to {top}", rules.key);
+            assert!((low - from).abs() < 0.03 && low < high.y, "{name}: {low}");
+            assert!(top > 12.4 && top < to + 0.15, "{name}: {top}");
+        }
         // It hides nobody: one sees through more than half of it.
         let wood = grate.batches.iter().filter(|batch| !batch.name.starts_with('~'));
         let wood: Vec<_> = wood.flat_map(triangles).collect();
@@ -404,6 +442,38 @@ fn a_grate_goes_up_out_of_the_way_and_comes_down_to_the_ground() {
         let seen = seen.count();
         println!("{}: one sees through {} percent", rules.key, seen / 20);
         assert!(seen > 1_000, "{}: {seen}", rules.key);
+    }
+}
+
+/// In the plain form each side of a gate is whole from its arch up to the walk. The wall once began over the band of the
+/// arch, and one saw the sky between them.
+#[test]
+fn one_sees_no_sky_over_an_arch_from_afar() {
+    for rules in &RULES {
+        let stone = part(rules.key, "stone");
+        let far = |name: &str| name.starts_with('~') && name != "~oak";
+        let faces = stone.batches.iter().filter(|batch| far(batch.name));
+        let faces: Vec<_> = faces.flat_map(triangles).collect();
+        for side in [-3.5, 3.5] {
+            let own = faces.iter().filter(|face| face.iter().all(|at| (at.x - side).abs() < 0.75));
+            let own: Vec<_> = own.map(|face| face.map(|at| Vec2::new(at.z, at.y))).collect();
+            let half = rules.half - 0.3;
+            let columns = (0..=(half * 10.0) as usize).map(|k| k as f32 * 0.2 - half);
+            for z in columns.filter(|z| *z < half) {
+                // From the string course down to where the arch is open there is no gap.
+                let walk = match rules.key {
+                    "wool" => 9.5,
+                    "harne" => 13.9,
+                    _ => 11.9,
+                };
+                let row = (0..110).map(|k| walk - 0.1 * k as f32).filter(|y| *y > 3.0);
+                let row: Vec<_> = row.map(|y| covered(&own, Vec2::new(z, y))).collect();
+                let open = row.iter().position(|there| !there).unwrap_or(row.len());
+                assert!(open > 0, "{}: no wall at {z}", rules.key);
+                let again = row[open..].iter().position(|there| *there);
+                assert_eq!(again, None, "{}, side {side}: a gap at {z}", rules.key);
+            }
+        }
     }
 }
 

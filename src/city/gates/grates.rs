@@ -63,7 +63,7 @@ pub(super) const SITES: [Site; 2] = [
         at: Vec2::new(10.5, -468.5),
         out: -1.0,
         lift_m: 7.685,
-        high_m: 8.15,
+        high_m: 8.10,
         crest: Some([7.95, 12.8]),
         party: None,
         lever: "CATHEDRAL_HARNE_GATE",

@@ -350,25 +350,30 @@ fn a_grate_never_stays_halfway() {
         gates.go(site, 5.0);
         let mut between = 0.0;
         let mut longest = 0.0_f32;
+        // How many times it has come all the way up and all the way down.
         let [mut ups, mut downs] = [0, 0];
-        for step in 0..4_000 {
-            // They hop in and out under it, go away for a while, and now and then somebody calls.
+        let mut last = None;
+        for step in 0..9_000 {
+            // They hop in and out under it, and now and then one of them calls. Then they go away for half a minute.
             let [player, other] = [dice(), dice()].map(|at| at * 5.0 - 2.5);
             let stopped = gates.points(site) < 2.0 * STANDING_M;
             gates.go(site, if stopped { player.signum() * 2.4 } else { player });
             gates.stand(person, site, if stopped { -2.4 } else { other });
-            if step % 100 >= 50 {
+            let away = step % 150 >= 50;
+            if away {
                 gates.go(site, -30.0);
                 gates.stand(person, site, -9.0);
             }
-            if dice() < 0.02 {
+            if dice() < 0.02 && !away {
                 gates.go(site, 4.0);
                 gates.call();
             }
             gates.after(0.3);
             if gates.is_up(site) || gates.is_down(site) {
                 let up = gates.is_up(site);
-                [ups, downs] = [ups + usize::from(up), downs + usize::from(!up)];
+                if last.replace(up) != Some(up) {
+                    [ups, downs] = [ups + usize::from(up), downs + usize::from(!up)];
+                }
                 between = 0.0;
             } else {
                 between += 0.3;
@@ -376,7 +381,7 @@ fn a_grate_never_stays_halfway() {
             longest = longest.max(between);
         }
         println!("{}: {longest:.1} s between, {ups} up, {downs} down", SITES[site].title);
-        assert!(ups > 500 && downs > 500);
+        assert!(ups >= 20 && downs >= 20);
         assert!(longest < PATIENCE_SECONDS + RAISE_SECONDS + LOWER_SECONDS + 1.0);
     }
 }
@@ -642,7 +647,8 @@ fn nobody_has_a_way_beyond_a_grate() {
 /// The real body, city, keys and ground.
 fn walk(city: City) -> App {
     let mut app = App::new();
-    app.add_plugins((MinimalPlugins, AssetPlugin::default(), ControllerPlugin))
+    // The gates read where the player is in the picture, as the rest of the game does.
+    app.add_plugins((MinimalPlugins, TransformPlugin, AssetPlugin::default(), ControllerPlugin))
         .init_asset::<Mesh>()
         .init_asset::<Image>()
         .init_asset::<StandardMaterial>()

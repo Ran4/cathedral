@@ -48,8 +48,11 @@ Ett dygn i varje körning av simuleringen i bygge 55, i båda städerna, med Bre
 * Gallret tas ut ur murverket och blir en egen rörlig del i `assets/places/gates.bin`, en för varje port, med en enklare form på håll.
   Uppdraget ser det ut som i dag. Nere står järnspetsarna på hällarna.
 * **Wool Gates galler** fyller hela valvet. Uppdraget göms det i ulloftet.
-* **Harne Gates galler** är 8 meter högt. Valvet är 12,6 meter, så ovanför gallret är spetsen öppen. Uppdraget sticker överkanten upp två
+* **Harne Gates galler** är 8 meter högt. Valvet är 12,6 meter. I spetsen ovanför sitter ett **fast galler** i muren, från 8 meter upp till valvet,
+  20 centimeter innanför det rörliga. Det rör sig aldrig. På dagen hänger det rörliga framför det. Uppdraget sticker överkanten upp två
   meter bakom tinnarna på muren, bredvid vaktens stuga.
+* Det fasta gallret är åtta meter upp och är inte i vägen för folk eller vagnar. Det rörliga går fritt förbi det, med minst två centimeter emellan.
+* Kragstenarna under valvet har en springa som gallret går i, i båda portarna.
 * **Harne Gates galler flyttas 1,7 meter utåt**, till z −468,5. Då är varje plats där någon kan stå på stadens sida. Gångnäten behöver inte
   bakas om, och sparningar från 55 går att ladda.
 * Gallret går ner på 5,5 sekunder och upp på 7. Rörelsen går i verklig tid, som de andra portarna.
@@ -75,7 +78,7 @@ Ett dygn i varje körning av simuleringen i bygge 55, i båda städerna, med Bre
 | Någon annan än spelaren står utanför | Ingen kan komma dit i dag. Händer det ändå ser vakten dem på 8 meter och lyfter gallret utan rop, tills de är inne |
 | Spelaren är innanför och vill ut på natten | Vakten säger nej: "Nobody goes out before Dayspring." |
 | Spelaren står vid River Gate eller Stone Gate på natten | Det står att porten är stängd till Dayspring. Utanför står också att vakten släpper in sena vid Wool Gate och Harne Gate. Det går att gå runt muren |
-| Spelaren flyger | Gallret stoppar där det är. I Harne Gate går det att flyga över det |
+| Spelaren flyger | Gallret stoppar där det är, och det fasta i Harne Gates spets likaså. Det går att flyga över muren |
 | Spelet sparas medan gallret rör sig | Rörelsen sparas inte. Efter laddning står gallret där klockan säger, utan ljud. Står någon rakt under det väntar det uppe |
 | En sparning laddas där det är en annan tid på dygnet | Alla fyra portarna står rätt direkt, utan ljud. I dag kan River Gate och Stone Gate börja röra sig efter en laddning |
 | Tiden går 10 eller 60 gånger så fort | Gallret rör sig i sin egen fart. Vid 60 är natten 25 sekunder, och vänder klockan mitt i går gallret tillbaka därifrån det är |
@@ -108,8 +111,7 @@ ingen ut före Dayspring. Raden kostar inget mellan 7 och 21.
 
 ## Det som inte ändras
 
-Gångnäten, sparningarnas format, personerna, husens höjd, River Gates och Stone Gates blad och tider. Antalet meshar går upp med omkring sju.
-55 har 3 924.
+Gångnäten, sparningarnas format, personerna, husens höjd, River Gates och Stone Gates blad och tider. 55 har 3 924 meshar, och med gallren blir det sju till.
 
 ## Prov
 
@@ -126,6 +128,9 @@ Kvar till datorn, en natt: bilder av båda portarna öppna, stängda och halvvä
 
 ## Fel i dag som hittades på vägen
 
+I 55 syns himlen i en springa ovanför bågen i Harne Gate, Wool Gate och Stone Gate, från landsidan på mer än 120 meters håll. Den fanns bara i den enkla formen
+och är rättad i samma packning här.
+
 Folk står i River Gates och Stone Gates stängda blad. Det rättas nästa gång näten bakas: `folk_i_de_stangda_bladen.md`.
 
 ## Valen
@@ -138,6 +143,7 @@ och Harne Gate visas i bild. De står i tabellen ovan.
 3. **Den som är ute sent blir insläppt utan att betala, men ingen släpps ut.** Annars står spelaren ute i upp till 25 minuter. Det andra är att ta
    betalt, men loren säger att Renn Skell inte tar emot pengar för porten.
 4. **Harne Gates galler flyttas 1,7 meter utåt i stället för att näten bakas om.**
-5. **Spetsen i Harne Gates valv är öppen ovanför gallret**, 4,6 meter hög, från 8 meter upp. Ett helt galler skulle sticka upp sex meter över muren på dagen.
+5. **Harne Gates galler är 8 meter högt, och i spetsen ovanför sitter ett fast galler.** Ett helt galler skulle sticka upp sex meter över muren på dagen.
+   Först föreslogs en öppen spets, men den såg ut som ett staket i valvet. Granskaren dömde ut den och orkestratorn ändrade valet 2026-12-31.
 6. **Gallret väntar på en sen vagn.**
 7. **Felet med folk i bladen** får en egen fil och görs när näten bakas nästa gång.
