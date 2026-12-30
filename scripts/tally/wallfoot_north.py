@@ -257,7 +257,7 @@ def spearhead(k, at, way, side, size=1.0, tone=vec(0.150, 0.147, 0.142)):
 
 def rack(k, foot, u, r):
     """The rack of the muster under its roof: fifteen shafts, five to a file, and over them the board where the heads hang, for those are
-    counted. Three pegs are empty, and the wood is pale there where the smoke never came."""
+    counted. Three pegs are empty, and the wood is paler there, where the smoke never came."""
     s, wide, deep = foot.side(), 11.0, 2.30
     _, g = shed(k, foot, u, wide, deep, back=3.95, front=2.75, roof="shakes", sides=("boards", "boards"), r=r, reach=0.55, bay=3.6)
     # The boards stand clear of the wall, for one of its piers is behind them.
@@ -276,7 +276,7 @@ def rack(k, foot, u, r):
     a = u + 0.12
     while a < u + wide - 0.14:
         b = min(a + r.uniform(0.18, 0.28), u + wide - 0.12)
-        k.plain(k.oak, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), GREY * r.uniform(0.80, 1.10), skip="blrd")
+        k.plain(k.oak, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), GREY * r.uniform(1.0, 1.4), skip="blrd")
         a = b
     k.beam(face.at(u + 0.15, g + 2.42, 0.03), face.at(u + wide - 0.15, g + 2.42, 0.03), 0.05, 0.24, tone * 1.05, up=UP, chip=0.012, cut=2.5)
     for y, d in ((1.32, 0.17), (0.16, 0.42)):
@@ -284,13 +284,13 @@ def rack(k, foot, u, r):
     for i, p in enumerate(places):
         # The shaft in its notch, with a tapered end that waits for its head.
         lean = r.uniform(-0.03, 0.03)
-        k.pole(face.at(p, g + 0.04, 0.50), face.at(p + lean, g + 1.86, 0.125), 0.0185, SPLIT * r.uniform(1.0, 1.35), n=6, thin=0.80)
+        k.pole(face.at(p, g + 0.04, 0.50), face.at(p + lean, g + 1.58, 0.155), 0.0185, SPLIT * r.uniform(1.0, 1.35), n=6, thin=0.80)
         k.beam(face.at(p + 0.05, g + 1.32, 0.13), face.at(p + 0.05, g + 1.32, 0.24), 0.02, 0.05, tone * 0.9, chip=0, ends=True)
         # Its peg.
         k.pole(face.at(p + 0.02, g + 2.46, 0.04), face.at(p + 0.02, g + 2.50, 0.17), 0.013, SPLIT * 0.6, n=5)
         if i in gone:
             # What is left of it: its shape in pale wood, from the peg down.
-            k.oak.brush, k.oak.shift = vec(3.3, 3.0, 2.5), np.zeros(2)
+            k.oak.brush, k.oak.shift = GREY * vec(3.0, 2.8, 2.5), np.zeros(2)
             c = [(0.0, 0.03), (0.026, 0.02), (0.024, -0.13), (0.062, -0.25), (0.0, -0.54), (-0.062, -0.25), (-0.024, -0.13), (-0.026, 0.02)]
             k.oak.face([face.at(p + 0.02 + x, g + 2.44 + y, 0.057 if y > -0.13 else 0.003) for x, y in c[:3] + c[-2:]], s.out, [(x, -y) for x, y in c[:3] + c[-2:]])
             k.oak.face([face.at(p + 0.02 + x, g + 2.44 + y, 0.004) for x, y in c[2:7]], s.out, [(x, -y) for x, y in c[2:7]])
@@ -516,7 +516,9 @@ def washing(k, foot, places, r, seed, share=0.85, big=1.0):
                 break
             if not skip:
                 phase = dice.uniform(0, 6)
-                m, rows = (1, 1) if foot.afar else (max(3, round(wide / 0.22)), 3)
+                m, rows = (1, 1) if foot.afar else (max(3, round(wide / 0.26)), max(3, round(down / 0.315)))
+                # The picture of canvas is of coarse stuff with seams: here it is a third as large, and goes to and fro between two of them.
+                weave = lambda x, y: (x * wide * 2.0 / 0.7, 2.0 * (0.39, 0.82)[round(y * rows) % 2])
                 spot = lambda x, y, way: at(t + (e - t) * x) - UP * (down * y + 0.01) + s.out * (0.07 * y * sin(7.0 * wide * x + phase) + 0.16 * y * y + 0.003 * way if not foot.afar else 0.05 * y + 0.003 * way)
                 for ix in range(m):
                     for iy in range(rows):
@@ -524,7 +526,7 @@ def washing(k, foot, places, r, seed, share=0.85, big=1.0):
                         for way in (1, -1):
                             for tri in (c[:3], [c[0], *c[2:]]):
                                 k.cloth.brush, k.cloth.shift = dye / CANVAS, np.zeros(2)
-                                k.cloth.face([spot(*q, way) for q in tri], s.out * way, [(q[0] * wide, -q[1] * down) for q in tri], tones=[0.92 + 0.14 * sin(7.0 * wide * q[0] + phase) * way for q in tri])
+                                k.cloth.face([spot(*q, way) for q in tri], s.out * way, [weave(*q) for q in tri], tones=[0.92 + 0.14 * sin(7.0 * wide * q[0] + phase) * way for q in tri])
             t = e + dice.uniform(0.05, 0.35) / long
 
 
@@ -787,6 +789,8 @@ def wheels(k, foot, r):
 
 # The potters: a kiln that four of them share (lore/characters/potter/p0078_havise_skell.json).
 
+# The brick of the kiln under its coat of clay, burnt and dusty.
+DAUB = vec(0.165, 0.096, 0.060)
 BRICK, POT, SLIP = vec(0.190, 0.083, 0.045), vec(0.215, 0.105, 0.055), vec(0.170, 0.140, 0.095)
 
 
@@ -817,16 +821,20 @@ def kiln(k, foot, u, d, turn, r, size=2.25):
         m = 1 if foot.afar else max(1, round(abs(y1 - y0) / 0.24))
         line += [(r0 + (r1 - r0) * i / m, y0 + (y1 - y0) * i / m) for i in range(m)]
     line.append(rows[-1])
+    # It has settled, and no course of it is quite round.
+    skin = lambda e, c, h: e * size + (0.0 if foot.afar or h < 0.95 or h > 3.6 else 0.028 * float(noise([(3 * cos(c), h * 1.3, 3 * sin(c))], 102)[0]))
     for (r0, y0), (r1, y1) in zip(line, line[1:]):
         for i in range(n):
             a, b = 2 * pi * i / n, 2 * pi * (i + 1) / n
             t, y = near((a + b) / 2), (y0 + y1) / 2
             if t < 11 and y < 0.95 and not foot.afar:
                 continue
-            q = [f.at(size * e * cos(c), h, size * e * sin(c)) for e, c, h in ((r0, a, y0), (r0, b, y0), (r1, b, y1), (r1, a, y1))]
+            q = [f.at(skin(e, c, h) * cos(c), h, skin(e, c, h) * sin(c)) for e, c, h in ((r0, a, y0), (r0, b, y0), (r1, b, y1), (r1, a, y1))]
             soot = 1.0 - 0.72 * np.exp(-((t / 25) ** 2)) * np.clip(1.35 - abs(y - 1.7) / 1.5, 0, 1) - 0.45 * np.clip((y - 3.3) / 0.6, 0, 1)
+            # What the rain has brought down from the vent.
+            soot *= 1.0 - (0.42 * np.clip(0.25 + float(noise([(5 * cos((a + b) / 2), 0.0, 5 * sin((a + b) / 2))], 103)[0]), 0, 1) * np.clip((y - 1.2) / 1.6, 0, 1) if not foot.afar else 0.10)
             old = y < 0.9
-            tone = (vec(0.105, 0.092, 0.070) if old else BRICK * (0.85 + 0.35 * float(noise([(i * 0.6, y * 1.5, 4.0)], 101)[0]) + (0 if foot.afar else r.uniform(-0.12, 0.12)))) * soot
+            tone = (vec(0.128, 0.104, 0.074) if old else DAUB) * (0.90 + 0.35 * float(noise([(i * 0.6, y * 1.5, 4.0)], 101)[0]) + (0 if foot.afar else r.uniform(-0.17, 0.17))) * soot
             k.clay.brush, k.clay.shift = tone / CLAY, np.zeros(2)
             k.clay.face(q, f.way(cos((a + b) / 2), (r0 - r1) * size / max(y1 - y0, 0.05) * 0.5, sin((a + b) / 2)), [(a * size, -y0), (b * size, -y0), (b * size, -y1), (a * size, -y1)])
     for m in mouths:
@@ -857,7 +865,7 @@ def kiln(k, foot, u, d, turn, r, size=2.25):
             a, b, y = max(x, -0.46), min(x + 0.225, 0.50), 0.92 + 0.155 * j
             k.clay.quad(t.at(a, y, out(a)), t.at(b, y, out(b)), t.at(b, y + 0.14, out(b)), t.at(a, y + 0.14, out(a)), normal=t.out)
     for y in (1.32, 2.30):
-        e = size * float(np.interp(y, [q[1] for q in prof[:7]], [q[0] for q in prof[:7]])) + 0.012
+        e = size * float(np.interp(y, [q[1] for q in prof[:7]], [q[0] for q in prof[:7]])) + 0.030
         k.iron.brush = vec(2.0, 1.4, 1.0)
         k.lathe(k.iron, f, [(e, y - 0.03), (e + 0.004, y + 0.03)], n)
 

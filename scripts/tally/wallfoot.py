@@ -1167,8 +1167,10 @@ def line(k, foot, house, post, r, high=4.3, hung="wash", tall=4.6, seed=3, tone=
                 for way in (1, -1):
                     c = [(ix / m, iy / rows), ((ix + 1) / m, iy / rows), ((ix + 1) / m, (iy + 1) / rows), (ix / m, (iy + 1) / rows)]
                     k.cloth.brush, k.cloth.shift = dye / CANVAS, np.zeros(2)
+                    # The picture of canvas is of coarse stuff with seams: here it is half as large, and goes to and fro between two of them.
+                    weave = lambda e: (e[0] * wide * 1.8, 2.0 * (0.39, 0.82)[round(e[1] * rows) % 2])
                     for tri in (c[:3], [c[0], *c[2:]]):
-                        k.cloth.face([spot(narrow(*e), e[1], way) for e in tri], s.out * way, [(e[0] * wide, -e[1] * down) for e in tri], tones=[0.90 + 0.12 * sin(2.4 * m * e[0] + phase) * (0 if foot.afar else 1) for e in tri])
+                        k.cloth.face([spot(narrow(*e), e[1], way) for e in tri], s.out * way, [weave(e) for e in tri], tones=[0.90 + 0.12 * sin(2.4 * m * e[0] + phase) * (0 if foot.afar else 1) for e in tri])
 
 
 # What grows there.
