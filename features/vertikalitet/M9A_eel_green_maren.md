@@ -1,4 +1,4 @@
-Status: 2026-12-29 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green finns i develop sedan 49, sedd i spelet i båda städerna och mätt till 0,16 ms. Tre kvällslyktor är skrivna till 50. Husen mitt emot rökerierna (steg 3) är skrivna till 51 på `vertical/t10-cut-green`, inte byggda.
+Status: 2026-12-30 · **Klar i develop:** Saint Marens kyrka (42), Maren's Green (49), kvällslyktorna (50) och husen mitt emot rökerierna (51).
 
 # M9A · Saint Marens kyrka, sedan Maren's Green
 

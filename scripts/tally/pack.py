@@ -8,7 +8,7 @@ rays, for a quick look.
 import sys
 from math import pi
 from pathlib import Path
-from struct import pack
+from struct import pack, unpack_from
 
 import numpy as np
 from mathutils import Vector
@@ -37,7 +37,8 @@ def rays(n):
 def shade(meshes, n, near=(), floor=0.0):
     """How much of the sky each corner sees. The game lights every place with the whole of it, also
     under an arch and in a hall, so the shade there has to be in the colours. `near` are other things that
-    take light from it, as corners and triangles, and `floor` is where the ground lies."""
+    take light from it, as corners and triangles, and `floor` is where the ground lies, or a rule for it."""
+    ground = floor if callable(floor) else lambda p: floor
     corners, faces, first = [], [], 0
     for name, a in meshes.items():
         if name in ("glow", "flame", "rope", "a_rope"):
@@ -64,7 +65,8 @@ def shade(meshes, n, near=(), floor=0.0):
         turn = np.random.default_rng(5).uniform(0, 2 * pi, len(at))
         for k, v in enumerate(at):
             p, up = places[v].astype(float), a["n"][v].astype(float)
-            if p[1] < floor - 0.25:
+            soil = ground(p)
+            if p[1] < soil - 0.25:
                 light[k] = 0.4
                 continue
             x = np.cross(up, (0.0, 1.0, 0.0) if abs(up[1]) < 0.9 else (1.0, 0.0, 0.0))
@@ -80,7 +82,7 @@ def shade(meshes, n, near=(), floor=0.0):
                 far = tree.ray_cast(start, Vector(d), REACH)[3]
                 own = 0.0 if far is None else (1 - far / REACH) ** 0.45
                 if d[1] < -1e-3:
-                    down = (p[1] - floor + 0.01) / -d[1]
+                    down = (p[1] - soil + 0.01) / -d[1]
                     if down < GROUND_REACH and (far is None or down < far):
                         own = 0.75 * (1 - down / GROUND_REACH) ** 0.7
                 dark += own
@@ -288,6 +290,33 @@ def write_fronts(street, made):
     print("packed", file.name, file.stat().st_size, "bytes,", count(lambda p: p[2]), "triangles and far away", count(lambda p: p[-1]["far"]))
 
 
+def write_far(street, made):
+    """New simple forms in the file of a street. All else in it stays as it is, to the byte."""
+    file = OUT.with_name(f"{street.name}.bin")
+    data, at = file.read_bytes(), 32
+    out = [data[:at]]
+
+    def past(count):
+        nonlocal at
+        for _ in range(count):
+            corners, indices = unpack_from("<2I", data, at + 8)
+            at += 16 + 32 * corners + 4 * indices
+
+    for house, cities, *_, more in made:
+        head, name = at, data[at:at + 16].rstrip(b"\0").decode()
+        edge, _, has, kind, near, far, *rows = unpack_from("<10I", data, at + 32)
+        if (name, edge, has, kind) != (house.house, house.edge, cities, more["kind"]):
+            raise SystemExit(f"{file.name} has {name} where {house.house} stands now: pack all of it")
+        at += 32 + 40 + 16 + 4 * sum(count * wide for count, wide in zip(rows, (4, 6, 7, 5)))
+        past(near)
+        out += [data[head:head + 52], pack("<I", len(more["far"])), data[head + 56:at], *batches(more["far"])]
+        past(far)
+    if at != len(data):
+        raise SystemExit(f"{file.name} has more pieces than the street: pack all of it")
+    file.write_bytes(b"".join(out))
+    print("packed", file.name, file.stat().st_size, "bytes, far away", sum(len(a["i"]) for *_, more in made for a in more["far"].values()))
+
+
 def write(meshes, solids):
     out = [MAGIC, pack("<2I", len(meshes), len(solids)), *batches(meshes)]
     for ring, low, high in solids:
@@ -312,11 +341,14 @@ if __name__ == "__main__" and "--market" in sys.argv:
     print("packed", file.stat().st_size, "bytes,", {name: len(a["i"]) for name, a in made.items()}, "brightest", max(a["c"][:, :3].max() for a in made.values()))
 elif __name__ == "__main__" and "--fronts" in sys.argv:
     import fronts
+    import parish
     import streets
 
     street = streets.STREETS[sys.argv[sys.argv.index("--fronts") + 1]]
     made = [piece for piece in fronts.build(street) if piece[2]]
-    if street.full:
+    # Only the forms for far away, after a change in `far.py`. The rest takes ten times as long.
+    only_far = "--far" in sys.argv
+    if street.full and not only_far:
         print("against others:", sum(bury(house, cities, meshes) for house, cities, meshes, *_ in made))
     for house, cities, meshes, *_, more in made:
         near, floor = (), 0.0
@@ -325,10 +357,13 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
             if cities == city:
                 floor = min(house.foot(u, city) for u in (-house.half, 0.0, house.half))
             near = beside(house, city, made) if street.lane else ()
-        shade(meshes, 12 if "--draft" in sys.argv else 72, near, floor)
+        if street.site:
+            floor = parish.Land(house, cities).under
+        if not only_far:
+            shade(meshes, 12 if "--draft" in sys.argv else 72, near, floor)
         if more["far"]:
-            shade(more["far"], 12 if "--draft" in sys.argv else 24)
-    write_fronts(street, made)
+            shade(more["far"], 12 if "--draft" in sys.argv else 24, floor=floor if street.site else 0.0)
+    (write_far if only_far else write_fronts)(street, made)
 elif __name__ == "__main__":
     meshes, solids = form.build()
     # The arm of the balance gets its shade where it hangs, and counts from its pivot.

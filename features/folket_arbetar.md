@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **I develop sedan 50,** alla fem rörelserna, sedda i spelet i båda städerna och godkända (997, 1008). Kvar till 51: den som stryker tyg i hall 5 når bänken och inte tyget, Svens hammare följer med när järnet lyfts, och Rohese Sparrs pensel.
+Status: 2026-12-30 · **Klar i develop:** alla fem rörelserna sedan 50, och bördorna sedan 51, sedda i spelet och mätta utan märkbar kostnad.
 
 # Folket arbetar
 

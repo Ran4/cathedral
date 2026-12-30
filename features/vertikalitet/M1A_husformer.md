@@ -1,4 +1,4 @@
-Status: Beslutad 2026-12-26 (943, orkestratorn) · del 1 är skriven till bygge 51 men inte byggd · del 2 pågår hos bellstand · ersätter uppdragstexten från 2026-12-19
+Status: 2026-12-30 · **I develop sedan 51:** fronter runt Gradine och varierade tak, sedda i spelet i båda städerna. Taken kostar lite för mycket på två platser, se farten_tillbaka.md.
 
 # M1A · Hus som bildar olika gaturum
 

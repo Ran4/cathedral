@@ -48,7 +48,8 @@ What headless changes, and why:
   do not want to hear. That also silences the soundscape's playback systems and
   their `[soundscape] bed in: …` lines, and turns the handful of ungated sound
   loads into `Could not find an asset loader matching: … sounds/*.wav` errors —
-  both expected. For a run that is *about* sound, add
+  both expected. The cloud voices cost money, so a run that nobody hears starts
+  with them off. For a run that is *about* sound, add
   `CATHEDRAL_HEADLESS_AUDIO=1` to keep the lot.
 - The app ticks `Continuous` rather than dropping to the unfocused 60 Hz, so a
   headless run keeps a played one's pace.
