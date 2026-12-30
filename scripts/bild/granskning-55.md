@@ -3,8 +3,8 @@
 Status 2026-12-30, 18:55. **Formen är godkänd för alla platser, alla tio sträckor emellan och alla tolv fronter.** De får packas slutligt när rättelserna i
 tabellerna är gjorda; de behöver inte visas igen före packningen. **Sista ordet sägs i spelet**, för inget här är sett där.
 
-**Rättelser som ska in före packningen:** riset (bagarna, `ovens`, `byre`, `corner`), dyngan, sovplatsens kalk och den svarta rännan över valvet där, skärvhögarna vid ugnen,
-och färgerna på fem av fronterna i den enkla formen. **Väntar på nya bilder:** den enkla formen i norr, och fronterna i lyktljus.
+**Rättelser som ska in före packningen:** riset (bagarna, `ovens`, `byre`, `corner`), dyngan, sovplatsens kalk och den svarta rännan över valvet där, hålet i den stora skärvhögen vid ugnen,
+och färgerna på fem av fronterna i den enkla formen. **Väntar på nya bilder:** murtrappan vid Stone Gate på håll, och fronterna i lyktljus.
 
 **Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Hela norr och öster och flera av sträckorna
 också i den platta staden, med samma dom; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg.
@@ -24,7 +24,7 @@ rättelserna. **Nej** = ändra det som står och visa igen.
 | `wall_muster`, övningsplatsen | **ja till formen** | De tre tomma krokarna läses direkt. Före packningen: dämpa pålarnas färger, för de ser ut som plast. Blanda in omkring en tredjedel av varje färgs egen gråton och ta ner ljuset till 0,75. Orange blir rost, blått blir vejde. Den vita får vara |
 | `wall_masons`, murarna | **ja till formen** | Tre storlekar var för sig, med gång emellan, och marken framför den gamla lagningen är tom. I den klättrande staden ligger de delvis på kullerstenen. Det får de: räknat är det omkring 3 m fritt till vägens mitt |
 | `wall_wheels`, hjulmakaren | **ja till formen** | Hjulen står framför skjulet, och det röda och det blåa syns från gatan |
-| `wall_kiln`, ugnen | **ja, med en ändring** | Kupolen syns från gatan, men skärvhögarna ligger dolda bakom stenmuren. Gör dem 2,2 och 1,6 m höga i stället för 1,25 och 0,95: `(157.6, (2.3, 1.9), 2.2, 0.75), (160.8, (1.9, 1.6), 1.6, 0.35)`. *Provat i den platta staden: båda sticker då upp över muren med krukorna överst, för lika många trianglar.* De är också för mörka: högens botten 0,6 av tonen i stället för 0,42, och skärvorna 0,8–1,8 i stället för 0,6–1,6. Kupolens rutor: hälften så stor skillnad i ton |
+| `wall_kiln`, ugnen | **ja, med en ändring** | Båda skärvhögarna sticker nu upp över stenmuren i båda städerna, och kupolens rutor är lugna (`ddcb0d5c`). Kvar: ett svart hål i toppen på den stora högen |
 | `wall_leases`, lott 1 och 2 | **ja till formen** | Litet: varje härva är bredast upptill och ser ut som en vimpel. Vänd på det, smalast vid linan och bredast nertill. Gäller `wall_yarn` också |
 | `wall_low_leases`, lott 3 och 4 | **ja till formen** | 110 nässlor, 1,0–1,6 m, tätast vid stängslet (`nasslorna.patch`). Lotten ser övergiven ut från gatan och från hörnet. Från kv-O-07 skymmer grannens plank, och det får det |
 | `wall_stone_gate`, trappan | nära: **ja till formen**. På håll: visa igen | Räckena är inte svarta längre, och avsatsen möter murgången i båda städerna. På håll, se "Den enkla formen" |
@@ -90,6 +90,9 @@ nära (först på 117 m), men veden i `wall_alley` från 63 (rättat efter tråd
 | Ris | 1,6 | Mörkare, och ådringen åt samma håll som riset |
 | Flätat stängsel | 0,8 | Ådringen ska ligga ner. Nu blir flätverket ett plank |
 | Plank på strö | 0,8 | Gavlarna lika ljusa som långsidan |
+
+**Norr på 100 m, ur `ddcb0d5c`:** `masons`, `wheels` och `muster` **ja**: siluett, tak (0,90–1,29 av den riktigas ljus) och stolpar stämmer i båda städerna; skjulens brädsidor är 1,2–2,2 gånger för ljusa, ta dem till
+omkring 0,6. `kiln` **ja** när stenmuren är omkring 1,75 gånger ljusare (0,57 nu); den svarta lådan under taket får hyllans bruna ton. Trappan vid `stone_gate` är hel men 0,48–0,59 av ljuset: **visa igen**.
 
 **Rättat av ägarna i `4a3e05a` och `68bc8117`,** men de nya är inte mätta. **Nytt på bladen från norr** (`7-langt-hall.jpg`), att rätta: garnet blir sju breda flaggor i andra färger än de riktiga (samma färger, en smal remsa per grupp av härvor); bönstörarna
 blir svarta taggar (en ljus stång på två stolpar räcker); skjulens tak blir omkring dubbelt så ljusa och stolparna försvinner (halva tonen, och behåll de två yttersta stolparna); murtrappans steg blir svarta och ljusa ränder
