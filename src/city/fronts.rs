@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 29] = [
+static STREETS: [Street; 36] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -227,6 +227,48 @@ static STREETS: [Street; 29] = [
         name: "the way from the small church to the eastern wall",
         file: "east_wall_road",
         pack: include_bytes!("../../assets/places/east_wall_road.bin"),
+        told: "",
+    },
+    Street {
+        name: "the house across from the masons by the wall",
+        file: "across_masons",
+        pack: include_bytes!("../../assets/places/across_masons.bin"),
+        told: "",
+    },
+    Street {
+        name: "the houses across from the wheelwrights, the kiln and the muster",
+        file: "across_kiln",
+        pack: include_bytes!("../../assets/places/across_kiln.bin"),
+        told: "",
+    },
+    Street {
+        name: "the house across from the bell founders' moulds",
+        file: "across_moulds",
+        pack: include_bytes!("../../assets/places/across_moulds.bin"),
+        told: "",
+    },
+    Street {
+        name: "the houses across from the leases and the river gates",
+        file: "across_river_gates",
+        pack: include_bytes!("../../assets/places/across_river_gates.bin"),
+        told: "",
+    },
+    Street {
+        name: "the houses across from the loads and the barrow",
+        file: "across_loads",
+        pack: include_bytes!("../../assets/places/across_loads.bin"),
+        told: "",
+    },
+    Street {
+        name: "the houses across from the sacks and the leases",
+        file: "across_sacks",
+        pack: include_bytes!("../../assets/places/across_sacks.bin"),
+        told: "",
+    },
+    Street {
+        name: "the house across from the bark mill",
+        file: "across_bark",
+        pack: include_bytes!("../../assets/places/across_bark.bin"),
         told: "",
     },
 ];
