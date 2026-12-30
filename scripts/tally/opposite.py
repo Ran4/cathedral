@@ -13,7 +13,7 @@ import numpy as np
 
 import far
 import yard
-from frame import OLD
+from frame import OLD, Carpenter
 from kit import UP, Side, unit, vec
 from square import SACKING, bundle
 
@@ -27,7 +27,7 @@ COURSE, TILE = 0.29, 0.34
 ODD = [vec(0.330, 0.215, 0.075), vec(0.380, 0.355, 0.300), vec(0.110, 0.155, 0.200), vec(0.235, 0.165, 0.100), vec(0.205, 0.200, 0.190), vec(0.085, 0.064, 0.050)]
 LEAF = [vec(0.052, 0.074, 0.026), vec(0.070, 0.088, 0.034), vec(0.040, 0.060, 0.024), vec(0.095, 0.092, 0.036)]
 # Bark ground for the tanners.
-BARK = vec(0.190, 0.092, 0.050)
+BARK = vec(0.255, 0.072, 0.033)
 WHITE = [vec(0.36, 0.345, 0.30), vec(0.33, 0.31, 0.26), vec(0.38, 0.365, 0.33)]
 CHALK = vec(0.42, 0.41, 0.38)
 # Red ochre in oil, on the boards of the freight broker's bay.
@@ -84,6 +84,7 @@ def tiled(k, wood, h, p, y, n, out, r):
     h.panes += [(u, f, w, t, out - 0.065, out - 0.065 - 0.15) for u, f, w, t, _ in windows]
     middles = [(r.uniform(p.a, p.b), r.uniform(foot, head), FIRED[i % len(FIRED)]) for i in range(max(5, round(p.wide * 1.1)))]
     rows = int(np.ceil((head - foot + 0.1) / COURSE))
+    behind = []
     for j in range(rows):
         low, high = foot - 0.06 + COURSE * j, min(foot - 0.06 + COURSE * (j + 1), head + 0.04)
         gone = sorted((a, b) for a, b, lo, hi in holes if lo - 0.01 < (low + high) / 2 + 0.06 < hi)
@@ -94,7 +95,11 @@ def tiled(k, wood, h, p, y, n, out, r):
             at = max(at, b)
         ends.append((at, p.b))
         for a, b in ends:
-            wood.dark(face, (a, b), (low, high), -0.05)
+            under = next((q for q in behind if q[:2] == [a, b] and abs(q[3] - low) < 0.001), None)
+            if under:
+                under[3] = high
+            else:
+                behind.append([a, b, low, high])
             count = max(1, round((b - a) / TILE))
             shift = 0.5 * (j % 2)
             cuts = [a, *(a + (b - a) * (i + shift) / count for i in range(count + 1) if 0.02 < (i + shift) / count < 0.98), b]
@@ -109,6 +114,11 @@ def tiled(k, wood, h, p, y, n, out, r):
                 k.dark.face(q, h.side.out + UP * 0.15, [(0, 0)] * 4)
                 k.dark.brush = plain(tone * 0.42)
                 k.dark.quad(q[0], q[1], face.at(to - 0.004, low - lean, -0.03), face.at(x + 0.004, low + lean, -0.03), normal=-UP)
+    # What shows between the tiles is one black sheet. The game takes a strip as high as a joist for the boards over the shops, and gives it their brown.
+    for a, b, low, high in behind:
+        parts = 2 if 0.18 < high - low < 0.32 else 1
+        for i in range(parts):
+            wood.dark(face, (a, b), (low + (high - low) * i / parts, low + (high - low) * (i + 1) / parts), -0.05)
     for u, f, w, t, what in windows:
         wood.window(face, u, f, w, t, what, p.oak)
     for u in sorted({round(v, 3) for a, b, *_ in holes for v in (a + 0.05, b - 0.05)}):
@@ -154,7 +164,7 @@ def odd(k, wood, h, p, y, n, out, r):
             low, top = r.uniform(-0.03, 0.02), tall + r.uniform(-0.03, 0.03)
             # The paint has gone where the rain runs.
             tones = [r.uniform(0.62, 0.80)] * 2 + [r.uniform(0.95, 1.12)] * 2
-            k.dark.brush = plain(dye * r.uniform(0.86, 1.10))
+            k.dark.brush = np.minimum(plain(dye * r.uniform(0.86, 1.10)), 3.55)
             q = [g.at(x, v, 0.0) for x, v in ((x0, low), (x1, low), (x1, top), (x0, top))]
             k.dark.face(q, h.side.out, [(0, 0)] * 4, tones=tones, probes=near(q))
         # Its edges, for it stands out from the wall.
@@ -301,7 +311,7 @@ def coats(k, h, clear, r, where):
         k.pole(s.at(u + way * 1.5 * apart, y - 0.16, d - 0.62), s.at(u + way * 1.5 * apart, y - 0.03, d + 0.10), 0.036, OLD * 0.5, n=5)
     for i, dye in enumerate((vec(0.470, 0.420, 0.310), vec(0.235, 0.135, 0.062), vec(0.120, 0.125, 0.130))):
         f = s.frame(u + (i - 1) * apart, y + 0.02 * i, d).on(turn=r.uniform(-7, 7))
-        n, rows = 14, [tuple(e * big for e in row) for row in ((0.13, 0.17, 0.09), (0.05, 0.25, 0.12), (-0.38, 0.235, 0.125), (-0.90, 0.30, 0.155))]
+        n, rows = 14, [tuple(e * big for e in row) for row in ((0.13, 0.17, 0.09), (0.05, 0.25, 0.12), (-0.38, 0.240, 0.110), (-0.90, 0.32, 0.078))]
         at = lambda a, row: f.at(row[1] * cos(2 * pi * a / n), row[0], row[2] * sin(2 * pi * a / n))
         for a in range(n):
             way = f.at(cos(2 * pi * (a + 0.5) / n), 0, sin(2 * pi * (a + 0.5) / n)) - f.o
@@ -373,18 +383,18 @@ def leaf(k, p, way, size, r):
 def bush(k, h, clear, r, where):
     """The bush of a house that sells ale, on a pole so long that one sees it from both ends of the street."""
     s = h.side
-    u, y, d = pole_of(h, where, 1.15)
-    root, tip = s.at(u, y, d - 0.1), s.at(u, y + 0.75, d + 3.1)
-    k.pole(root, tip, 0.060, OLD * 0.5, n=6, thin=0.7)
-    k.rope([s.at(u, y + 1.45, d + 0.04), root + (tip - root) * 0.7], 0.015, base=HEMP, n=4)
-    middle = root + (tip - root) * 0.94 - UP * 0.72
-    for _ in range(120):
+    u, y, d = pole_of(h, where, 1.66)
+    root, tip = s.at(u, y, d - 0.1), s.at(u, y + 0.80, d + 3.1)
+    k.pole(root, tip, 0.070, OLD * 0.5, n=6, thin=0.7)
+    k.rope([s.at(u, y + 1.15, d + 0.04), root + (tip - root) * 0.7], 0.015, base=HEMP, n=4)
+    middle = root + (tip - root) * 0.94 - UP * 0.98
+    for _ in range(150):
         way = unit(r.normal(size=3))
-        ring = leaf(k, middle + way * vec(0.60, 0.66, 0.60) * r.uniform(0.6, 1.0), way, r.uniform(0.25, 0.37), r)
+        ring = leaf(k, middle + way * vec(0.86, 0.94, 0.86) * r.uniform(0.6, 1.0), way, r.uniform(0.34, 0.50), r)
         for e in (1, -1):
             k.dark.face(ring, way * e, [(0, 0)] * 4)
-    k.pole(middle + UP * 0.50, middle + UP * 0.76, 0.034, HEMP, k.rope_batch, 5, 1.0)
-    h.flown = [(u, middle[1] - s.o[1] - 0.62, middle[1] - s.o[1] + 0.62, d + 2.28, d + 3.52, LEAF[1])]
+    k.pole(middle + UP * 0.72, middle + UP * 1.02, 0.040, HEMP, k.rope_batch, 5, 1.0)
+    h.flown = [(u, middle[1] - s.o[1] - 0.88, middle[1] - s.o[1] + 0.88, d + 2.03, d + 3.77, LEAF[1])]
     return True
 
 
@@ -500,8 +510,8 @@ def slate(k, f, out, size, cat, r):
 def ledge(k, h, gap=None):
     """A ledge of limewashed stone round the house, right under the storey, that no rat gets past. It is broad, and white against the dark wall."""
     s, low = h.side, min(p.feet[min(p.feet)] for p in h.parts) - 0.36
-    # The one along the street goes on round the corner.
-    ends = [(-h.half - 0.27, h.half)] if gap is None else [(-h.half, gap[0]), (gap[1], h.half)]
+    # The one by the gable goes on round the corner.
+    ends = [(-h.half, h.half + 0.27)] if gap is None else [(-h.half, gap[0]), (gap[1], h.half)]
     h.shut = getattr(h, "shut", []) + [((a + b) / 2, b - a, low, 0.19, 0.28, vec(0.40, 0.38, 0.33)) for a, b in ends]
     for a, b in ends:
         if b - a > 0.3:
@@ -532,24 +542,53 @@ def trap(k, h, clear, r, where):
 
 
 def stain(k, h, r):
-    """The dust of the bark mill has dyed the front. It is deepest low down and where it has run from the sills, and beside
-    a window the wall is pale where the shutter always stands open."""
-    s = h.side
-    for name, share in (("plaster", 1.0), ("oak", 0.30)):
+    """The dust of the bark mill has dyed the front, plaster and oak and all. Only where a shutter always stands open against the wall is there a pale
+    field with sharp edges, and every other window has its leaf half shut before it, so that one sees what made the field."""
+    s, wood = h.side, Carpenter(k, None)
+    foot = min(p.feet[min(p.feet)] for p in h.parts)
+    for name, share, mean in (("plaster", 1.0, vec(0.378, 0.306, 0.182)), ("oak", 0.55, vec(0.26, 0.19, 0.12))):
         b = k.batches[name]
         for i, (point, colour) in enumerate(zip(b.p, b.c)):
             v = point - s.o
-            u, y, d = float(v @ s.along), float(v[1]), float(v @ s.out)
+            u, y = float(v @ s.along), float(v[1])
             if y > h.eave + 0.1:
                 continue
-            foot = min(p.feet[min(p.feet)] for p in h.parts)
-            deep = 0.38 + 0.50 * max(0.0, min(1.0, 1 - (y - foot) / (h.eave - foot))) + 0.10 * sin(2.1 * u) * sin(1.3 * u + 1.0)
-            if any(abs(u - c) < w / 2 + 0.25 and y < f + 0.1 for c, f, w, *_ in h.panes):
-                deep += 0.22
-            share_ = min(0.95, max(0.0, deep)) * share
-            mean = vec(0.378, 0.306, 0.182) if name == "plaster" else vec(0.26, 0.19, 0.12)
-            b.c[i] = np.asarray(colour, float)[:3] * (1 - share_) + BARK / mean * share_
+            deep = 0.74 + 0.20 * max(0.0, min(1.0, 1 - (y - foot) / (h.eave - foot))) + 0.06 * sin(2.1 * u) * sin(1.3 * u + 1.0)
+            b.c[i] = np.asarray(colour, float)[:3] * (1 - deep * share) + BARK / mean * deep * share
+    h.shut, turn = getattr(h, "shut", []), 0
+    for c, f, w, t, d, _ in list(h.panes):
+        p = next(p for p in h.parts if p.a <= c <= p.b)
+        out = d + 0.065
+        studs = [u for u, *_ in p.timbers[min(p.feet)][0]]
+        for way in (-1, 1):
+            edge = c + way * w / 2
+            if any(0 < way * (e - way * v / 2 - edge) < 0.35 for e, _, v, *_ in h.panes):
+                continue
+            wide = min([0.62, way * ((p.b if way > 0 else p.a) - edge) - 0.02] + [way * (e - way * v / 2 - edge) - 0.2 for e, _, v, *_ in h.panes if way * (e - c) > 0.1])
+            if wide < 0.4:
+                continue
+            on = sorted(way * (u - edge) for u in studs if -0.02 < way * (u - edge) < wide)
+            spans, at = [], 0.0
+            for u in on:
+                spans += [(at, u - 0.09, False), (max(u - 0.09, 0.005), min(u + 0.09, wide), True)]
+                at = u + 0.09
+            for a, b, oak in spans + [(at, wide, False)]:
+                if b - a < 0.03:
+                    continue
+                m, far_out = (k.oak, out + 0.098) if oak else (k.plaster, out - 0.047)
+                m.brush = OLD * 0.95 if oak else p.lime * 1.12
+                ring = [(edge + way * a, f), (edge + way * b, f), (edge + way * b, f + t), (edge + way * a, f + t)]
+                m.face([s.at(*e, far_out) for e in ring], s.out, [(e[1], e[0]) if oak else (e[0], -e[1]) for e in ring], probes=[s.at(*e, out + 0.30) for e in ring])
+            h.shut.append((edge + way * wide / 2, wide, f, t, out + 0.03, vec(0.330, 0.295, 0.235)))
+            turn += 1
+            if turn % 2:
+                wood.shutter(s.moved(out), edge, f, wide * 0.92, t, way, r.uniform(48, 66), vec(1.25, 0.62, 0.46))
     h.stained = True
+
+
+def dusty(colour):
+    """An awning that has hung in the dust."""
+    return colour * 0.2 + BARK * 0.8
 
 
 def gussets(k, h):
@@ -618,4 +657,4 @@ def afar(k, h):
     if hasattr(h, "stained"):
         for name in ("plaster",):
             b = k.batches[name]
-            b.c = [np.asarray(c, float)[:3] * 0.35 + BARK / vec(0.378, 0.306, 0.182) * 0.62 for c in b.c]
+            b.c = [np.asarray(c, float)[:3] * 0.18 + BARK / vec(0.378, 0.306, 0.182) * 0.82 for c in b.c]
