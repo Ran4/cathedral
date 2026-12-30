@@ -6,6 +6,8 @@
 //! Clock observations only *request* a state change; motion itself is measured
 //! in real seconds so the generated mechanical recordings and the geometry
 //! cannot drift apart when the simulation clock is accelerated.
+//!
+//! The two narrow gates have grates that go up and down (`grates.rs`).
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -14,6 +16,7 @@ use cathedral_sim::Office;
 
 use crate::{controller::DynamicBarrier, smart_actors::WorldClockState, soundscape::SoundscapeCue};
 
+pub(super) mod grates;
 pub(super) mod trial;
 pub(super) mod works;
 
@@ -44,6 +47,16 @@ enum GateKind {
     River,
 }
 
+impl GateKind {
+    /// What holds its leaves for a picture.
+    fn lever(self) -> &'static str {
+        match self {
+            Self::Stone => "CATHEDRAL_STONE_GATE",
+            Self::River => "CATHEDRAL_RIVER_GATE",
+        }
+    }
+}
+
 #[derive(Component, Debug, Clone, Copy)]
 pub(super) struct GateLeaf {
     gate: GateKind,
@@ -64,7 +77,7 @@ enum GatePosition {
 
 impl GatePosition {
     fn at_office(office: Office) -> Self {
-        if matches!(office, Office::Snuffing | Office::Watch | Office::Kindling) {
+        if office.gates_are_shut() {
             Self::Closed
         } else {
             Self::Open
@@ -102,6 +115,20 @@ enum ScheduleAction {
     Transition(GatePosition),
     /// A rewind or inconsistent clock correction: reconcile silently.
     Reconcile(GatePosition),
+}
+
+impl ScheduleAction {
+    fn position(self) -> GatePosition {
+        match self {
+            Self::Initialize(position) | Self::Transition(position) | Self::Reconcile(position) => {
+                position
+            }
+        }
+    }
+
+    fn is_silent(self) -> bool {
+        !matches!(self, Self::Transition(_))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -347,7 +374,7 @@ pub(super) fn animate_gate_mechanisms(
             GateKind::Stone => runtime.stone_leaves.value,
             GateKind::River => runtime.river_leaves.value,
         };
-        let openness = works::held(leaf.gate).unwrap_or(openness);
+        let openness = works::held(leaf.gate.lever()).unwrap_or(openness);
         let rotation = Quat::from_rotation_y(leaf.open_yaw * openness);
         // Settled gates would otherwise re-flag their ~20-plank subtrees for
         // transform propagation every frame of the day.
@@ -357,7 +384,7 @@ pub(super) fn animate_gate_mechanisms(
     }
     // The bar is down only when the leaves are shut.
     let lift =
-        works::held(GateKind::River).map_or(runtime.river_bar.value, |open| f32::from(open > 0.0));
+        works::held(GateKind::River.lever()).map_or(runtime.river_bar.value, |open| f32::from(open > 0.0));
     for mut transform in &mut bars {
         let y = RIVER_BAR_LOCKED_Y + (RIVER_BAR_RAISED_Y - RIVER_BAR_LOCKED_Y) * lift;
         let y = if let Some(view) = view.as_deref() {

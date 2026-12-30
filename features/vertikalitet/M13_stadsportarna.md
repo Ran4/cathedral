@@ -111,10 +111,10 @@ River Gate har 27 600 nära och 690 på håll. Talen är räknade ur formen, uto
 **Bara en port åt gången är nära.** Det är minst 280 m mellan två portar, och den enkla formen tar över långt före det. Alla fem
 kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 för de andra tillsammans.
 
-**Hinder:** inget av detta behöver ett nytt hinder under 1,81 m, utom två saker som kräver ett eget beslut och en ny bakning:
+**Hinder:** inget av detta behöver ett nytt hinder under 1,81 m, utom två saker:
 
-* **Blad som stänger i Wool Gate och Harne Gate.** Då möter vagnar, folk och spelaren en stängd port på natten. Det är en
-  spelregel, och den avgör användaren. Tills dess hänger ett fällgaller uppe i valvet, som inte stoppar någon.
+* **Wool Gate och Harne Gate på natten.** Användaren sa ja till att de stängs 2026-12-30. De får inga blad: fällgallren går
+  ner. Nätet behöver inte bakas om. Se `features/portarna_pa_natten.md`.
 * **En öppen Reed Postern.** Då måste tornets kropp delas och nätet dras igenom. Loren vill det: "a working door".
   Orkestratorn låter den vara tills vidare (2026-12-29).
 

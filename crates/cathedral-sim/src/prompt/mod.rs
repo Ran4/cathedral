@@ -98,6 +98,8 @@ pub struct PromptStrings {
     pub the_hour_label: String,
     /// Introduces `you_are`'s weekday phrase.
     pub the_day_label: String,
+    /// What whoever is at one of the two gates with a grate knows while it is down.
+    pub grate_is_down: String,
     /// The parenthesis after `**your_round**`.
     pub round_note: String,
     /// The parenthesis after `**word_in_the_ward**` — the ward's live notices.
@@ -590,6 +592,10 @@ struct YouAre {
     /// round has them praying instead of working. Omitted without a clock.
     #[serde(skip_serializing_if = "Option::is_none")]
     the_day: Option<String>,
+    /// At night by the Wool Gate or the Harne Gate: how one gets in there. Without it the model has to guess what the
+    /// player sees.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    the_gate: Option<String>,
     /// Actor-readable weather, including whether this particular body is under
     /// cover. Kept beside the clock instead of in history so current weather
     /// cannot evict dialogue.
@@ -1353,6 +1359,7 @@ fn build_sheet<'a>(
                     time.weekday.prompt_phrase()
                 )
             }),
+            the_gate: by_a_grate_at_night(world, position).then(|| strings.grate_is_down.clone()),
             weather: world.current_time.and_then(|_| {
                 world
                     .current_weather
@@ -2092,6 +2099,20 @@ fn hunger_condition(hunger: f64) -> Option<&'static str> {
     }
 }
 
+/// The two gates that have a grate in place of leaves, and how near one is there.
+const GRATED_GATES: [&str; 2] = ["wool_gate", "harne_gate"];
+const BY_THE_GATE_M: f64 = 15.0;
+
+fn by_a_grate_at_night(world: &World, position: crate::math::Vec3) -> bool {
+    let night = world.current_time.is_some_and(|time| time.office.gates_are_shut());
+    night
+        && world
+            .area_map
+            .nearest_areas(position, BY_THE_GATE_M, 3)
+            .iter()
+            .any(|near| GRATED_GATES.contains(&near.area.id.as_str()))
+}
+
 /// "m"/"f" are lore-data codes; the model reads words.
 fn gender_word(gender: &str) -> &str {
     match gender {
@@ -2116,6 +2137,9 @@ fn you_are_line(you_are: &YouAre, strings: &PromptStrings) -> String {
     }
     if let Some(day) = &you_are.the_day {
         line.push_str(&format!(" {} {day}.", strings.the_day_label));
+    }
+    if let Some(gate) = &you_are.the_gate {
+        line.push_str(&format!(" {gate}"));
     }
     if let Some(weather) = &you_are.weather {
         line.push_str(&format!(" {weather}."));
@@ -2316,6 +2340,7 @@ mod tests {
             sell_note: "your stall's prices".into(),
             the_hour_label: "The hour:".into(),
             the_day_label: "The day:".into(),
+            grate_is_down: "The grate is down.".into(),
             round_note: "your standing day, leg by leg; each begins when its bell rings".into(),
             notices_note: "what the ward is saying; hearsay and descriptions, not proof".into(),
             ward_says_note: "how your ward feels this morning".into(),
@@ -2510,6 +2535,7 @@ same quarter or the same afternoon, you still do not know."#.into(),
                 location_description: String::new(),
                 the_hour: None,
                 the_day: None,
+                the_gate: None,
                 weather: None,
                 on_your_way: None,
                 position_m: Position {

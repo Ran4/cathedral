@@ -226,6 +226,10 @@ pub(crate) enum SoundscapeCue {
     },
     StoneGateClosing,
     RiverGateBarLift,
+    /// The windlass of a grate, up on its gate (`city/gates/grates.rs`), in the drawn city.
+    GrateWindlass {
+        position: Vec3,
+    },
     /// Somebody has been taken in charge (`law_and_order.md` M4c): the officer's
     /// keys, at the officer.
     CustodyKeys {
@@ -700,9 +704,10 @@ enum SoundscapeSound {
     StoneHouseCellDoor,
     PigeonFlush,
     Fireplace,
+    GrateWindlass,
 }
 
-const ALL_SOUNDS: [SoundscapeSound; 57] = [
+const ALL_SOUNDS: [SoundscapeSound; 58] = [
     SoundscapeSound::CobbleFootstep,
     SoundscapeSound::WorkshopCough,
     SoundscapeSound::EveningYawn,
@@ -760,6 +765,7 @@ const ALL_SOUNDS: [SoundscapeSound; 57] = [
     SoundscapeSound::StoneHouseCellDoor,
     SoundscapeSound::PigeonFlush,
     SoundscapeSound::Fireplace,
+    SoundscapeSound::GrateWindlass,
 ];
 
 const SOUND_DESCRIPTORS: [SoundDescriptor; ALL_SOUNDS.len()] = [
@@ -1236,6 +1242,14 @@ const SOUND_DESCRIPTORS: [SoundDescriptor; ALL_SOUNDS.len()] = [
         40.0,
         0.22,
     ),
+    descriptor(
+        SoundscapeSound::GrateWindlass,
+        "chain_windlass.mp3",
+        ClipMode::OneShot,
+        0.9,
+        70.0,
+        0.55,
+    ),
 ];
 
 const fn descriptor(
@@ -1265,7 +1279,7 @@ impl SoundscapeSound {
 
     fn asset_path(self) -> String {
         // The ambient catalogue lives one level above the numbered recordings.
-        let root = if self == Self::Fireplace {
+        let root = if matches!(self, Self::Fireplace | Self::GrateWindlass) {
             "sounds"
         } else {
             SOUND_ROOT
@@ -1744,6 +1758,13 @@ fn ingest_soundscape_cues(
                 if cooldowns.allow(key, now, 30.0) {
                     let gate = land.over(RIVER_GATE);
                     scheduled.push(now, SoundscapeSound::RiverGateBarLift, gate);
+                }
+            }
+            SoundscapeCue::GrateWindlass { position } => {
+                // As long as the chain runs. It may turn at once, for somebody who calls.
+                let key = positional_cooldown_key(SoundscapeSound::GrateWindlass, position, 8.0);
+                if cooldowns.allow(key, now, 5.0) {
+                    scheduled.push(now, SoundscapeSound::GrateWindlass, position);
                 }
             }
             SoundscapeCue::CivicBell(pattern) => {
@@ -4365,7 +4386,7 @@ mod tests {
 
     #[test]
     fn every_route_has_a_unique_asset_and_the_right_container() {
-        assert_eq!(ALL_SOUNDS.len(), 57);
+        assert_eq!(ALL_SOUNDS.len(), 58);
         let mut files = HashSet::new();
         for (index, sound) in ALL_SOUNDS.into_iter().enumerate() {
             let descriptor = sound.descriptor();
@@ -4454,6 +4475,7 @@ mod tests {
             include_bytes!("../assets/sounds/soundscape/snd_080_stone_house_cell_door.mp3"),
             include_bytes!("../assets/sounds/soundscape/snd_242_gradine_pigeon_flush.mp3"),
             include_bytes!("../assets/sounds/fireplace.wav"),
+            include_bytes!("../assets/sounds/chain_windlass.mp3"),
         ];
         for (sound, bytes) in ALL_SOUNDS.into_iter().zip(assets) {
             assert!(
@@ -4481,14 +4503,17 @@ mod tests {
                     .0
             })
             .collect();
-        // The gate fire is already in the original scene catalogue. All
-        // numbered routes still have to appear in both later manifests.
+        // The gate fire and the chain of the grates are already in the original
+        // scene catalogue. All numbered routes still have to appear in both
+        // later manifests.
         let ambient = cathedral_sim::SoundCatalog::from_toml_str(include_str!(
             "../assets/sounds/catalog.toml"
         ))
         .unwrap();
         assert!(ambient.ambients().iter().any(|a| a.sound_id == "fireplace"));
         assert!(routed_ids.remove("fireplace"));
+        assert!(ambient.get("chain_windlass").is_some());
+        assert!(routed_ids.remove("chain_windlass"));
         let sounds = manifest["sounds"]
             .as_array()
             .expect("manifest sounds is an array");

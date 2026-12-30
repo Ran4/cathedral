@@ -85,6 +85,7 @@ pub struct DogInbox(pub HashMap<String, DogSample>);
 
 /// Marker on a dog root, carrying its inbox key.
 #[derive(Component)]
+#[cfg_attr(test, derive(Default))]
 pub struct StreetDog {
     id: String,
 }

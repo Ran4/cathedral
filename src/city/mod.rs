@@ -11,6 +11,7 @@ pub(crate) mod bell_square;
 mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
+pub(crate) use gates::grates::GateWatch;
 pub(crate) mod bread_board;
 #[cfg(test)]
 mod carved;
@@ -229,6 +230,7 @@ impl Plugin for CityPlugin {
         fishing_rod::install(app);
         fronts::install(app);
         gator::install(app);
+        gates::grates::install(app);
         gaunt::install(app);
         hung_lanterns::install(app);
         hungry_ox::install(app);

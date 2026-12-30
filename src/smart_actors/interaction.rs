@@ -533,6 +533,7 @@ pub fn reconcile_interaction_state(
     things: Option<Res<PlayerThings>>,
     land: Land,
     streets: Option<Res<crate::nav_overlay::Navigation>>,
+    watch: Option<ResMut<crate::city::GateWatch>>,
     mut state: ResMut<InteractionState>,
     mut hud: ResMut<SmartActorHudState>,
 ) {
@@ -644,6 +645,18 @@ pub fn reconcile_interaction_state(
     } else {
         String::new()
     };
+    // The watch of the gates hears the player without any engine, so that nobody is left outside the walls.
+    if let Some(mut watch) = watch {
+        if !watch.hint.is_empty() {
+            let rest = std::mem::take(&mut hud.focus_hint);
+            hud.focus_hint = format!("{}    {rest}", watch.hint).trim_end().to_owned();
+        }
+        if !watch.said.is_empty() {
+            for said in watch.said.drain(..) {
+                hud.toast(said);
+            }
+        }
+    }
 }
 
 pub fn select_inventory_item(

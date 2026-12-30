@@ -14,7 +14,7 @@ use cathedral_sim::{NavData, terrain};
 
 use super::*;
 use crate::{
-    controller::PlayerCamera,
+    controller::{PlayerCamera, SeeThrough},
     ground::{City, Ground},
     smart_actors::{
         PLAYER_ID,
@@ -175,6 +175,11 @@ fn a_shut_door_hides_a_name_and_an_open_one_does_not() {
     assert_eq!(street.after(6), 0.0);
     let world = street.app.world_mut();
     world.get_mut::<DynamicBarrier>(door).unwrap().active = false;
+    assert_eq!(street.after(6), 1.0);
+    // Nor does a grate, that stops only a body.
+    let world = street.app.world_mut();
+    world.get_mut::<DynamicBarrier>(door).unwrap().active = true;
+    world.entity_mut(door).insert(SeeThrough);
     assert_eq!(street.after(6), 1.0);
 }
 

@@ -9,7 +9,9 @@
 use bevy::prelude::*;
 use cathedral_sim::things::Sighting;
 
-use crate::controller::{CollisionWorld, DynamicBarrier, PlayerCamera, PlayerController};
+use crate::controller::{
+    CollisionWorld, DynamicBarrier, PlayerCamera, PlayerController, SeeThrough,
+};
 use crate::map::MapState;
 
 use super::bridge::{BridgeCommand, BridgeHandle};
@@ -120,7 +122,7 @@ pub fn update_actor_focus(
     players: Query<&GlobalTransform, With<PlayerController>>,
     actors: Query<(Entity, &ActorId, &ActorTarget, &GlobalTransform)>,
     collision_world: Res<CollisionWorld>,
-    barriers: Query<(&DynamicBarrier, &Transform)>,
+    barriers: Query<(&DynamicBarrier, &Transform), Without<SeeThrough>>,
 ) {
     let (Ok(camera), Ok(player)) = (cameras.single(), players.single()) else {
         *focus = ActorFocus::default();
@@ -131,7 +133,7 @@ pub fn update_actor_focus(
     let body_origin = player.translation();
     let direction = *camera.forward();
     // A shut door's leaf, or a shut gate, hides who stands behind it as a wall
-    // does: the barriers that stop the player, as the controller builds them.
+    // does, and a grate does not: the barriers that stop the player, as the controller builds them.
     let wall_distance = collision_world
         .nearest_ray_hit(origin, direction, ACTOR_FOCUS_RADIUS_M)
         .into_iter()
@@ -281,7 +283,7 @@ pub(super) fn report_watch_sight(
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
     bodies: Query<(&ActorId, &ActorTarget, &GlobalTransform)>,
     collision_world: Res<CollisionWorld>,
-    barriers: Query<(&DynamicBarrier, &Transform)>,
+    barriers: Query<(&DynamicBarrier, &Transform), Without<SeeThrough>>,
     handle: Res<BridgeHandle>,
     mut loads: MessageReader<WorldLoaded>,
     mut sent: ResMut<WatchSight>,

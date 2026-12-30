@@ -314,7 +314,8 @@ fn inspect_ground(world: &mut World) {
     let active = world
         .query::<(&DynamicBarrier, &Transform)>()
         .iter(world)
-        .filter(|(b, _)| b.active)
+        // A grate that is up is over all their heads.
+        .filter(|(b, pose)| b.active && pose.translation.y - b.half_size.y < 2. * WALK_Y)
         .map(|(barrier, pose)| (pose.translation.xz(), barrier.half_size.xz()))
         .collect::<Vec<_>>();
     let mut terrain = world.query::<(

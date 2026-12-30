@@ -1,4 +1,4 @@
-Status: 2026-12-31 · **Specen är skriven, koden väntar på ja till valen i sista avsnittet.** Byggs ovanpå 55 och går in efter 55.
+Status: 2026-12-31 · **Valen är godkända, koden skrivs på grenen `claude/project-thread-8vd5z6`.** Byggs ovanpå 55 och går in efter 55.
 
 # Wool Gate och Harne Gate stängs på natten
 
@@ -62,26 +62,33 @@ Ett dygn i varje körning av simuleringen i bygge 55, i båda städerna, med Bre
 
 | Läge | Vad som händer |
 |---|---|
-| Spelaren står under gallret när det ska ner | Det stannar 2,6 meter upp och väntar. När spelaren har gått en meter därifrån, åt vilket håll som helst, går det ner |
-| Spelaren springer in under det medan det går ner | Samma sak. Har det redan kommit lägre än så går det inte att gå under, och det stoppar som en vägg |
-| Spelaren är utanför när det är stängt | Vid Wool Gate och Harne Gate står det "O: call the watch". Gallret går upp, väntar tills spelaren är igenom och går ner igen. Det kostar inget |
-| Spelaren ropar men går inte in | Gallret går ner igen när ingen har varit nära på 20 sekunder. Det går att ropa igen |
+| Någon står under gallret när det ska ner: spelaren, en person eller en hund | Det stannar 2,6 meter upp och väntar. När de har gått därifrån, åt vilket håll som helst, går det ner |
+| De står kvar, eller går in och ut under det | Efter 20 sekunder går det upp igen hela vägen. Det går ner först när ingen har varit där på tre sekunder. **Det står aldrig halvvägs för alltid** |
+| Spelaren springer in under det medan det går ner | Det väntar redan när spelaren är två meter bort. Har det kommit lägre än 1,9 meter går det inte att gå under, och det stoppar som en vägg |
+| Spelaren hoppar under det | Det stannar högre upp. Det går aldrig ner genom någon och trycker aldrig ner någon i marken |
+| Spelaren är utanför när det är stängt | Vakten i tornet säger till på 22 meters håll att det går att ropa. Från 8 meter står det "O: call the watch to lift the grate" tills någon ropar. Gallret går upp, väntar tills spelaren är inne och går ner två sekunder senare. Det kostar inget |
+| Den som håller porten sover, är borta, gripen eller upptagen | Det gör ingenting: den som svarar är vakten i tornet, som inte är en person i simuleringen och alltid är där |
+| Mikrofonen, språkmodellen eller hela simuleringen är av | Det gör ingenting: ropet är en tangent, och varken den eller texten går genom dem |
+| Spelaren siktar på någon innanför gallret medan det går att ropa | Raden om att ropa står kvar först, och vad man kan göra med personen står efter |
+| Spelaren ropar men går inte in | Gallret är uppe så länge spelaren står kvar, som mest 90 sekunder, och 20 sekunder efter att ingen är nära. Det går alltid att ropa igen |
+| Andra står nära när spelaren blir insläppt | Ingen annan går ut, för ingen i staden har någon väg dit. Den som står under gallret väntar det på. De som står bredvid är inte i vägen |
+| Någon annan än spelaren står utanför | Ingen kan komma dit i dag. Händer det ändå ser vakten dem på 8 meter och lyfter gallret utan rop, tills de är inne |
 | Spelaren är innanför och vill ut på natten | Vakten säger nej: "Nobody goes out before Dayspring." |
-| Spelaren står utanför River Gate eller Stone Gate på natten | Texten säger att vakten släpper in sena vid Wool Gate och Harne Gate. Det går att gå runt muren |
+| Spelaren står vid River Gate eller Stone Gate på natten | Det står att porten är stängd till Dayspring. Utanför står också att vakten släpper in sena vid Wool Gate och Harne Gate. Det går att gå runt muren |
 | Spelaren flyger | Gallret stoppar där det är. I Harne Gate går det att flyga över det |
-| Spelet sparas medan gallret rör sig | Rörelsen sparas inte. Efter laddning står gallret där klockan säger, utan ljud. Står spelaren under det väntar det uppe |
+| Spelet sparas medan gallret rör sig | Rörelsen sparas inte. Efter laddning står gallret där klockan säger, utan ljud. Står någon rakt under det väntar det uppe |
 | En sparning laddas där det är en annan tid på dygnet | Alla fyra portarna står rätt direkt, utan ljud. I dag kan River Gate och Stone Gate börja röra sig efter en laddning |
 | Tiden går 10 eller 60 gånger så fort | Gallret rör sig i sin egen fart. Vid 60 är natten 25 sekunder, och vänder klockan mitt i går gallret tillbaka därifrån det är |
 | Klockan ställs om eller går baklänges | Gallret ställs rätt direkt, utan ljud |
 | Simuleringen har inte startat eller är av | Portarna är öppna, så att ingen låses in |
-| Vagnen är sen | Gallret går inte ner, eller går upp, så länge vagnen är inom 60 meter från porten på väg ut. Det går ner när den är borta |
+| Brede-vagnen är sen | Gallret går inte ner, eller går upp, så länge vagnen är inom 60 meter från Wool Gate mellan klockan 21 och 2. Det går ner när den är borta |
+| Lantern Road-vagnen är sen | Den går genom Stone Gate, och där är det som i dag: den går rakt genom de stängda bladen. Se `folk_i_de_stangda_bladen.md` |
 | Vagnen hinner inte alls | Som i dag: sällskapet stannar i staden över natten, och nästa resa ställs in |
 | Vagnen på morgonen | Kommer klockan 7, när gallret går upp. Hästen är 11 meter innanför gallret, så inget går genom det |
 | Djurskötarna i Harne Gate före klockan 7 | Arbetar innanför gallret, som i dag |
 | Extra invånare och folk på ärenden | Har inga platser utanför. De som står i valvet på Harne Gate står innanför |
 | Hundar, grisar, katter och hönor | Går aldrig ut ur staden |
 | Regn | Platserna för den som söker skydd ligger innanför gallret |
-| Vakten är sjuk, gripen eller upptagen | Gallret går ändå, för den i tornet sköter det |
 | Någon förs till porten av lagen | Porten är också en vaktplats. Den som hålls står innanför |
 | Någon går hem sent | Alla hem ligger innanför muren, så ingen stängs ute från sin säng eller mat |
 | Vägar runt en stängd port | Behövs inte, för ingen väg går genom gallret. Ett prov håller fast det i båda städerna |
@@ -113,23 +120,24 @@ Gångnäten, sparningarnas format, personerna, husens höjd, River Gates och Sto
 * Sikten går genom gallret men inte genom bladen.
 * Formen: gallret når marken, fyller valvet och ryms i loftet, och uppdraget är det på samma ställe som förut.
 * Raderna i prompten.
+* En slump av kroppar som hoppar in och ut under gallret i tjugo minuter: det är aldrig mer än en halv minut mellan uppe och nere.
 
 Kvar till datorn, en natt: bilder av båda portarna öppna, stängda och halvvägs, i båda städerna, och en gång genom med spelaren.
 
 ## Fel i dag som hittades på vägen
 
-**Folk står i River Gates och Stone Gates stängda blad.** I Stone Gate står två soldater (`p00ae` och `p00ag`) hela natten där bladen är. När det
-regnar före klockan 7 söker andra skydd i samma valv, i bladen eller utanför dem: som mest åtta till i Stone Gate och nio i River Gate. Det
-gäller båda städerna. Att flytta dem kräver att gångnäten bakas om, och då går det inte att ladda sparningar från 55. Det görs
-därför inte här, utan föreslås till nästa gång näten ändå bakas.
+Folk står i River Gates och Stone Gates stängda blad. Det rättas nästa gång näten bakas: `folk_i_de_stangda_bladen.md`.
 
 ## Valen
 
-1. **Fällgaller, inte blad.** De finns redan i båda portarna, och ett valv på 14 meter behöver annars två nya blad. *Föreslås.*
-2. **Samma tider som de andra: 21 till 7.** *Föreslås.*
+Orkestratorn sa ja till alla sju 2026-12-31. Tilläggen då: vakten går alltid att nå, gallret väntar på alla och aldrig för alltid,
+och Harne Gate visas i bild. De står i tabellen ovan.
+
+1. **Fällgaller, inte blad.** De finns redan i båda portarna, och ett valv på 14 meter behöver annars två nya blad.
+2. **Samma tider som de andra: 21 till 7.**
 3. **Den som är ute sent blir insläppt utan att betala, men ingen släpps ut.** Annars står spelaren ute i upp till 25 minuter. Det andra är att ta
-   betalt, men loren säger att Renn Skell inte tar emot pengar för porten. *Föreslås.*
-4. **Harne Gates galler flyttas 1,7 meter utåt i stället för att näten bakas om.** *Föreslås.*
-5. **Spetsen i Harne Gates valv är öppen ovanför gallret**, 4,6 meter hög, från 8 meter upp. Ett helt galler skulle sticka upp sex meter över muren på dagen. *Föreslås.*
-6. **Gallret väntar på en sen vagn.** *Föreslås.*
-7. **Felet med folk i bladen** görs när näten bakas nästa gång. *Föreslås.*
+   betalt, men loren säger att Renn Skell inte tar emot pengar för porten.
+4. **Harne Gates galler flyttas 1,7 meter utåt i stället för att näten bakas om.**
+5. **Spetsen i Harne Gates valv är öppen ovanför gallret**, 4,6 meter hög, från 8 meter upp. Ett helt galler skulle sticka upp sex meter över muren på dagen.
+6. **Gallret väntar på en sen vagn.**
+7. **Felet med folk i bladen** får en egen fil och görs när näten bakas nästa gång.

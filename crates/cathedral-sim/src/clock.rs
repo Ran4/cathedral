@@ -125,14 +125,23 @@ impl Office {
     /// turn to learn it.
     pub fn prompt_phrase(self) -> &'static str {
         match self {
-            Office::Watch => "deep night; the streets are empty but for the watch",
-            Office::Kindling => "before first light; the working city is already stirring",
+            Office::Watch => {
+                "deep night; the gates are shut and the streets are empty but for the watch"
+            },
+            Office::Kindling => {
+                "before first light; the gates are still shut, but the working city is already stirring"
+            },
             Office::Dayspring => "sunrise; the gates are open and the day's work has begun",
             Office::HighWick => "noon; the dinner hour, and the markets are at their busiest",
             Office::Waning => "mid-afternoon; the day's work goes on",
             Office::Lamplight => "sunset; the lamps are being lit and the taverns fill",
-            Office::Snuffing => "curfew; the gates are shutting and the streets are clearing",
+            Office::Snuffing => "curfew; the gates are shut and the streets are clearing",
         }
+    }
+
+    /// Whether all four gates of the city are shut: from the curfew until sunrise.
+    pub fn gates_are_shut(self) -> bool {
+        matches!(self, Office::Snuffing | Office::Watch | Office::Kindling)
     }
 
     /// Parse a config / CLI name (`"dayspring"`, `"high_wick"`, `"highwick"`).

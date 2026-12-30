@@ -22,7 +22,7 @@ Spelet är en medeltida stad i Rust och Bevy, byggd helt i kod, med omkring 500 
 - **Fråga alltid först innan något raderas för gott,** innan något betalt används (riktiga röster hos ElevenLabs, språkmodeller) och innan något skickas någon annanstans än till repot. Fråga i klartext, sist i meddelandet, om en sak i taget.
 - Visa bilder när det finns något att se.
 
-**Obesvarade frågor, ingen brådska:** Ska Wool Gate och Harne Gate stängas på natten? Ska den man tydligt talar till alltid svara med ett tecken (`features/alltid_ett_tecken.md`)?
+**Besvarat 2026-12-30:** Wool Gate och Harne Gate stängs på natten (`features/portarna_pa_natten.md`). Ska den man tydligt talar till alltid svara? Det är upp till språkmodellen, och personen får vara tyst (`features/alltid_ett_tecken.md` byggs alltså inte som den är skriven).
 
 ## Datorn
 

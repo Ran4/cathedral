@@ -261,6 +261,10 @@ pub(crate) struct DynamicBarrier {
     pub active: bool,
 }
 
+/// On a [`DynamicBarrier`] that stops a body but no glance, as a grate does.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct SeeThrough;
+
 /// Static collision geometry used by the character controller.
 ///
 /// Scene geometry may be as detailed as desired; register simple boxes for

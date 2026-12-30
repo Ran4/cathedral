@@ -2,14 +2,18 @@
 //! leaves and the bar as they are made. `scripts/gates` builds the forms, with a table of measures for each
 //! gate, and shades them.
 //!
-//! What moves, and what stops a body, is as before. `gates.rs` hangs the plain leaves and the bar, and
-//! here they get another face when all of it stands. The city goes on laying the roofs of the towers and
+//! `gates.rs` hangs the plain leaves and the bar, and `grates.rs` moves what stops a body in the two gates without
+//! leaves. Here all of that gets its face when it stands. The city goes on laying the roofs of the towers and
 //! hanging their windows and doors, and lights them.
 
 #[cfg(test)]
 pub(in crate::city) mod tests;
 
-use super::{GateKind, GateLeaf, RiverGateBar, trial::RiverSocket};
+use super::{
+    GateKind, GateLeaf, RiverGateBar,
+    grates::{self, Grate},
+    trial::RiverSocket,
+};
 use crate::city::{
     CityMaterials,
     afar::near_and_far,
@@ -57,7 +61,7 @@ const SITES: [Site; 4] = [
         turn: 180.0,
         leaves: Some(GateKind::Stone),
     },
-    // These two have nothing that shuts. Their grates are up, and are a part of the masonry.
+    // These two have no leaves, but a grate each (`grates.rs`).
     Site {
         key: "wool",
         title: "Wool Gate",
@@ -73,6 +77,11 @@ const SITES: [Site; 4] = [
 ];
 
 impl Site {
+    fn of(key: &str) -> &'static Self {
+        let site = SITES.iter().find(|site| site.key == key);
+        site.unwrap_or_else(|| panic!("no gate {key}"))
+    }
+
     /// The first of its towers, in the plan.
     fn tower(&self) -> String {
         format!("gate_{}_1", self.key)
@@ -88,6 +97,7 @@ impl Site {
             "south" => " south leaf",
             "north" => " north leaf",
             "bar" => " bar",
+            "grate" => " grate",
             other => panic!("no gate has {other}"),
         };
         let far = if afar { ", far away" } else { "" };
@@ -95,9 +105,9 @@ impl Site {
     }
 }
 
-/// Every part of every gate, as "river stone", "river south", "river north" and "river bar". The masonry
+/// Every part of every gate, as "river stone", "river south", "river north", "river bar" and "wool grate". The masonry
 /// counts from the middle of the passage. A leaf counts from its hinge as it hangs when it is shut, and
-/// the bar from its middle. South and north are those of the forms: at the Stone Gate they are turned round.
+/// the bar from its middle. A grate counts from the ground right under it, as it stands when it is down. South and north are those of the forms: at the Stone Gate they are turned round.
 /// Without `meshes` they have only their places and their smoke.
 fn parts(meshes: bool) -> Vec<(&'static Site, &'static str, Hall)> {
     let mut rest = Rest::of(FILE, MAGIC, PATH);
@@ -105,8 +115,7 @@ fn parts(meshes: bool) -> Vec<(&'static Site, &'static str, Hall)> {
         .map(|_| {
             let hall = rest.hall(meshes);
             let (key, what) = hall.house.split_once(' ').expect("a gate and a part");
-            let site = SITES.iter().find(|site| site.key == key);
-            (site.unwrap_or_else(|| panic!("no gate {key}")), what, hall)
+            (Site::of(key), what, hall)
         })
         .collect();
     rest.end(PATH);
@@ -175,12 +184,14 @@ pub(in crate::city) fn spawn(
 ) {
     if old() {
         info!("[gates] CATHEDRAL_OLD_GATES: the gates are drawn as the boxes they were");
-        return;
     }
+    grates::spawn(commands, trial);
     let [near, afar] = near_and_far(NEAR_M, f32::INFINITY);
     let [small, _] = near_and_far(SMALL_M, SMALL_M);
     let mut moving = Vec::new();
-    for (site, what, part) in parts(true) {
+    // The boxes had no grates, but what stops a body is to be seen.
+    let parts = parts(true).into_iter();
+    for (site, what, part) in parts.filter(|&(_, what, _)| !old() || what == "grate") {
         let foot = trial.map_or(0.0, |view| view.town_lift(&site.tower()));
         let stands = Transform::from_xyz(part.place.x, foot, part.place.y);
         for batch in part.batches {
@@ -262,6 +273,37 @@ struct Holder {
 /// their planks.
 fn dress(world: &mut World, pieces: Vec<Piece>) {
     let mut holders = Vec::new();
+    let mut grates = world.query::<(Entity, &Grate)>();
+    holders.extend(grates.iter(world).map(|(entity, grate)| Holder {
+        key: grate.site.key,
+        what: "grate",
+        entity,
+        pose: Transform::from_xyz(0.0, grate.sole(), 0.0)
+            .with_rotation(Site::of(grate.site.key).turned()),
+    }));
+    if !old() {
+        dress_the_leaves(world, &mut holders);
+    }
+    for piece in pieces {
+        let own = holders
+            .iter()
+            .find(|own| own.key == piece.site.key && own.what == piece.what);
+        let own = own.unwrap_or_else(|| panic!("nothing holds {}", piece.name));
+        let mut thing = world.spawn((
+            Name::new(piece.name),
+            Mesh3d(piece.mesh),
+            MeshMaterial3d(piece.material),
+            own.pose,
+            piece.range,
+            ChildOf(own.entity),
+        ));
+        if !piece.shadow {
+            thing.insert(NotShadowCaster);
+        }
+    }
+}
+
+fn dress_the_leaves(world: &mut World, holders: &mut Vec<Holder>) {
     let mut hinges = world.query::<(Entity, &GateLeaf)>();
     for site in &SITES {
         let own = hinges
@@ -287,7 +329,7 @@ fn dress(world: &mut World, pieces: Vec<Piece>) {
             site.title
         );
     }
-    for hinge in &holders {
+    for hinge in holders.iter().filter(|own| own.what != "grate") {
         world.entity_mut(hinge.entity).despawn_related::<Children>();
     }
     let mut bars = world.query_filtered::<(Entity, &Transform), With<RiverGateBar>>();
@@ -312,36 +354,23 @@ fn dress(world: &mut World, pieces: Vec<Piece>) {
     for socket in sockets {
         world.entity_mut(socket).insert(Visibility::Hidden);
     }
-    for piece in pieces {
-        let own = holders
-            .iter()
-            .find(|own| own.key == piece.site.key && own.what == piece.what);
-        let own = own.unwrap_or_else(|| panic!("nothing holds {}", piece.name));
-        let mut thing = world.spawn((
-            Name::new(piece.name),
-            Mesh3d(piece.mesh),
-            MeshMaterial3d(piece.material),
-            own.pose,
-            piece.range,
-            ChildOf(own.entity),
-        ));
-        if !piece.shadow {
-            thing.insert(NotShadowCaster);
-        }
-    }
 }
 
 /// `CATHEDRAL_RIVER_GATE=0.5` holds the leaves of the River Gate half open, for a picture: 1 is open and 0 is shut,
 /// with the bar down. `CATHEDRAL_STONE_GATE` does the same at the Stone Gate. The clock, the sounds and what stops
-/// a body do not ask.
-pub(super) fn held(gate: GateKind) -> Option<f32> {
-    static HELD: OnceLock<[Option<f32>; 2]> = OnceLock::new();
-    let [river, stone] =
-        HELD.get_or_init(|| ["CATHEDRAL_RIVER_GATE", "CATHEDRAL_STONE_GATE"].map(asked));
-    match gate {
-        GateKind::River => *river,
-        GateKind::Stone => *stone,
-    }
+/// a body do not ask. `CATHEDRAL_WOOL_GATE` and `CATHEDRAL_HARNE_GATE` hold the grates of those, and what stops a body with
+/// them.
+pub(super) fn held(lever: &str) -> Option<f32> {
+    const LEVERS: [&str; 4] = [
+        "CATHEDRAL_RIVER_GATE",
+        "CATHEDRAL_STONE_GATE",
+        "CATHEDRAL_WOOL_GATE",
+        "CATHEDRAL_HARNE_GATE",
+    ];
+    static HELD: OnceLock<[Option<f32>; 4]> = OnceLock::new();
+    let held = HELD.get_or_init(|| LEVERS.map(asked));
+    let which = LEVERS.iter().position(|own| *own == lever);
+    which.and_then(|which| held[which])
 }
 
 fn asked(lever: &str) -> Option<f32> {
@@ -351,7 +380,7 @@ fn asked(lever: &str) -> Option<f32> {
         .ok()
         .filter(|open| (0.0..=1.0).contains(open));
     match open {
-        Some(open) => info!("[gates] {lever}: the leaves are held at {open}"),
+        Some(open) => info!("[gates] {lever}: held at {open}"),
         None => warn!("[gates] {lever} is from 0 to 1, not {asked}"),
     }
     open

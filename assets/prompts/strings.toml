@@ -41,6 +41,8 @@ sell_note = "your stall's prices"
 the_hour_label = "The hour:"
 # Introduces `you_are`'s weekday phrase.
 the_day_label = "The day:"
+# After those, at night, for whoever is by the Wool Gate or the Harne Gate.
+grate_is_down = "The grate of this gate is down until Dayspring. The watch up in the tower lifts it for whoever calls from outside, and lets nobody out."
 # The parenthesis after `**your_round**`.
 round_note = "your standing day, leg by leg; each begins when its bell rings"
 # The parenthesis after `**word_in_the_ward**` — the ward's live notices.

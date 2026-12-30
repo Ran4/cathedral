@@ -437,6 +437,18 @@ tp 176.3 4.06 -455.6 180 -30; key Quote   # the desk
 tp 172.8 4.06 -456.0 -90 -12; key Quote   # the hall's south end, looking up it
 ```
 
+All four gates of the city are shut from the Snuffing to Dayspring (21:00 to 07:00). The Wool Gate and the Harne Gate have grates, which
+come down in 5.5 s of real time, whatever the clock's pace. Outside one of them, within 8 m, `key KeyO` calls the
+watch, who lifts it (7 s) until you are in: like the other gameplay keys it wants the cursor, so press it before any overlay. The `[gates]
+the grate of the … goes up` lines in `logs.jsonl` say when. Each from the street and from outside:
+
+```sh
+tp -24.5 0.91 345 180; key Quote     # the Wool Gate, from the street
+tp -24.5 0.91 364 0; key Quote       # and from outside
+tp 10.5 0.91 -455 0; key Quote       # the Harne Gate, from the street
+tp 10.5 0.91 -474.5 180; key Quote   # and from outside
+```
+
 With the shipped 3600 s day a game hour is 150 s at 1×, 15 s at 10× and
 2.5 s at 60×, and `sleep-sim` counts unscaled seconds. Nobody walks faster at
 60×: a whole Lamplight passes in 7.5 s there, so watch an errand at 1×.
@@ -665,6 +677,8 @@ What stops a body there stops it all the same. The line `[loft]` in the log says
 `CATHEDRAL_OLD_WALL=1` (the same for the wall of the city and its towers, `src/city/wall_stone.rs`. The line `[wall]` in the log says that it took),
 `CATHEDRAL_RIVER_GATE=0.5` and `CATHEDRAL_STONE_GATE=0.5` (for looking only: the leaves of that gate are held half open. 1 is open, and 0 is
 shut, at the River Gate with the bar down. What stops a body, the sounds and the clock do not ask),
+`CATHEDRAL_WOOL_GATE=0` and `CATHEDRAL_HARNE_GATE=0` (the same for the grates of those two, `src/city/gates/grates.rs`, but what stops a body
+goes with them),
 `CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure
 what they cost. Their solids stay, and so does the hole in the wall of the warehouse),
 `CATHEDRAL_NO_WEST=1` (draws nothing of the ruin, the bridge and the poles on the open plots inside the western wall,

@@ -20,7 +20,7 @@ struct Rules {
     /// Whether it has leaves, and how high the spikes on them go.
     shuts: bool,
     spikes: Option<f32>,
-    /// How far down its grate comes.
+    /// How far down its grate comes when it is up.
     grate: Option<f32>,
 }
 
@@ -335,12 +335,21 @@ fn what_lies_in_the_ground_is_of_a_stone_that_gets_wet() {
     }
 }
 
-/// The Wool Gate and the Harne Gate stand open day and night: that is a rule of the city, and their grates only
-/// hang there.
+/// By day the grates of the Wool Gate and the Harne Gate are out of everybody's way, and at night they fill the arch
+/// from the ground up to where no man climbs in over them. `grates.rs` moves them, and has their measures again.
 #[test]
-fn the_grates_are_up_and_stop_nobody() {
+fn a_grate_goes_up_out_of_the_way_and_comes_down_to_the_ground() {
     for rules in &RULES {
         let faces = in_the_passage(rules);
+        let site = grates::SITES.iter().find(|site| site.key == rules.key);
+        assert_eq!(site.is_some(), rules.grate.is_some());
+        let grate = site.map(|_| part(rules.key, "grate"));
+        let bars: Vec<_> = grate.iter().flat_map(|grate| &grate.batches).collect();
+        // The masonry, and the bars where they hang by day.
+        let up = |at: Vec3| at + Vec3::Y * site.map_or(0.0, |site| site.lift_m);
+        let bars = bars.iter().filter(|batch| !batch.name.starts_with('~'));
+        let bars = bars.flat_map(|batch| triangles(batch)).map(|face| face.map(up));
+        let faces: Vec<_> = faces.into_iter().chain(bars).collect();
         // Nothing but the arch is lower than this in the middle of the passage, over the ground.
         let hangs = |low: f32, high: f32| {
             meets(&faces, |at| {
@@ -356,6 +365,44 @@ fn the_grates_are_up_and_stop_nobody() {
         let Some(low) = rules.grate else { continue };
         // And the points are right over that.
         assert!(hangs(low, low + 0.5).is_some(), "{}", rules.key);
+
+        let (site, grate) = (site.unwrap(), grate.unwrap());
+        for afar in [false, true] {
+            let [low, high] = bounds(&grate.batches, |name| name.starts_with('~') == afar);
+            let name = format!("{}, afar: {afar}: {low} {high}", rules.key);
+            println!("{name}");
+            // Down in the hollow of the sill, and as high as what stops a body.
+            assert!((0.0..0.12).contains(&low.y), "{name}");
+            assert!((high.y - low.y - site.high_m).abs() < 0.15, "{name}");
+            // Between its grooves in the walls.
+            assert!(low.z < -6.6 && high.z > 6.6 && low.z.min(-high.z) > -7.3, "{name}");
+            // It is no thicker than that either.
+            assert!(low.x > -0.17 && high.x < 0.17, "{name}");
+        }
+        // The stone has a slot for it right over the line where it comes down.
+        let turned = Site::of(rules.key).turned();
+        let stone = part(rules.key, "stone");
+        let line = turned.inverse() * (site.at - stone.place).extend(0.0).xzy();
+        assert!(line.z.abs() < 1e-3, "{line}");
+        let slot = stone.batches.iter().filter(|batch| batch.name == "dark");
+        let slot = slot.flat_map(triangles).flatten();
+        let slot = slot.filter(|at| (at.x - line.x).abs() < 0.3 && at.z.abs() < 7.3 && at.y > 0.5);
+        assert!(slot.count() > 8, "{}: no slot at {}", rules.key, line.x);
+        // It hides nobody: one sees through more than half of it.
+        let wood = grate.batches.iter().filter(|batch| !batch.name.starts_with('~'));
+        let wood: Vec<_> = wood.flat_map(triangles).collect();
+        let seen = (0..2_000).filter(|step| {
+            let [i, j] = [step % 50, step / 50].map(|k| k as f32);
+            let from = Vec3::new(-2.0, 0.5 + j * 0.141, -5.0 + i * 0.203);
+            let ray = |face: &[Vec3; 3]| {
+                let plan = face.map(|at| Vec2::new(at.z, at.y));
+                covered(&[plan], Vec2::new(from.z, from.y))
+            };
+            !wood.iter().any(ray)
+        });
+        let seen = seen.count();
+        println!("{}: one sees through {} percent", rules.key, seen / 20);
+        assert!(seen > 1_000, "{}: {seen}", rules.key);
     }
 }
 
@@ -501,16 +548,19 @@ fn the_towers_have_a_hole_for_every_window_and_no_other() {
     }
 }
 
-/// The clock turns the same hinges and lifts the same bar. Only what hangs on them is other.
+/// The clock turns the same hinges and lifts the same bar and the grates. Only what hangs on them is other.
 #[test]
 fn what_is_seen_hangs_on_what_the_clock_moves() {
     let mut app = App::new();
     app.add_systems(Startup, |mut commands: Commands| {
         let (mesh, finish) = (Handle::default(), Handle::default());
         spawn_gate_mechanisms(&mut commands, &mesh, &mesh, &finish, &finish, &finish);
+        grates::spawn(&mut commands, None);
         let sites = SITES.iter().filter(|site| site.leaves.is_some());
         let leaves = sites.flat_map(|site| [(site, "south"), (site, "north")]);
-        let pieces = leaves.chain([(&SITES[0], "bar")]);
+        let grates = grates::SITES.iter();
+        let grates = grates.map(|site| (Site::of(site.key), "grate"));
+        let pieces = leaves.chain([(&SITES[0], "bar")]).chain(grates);
         let pieces: Vec<_> = pieces
             .map(|(site, what)| Piece {
                 site,
@@ -565,6 +615,19 @@ fn what_is_seen_hangs_on_what_the_clock_moves() {
     let own = world.get::<Transform>(wood[0]).unwrap();
     let size = bar.scale * own.scale;
     assert!((size - Vec3::ONE).abs().max_element() < 1e-5, "{size}");
+    let mut grates = world.query::<(&Grate, &Transform, &Children)>();
+    let mut seen = 0;
+    for (grate, pose, wood) in grates.iter(world) {
+        assert_eq!(wood.len(), 1);
+        let own = world.get::<Transform>(wood[0]).unwrap();
+        // Up, so far over the ground from where its form is counted.
+        let foot = pose.transform_point(own.translation);
+        assert!((foot.y - grate.site.lift_m).abs() < 1e-4, "{foot}");
+        assert_eq!(foot.xz(), pose.translation.xz());
+        assert_eq!(own.rotation, Site::of(grate.site.key).turned());
+        seen += 1;
+    }
+    assert_eq!(seen, 2);
     let mut sockets = world.query_filtered::<&Visibility, With<RiverSocket>>();
     assert!(sockets.iter(world).all(|seen| *seen == Visibility::Hidden));
 }

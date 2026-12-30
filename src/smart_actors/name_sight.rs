@@ -13,7 +13,7 @@ use super::{
     model::ActorId,
     targeting::{SIGHT_SLACK_M, ray_aabb_distance},
 };
-use crate::controller::{CollisionWorld, DynamicBarrier};
+use crate::controller::{CollisionWorld, DynamicBarrier, SeeThrough};
 
 #[cfg(test)]
 mod tests;
@@ -52,7 +52,7 @@ const SIDE_M: f32 = 0.2;
 #[derive(SystemParam)]
 pub(crate) struct Between<'w, 's> {
     solids: Option<Res<'w, CollisionWorld>>,
-    barriers: Query<'w, 's, (&'static DynamicBarrier, &'static Transform)>,
+    barriers: Query<'w, 's, (&'static DynamicBarrier, &'static Transform), Without<SeeThrough>>,
 }
 
 impl Between<'_, '_> {
