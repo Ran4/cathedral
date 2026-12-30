@@ -21,10 +21,10 @@ Sakerna är **påhittade** där inget annat står.
 | 6 | `across_river_gates` | `omb_i0088` 0, 1 | trädgården | en ruska på en lång stång ut över gatan, och slingerväxter som en tjock rock över ena halvan av fronten | krog i planen, utan namn |
 | 7 | `across_river_gates` | `omb_i0254` 0, 1 | flodportarna | lakan på fem stänger rakt ut ur fönstren, på två våningar | Lise Pike, 36, tvätterska. Linan i slussluckorna mitt emot är också hennes |
 | 8 | `across_loads` | `omb_i0261` 0, 1 | Stone House | en lucka så full att balarna buktar ut och hålls av rep, och en bal till i bommen | ingen boende, handel |
-| 9 | `across_loads` | `omb_i0520` 1, 3 | Stone House, kärran | ett rött burspråk med brädor framtill och fönster bara åt sidorna | Renn Crake, 24, fraktmäklare. Han vakar över facken han hyr ut |
+| 9 | `across_loads` | `omb_i0520` 1, 3 | Stone House, kärran | ett rött burspråk med brädor framtill och fönster bara åt sidorna | Renn Crake, 24, fraktmäklare. Vakar över facken som hyrs ut |
 | 10 | `across_sacks` | `omb_i0263` 2, 3 | arrendena | tio barntavlor med samma ros i krita. Den sista är en katt | Grigor Kern, 25, informator, fattig |
-| 11 | `across_sacks` | `omb_i0016` 2, 1 | säckarna | två säckar i bommen, en full säck på väg upp genom en fallucka, och en bred vitkalkad list som ingen råtta kommer förbi | förråd |
-| 12 | `across_bark` | `omb_i0007` 0, 1 | barkkvarnen | fronten färgad röd av barkdamm, blekt där luckorna brukar stå öppna | industri i planen |
+| 11 | `across_sacks` | `omb_i0016` 2, 1 | säckarna | två säckar i bommen, en full säck på väg upp genom en fallucka mot gatan, och en bred vitkalkad list runt hörnet som ingen råtta kommer förbi | förråd |
+| 12 | `across_bark` | `omb_i0007` 0, 1 | barkkvarnen | fronten färgad röd av barkdamm, puts, timmer och markis, med ett blekt fält med skarp kant på var sida om fönsterparen, där luckorna brukar stå öppna | industri i planen |
 
 ## Mot det som står mitt emot
 
@@ -58,12 +58,12 @@ Trianglar utan markens del, med `scripts/tally/fronts.py`. Taket är 15 000 när
 | Fil | Nära | På håll |
 |---|---:|---:|
 | `across_masons` | 4 613 | 235 |
-| `across_kiln` | 14 706 | 505 |
+| `across_kiln` | 14 622 | 505 |
 | `across_moulds` | 5 464 | 273 |
-| `across_river_gates` | 13 022 | 738 |
-| `across_loads` | 11 622 | 411 |
+| `across_river_gates` | 13 142 | 738 |
+| `across_loads` | 11 656 | 411 |
 | `across_sacks` | 8 953 | 523 |
-| `across_bark` | 4 772 | 286 |
+| `across_bark` | 5 188 | 310 |
 
 ## Kvar
 
