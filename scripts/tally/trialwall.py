@@ -35,10 +35,12 @@ BUTTRESS = 0.55
 LOW = 1.92
 STONE, WARM = vec(1.18, 1.14, 1.05), vec(0.80, 0.76, 0.69)
 IRON = (0.022, 0.021, 0.021)
-# Before white lime and in the sun glass has its colour, and is not dark as in a window.
+# Before white lime and in the sun glass has its colour, and is not black as in a window. But no light comes through it,
+# so it is as deep as that of the Great Rose and a little darker. The rose gives back 0.45 of its picture and shines by
+# itself: a piece of it is as light in the sun as one here would be with 0.078 of the light, and these have 0.072.
 HUES = dict(
-    ruby=vec(0.330, 0.022, 0.020), blue=vec(0.028, 0.075, 0.300), sea=vec(0.030, 0.190, 0.200), leaf=vec(0.060, 0.210, 0.055), gold=vec(0.480, 0.250, 0.030),
-    wine=vec(0.170, 0.030, 0.110), straw=vec(0.430, 0.360, 0.170), clear=vec(0.330, 0.365, 0.335), milk=vec(0.480, 0.470, 0.400),
+    ruby=vec(0.145, 0.0085, 0.0085), blue=vec(0.0115, 0.033, 0.145), sea=vec(0.0115, 0.080, 0.090), leaf=vec(0.0245, 0.092, 0.0215), gold=vec(0.195, 0.097, 0.010),
+    wine=vec(0.078, 0.0115, 0.050), straw=vec(0.170, 0.137, 0.058), clear=vec(0.172, 0.192, 0.176), milk=vec(0.195, 0.189, 0.155),
 )
 # Border, its other colour, ground, what the picture stands on, what is drawn in it and how the light is laid out: every
 # master has their own hand.
