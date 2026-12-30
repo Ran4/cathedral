@@ -1326,7 +1326,8 @@ def bank(k, foot, r):
 # 6. Saddles of those who came in by the Wool Gate.
 
 
-RAIL, BARE = (344.1, 362.1), (366.1, 384.1)
+# The lane turns round a tower to the south of it, and comes close to the corner of the roof.
+RAIL, BARE = (345.4, 362.4), (366.1, 384.1)
 STRIPES = ("MADDER", "WOAD", "UNDYED")
 
 
