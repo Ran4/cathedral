@@ -1,0 +1,19 @@
+id	port	hojd	x	y	z	yaw_deg	pitch_deg	timme	ev100	sikt_m	bildvinkel	motiv
+SM01-gallret	open	mark	-337.0	1.55	-42.0	80	0	9.5	-	-	50	plats 1: kärran i kedja bakom gallret. VYN SOM AVGÖR
+SM02-cellerna	open	mark	-338.0	1.55	-33.0	75	0	9.5	-	-	62	plats 1: båda dörrarna, kitteln och balarna på gården
+SM03-facket	open	mark	-337.0	1.55	-11.5	88	0	9.5	-	-	60	plats 1: det tomma facket med tre namn på stolpen
+SM04-bommen	open	mark	-334.0	1.55	-34.0	165	4	9.5	-	-	58	plats 1: bommen rest, stallet bakom
+SM05-sackarna	open	mark	320.0	1.55	291.0	8	5	15	-	-	56	plats 2: fem rader säckar tvärs över gatan. VYN SOM AVGÖR
+SM06-under-sackarna	open	mark	321.0	1.55	268.0	20	12	15	-	-	66	plats 2: att gå under dem
+SM07-tapporna	open	mark	319.0	1.55	284.0	-92	-6	15	-	-	60	plats 2: linet i blom, rutorna till höger
+SM08-hela-raden	open	mark	324.0	1.55	206.0	172	4	15	-	-	58	plats 2: täpporna och säckarna från andra hållet
+SM09-kvarnen	open	mark	-334.0	1.55	-200.0	-42	0	9.5	-	-	58	plats 3: stenen, spåret och taket. VYN SOM AVGÖR
+SM10-barken	open	mark	-336.0	1.55	-196.0	8	2	9.5	-	-	60	plats 3: barken under halm, kvarnen till höger
+SM11-stottorna	open	mark	136.0	1.55	334.0	-90	14	17.6	-	-	64	plats 4: under bjälkarna. VYN SOM AVGÖR
+SM12-avtalet	open	mark	139.5	1.55	333.5	-85	22	17.6	-	-	40	plats 4: tavlorna och Ede Netts märke
+SM13-baten	open	mark	-322.0	1.55	-300.0	-13	4	9.5	-	-	52	plats 5: båten på sina ben från gatan. VYN SOM AVGÖR
+SM14-under-baten	open	mark	-323.0	1.55	-318.0	-85	8	9.5	-	-	68	plats 5: brädorna underifrån, seglet, stegen
+SM15-sadlarna	open	mark	20.6	1.55	334.6	0	-2	9	-	-	60	plats 6: sadlarna på rad, sedda från gatan. VYN SOM AVGÖR
+SM16-kroken	open	mark	24.3	1.55	333.4	0	6	9	-	-	42	plats 6: kroken som är tom, med sina åtta skåror
+SM17-karran	open	mark	-330.5	1.55	11.0	130	-2	9.5	-	-	55	plats 7: handkärran i sitt hus
+SM18-trappan	open	mark	236.0	1.55	331.0	-90	5	17.6	-	-	60	vaktens trappa och täppan bakom

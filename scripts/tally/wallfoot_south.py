@@ -11,13 +11,48 @@ import far
 import wares
 from kit import UP, Mason, Side, noise, soiled, spread, stains, unit, vec
 from wallfoot import (
-    BARK, CUT, GREY, ROOFS, SPLIT, STONE, WALK, buttress, casks, cordwood, crown, faggots, fence, filled, hay, leaning, line, lumber, place,
+    BARK, CUT, GREY, ROOFS, SPLIT, STONE, WALK, buttress, casks, cordwood, crown, faggots, fence, filled, hay, leaning, line, lumber,
     plain_roof, shed, stair, weeds,
 )
+from wallfoot import place as told_by
+
+
+# What `wall_stone.ktx2`, which the game has for field stones, is to the picture that these tones were chosen for, on average.
+RUBBLE_IS = vec(1.037, 0.995, 0.909)
+
+
+def its_own_stone(k, h):
+    """The game gives every field stone the tone of the house that a yard is told of (`Look::stone`), which stands across the lane here and has
+    nothing to do with it. This takes that away again, and what the picture adds."""
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    found = importlib.util.spec_from_file_location("gator_look", root / "scripts/gator/gator.py")
+    gator = importlib.util.module_from_spec(found)
+    found.loader.exec_module(gator)
+    house = next(b for b in json.loads((root / "lore/places/ombreval_buildings.json").read_text())["buildings"] if b["id"] == h.id)
+    # As they are on average, which is what the previews had.
+    tone = vec(3.35, 3.35, 3.25) / (3.5 * np.array(gator.look(house)["stone"]) * RUBBLE_IS)
+    batch = k.batches["stone"]
+    batch.c = [(*(np.asarray(c[:3], float) * tone), *c[3:]) for c in batch.c]
+
+
+def place(name, edge):
+    """`wallfoot.place`, with field stones that look as they are painted here."""
+    def told(make):
+        def whole(k, foot, r):
+            make(k, foot, r)
+            its_own_stone(k, foot.h)
+        told_by(name, edge)(whole)
+        return make
+    return told
+
 
 RUST, OAKEN = vec(1.9, 1.25, 0.85), GREY * 1.15
 # The old walls are of a paler stone than the houses, and were limed on their inner side.
-RUBBLE, LIME = STONE * vec(1.75, 1.72, 1.70), STONE * vec(2.35, 2.45, 2.60)
+RUBBLE, LIME = STONE * vec(1.75, 1.72, 1.70), STONE * vec(2.30, 2.40, 2.50)
 RED, WHITE, BLUE = vec(2.6, 0.62, 0.38), vec(4.0, 3.9, 3.6), vec(0.75, 1.15, 1.9)
 SACKING = vec(0.43, 0.30, 0.185)
 
