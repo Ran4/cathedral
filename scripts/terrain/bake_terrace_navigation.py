@@ -46,7 +46,7 @@ from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build
 from bake_resident_places import (STANDING_COLLISION_CLEARANCE, bake_resident_places,  # noqa: E402
                                   segment_exact, without_people)
 from bake_route_clearance import corridor  # noqa: E402
-from nav_links import Links, chains, keep_ways, past_the_people  # noqa: E402
+from nav_links import LOOK_M, PEOPLE_M, Links, chains, from_people, keep_ways, straight  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
                               between)
 
@@ -570,7 +570,7 @@ def mend(doc, graph, pinned, steps, surface, was):
     log(f"links added: {count}, {runs:.0f} m")
 
     # Out in the street if there is room, and not along the wall where people stand.
-    streets_alone = past_the_people(surface.grid, surface.main, was)
+    people = from_people(surface.grid, surface.main, was)
 
     def find(p, q, limit, way):
         ends = [graph.nodes[n] for n in (p, q)]
@@ -578,8 +578,12 @@ def mend(doc, graph, pinned, steps, surface, was):
             way = [ends[0], *map(tuple, way[1:-1]), ends[1]]
             if all(segment_exact(surface, u, v) for u, v in zip(way, way[1:])):
                 return way
-        near = door_props.round_about(surface.grid, ends, 2.0) & surface.main
-        return shortest(Surface(surface.grid, streets_alone | near), *ends, limit) or shortest(surface, *ends, limit)
+        near = door_props.round_about(surface.grid, ends, 2.5)
+        wide, close = (Surface(surface.grid, surface.main & (near | (people > far))) for far in (LOOK_M, PEOPLE_M))
+        way = shortest(wide, *ends, limit)
+        if way:
+            return straight(way, lambda a, b: segment_exact(close, a, b))
+        return shortest(surface, *ends, limit)
 
     doc["kept_ways"] = keep_ways(was, graph.nodes, lambda: graph.edges, graph.start, find, graph.lay)
     log(f"ways of before that were laid again: {len(doc['kept_ways'])}")
@@ -709,6 +713,7 @@ def bake(opened_only=False):
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)
     raw, hashes = bits(whole())
     doc["cleared_props"], doc["props_for_homes"] = cleared, yielded
+    doc.pop("leaf_ways", None)
     doc["generated_by"] = "scripts/terrain/bake_terrace_navigation.py"
     doc["ground"] = "terraces"
     doc["nodes"] = [list(p) for p in graph.nodes]

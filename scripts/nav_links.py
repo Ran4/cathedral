@@ -13,8 +13,9 @@ FURTHER_M, FURTHER = 10.0, 1.3
 ABOUT, ABOUT_M = 1.25, 3.0
 # An end of it that something has pushed aside is still the same end.
 PUSHED_M = 2.0
-# Nobody chooses to stand as near a way as this.
-PEOPLE_M = 1.6
+# Nobody chooses to stand as near a way as this (`exclusion_mask` in `bake_resident_places.py`). It
+# is looked for a little further off, or its corners would follow the edge of every place.
+PEOPLE_M, LOOK_M = 1.65, 1.85
 
 
 class Links:
@@ -74,21 +75,32 @@ def chains(doc, own=None):
             yield chain
 
 
-def past_the_people(grid, main, was):
-    """The ground without what lies so near a place where somebody stands that a way there would
-    take it from them (`exclusion_mask` in `bake_resident_places.py`)."""
+def from_people(grid, main, was):
+    """How far every cell of the ground is from the nearest place where somebody stood before."""
     free = np.ones(main.shape, bool)
     places = was["resident_places"]["patches"] if was else ()
     for spot in (spot for patch in places for spot in patch["spots"]):
         free[grid.cell(*spot["xz"])] = False
-    return main & (ndimage.distance_transform_edt(free) * grid.cell_m > PEOPLE_M)
+    if free.all():
+        return np.full(main.shape, np.inf, np.float32)
+    return (ndimage.distance_transform_edt(free) * grid.cell_m).astype(np.float32)
+
+
+def straight(points, clear):
+    """The fewest of the corners of a way that see one another."""
+    way, anchor = [points[0]], 0
+    for k in range(1, len(points)):
+        if k > anchor + 1 and not clear(points[anchor], points[k]):
+            anchor = k - 1
+            way.append(points[anchor])
+    return way + [points[-1]] if points[-1] != way[-1] else way
 
 
 def keep_ways(old, nodes, edges, start, find, lay):
     """A link of the streets hangs on what one can see from its ends, so a barrel by a door can take
     one out where there is still room to walk. Lay such ways again, and return them, each by its
-    corners. The next bake lays them first and just so, and makes the same streets from the file
-    that this one writes.
+    length before and its corners. The next bake tries them first and lays them just so, and makes
+    the same streets from the file that this one writes.
 
     `edges()` are the links between `nodes`. `find(p, q, limit, way)` gives the corners of a way
     between two of them: `way`, if the ground still lets it be, or else a short one, or None if that
@@ -112,21 +124,20 @@ def keep_ways(old, nodes, edges, start, find, lay):
         away, k = tree.query(point)
         return linked[k] if away <= PUSHED_M else None
 
-    def again(a, b, run, is_lost, way=None):
+    def again(run, a, b, way=None):
         nonlocal now, linked, tree
-        p, q = node(a), node(b)
-        if p is None or q is None or p == q or not is_lost(p, q):
+        p, q, round_m = node(a), node(b), max(run + FURTHER_M, run * FURTHER)
+        if p is None or q is None or p == q or now.between(p, q, round_m) <= round_m:
             return
         way = find(p, q, run * ABOUT + ABOUT_M, way)
         if way:
             lay(p, q, way)
             # It can go over nodes that were there, and has some of its own.
             now, linked, tree = look()
-            kept.append([list(map(float, corner)) for corner in way])
+            kept.append([run, *(list(map(float, corner)) for corner in way)])
 
-    length = lambda way: sum(math.dist(a, b) for a, b in zip(way, way[1:]))
-    for way in old.get("kept_ways", []):
-        again(way[0], way[-1], length(way), lambda p, q: True, way)
+    for run, *way in old.get("kept_ways", []):
+        again(run, way[0], way[-1], way)
     places, rows = old["nodes"], []
     # What was laid after these, to a room or to a place that nothing led to, is not there yet.
     links = Links(places, old["edges"]).near
@@ -135,8 +146,7 @@ def keep_ways(old, nodes, edges, start, find, lay):
     for chain in chains(old, 0):
         if not late(chain[0]) and not late(chain[-1]):
             way = [places[n] for n in chain]
-            rows.append((length(way), way[0], way[-1]))
-    for run, a, b in sorted(rows):
-        round_m = max(run + FURTHER_M, run * FURTHER)
-        again(a, b, run, lambda p, q: now.between(p, q, round_m) > round_m)
+            rows.append((sum(math.dist(a, b) for a, b in zip(way, way[1:])), way[0], way[-1]))
+    for row in sorted(rows):
+        again(*row)
     return kept

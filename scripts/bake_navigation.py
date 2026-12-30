@@ -57,7 +57,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import door_props
-from nav_links import keep_ways, past_the_people
+from nav_links import LOOK_M, PEOPLE_M, from_people, keep_ways
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAN_PATH = ROOT / "lore/places/ombreval_buildings.json"
@@ -406,9 +406,10 @@ class Graph:
         self.node_at = {}               # (row, col) -> node index
         self.adj = {}                   # node -> dict[node] = half_width
         self._kdt = None
-        self.alone = None               # the ground that keeps off the places where people stand
-        self.led = {}                   # cell of a leaf -> the way round people that it had before
-        self.leads = {}                 # and those of now, of every leaf that has no straight one
+        self.bare = None                # the ground before anything stands beside the doors
+        self.people = None              # and how far each cell is from where somebody stood
+        self.led = {}                   # (leaf, street) -> the way round a thing that it had before
+        self.leads = {}                 # and those of now
 
     def add_node_cell(self, cell):
         if cell in self.node_at:
@@ -503,50 +504,56 @@ class Graph:
             self.link(leaf, target, half_width)
             return leaf
         # No clear straight driveway: A* to the nearest node by distance.
-        way = self.led.get(cell)
-        crooked = way and way[-1] in self.node_at and not self.surface.segment_walkable(cell, way[-1])
-        if crooked and all(map(self.surface.segment_walkable, way, way[1:])):
-            self.lead(way, half_width)
-            return leaf
         tree = self.kdtree()
         _, idxs = tree.query(self.nodes[leaf], k=min(24, len(self.nodes)))
         for idx in np.atleast_1d(idxs):
             idx = int(idx)
             if idx == leaf:
                 continue
-            way = self.round_the_people(cell, self.surface.grid.cell(*self.nodes[idx]))
+            to = self.surface.grid.cell(*self.nodes[idx])
+            way = self.round_the_things(cell, to)
             if way:
-                self.lead(way, half_width)
+                self.leads[cell, to] = way
+                for a, b in zip(way, way[1:]):
+                    self.connect_cells(a, b, min(half_width, 0.6))
                 return leaf
-            end = self.connect_cells(cell, self.surface.grid.cell(*self.nodes[idx]),
-                                     half_width)
+            end = self.connect_cells(cell, to, half_width)
             if end is not None:
                 return leaf
         return leaf
 
-    def round_the_people(self, a_cell, b_cell):
-        """The corners of a way where one cannot go straight. The shortest runs along the walls, where
-        people stand, so take one that keeps off them if there is one that is about as short."""
-        straight = self.surface.segment_walkable(a_cell, b_cell)
-        shortest = None if straight or self.alone is None else self.surface.astar(a_cell, b_cell)
-        if not shortest:
+    def round_the_things(self, a_cell, b_cell):
+        """The corners of a way to the street that something by a door has taken the old one from, or
+        None if nothing has. The shortest one round it runs along the walls, where people stand, so
+        take one that keeps off them if there is one that is about as short. The next bake takes
+        the same one again, for then other people stand there."""
+        clear = lambda way: all(map(self.surface.segment_walkable, way, way[1:]))
+        if self.bare is None or self.surface.segment_walkable(a_cell, b_cell):
             return None
-        grid, main = self.surface.grid, self.surface.main
-        ends = [grid.world(*cell) for cell in (a_cell, b_cell)]
-        ground = Surface(grid, self.alone | door_props.round_about(grid, ends, 2.0) & main)
-        lo, hi = np.minimum(a_cell, b_cell) - 64, np.maximum(a_cell, b_cell) + 64
-        lo, hi = np.maximum(lo, 0), np.minimum(hi, (grid.h - 1, grid.w - 1))
-        path = ground._astar_window(a_cell, b_cell, lo[0], hi[0], lo[1], hi[1])
-        length = lambda cells: sum(math.dist(u, v) for u, v in zip(cells, cells[1:])) * CELL
-        if path and length(path) <= length(shortest) * 1.25 + 3:
-            return ground.string_pull(path)
-        return self.surface.string_pull(shortest)
+        before = self.bare.astar(a_cell, b_cell)
+        if not before or clear(self.bare.string_pull(before)):
+            return None
+        way = self.led.get((a_cell, b_cell))
+        if way and clear(way):
+            return way
+        shortest = self.surface.astar(a_cell, b_cell)
+        return self.off_the_people(a_cell, b_cell, length(shortest) * 1.25 + 3) or self.surface.string_pull(shortest)
 
-    def lead(self, way, half_width):
-        """Lay a way by its corners. The next bake lays it just so, for then other people stand there."""
-        for a, b in zip(way, way[1:]):
-            self.connect_cells(a, b, min(half_width, 0.6))
-        self.leads[way[0]] = way
+    def off_the_people(self, a_cell, b_cell, limit):
+        """The corners of the shortest way that keeps off the places where people stand, or None if
+        that is over the limit."""
+        grid, main = self.surface.grid, self.surface.main
+        near = door_props.round_about(grid, [grid.world(*cell) for cell in (a_cell, b_cell)], 2.5)
+        around = round(limit / CELL / 2)
+        lo, hi = np.minimum(a_cell, b_cell) - around, np.maximum(a_cell, b_cell) + around
+        lo, hi = np.maximum(lo, 0), np.minimum(hi, (grid.h - 1, grid.w - 1))
+        wide, close = (Surface(grid, main & (near | (self.people > far))) for far in (LOOK_M, PEOPLE_M))
+        path = wide._astar_window(a_cell, b_cell, lo[0], hi[0], lo[1], hi[1])
+        return close.string_pull(path) if path and length(path) <= limit else None
+
+
+def length(cells):
+    return sum(math.dist(a, b) for a, b in zip(cells, cells[1:])) * CELL
 
 
 def segment_intersections(a0, a1, b0, b1):
@@ -809,10 +816,10 @@ def bake():
     streets = door_props.largest(streets & main)
     graph = build_graph(plan, Surface(grid, streets))
     graph.surface = surface
-    graph.alone = past_the_people(grid, main, old)
+    graph.bare, graph.people = bare, from_people(grid, main, old)
     for way in old.get("leaf_ways", ()) if old else ():
         way = [grid.cell(*corner) for corner in way]
-        graph.led[way[0]] = way
+        graph.led[way[0], way[-1]] = way
 
     # A place stays where it was for as long as one can stand there, also when ground is opened
     # nearer to the middle of it. Whoever goes to the church stands before it and not among the
@@ -888,6 +895,9 @@ def bake():
     forecourt = graph.attach_leaf(*FORECOURT_XZ)
 
     for ends in LINKS:
+        for end in ends:
+            if grid.cell(*end) not in graph.node_at:
+                graph.attach_leaf(*end)
         a, b = (graph.node_at[grid.cell(*end)] for end in ends)
         assert all(graph.nodes[n] == end for n, end in zip((a, b), ends)), ends
         graph.connect_cells(grid.cell(*graph.nodes[a]), grid.cell(*graph.nodes[b]), 0.6)
@@ -904,14 +914,12 @@ def bake():
             if all(surface.segment_walkable(grid.cell(*u), grid.cell(*v)) for u, v in zip(way, way[1:])):
                 return way
         a, b = (grid.cell(*end) for end in ends)
-        around = round(limit / CELL / 2)
-        lo, hi = np.maximum(np.minimum(a, b) - around, 0), np.minimum(np.maximum(a, b) + around, (grid.h - 1, grid.w - 1))
         # Out in the street if there is room, and not along the wall where people stand.
-        for ground in graph.alone, main:
-            ground = Surface(grid, ground | door_props.round_about(grid, ends, 2.0) & main)
-            path = ground._astar_window(a, b, lo[0], hi[0], lo[1], hi[1]) or []
-            if 0 < sum(math.dist(u, v) for u, v in zip(path, path[1:])) * CELL <= limit:
-                return [grid.world(*cell) for cell in ground.string_pull(path)]
+        cells = graph.off_the_people(a, b, limit)
+        if not cells:
+            path = surface.astar(a, b)
+            cells = surface.string_pull(path) if path and length(path) <= limit else ()
+        return [grid.world(*cell) for cell in cells]
 
     def lay(p, q, way):
         for u, v in zip(way, way[1:]):
