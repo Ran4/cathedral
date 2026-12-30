@@ -6,7 +6,7 @@
 
 Costs about 600 credits. It saves the voices in the account's "My Voices" (no custom slots).
 Run from the repo root:
-  uv run --no-project --env-file .env features/elevenlabs_roster/wake_voices.py features/elevenlabs_roster/voices.json OUTDIR
+  uv run --no-project --env-file .env features/elevenlabs_roster/wake_voices.py assets/world/voices.json OUTDIR
 """
 import asyncio, array, base64, json, math, os, sys, time, wave, statistics as st, httpx, websockets
 EK=os.environ["ELEVENLABS_API_KEY"]; V=json.load(open(sys.argv[1]))["pool"]; OUT=sys.argv[2]; os.makedirs(OUT,exist_ok=True)

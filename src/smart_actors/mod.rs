@@ -89,6 +89,8 @@ pub struct SmartActorsConfig {
     /// Still needed: the local speech models (Canary-Qwen, Pocket TTS) run as
     /// `uv` worker subprocesses. Nothing else is spawned any more.
     pub uv_binary: String,
+    /// NPC voices at startup: "cloud" (ElevenLabs), "local" (Pocket TTS) or
+    /// "off".
     pub tts_backend: String,
     /// Player transcription at startup: "cloud" (OpenAI) or "local"
     /// (Canary-Qwen FP16).
@@ -1736,6 +1738,9 @@ fn process_engine_message(
                 .map(model::actor_id_from_sim)
                 .filter(|witness| *witness != speaker_id && mirror.actor(witness).is_some())
                 .count();
+            let expect_audio = tts_selection_is_usable(runtime)
+                && speaker_id.0 != PLAYER_ID
+                && cathedral_sim::is_speakable(&text);
             presentation.speech.write(speech::PresentSpeech {
                 event_seq: message_seq,
                 event_id: event_id.0,
@@ -1745,7 +1750,7 @@ fn process_engine_message(
                 text,
                 speaker_position: model::vec3_from_sim(speaker_position_m),
                 recipient_count,
-                expect_audio: tts_selection_is_usable(runtime) && speaker_id.0 != PLAYER_ID,
+                expect_audio,
             });
         }
         EngineMessage::Sound {
@@ -2447,10 +2452,15 @@ fn request_tts_backend(
         bridge::TtsBackend::Off => true,
     };
     if !available {
-        hud.toast(format!(
-            "{} NPC voices are not available",
-            backend.name().to_uppercase()
-        ));
+        hud.toast(match backend {
+            bridge::TtsBackend::Cloud => {
+                "Cloud NPC voices need ELEVENLABS_API_KEY in .env".to_string()
+            }
+            _ => format!(
+                "{} NPC voices are not available",
+                backend.name().to_uppercase()
+            ),
+        });
         return;
     }
     if runtime.tts_selected == backend {
@@ -2512,7 +2522,24 @@ fn apply_status(
     {
         hud.apply_transcription_status(backend, &state, message.as_deref());
     }
+    // A line keeps the voice it was queued with, so the kind the player has
+    // just turned away from can still have something to say about itself. That
+    // is no news of the kind they turned to.
+    let about_the_voices = subsystem == "tts"
+        && backend
+            .as_deref()
+            .is_none_or(|backend| backend == runtime.tts_selected.name());
+    // Every line fails for the same reason while the credits are out. The panel
+    // goes on saying so; the one toast is for news.
+    let told = about_the_voices
+        && message
+            .as_deref()
+            .is_some_and(|message| hud.tells_npc_voice_problem(message));
+    if about_the_voices {
+        hud.apply_npc_voice_status(&state, message.as_deref());
+    }
     if matches!(state.as_str(), "degraded" | "unavailable")
+        && !told
         && let Some(message) = message
     {
         hud.toast(truncate_owned(message, 300));
@@ -3520,6 +3547,36 @@ mod tests {
             Capabilities::new(true, true, false, false, false, TtsBackendKind::Off),
         );
         assert!(hud.microphone_unavailable);
+    }
+
+    /// A line on its way when the player presses X still fails in its own name.
+    #[test]
+    fn a_failing_voice_is_told_under_its_own_kind_alone_and_toasted_once() {
+        let mirror = model::WorldMirror::default();
+        let mut runtime = SmartActorRuntime::starting(false);
+        let mut hud = hud::SmartActorHudState::default();
+        let mut fails = |selected: bridge::TtsBackend, backend: Option<&str>| {
+            runtime.tts_selected = selected;
+            hud.clear_world_transients();
+            let row = StatusEvent {
+                subsystem: cathedral_sim::Subsystem::Tts,
+                state: "degraded".into(),
+                actor_id: None,
+                message: Some("ElevenLabs is out of credits".into()),
+                backend: backend.map(str::to_string),
+            };
+            apply_status(row, &mirror, &mut runtime, &mut hud);
+            let toasted = hud.transient_text().is_some();
+            (hud.npc_voice_problem().is_some(), toasted)
+        };
+        use bridge::TtsBackend::{Cloud, Local, Off};
+        // (on the panel, in a toast)
+        assert_eq!(fails(Local, Some("cloud")), (false, true));
+        assert_eq!(fails(Off, Some("cloud")), (false, true));
+        assert_eq!(fails(Cloud, Some("cloud")), (true, true));
+        assert_eq!(fails(Cloud, Some("cloud")), (true, false), "it is known by now");
+        // A row without a kind is about whatever is chosen.
+        assert_eq!(fails(Cloud, None), (true, false));
     }
 
     #[test]

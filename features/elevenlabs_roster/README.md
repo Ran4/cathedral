@@ -1,4 +1,5 @@
-Status: M0 och M1 ska byggas, M0 före 2027-01-06. M2 och M3 är förslag som användaren inte har beställt.
+Status: M0 och M1 är skrivna på `vertical/t11-roster` (2026-12-30), inte byggda eller provade än. M0 ska vara i
+develop före 2027-01-06. M2 och M3 är förslag som användaren inte har beställt.
 
 # Röster från ElevenLabs
 
@@ -24,9 +25,10 @@ I dag delar 1 519 personer på tre röster, och alla kvinnor har samma (`default
 
 | Fil | Vad |
 |---|---|
-| `voices.json` | 63 röster (`pool`) och vem som har vilken (`cast`, alla 519 författade personer med en reserv) |
+| `assets/world/voices.json` | 63 röster (`pool`) och vem som har vilken (`cast`, alla 519 författade personer med en reserv) |
 | `cast_voices.py` | gör `voices.json`. Huvudpersonerna är valda för hand i `MAIN`, resten efter kön, ålder och sätt att tala |
 | `wake_voices.py` | anropar varje röst en gång, se *Kalla röster* |
+| `first_sound.py` | läser ur en sessions `logs.jsonl` hur länge spelaren väntade på rösterna |
 
 45 av rösterna har elva års uppsägningstid i ElevenLabs system, vilket tolkas som deras permanenta
 "Infinity voices". 386 av de 519 har en sådan. De andra 18 rösterna har två års uppsägningstid och
@@ -66,6 +68,10 @@ Första gången kontot använder en röst tar det 5–12 s, därefter 0,1 s. All
 Tre röster var fortfarande snabba efter ungefär 13 minuter. Längre än så är inte prövat, så kör `wake_voices.py` innan M0 lämnas
 och se i loggen om någon har somnat. Texten ska synas direkt även när ljudet dröjer.
 
+**En röst som sover får inte tysta alla andra** (orkestratorn, 2026-12-30). Har första ljudet inte kommit 2,5 s efter
+repliken visas den bara som text och nästa i kön hörs. Anropet får gå klart i bakgrunden, så att rösten är vaken till
+personens nästa replik. Då står `only read` i loggen.
+
 Rösterna hamnar av sig själva i kontots lista *My Voices*, men tar ingen av de 30 platserna (10 använda före och efter).
 
 ## M1: öppna i förväg
@@ -73,6 +79,11 @@ Rösterna hamnar av sig själva i kontots lista *My Voices*, men tar ingen av de
 Att öppna en anslutning tar ungefär 0,1 s. Öppna den till den spelaren talar med redan när spelaren börjar tala
 (`PlayerUtteranceStarted`, `PlayerAttention`), håll den vid liv medan samtalet är varmt och stäng den sedan.
 Mål: under 200 ms från färdig replik till första ljudet, i median över minst 20 repliker i ett riktigt spel.
+
+Så är det gjort: simuleringen säger var fjärde sekund vem spelaren talar med (`Tts::prepare`, i `speech_router.rs`), från det
+att spelaren börjar tala och så länge samtalet är varmt (30 s efter senaste repliken). `held_lines.rs` håller en anslutning
+öppen till den rösten, använder den för alla repliker i samtalet och stänger den tio sekunder efter att ingen har frågat
+efter den. Högst tre är öppna samtidigt. En öppen anslutning kostar inga krediter.
 
 ## Kostnad
 

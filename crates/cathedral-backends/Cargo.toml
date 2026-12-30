@@ -32,6 +32,11 @@ tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
 # here is what makes it callable.
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
+[dev-dependencies]
+# To read everything the crates below write to the log, in the test that no key
+# gets there. Already in the tree through reqwest.
+log = "0.4"
+
 # The terminal tick loop (`main.py`) and the one-shot prompt CLI (`kimi.py`).
 # It needs backends + sim and nothing else, so it lives here rather than in a
 # crate of its own (D4).

@@ -40,7 +40,9 @@
         enabled: true,
         fake_backend: false,
         uv_binary: "uv",
-        // NPC voice audio: "local" (streaming Pocket TTS), "cloud" (OpenAI), or "off".
+        // NPC voice audio: "local" (streaming Pocket TTS, three voices), "cloud"
+        // (ElevenLabs, a voice for every person; needs ELEVENLABS_API_KEY in the
+        // repo root's .env), or "off".
         tts_backend: "local",
         // Player transcription: "cloud" (OpenAI gpt-4o-transcribe) or "local"
         // (Canary-Qwen FP16).
