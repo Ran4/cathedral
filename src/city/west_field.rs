@@ -264,6 +264,8 @@ pub(super) fn spawn(
             "rope" => (&city.linen, "ropes", false),
             "iron" => (&city.iron, "ironwork", false),
             "glow" => (&lit.glow, "embers", false),
+            // The stones about the fire, in its light.
+            "hearth" => (&lit.hearth, "hearth", false),
             other => panic!("no material for {other}"),
         };
         let what = if small { "small things" } else { "plots" };
