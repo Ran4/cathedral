@@ -1120,7 +1120,7 @@ pub(super) fn compose_environment(
     let behind_the_clouds = Color::from(Srgba::from(haze));
     // In steps, for each of them touches the materials of the domes.
     let lighter = step(fair_day(sky.sun.y, cloud) * (1.0 - closed));
-    let haze = haze * (1.0 + (FAIR_HAZE - 1.0) * lighter);
+    let haze = haze * (1.0 + (fair_haze() - 1.0) * lighter);
     let haze = Color::from(Srgba::from(haze.with_alpha(1.0)));
     let high = sky.moon.map_or(sky.sun.y, |moon| moon.direction.y);
     let air = air_before_the_land(haze, key, step(high));
@@ -1283,6 +1283,28 @@ fn dark_haze() -> bool {
             info!("[weather] CATHEDRAL_DARK_HAZE: the haze of a fair day is as dark as before");
         }
         asked
+    })
+}
+
+/// `CATHEDRAL_FAIR_HAZE=1.25` tries another number, from 1 to 2, in place of [`FAIR_HAZE`]. The colour
+/// can be judged only in the game, and pale houses far off come near to that of the haze.
+fn fair_haze() -> f32 {
+    static ASKED: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let Some(asked) = std::env::var_os("CATHEDRAL_FAIR_HAZE") else {
+            return FAIR_HAZE;
+        };
+        let number = asked.to_str().and_then(|asked| asked.parse().ok());
+        match number.filter(|number| (1.0..=2.0).contains(number)) {
+            Some(number) => {
+                info!("[weather] CATHEDRAL_FAIR_HAZE: the haze of a fair day has {number} times the light");
+                number
+            }
+            None => {
+                warn!("[weather] CATHEDRAL_FAIR_HAZE: {asked:?} is no number from 1 to 2");
+                FAIR_HAZE
+            }
+        }
     })
 }
 

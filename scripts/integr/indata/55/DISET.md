@@ -10,9 +10,11 @@ Bilderna måste komma från datorn med grafikkort, på natten.
 - **Efter solnedgången (19:55) sprider sig guldet i diset.** Zonen mellan blått och rosa blir 598 bildpunkter bred av 1 920, mot 501.
 - **Molnens färg är som förut.** De får sitt ljus av det gamla talet.
 - **Spak:** `CATHEDRAL_DARK_HAZE=1` ger båda delarna som de var. Raden `[weather] CATHEDRAL_DARK_HAZE` i loggen säger att den tog.
+- **Spak för styrkan:** `CATHEDRAL_FAIR_HAZE=1.25` prövar ett annat tal än 1,44, från 1 till 2, utan att bygga om.
 
 **Körningarna** står i `dis-korningar.tsv`, i samma form som `scripts/bild/indata/korningar.tsv`. Varje körning finns två gånger, med
-och utan spaken (`-forut`). Räcker inte natten: ta `dis-dag`, `dis-dag-forut`, `dis-kvall` och `dis-kvall-forut` i den klättrande staden.
+och utan spaken (`-forut`), och dagen en tredje gång med 1,25 (`-125`), så att en natt räcker för att välja. Räcker inte natten: ta
+`dis-dag`, `dis-dag-125` och `dis-dag-forut` i den platta staden, och sedan i den klättrande.
 
 ## Vad bilderna ska visa
 
@@ -43,5 +45,20 @@ Räknat med Bevys atmosfär, dimman och tonkurvan, utan moln och hus. Prövat mo
    94, 92, 93 till 107, 108, 111, och 200 m bort från 128, 139, 146 till 151, 163, 171. Se `him-gradine-dag`, `him-cut-dag`, `him-oster-dag`
    och `kv-S-07` i båda städerna. Ser staden urblekt ut: sänk `FAIR_HAZE` mot 1,25.
 2. **Bandet är fortfarande 15 steg mörkare än himlen,** mot 33 förut. Syns det ännu: höj `FAIR_HAZE` mot 1,6. Taken blir ljusare då också.
-3. **Molnen** ska ha samma färg i bilden med och utan spaken.
-4. **Ingen ny linje** där landet slutar, och inget hopp i `him-torn-…` när man går runt.
+3. **Ljusa hus på håll kan flyta ihop med diset.** En ljus vägg (190 av 255 på nära håll) var så många steg ljusare än bandet:
+
+   | Stad, avstånd | Före | 1,25 | 1,44 |
+   |---|---|---|---|
+   | klättrande, 100 m | 20 | 7 | 0 |
+   | klättrande, 200 m | 17 | 6 | 0 |
+   | klättrande, 300 m | 12 | 4 | −1 |
+   | platt, 100 m | 16 | 6 | 0 |
+   | platt, 200 m | 6 | 1 | −2 |
+
+   Mörka tak skiljer sig ungefär lika mycket från bandet som förut. Försvinner de ljusa husen: välj 1,25. Bandet är då omkring 22 steg
+   mörkare än himlen.
+4. **Molnen** ska ha samma färg i bilden med och utan spaken.
+5. **Ingen ny linje** där landet slutar, och inget hopp i `him-torn-…` när man går runt.
+
+**Byts talet** måste landets färg i provet `no_band_lies_between_the_land_and_the_sky` bytas med det. Den ligger rakt mellan det gamla
+och det nya: klockan 12 är den 0,4144, 0,5537, 0,6723 vid 1,00 och 0,5833, 0,7677, 0,9038 vid 1,44.
