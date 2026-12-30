@@ -1349,7 +1349,8 @@ def boat(k, foot, r):
         k.beam(s.at(u[0] + 0.9, floor - 0.04, mid + e), s.at(u[1] - 0.9, floor - 0.04, mid + e), 0.12, 0.10, wood * 0.85, chip=0)
     # The floor. From below one reads whose they were.
     a, i, names_ = u[0] + 1.0, 0, list(SIGNS)
-    dyes = (RED * 0.55, SPLIT * 0.8, BLUE * 0.5, GREY * 1.5, SPLIT * 1.1, WHITE * 0.32, GREY * 0.9, vec(0.9, 1.5, 0.7) * 0.8, RED * 0.35, OAKEN * 1.3)
+    # Their paint has been in the river and in the sun.
+    dyes = (vec(0.95, 0.42, 0.32), SPLIT * 0.8, vec(0.50, 0.66, 0.92), GREY * 1.5, SPLIT * 1.1, WHITE * 0.32, GREY * 0.9, vec(0.62, 0.82, 0.52), vec(0.72, 0.36, 0.28), OAKEN * 1.3)
     if foot.afar:
         k.plain(k.oak, s.frame(), (a, c + 0.4), (floor, floor + 0.05), (mid - 1.5, mid + 1.5), GREY * 1.1, spread=0)
     while a < c + 0.3 and not foot.afar:
