@@ -12,6 +12,7 @@ import far
 import wares
 from kit import UP, Mason, Side, noise, soiled, spread, stains, unit, vec
 from wallfoot import (
+    OVER,
     BARK, CUT, GREY, ROOFS, SPLIT, STONE, WALK, beds, buttress, casks, cordwood, crown, faggots, fence, filled, hay, leaning, line, lumber, place,
     plain_roof, shed, stair, weeds,
 )
@@ -679,11 +680,30 @@ def flax(k, foot, u, d, r, tall=0.62):
 
 def rows(k, foot, u, d, crops, r, wide=0.95, path=0.42):
     """Beds like those of `wallfoot.beds`, with a tenth of the leaves: here are eight and twenty in one place."""
-    from wallfoot import BEAN, CABBAGE, LEEK, crop, green, soil
+    from wallfoot import BEAN, CABBAGE, LEEK, SOIL, crop, green, soil
 
     if foot.afar:
-        # What is thin here is a green wall there, so from far away all that is low is as low as cabbage.
-        return beds(k, foot, u, d, tuple({"leek": "cabbage", "kale": "cabbage"}.get(e, e) for e in crops), r, wide, path)
+        # So few leaves let the earth through, and between the poles one sees what is behind. Of what one does see of those, half is wood.
+        s, plaster = foot.side(), vec(0.378, 0.306, 0.182)
+        for i, what in enumerate(crops):
+            if what is None:
+                continue
+            a = u + (wide + path) * i
+            mid = a + wide / 2
+            soil(k, foot, s, (a, a + wide), d)
+            up = lambda b, y: s.at(mid, foot.under_side(s, mid, b) + 0.12 + y, b)
+            if what == "beans":
+                tone, faces = BEAN * 0.8 + GREY * 1.6 * vec(0.098, 0.070, 0.048) * 0.7, [(up(b - 0.12, 0), up(b + 0.12, 0), up(b, 1.85)) for b in np.arange(d[0] + 0.4, d[1] - 0.2, 0.93)]
+            elif what == "bare":
+                continue
+            else:
+                tone, faces = CABBAGE * 0.65 + SOIL * 0.45, [(up(d[0] + 0.2, 0), up(d[1] - 0.2, 0), up(d[1] - 0.2, 0.24), up(d[0] + 0.2, 0.24))]
+            for p in faces:
+                for way in (1, -1):
+                    q = [e + s.along * way * 0.03 for e in p]
+                    k.plaster.brush, k.plaster.shift = tone / plaster, np.zeros(2)
+                    k.plaster.face(q, s.along * way, [(0, 0)] * len(q), probes=[e + s.along * way * 0.3 + UP * 0.1 for e in q])
+        return
     s = foot.side()
     for i, what in enumerate(crops):
         a = u + (wide + path) * i
@@ -762,11 +782,11 @@ def sacks(k, foot, u, d, r, n=8, high=4.42, seed=1):
     sag, dice = 0.30, np.random.default_rng(seed)
     at = lambda t: a + (b - a) * t - UP * sag * 4 * t * (1 - t)
     long = float(np.linalg.norm(b - a))
+    # A stay from the outer post, against the pull.
+    out = s.out * 1.35
+    k.pole(b - UP * 1.0, b - UP * high + out - UP * 0.1, 0.045, GREY * 1.05, n=3 if foot.afar else 5, ends=not foot.afar)
     if not foot.afar:
         k.rope([at(t) for t in np.linspace(0, 1, 9)], 0.013, vec(0.62, 0.47, 0.30), n=4)
-        # A stay from the outer post, against the pull.
-        out = s.out * 1.35
-        k.pole(b - UP * 1.0, b - UP * high + out - UP * 0.1, 0.045, GREY * 1.05, n=5)
         foot.stops(k, s, (u - 0.07, u + 0.07), (d[1], d[1] + 1.40), 2.75)
         k.rope([a - UP * 0.1, a - UP * high - s.out * 1.2 + UP * 0.05], 0.012, vec(0.62, 0.47, 0.30), n=4)
     linen = vec(0.88, 1.12, 1.95)
@@ -1548,7 +1568,7 @@ def reed(k, foot, r):
 @place("wall_watch", 4)
 def watch(k, foot, r):
     """The first of the two stairs on this side, and a shed with the spades that the watch clears the walk with."""
-    stair(k, foot, 296.0, r)
+    climb(k, foot, 296.0, r)
     shed(k, foot, 317.0, 8.0, 4.6, back=4.0, front=2.4, roof="boards", sides=("boards", "low"), within=filled("tools"), r=r)
 
 
@@ -1607,10 +1627,34 @@ def ovens(k, foot, r):
     foot.stops(k, s, (257.6, 262.6), (10.6, 11.6), 1.0)
 
 
+def climb(k, foot, u, r, wide=1.05, stone=4.4):
+    """The stair of the watch. From far away `wallfoot.stair` has the side of its masonry, and here is what one sees from the lane before it: the
+    steps, which are the lightest thing by the whole wall, the landing, and the gate at the foot."""
+    stair(k, foot, u, r, wide=wide, stone=stone)
+    if not foot.afar:
+        return
+    s, d0 = foot.side(), OVER + 0.14
+    d1, tread, rise = d0 + wide, 0.27, 0.205
+    g, n = foot.ground(u, d1), round(stone / rise)
+    run, top = u + n * tread, g + n * rise
+    k.cut.brush, k.cut.shift = CUT * 0.90, np.zeros(2)
+    k.cut.quad(s.at(u, g, 0.0), s.at(run, top, 0.0), s.at(run, top, d1 + 0.05), s.at(u, g, d1 + 0.05), normal=s.way(-0.76, 1, 0))
+    k.cut.quad(s.at(run, top, 0.0), s.at(run + 1.25, top, 0.0), s.at(run + 1.25, top, d1 + 0.05), s.at(run, top, d1 + 0.05), normal=UP)
+    for d in (d0 - 0.02, d1 + 0.02):
+        k.beam(s.at(u, g - 0.3, d), s.at(u, g + 2.35, d), 0.15, 0.15, GREY * 0.95, up=s.out, chip=0, ends=False)
+    k.beam(s.at(u, g + 2.30, 0.05), s.at(u, g + 2.30, d1 + 0.18), 0.15, 0.17, GREY * 0.95, chip=0, ends=False)
+    # Four bars for eight, and one of the three across.
+    for d in np.linspace(0.2, d1 - 0.12, 4):
+        for way in (1, -1):
+            far.flat(k.iron, Side(s.at(u, 0, d), s.out * way, s.along * way), (-0.018, 0.018), (g + 0.1, g + 2.24), 0.0, RUST)
+    for way in (1, -1):
+        far.flat(k.iron, Side(s.at(u, 0, (d0 + d1) / 2), s.out * way, s.along * way), (-wide / 2, wide / 2), (g + 1.12, g + 1.18), 0.01, RUST)
+
+
 @place("wall_stair", 6)
 def up(k, foot, r):
     cordwood(k, foot, (567.1, 575.1), (0.9, 2.1), 1.7, r)
-    stair(k, foot, 587.1, r)
+    climb(k, foot, 587.1, r)
     fence(k, foot, [(611.1, 0.6), (611.1, 8.0), (625.1, 8.0), (625.1, 0.6)], "wattle", 1.15, gate=(16.8, 1.4, 90), r=r, inside=-1)
     shed(k, foot, 615.1, 7.0, 4.2, back=4.0, front=2.4, roof="thatch", sides=("boards", "wattle"), within=filled("casks", share=0.5), r=r)
     rows(k, foot, 612.0, (4.9, 7.4), ("kale", "leek"), r)
