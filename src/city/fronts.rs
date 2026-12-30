@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 27] = [
+static STREETS: [Street; 28] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -217,11 +217,17 @@ static STREETS: [Street; 27] = [
         pack: include_bytes!("../../assets/places/west_field.bin"),
         told: "",
     },
+    Street {
+        name: "the way from the Cut to the Wickmarket",
+        file: "cinder_west_cross",
+        pack: include_bytes!("../../assets/places/cinder_west_cross.bin"),
+        told: "",
+    },
 ];
 
 /// What people have before houses that are no fronts: the city builds the house as ever, with its
 /// own windows and in its own colour, and this is set before it. The file is like that of a street.
-static YARDS: [Street; 5] = [
+static YARDS: [Street; 6] = [
     Street {
         name: "the yards within the Wool Gate",
         file: "wool_yards",
@@ -251,6 +257,12 @@ static YARDS: [Street; 5] = [
         file: "parish_close",
         pack: include_bytes!("../../assets/places/parish_close.bin"),
         told: include_str!("../../assets/places/parish_close.tsv"),
+    },
+    Street {
+        name: "the wall under the Dawn Bearer",
+        file: "dawn_bearer_wall",
+        pack: include_bytes!("../../assets/places/dawn_bearer_wall.bin"),
+        told: "",
     },
 ];
 

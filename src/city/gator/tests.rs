@@ -883,7 +883,7 @@ fn laid_by(apart: bool, install: impl FnOnce(&mut App)) -> (App, [Entity; 13], C
         ("Named paved places [0,0]", &city.paving),
         ("Stone House floor", &city.paving),
         ("Terrace coping [0,0]", &city.paving),
-        ("Terrace wall [0,0]", &city.fieldstone),
+        ("Terrace wall [0,0]", &city.rubble),
         ("Reed Cistern raised apron", &city.paving),
         ("House footings [0,0]", &city.rubble),
     ]

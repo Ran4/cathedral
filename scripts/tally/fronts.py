@@ -39,7 +39,9 @@ import slip  # noqa: E402
 import stock  # noqa: E402
 import stores  # noqa: E402
 import trades  # noqa: E402
+import trialwall  # noqa: E402
 import warden  # noqa: E402
+import westway  # noqa: E402
 import ways  # noqa: E402
 import yard  # noqa: E402
 from bridge import gate  # noqa: E402
@@ -134,13 +136,15 @@ class Street:
         # A plumb line hangs from the ridge of these, and stones carry the storeys of these: where along the wall
         # (`warden.py`).
         self.plumbed, self.corbelled = set(), {}
-        # A storey of these is an open gallery: which one, and what is there ("linen", "beds" or "goods"). And
+        # A storey of these is an open gallery: which one, and what is there ("linen", "beds", "goods" or "glass"). And
         # out of these a house for a hoist goes over the street and stands on the wall of the terrace: where
         # along the front.
         self.airy, self.hoists = {}, {}
         # Hides dry in the upper storey of these, behind boards that turn, and eels hang in the smoke in the
         # loft of these: which half of the house. And these have the poles of the boatmen on their front, or rope in hanks.
         self.tanned, self.smoked, self.poled, self.hanked = {}, {}, set(), set()
+        # And one pane under the roof of these is of oiled cloth (`westway.py`).
+        self.oiled = set()
         # Written leaves dry in the open upper storey of these, the edicts are posted on the wall of these (from
         # where to where), and doves live in the upper storey of these (which half of the house, `bellside.py`).
         self.drying, self.posted, self.doves = set(), {}, {}
@@ -1244,7 +1248,7 @@ def arm(k, h, where, what, r):
         k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24), beef=(0.40, 2.00, 0.62))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24), beef=(0.40, 2.00, 0.62), panes=(1.10, 0.36, 0.60))[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -1290,6 +1294,8 @@ def arm(k, h, where, what, r):
         half_ox = load.on(turn=100)
         half_ox.x = -half_ox.x
         cartway.beef(k, half_ox, size)
+    elif what == "panes":
+        westway.straw_crate(k, load, size, ("green", "sky", "amber", "teal", "pale"), r, tall=0.50)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.
@@ -1307,7 +1313,7 @@ def arm(k, h, where, what, r):
         # That of the ox parts over its hoof.
         k.rope([knot, load.at(0, size[1] * (1.055 if what == "beef" else 0.96), 0)], 0.030, base=(0.30, 0.22, 0.145), n=5)
     # Round loads have them on their own round, and the bale on its rounded corners.
-    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), salt=((0.50, 0.37), (0.51, 0.38)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)), planks=((0.70, 0.265), (0.70, 0.265)), stone=((0.26, 0.315), (0.26, 0.315))).get(what, (None, None))
+    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), salt=((0.50, 0.37), (0.51, 0.38)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)), planks=((0.70, 0.265), (0.70, 0.265)), stone=((0.26, 0.315), (0.26, 0.315)), panes=((0.40, 0.33), (0.40, 0.33))).get(what, (None, None))
     for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell", "wheel", "beef") else ():
         top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
         k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
@@ -1639,7 +1645,7 @@ def build(street):
         n, r = street.numbers.get(h.id, place), casts[place]
         if h.id in street.own:
             # What its people have before the house and nothing else: the city builds the house as ever.
-            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES | parish.PIECES | stores.PIECES | warden.PIECES, approach.AFAR | parish.AFAR | stores.AFAR | warden.AFAR))
+            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES | parish.PIECES | stores.PIECES | trialwall.PIECES | warden.PIECES, approach.AFAR | parish.AFAR | stores.AFAR | trialwall.AFAR | warden.AFAR))
             by_id[h.id], h.openings, h.parts, h.sails = h, [], [], []
             for city in (None, LEVEL, TERRACES):
                 k, simple = Kit(fronts + n if city is None else grounds + 300 + n), Kit(1)
@@ -1693,6 +1699,8 @@ def build(street):
             slip.poles(k, h, r)
         if h.id in street.hanked:
             cartway.hanks(k, h, np.random.default_rng(street.dice[4] + 880 + n))
+        if h.id in street.oiled:
+            westway.oiled(k, h, np.random.default_rng(street.dice[4] + 870 + n))
         old_plaster(k, h, np.random.default_rng(plasters + n))
         simple = street.far > 0
         if street.lean:
@@ -1761,6 +1769,8 @@ def build(street):
             alley.build(k, h, city, np.random.default_rng(street.dice[4] + 710 + n))
             far.fold(k, ("rope", "iron", "clay", "sack"))
             made.append((h, city, k, [(-h.half, h.half, -9.0, h.low)], (), (), (), STAND, "", None))
+        if city == TERRACES and city in street.stands_in and len(street.ground.get("stands", ())) != len(street.stands):
+            raise SystemExit(f"{street.name}: ground/{street.name}.json was measured for other stands: run ground.py")
         for name in dict.fromkeys([name for name, *_ in street.stands] + list(street.wash)) if city in street.stands_in else ():
             h, k = by_id[name], Kit(street.dice[4] + 500)
             for n, (owner, u, d, turn, what) in enumerate(street.stands):
