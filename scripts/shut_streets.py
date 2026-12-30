@@ -42,6 +42,7 @@ def level_city():
     main, shut, told = level.with_things(plan, grid, level.stands_of(doc), doc)
     streets = level.Surface(grid, main)
     streets.ways = []
+    level.log(f"ground that has been opened, and is not made use of: {(main & ~stood_on).sum()} cells")
     outside = level.build_walkable(plan, grid, footprints=level.collision_footprints() + level.whole_houses(plan))
     outside = level.Surface(grid, door_props.largest(outside & main))
     graph = terraces.lay_shut(doc, streets, outside)
@@ -63,9 +64,11 @@ def level_city():
 
 def main():
     check, wrong = "--check" in sys.argv[1:], []
-    # The second reads the places and the doors in the file of the first.
-    for folder, bake in (level.OUT_JSON.parent, level_city), (terraces.OUT, lambda: terraces.bake(shut_only=True)):
-        for name, raw in bake().items():
+    # Nothing is written before both are made. The second only reads where the doors and the places
+    # are in the file of the first, and those stay.
+    both = (level.OUT_JSON.parent, level_city()), (terraces.OUT, terraces.bake(shut_only=True))
+    for folder, made in both:
+        for name, raw in made.items():
             if not check:
                 (folder / name).write_bytes(raw)
             elif (folder / name).read_bytes() != raw:

@@ -87,6 +87,8 @@ STEP_M = 0.22
 STANDING_GRADE = 0.15
 # A link may be laid again if it gets at most this much longer.
 AGAIN_M = 12.0
+# And as long is the way at most that a door is led by, if something new has shut all the short ones.
+LED_M = 150.0
 # A new link is worth it where the way without it is more than half as long again, and
 # thirty metres on top. Over a stair it is worth it for five metres.
 TIMES, SLACK_M, STAIR_SLACK_M = 1.5, 30.0, 5.0
@@ -426,9 +428,10 @@ def shortest(surface, a, b, limit):
     """The corners of the shortest way from a to b that a body can walk, or None."""
     if segment_exact(surface, a, b):
         return [a, b]
-    (r0, c0), (r1, c1) = surface.grid.cell(*a), surface.grid.cell(*b)
-    if not (surface.main[r0, c0] and surface.main[r1, c1]):
+    # A place between two cells is in both of them.
+    if not (segment_exact(surface, a, a) and segment_exact(surface, b, b)):
         return None
+    (r0, c0), (r1, c1) = surface.grid.cell(*a), surface.grid.cell(*b)
     cells = _cells(surface.main, r0, c0, r1, c1, limit + 1.0)
     if not cells:
         return None
@@ -494,16 +497,22 @@ class Graph:
                 return straight(way, lambda a, b: segment_exact(ground, a, b))
         return None
 
-    def lay(self, a, b, way, inner=(), join=False):
+    def lay(self, a, b, way, inner=(), join=False, use_all=False):
         """Link two nodes along a way, with the inner nodes or spare ones on it. If it is to join the
-        others it takes the nodes that lie on it already."""
+        others it takes the nodes that lie on it already, and if it is to `use_all` of the inner ones
+        it has shorter steps, so that none is left to be put elsewhere."""
         inner, at = list(inner), a
+        runs = [math.dist(p, q) for p, q in zip(way, way[1:])]
+        parts = [max(1, math.ceil((run - 1e-7) / LANE_M)) for run in runs]
+        while use_all and sum(parts) <= len(inner):
+            k = max(range(len(parts)), key=lambda k: runs[k] / parts[k])
+            parts[k] += 1
         here, known = {}, set()
         if join:
             known = {frozenset(edge[:2]) for edge in self.edges}
             here = {self.nodes[n]: n for n in sorted({n for pair in known for n in pair}, reverse=True)}
         for k, (p, q) in enumerate(zip(way, way[1:])):
-            steps = max(1, math.ceil((math.dist(p, q) - 1e-7) / LANE_M))
+            steps = parts[k]
             for step in range(1, steps + 1):
                 n = b
                 if k + 2 < len(way) or step < steps:
@@ -578,6 +587,18 @@ def pinned_nodes(doc, graph):
     return pinned | {ward["node"] for ward in json.loads((WORLD / "places.json").read_text())["wards"]}
 
 
+def name_of(n, doc):
+    """What a node is there for, and where it is."""
+    names = [at.get("name") or at.get("building") for at in doc["doors"] + doc["places"] + doc["sites"] if at["node"] == n]
+    return f"{' and '.join(names) or 'node'} {n} at ({doc['nodes'][n][0]:.1f}, {doc['nodes'][n][1]:.1f})"
+
+
+def stop(nodes, why, doc):
+    """End the bake with the names of all that is wrong, if anything is."""
+    if nodes:
+        raise SystemExit(f"{why} {'; '.join(name_of(n, doc) for n in sorted(nodes))}")
+
+
 def lay_shut(doc, surface, outside):
     """Something new stands in the way, and nothing is gone. Lay again what it shuts of the streets,
     from the last node before it to the first after it where one can go round, and leave all the rest
@@ -586,9 +607,9 @@ def lay_shut(doc, surface, outside):
     graph.at_the_ends_m = 0.6
     pinned = pinned_nodes(doc, graph)
     clear = lambda a, b: segment_exact(surface, graph.nodes[a], graph.nodes[b])
-    ends = {n for chain in chains(doc) for n in (chain[0], chain[-1])}
+    ends = {n for chain in chains(doc, fixed=pinned) for n in (chain[0], chain[-1])}
+    stop([n for n in pinned if not clear(n, n)], "something shuts", doc)
     moved = [n for n in sorted(ends) if not clear(n, n) and graph.move_off(n)]
-    assert not pinned & set(moved), f"something shuts {pinned & set(moved)}"
 
     def way(chain, i, j, more=0.0):
         run = length([doc["nodes"][n] for n in chain[i : j + 1]])
@@ -617,7 +638,7 @@ def lay_shut(doc, surface, outside):
 
     whole = again = 0
     taken = []
-    for chain in chains(doc):
+    for chain in chains(doc, fixed=pinned):
         spans = round_it(chain)
         if spans is None:
             taken.append(chain)
@@ -628,12 +649,25 @@ def lay_shut(doc, surface, outside):
         for i, j, found in (*spans, (len(chain) - 1, None, None)):
             graph.edges += zip(chain[at:i], chain[at + 1 : i + 1])
             if found:
-                graph.lay(chain[i], chain[j], found, chain[i + 1 : j])
+                graph.lay(chain[i], chain[j], found, chain[i + 1 : j], use_all=True)
                 at = j
         whole += not spans
         again += len(spans)
     log(f"links: {whole} as they were, {again} places where something is gone round, {len(taken)} taken out")
     log(f"nodes moved off what shuts them: {len(moved)}")
+    # A door behind a new fence can have a long way to its gate.
+    while True:
+        there = Links(graph.nodes, graph.edges).reached(graph.start)
+        n = min(pinned - there, default=None)
+        if n is None:
+            break
+        near = sorted(there, key=lambda m: (math.dist(graph.nodes[m], graph.nodes[n]), m))[:24]
+        ways = [(length(found), m, found) for m in near if (found := graph.way(m, n, LED_M))]
+        if not ways:
+            stop([n], f"no way of {LED_M:.0f} m leads to", doc)
+        run, m, found = min(ways)
+        graph.lay(m, n, found)
+        log(f"  led to the streets anew, by {run:.0f} m: {name_of(n, doc)}")
     kept = doc.get("kept_ways", [])
     use_up(graph, lay_lost(doc, graph, pinned, outside, doc))
     doc["kept_ways"] = kept + doc["kept_ways"]
@@ -735,6 +769,8 @@ def see_rooms(graph):
         if any(segment_exact(graph.surface, (x, z), graph.nodes[n]) for n in near):
             continue
         ways = [(shortest(graph.surface, graph.nodes[n], (x, z), 30.0), n) for n in near[:16]]
+        if not any(way for way, _ in ways):
+            raise SystemExit(f"nobody in the streets can come to {room['id']} at ({x:.1f}, {z:.1f})")
         _, *way, n = min((length(way), *way[:-1], n) for way, n in ways if way)
         graph.nodes.append(way[-1])
         graph.lay(n, len(graph.nodes) - 1, way)

@@ -53,7 +53,8 @@ def things(root, terraced):
 
 def kept(root, grid, stands, doc):
     """The cells that somebody has to come to, whatever stands beside them: before the doors, at
-    the places, under the roofs where people wait for the rain, and at the doorsteps of the rooms."""
+    the places, under the roofs where people wait for the rain, at the doorsteps of the rooms, and
+    where the cast begin the day."""
     points = list(stands)
     if doc:
         points += [doc["nodes"][at["node"]] for at in doc["places"] + doc["sites"]]
@@ -61,7 +62,12 @@ def kept(root, grid, stands, doc):
         points += [doc["nodes"][roof["route_node"]] for roof in roofs]
     rooms = json.loads((root / "assets/world/rooms.json").read_text())["nodes"]
     points += [(node["at"][0], node["at"][2]) for node in rooms if node["at"][1] <= 0.99]
-    return [grid.cell(*point) for point in points]
+    for sheet in (root / "lore/characters").glob("*/*.json"):
+        start = json.loads(sheet.read_text()).get("spawn_location")
+        if start and start["y"] <= 0.99:
+            # Between two cells one has to be able to stand in both.
+            points += [(start["x"] + dx, start["z"] + dz) for dx in (-0.01, 0.01) for dz in (-0.01, 0.01)]
+    return [cell for cell in (grid.cell(*point) for point in points) if grid.in_bounds(*cell)]
 
 
 def by_the_ways(grid, ways):

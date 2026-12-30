@@ -67,15 +67,15 @@ class Links:
         return seen
 
 
-def chains(doc, own=None):
+def chains(doc, own=None, fixed=()):
     """The links between the street's own nodes, each with the nodes along it. Those are the first
-    of the nodes, `own` of them, and every crossing and end."""
+    of the nodes, `own` of them, and every crossing and end, and what else is `fixed`."""
     own = doc["endpoint_nodes"] if own is None else own
     near = defaultdict(list)
     for k, (a, b, _) in enumerate(doc["edges"]):
         near[a].append((b, k))
         near[b].append((a, k))
-    joint = [n < own or len(near[n]) != 2 for n in range(len(doc["nodes"]))]
+    joint = [n < own or len(near[n]) != 2 or n in fixed for n in range(len(doc["nodes"]))]
     seen = set()
     for a in range(len(doc["nodes"])):
         for b, k in near[a] if joint[a] else ():
