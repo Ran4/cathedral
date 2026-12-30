@@ -49,7 +49,7 @@ const RAISED: f32 = 0.55;
 /// Where the belt lies, over the root of the figure.
 pub(super) const BELT_Y: f32 = 0.045;
 /// The region of a vertex, its low three bits: its colour is as painted, the coat's or the legs'.
-/// There are the skin's and the linen's too.
+/// There are the skin's, the linen's and the nape's too.
 const PLAIN: u8 = 0;
 const DYE_A: u8 = 1;
 const DYE_B: u8 = 2;
@@ -279,6 +279,10 @@ const FIRST_SKIN: usize = FIRST_MAJOR + 3;
 const FIRST_LINEN: usize = FIRST_SKIN + FACE_COUNT;
 const FIRST_WOOL: usize = FIRST_LINEN + LINEN.len();
 const FIRST_FELT: usize = FIRST_WOOL + WOOL.len();
+/// The nape of each sitter. How far it lies after the skin the shader knows (clothes.wgsl).
+const FIRST_NAPE: usize = FIRST_FELT + FELT.len();
+/// What the neck in the collar is painted with, beside that grey (`NAPE` in skin_paint.py).
+const NAPE: [f32; 3] = [0.993, 0.948, 0.885];
 /// The grey that stands for undyed cloth in the pictures (`NEUTRAL` in cloth_paint.py).
 const NEUTRAL: u8 = 182;
 
@@ -339,6 +343,17 @@ impl Default for Palette {
         }
         for (portrait, slot) in colours[FIRST_SKIN..][..FACE_COUNT].iter_mut().enumerate() {
             *slot = over(bare_skin(portrait));
+        }
+        let painted =
+            Color::srgb_from_array(NAPE.map(|k| k * f32::from(NEUTRAL) / 255.0)).to_linear();
+        for (tone, slot) in FACE_NAPE_TONES.iter().zip(&mut colours[FIRST_NAPE..]) {
+            let tone = Color::srgb_from_array(*tone).to_linear();
+            *slot = Vec4::new(
+                tone.red / painted.red,
+                tone.green / painted.green,
+                tone.blue / painted.blue,
+                1.0,
+            );
         }
         let hats = LINEN.iter().chain(&WOOL).chain(&FELT);
         for (slot, &colour) in colours[FIRST_LINEN..].iter_mut().zip(hats) {
@@ -734,7 +749,7 @@ fn dress_mesh(form: BodyForm) -> Mesh {
             Mesh::ATTRIBUTE_UV_0,
             vertices.iter().map(|v| v.uv.to_array()).collect::<Vec<_>>(),
         )
-        // Which dye: none, the coat's, the legs', the skin's or the linen's.
+        // Which dye: none, the coat's, the legs', the skin's, the linen's or the nape's.
         .with_inserted_attribute(
             Mesh::ATTRIBUTE_UV_1,
             vertices.iter().map(|v| [f32::from(v.kind & 7), 0.0]).collect::<Vec<_>>(),

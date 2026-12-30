@@ -57,10 +57,16 @@ lada=(bwrap --die-with-parent --ro-bind / / --dev-bind /dev /dev
     --ro-bind "$program/assets" "$plats/assets" --ro-bind "$program/lore" "$plats/lore"
     --bind "$arbete/saves" "$plats/saves"
     --chdir "$arbete")
+# Rösternas nyckel (ElevenLabs) ligger i roten av din egen mapp. Den läser spelet också själv.
+if [[ -e $egna/.env ]]; then lada+=(--ro-bind "$egna/.env" "$arbete/.env"); fi
+if ! grep -Eqs '^[[:space:]]*(export[[:space:]]+)?ELEVENLABS_API_KEY[[:space:]]*=[[:space:]]*[^[:space:]]' "$egna/.env"; then
+    echo "Rösterna från ElevenLabs är avstängda: ELEVENLABS_API_KEY saknas i $egna/.env."
+fi
 if [[ ${PROVSPEL_DOLT:-} == 1 ]]; then
     # Bara för röktestet: inget fönster, inget ljud, inget nät och inga nycklar.
     lada+=(--unshare-net)
     [[ ! -e $egna/prompt_playgound/.env ]] || lada+=(--ro-bind /dev/null "$arbete/prompt_playgound/.env")
+    [[ ! -e $egna/.env ]] || lada+=(--ro-bind /dev/null "$arbete/.env")
     export CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1
     export ALSA_CONFIG_PATH=/dev/null PULSE_SERVER="unix:$arbete/inget-ljud"
 fi

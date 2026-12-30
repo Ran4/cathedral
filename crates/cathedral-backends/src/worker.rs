@@ -40,7 +40,7 @@ use std::{
 use cathedral_sim::{SpeechError, StatusEvent, Subsystem};
 use serde_json::{Map, Value};
 
-use crate::events::BackendSender;
+use crate::{config::ELEVENLABS_KEY_ENV, events::BackendSender};
 
 /// `speech_client.py:365-367` — how long a worker gets to exit politely.
 const TERMINATE_GRACE: Duration = Duration::from_secs(1);
@@ -264,18 +264,7 @@ impl Worker {
         }
         self.status("loading", self.spec.loading_message);
 
-        let mut command = Command::new(&self.spec.program);
-        command
-            .args(&self.spec.args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        // The parent environment is inherited wholesale (Python's
-        // `os.environ.copy()`); the extras are the per-worker additions.
-        for (key, value) in &self.spec.env {
-            command.env(key, value);
-        }
-
+        let mut command = command(&self.spec);
         let mut child =
             spawn_program(&mut command).map_err(|_| self.error(self.spec.messages.start_failed))?;
         self.spawns.fetch_add(1, Ordering::SeqCst);
@@ -491,6 +480,22 @@ fn terminate(child: &Child) {
     }
 }
 
+/// The parent environment is inherited wholesale (Python's
+/// `os.environ.copy()`); the extras are the per-worker additions. The key of the
+/// cloud voices is the exception: the workers and all they install have no use
+/// for it.
+fn command(spec: &WorkerSpec) -> Command {
+    let mut command = Command::new(&spec.program);
+    command
+        .args(&spec.args)
+        .env_remove(ELEVENLABS_KEY_ENV)
+        .envs(spec.env.iter().map(|(key, value)| (key, value)))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    command
+}
+
 /// The full teardown of one child: `SIGTERM → wait 1 s → SIGKILL`, and then the
 /// `wait` that actually collects it. Blocking, so a caller on the request path
 /// hands it to a thread ([`Worker::forget`]) rather than running it inline.
@@ -700,6 +705,23 @@ done
             .iter()
             .map(|(key, value)| ((*key).to_string(), value.clone()))
             .collect()
+    }
+
+    /// A worker inherits the environment of the game, but not that.
+    #[test]
+    fn a_worker_is_not_given_the_key_of_the_cloud_voices() {
+        let stub = StubWorker::new("no-key", &[]);
+        let mut spec = stub.spec(MESSAGES);
+        spec.env = vec![("HF_TOKEN".to_string(), "hf".to_string())];
+        let command = command(&spec);
+        let value = |wanted: &str| {
+            command
+                .get_envs()
+                .find(|(name, _)| *name == wanted)
+                .map(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
+        };
+        assert_eq!(value(ELEVENLABS_KEY_ENV), Some(None), "taken out");
+        assert_eq!(value("HF_TOKEN"), Some(Some("hf".to_string())));
     }
 
     /// speech-python.md test 4: one spawn serves two requests, the ids count

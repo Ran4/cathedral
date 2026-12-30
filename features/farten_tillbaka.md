@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Målet är nått på en ledig dator, i bygge 47,** och 50 är snabbare än 49: 6,84 ms mot 7,07 i snitt på sex platser i release. Fulla krogen tar 1 ms mindre. Från start till spel tar det 8,4 s första gången och 7,0 därefter. Kvar: samma mätning med en webbläsare igång, snabbare mark till 51, och två saker i starten till 52.
+Status: 2026-12-30 · **Målet är nått på en ledig dator, i bygge 47.** 52 är lika snabb som 50 i median över elva platser. Från start till spel tar det 7,7 s första gången och 6,7 därefter (mätt natten till 2026-12-30, leverans 1197). Kvar: taken från 51 kostar ungefär 0,5 ms på två av fem platser, (−38; 108) och (2; 173), och gränsen är 0,3. Det ligger i hur många delar de har.
 
 # Farten tillbaka: 43 ritar omkring 2 ms långsammare än 38
 

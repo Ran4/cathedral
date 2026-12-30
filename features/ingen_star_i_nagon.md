@@ -1,6 +1,6 @@
 # Ingen står i någon annan
 
-Status: 2026-12-29 · byggd på `vertical/t3c-52`, till bygge 52. Ett helt dygn är räknat i båda städerna: två står i varandra sammanlagt 124 sekunder i den platta och 56 i den klättrande. Kvar tills den är klar: 52 i develop.
+Status: 2026-12-30 · **I develop sedan 52.** Riktiga köer, en plats per person, och ett steg åt sidan. På ett helt dygn står folk i varandra i sammanlagt 124 s i den platta staden och 56 s i den klättrande, mot 2 304 s i den platta före rättningarna.
 
 ## Problemet
 

@@ -42,6 +42,8 @@ def towards(eye, there, pitch):
 
 
 VIEWS |= {
+    # Open ground beside a street (plots.tsv): a trodden yard, and beds behind a ruin.
+    "plotyard": towards((186.5, 296.5), (198.5, 286.5), -14), "plotbeds": (*towards((176.0, 291.0), (164.0, 308.0), -30), 11),
     # The Cut as the_cut_001.png has it, and streets that the wagons take.
     "cutlore": ((-215.5, -166), (180, 7)), "doors": towards((-207.0, -131.5), (-203.0, -137.6), -20),
     "gate": towards((-207.6, -135.6), (-202.0, -137.9), -17),

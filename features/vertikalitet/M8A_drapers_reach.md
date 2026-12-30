@@ -1,4 +1,4 @@
-Status: 2026-12-29 · Hallarna finns i develop (47), sedda i spelet i båda städerna och godkända. Folk går genom dem sedan 48. Kvar: torkloftet, ritat som förhandsbild och väntar på ja, och samma fläck i fack efter fack i putsen. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
+Status: 2026-12-30 · **Klar i develop:** hallarna sedan 47 och torkloftet sedan 52, med trappan i hall 5. Vackrast mellan 17 och 18:30. Mätt till högst 0,07 ms.
 
 # M8A · Draper's Reach, tyghallarna mellan Wickmarket och Coswalds gård
 

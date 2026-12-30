@@ -31,7 +31,7 @@ J = {name: k for k, name in enumerate(JOINTS)}
 # What a part of the mesh is, so that the game can leave it out for the few who need their own.
 PIECES = ("trunk", "l_arm", "r_arm", "skirt", "l_leg", "r_leg", "r_shin")
 # Where its colour comes from: the picture, the first dye, the second, the skin, or the wearer's linen.
-PLAIN, DYE_A, DYE_B, SKIN, LINEN = range(5)
+PLAIN, DYE_A, DYE_B, SKIN, LINEN, NAPE = range(6)
 # What some wear and others of their class do not. The file holds every body with all of it on, and
 # the game takes off what a cut does not have (`tailor` in figures.rs).
 OPTIONS = ("always", "sleeves", "others", "apron", "cape", "collar", "belt", "rope", "sash", "pouch")
@@ -480,7 +480,7 @@ class Figure:
         turn = np.linspace(-np.pi, np.pi, cols)
         # Its foot stays in the collar and its top goes with the head, just inside the neck of that.
         # The last is how much of the way (`bend_neck` in body.rs).
-        rings = [(478, 52, 40, -26, 0), (530, 53, 41, -25, 0.08), (554, 49, 40, -22, 0.30), (574, 46, 39, -18, 0.60), (592, 44, 37, -14, 0.88), (610, 41, 33, -11, 1)]
+        rings = [(478, 52, 40, -26, 0), (530, 48, 41, -25, 0.15), (554, 42, 39, -22, 0.50), (574, 38, 37, -18, 0.80), (592, 35, 34, -14, 1), (610, 31, 30, -11, 1)]
         if not self.near:
             rings = [rings[k] for k in (0, 2, 3, 5)]
         thin = 0 if self.cut.male and self.cut.shape != "child" else 6
@@ -488,7 +488,7 @@ class Figure:
         P[:, 0] = P[:, -1]
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
         goes = np.broadcast_to(np.array([ring[-1] for ring in rings], float)[:, None], P.shape[:2])
-        self.sheet(P, self.picture("forearm", u, np.full(P.shape[:2], 0.02)), dict(torso=1 - goes, neck=goes), "trunk", SKIN, flip=True)
+        self.sheet(P, self.picture("forearm", u, np.full(P.shape[:2], 0.02)), dict(torso=1 - goes, neck=goes), "trunk", NAPE, flip=True)
 
     @staticmethod
     def skirt_weights(P, hem):
@@ -518,13 +518,16 @@ class Figure:
         P = self.skirt_point(A, Y)
         rows = [P]
         if self.detail != "far":
-            edge = self.skirt_point(turn, end - 3, -3.5)
+            # Further off the hem is turned in at once, and lies level so that both its sides are lit right.
+            edge = self.skirt_point(turn, end - 3, -3.5) if self.near else self.skirt_point(turn, end - 1, -6.0)
             inside = self.skirt_point(turn, end + 4, -8.0)
             up = self.skirt_point(turn, end + (110 if c.long else 90), -11.0)
-            rows += [edge[None], inside[None], up[None]]
+            # Closed over the lining, or whoever stands below on a stair looks right through it.
+            roof = np.broadcast_to(up[:-1].mean(0) + [0, 25, 0], up.shape)
+            rows += [edge[None], inside[None], up[None], roof[None]] if self.near else [edge[None], up[None], roof[None]]
         P = np.concatenate(rows)
         P[:, 0] = P[:, -1] = (P[:, 0] + P[:, -1]) / 2
-        v = np.concatenate([np.broadcast_to(k[:, None], Y.shape) * 0.97] + [np.full((1, cols), q) for q in (0.98, 0.99, 0.90)][: len(rows) - 1])
+        v = np.concatenate([np.broadcast_to(k[:, None], Y.shape) * 0.97] + [np.full((1, cols), q) for q in ((0.98, 0.99, 0.90, 0.90) if self.near else (0.98, 0.90, 0.90))[: len(rows) - 1]])
         u = np.broadcast_to((turn / np.pi + 1) / 2, v.shape)
         self.sheet(P, self.picture("skirt", u, v), self.skirt_weights(P, c.hem), "skirt", DYE_B if c.two else DYE_A)
 
@@ -878,7 +881,7 @@ class Figure:
         through. Its weights, and where it is in the file, which holds everybody with raised arms.
         What reaches `deep` down the back lies still there when an arm goes forward, or it is drawn in
         between the ribs, and goes further with the arm in front of the shoulder."""
-        worn = [p for p in self.parts if p[5] in ("trunk", "l_arm", "r_arm") and p[6] != SKIN]
+        worn = [p for p in self.parts if p[5] in ("trunk", "l_arm", "r_arm") and p[6] not in (SKIN, NAPE)]
         P, N, w = (np.concatenate([p[k] for p in worn]) for k in (0, 2, 4))
         ease = at_ease(self.cut.male)
         under = pose(P, N, w, **ease)[0]
