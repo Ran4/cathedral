@@ -36,9 +36,15 @@ def box(k, foot, s, u, y, d, tone, m=None, skip=""):
     k.plain(m or k.oak, s.frame(), u, y, d, tone, skip=skip, spread=0.0 if foot.afar else 0.1)
 
 
+def cuts(foot, u, holes=(), step=0.62):
+    """Where the pieces of a wall begin and end, so that its head goes with its faces. From far away they are longer."""
+    least = step if not foot.afar else 9.0 if u[1] - u[0] > 9 else 2.3
+    return sorted({*(round(float(e), 4) for e in spread(*u, least)), *(e for h in holes for e in h[:2])})
+
+
 def masonry(k, foot, s, u, top, tone, d=0.0, holes=(), seed=5, step=0.62):
     """One face of an old wall, from the ground up to `top(u)`, with square holes (u0, u1, y0, y1) in it. Their heights are over the floor."""
-    us = sorted({*(round(float(e), 4) for e in spread(*u, 9.0 if foot.afar else step)), *(e for h in holes for e in h[:2])})
+    us = cuts(foot, u, holes, step)
     low = lambda a: foot.under_side(s, a, d) - 0.35
     rows = sorted({*(e for h in holes for e in h[2:4]), *(() if foot.afar else np.arange(0.35, 6.4, step))})
     m, base = k.stone, np.asarray(tone, float)
@@ -54,7 +60,7 @@ def masonry(k, foot, s, u, top, tone, d=0.0, holes=(), seed=5, step=0.62):
                 continue
             c = [(a, p[0]), (b, p[1]), (b, q[1]), (a, q[0])]
             at = np.array([s.at(x, y, d) for x, y in c])
-            m.brush, m.shift = base * (0.85 if foot.afar else 1.0), np.zeros(2)
+            m.brush, m.shift = base * (vec(0.76, 0.74, 0.70) if foot.afar else 1.0), np.zeros(2)
             shade = None if foot.afar else list(soiled(stains(at, max(ends[1]), None, seed)))
             m.face(list(at), s.out, [(x, -y) for x, y in c], tones=shade, probes=far.probes(list(at), s.out) if foot.afar else None)
 
@@ -65,7 +71,7 @@ def old_wall(k, foot, s, u, thick, top, r, holes=(), inner=LIME, outer=RUBBLE, s
     back = Side(s.o - s.out * thick, s.along, -s.out)
     masonry(k, foot, s, u, top, outer, holes=holes, seed=seed)
     masonry(k, foot, back, u, top, inner, holes=holes, seed=seed + 1)
-    us = [float(e) for e in spread(*u, 9.0 if foot.afar else 0.62)]
+    us = cuts(foot, u, holes)
     for a, b in zip(us, us[1:]):
         k.stone.brush, k.stone.shift = outer * 0.92, np.zeros(2)
         k.stone.quad(s.at(a, top(a), 0), s.at(b, top(b), 0), s.at(b, top(b), -thick), s.at(a, top(a), -thick), normal=UP)
@@ -116,8 +122,8 @@ def dressed(k, foot, s, u0, u1, y0, y1, thick, tone=CUT, lintel=0.30):
     f = s.frame()
     if foot.afar:
         for a, b in ((u0 - 0.26, u0), (u1, u1 + 0.26)):
-            k.plain(k.cut, f, (a, b), (y0, y1), (0.0, 0.03), tone, skip="b", spread=0)
-        k.plain(k.cut, f, (u0 - 0.34, u1 + 0.34), (y1, y1 + lintel), (0.0, 0.03), tone, skip="b", spread=0)
+            k.plain(k.cut, f, (a, b), (y0, y1), (0.0, 0.03), tone, skip="lrdb", spread=0)
+        k.plain(k.cut, f, (u0 - 0.34, u1 + 0.34), (y1, y1 + lintel), (0.0, 0.03), tone, skip="lrdb", spread=0)
         return
     for way, e in ((-1, u0), (1, u1)):
         y, i = y0, 0
@@ -140,7 +146,11 @@ def bars(k, foot, s, u, y, every=0.17, size=0.019, bands=(0.12, 0.42, 0.72, 0.95
         k.pole(s.at(a, y[0], 0), s.at(a, y[1] + tips, 0), size * (1.5 if foot.afar else 1.0), tone, k.iron, n=3 if foot.afar else 5, thin=1.0, ends=False)
     for t in bands:
         a = y[0] + (y[1] - y[0]) * t
-        k.plain(k.iron, s.frame(0, a, 0), u, (-0.03, 0.03), (-0.030, 0.030), tone * 0.9)
+        if foot.afar:
+            for way in (1, -1):
+                far.flat(k.iron, Side(s.o, s.along, s.out * way), u, (a - 0.03, a + 0.03), 0.03, tone * 0.9)
+        else:
+            k.plain(k.iron, s.frame(0, a, 0), u, (-0.03, 0.03), (-0.030, 0.030), tone * 0.9)
 
 
 def chain(k, points, tone=RUST * 0.85, link=0.105, thick=0.0095):
@@ -196,7 +206,8 @@ def cart(k, foot, f, r, big=0.70, wide=0.78, long=2.7, tone=OAKEN * 1.05, shafts
     if foot.afar:
         k.plain(k.oak, g, (-long / 2, long / 2), (0.12, 0.50), (-wide * 0.72, wide * 0.72), tone * 1.2, spread=0)
         for z in (-wide, wide):
-            k.pole(f.at(0, big, z - 0.05), f.at(0, big, z + 0.05), big, tone * 0.9, n=8, thin=1.0)
+            # A whole disc, as dark as a wheel is with what one sees between its spokes.
+            k.pole(f.at(0, big, z - 0.05), f.at(0, big, z + 0.05), big, tone * 0.55, n=8, thin=1.0)
         return g
     for z in (-wide, wide):
         wares.wheel(k, f.on(0, big, z), big, tone, 16, 10)
@@ -231,8 +242,7 @@ def bale(k, foot, f, size, r, tone=1.0, cords=2):
 
 def tun(k, foot, f, r, wide=0.40, high=1.02, tone=1.0, plain=False):
     if foot.afar:
-        k.lathe(k.oak, f, [(wide * 0.95, 0.0), (wide, high * 0.5), (wide * 0.9, high), (0.0, high)], 6)
-        return
+        return k.plain(k.oak, f, (-wide * 0.9, wide * 0.9), (0.0, high), (-wide * 0.9, wide * 0.9), GREY * 1.2 * tone, skip="d", spread=0)
     if not plain:
         return k.barrel(f, wide, high, GREY * r.uniform(1.15, 1.5) * tone, n=12, solid=False)
     # One of many: its staves, its head, and three hoops of which one sees the outside.
@@ -299,7 +309,7 @@ def stone_house(k, foot, r):
         whole = end > DEEP - 1
         # The city wall has its holes for them three metres and five centimetres over its own line, which goes with the ground.
         hole = crown(foot, a) - WALK + HIGH
-        k.beam(s.at(a, hole, -0.05), s.at(a, (g + HIGH - 0.05) if whole else hole - 0.30, end), 0.20, 0.23, OAKEN * (0.80 if whole else 0.62), chip=0 if foot.afar else 0.025, cut=0 if foot.afar else 2.3)
+        k.beam(s.at(a, hole, -0.05), s.at(a, (g + HIGH - 0.05) if whole else hole - 0.30, end), 0.20, 0.23, OAKEN * (0.80 if whole else 0.62), chip=0 if foot.afar else 0.025, cut=0 if foot.afar else 2.3, ends=not foot.afar)
     held(k, foot, s, g, cage, r)
     if not foot.afar:
         weeds(k, foot, (39.0, 54.8), (DEEP + 0.03, DEEP + 0.45), 46, r)
@@ -333,11 +343,11 @@ def held(k, foot, s, g, cage, r):
     b = s.frame(51.6, foot.under_side(s, 51.6, 2.6), 2.6)
     wood = OAKEN * vec(0.80, 0.66, 0.56)
     for z, high in ((-1.05, 1.35), (1.05, 0.85)):
-        for x in (-0.62, 0.62):
+        for x in (-0.62, 0.62) if not foot.afar else ():
             box_ = (x - 0.05, x + 0.05)
             k.plain(k.oak, b, box_, (0, high), (z - 0.05, z + 0.05), wood)
-        k.plain(k.oak, b, (-0.6, 0.6), (0.34, high - 0.12), (z - 0.022, z + 0.022), wood * 1.1)
-    for x in (-0.62, 0.62):
+        k.plain(k.oak, b, (-0.6, 0.6), (0.0 if foot.afar else 0.34, high - 0.12), (z - 0.022, z + 0.022), wood * 1.1)
+    for x in (-0.62, 0.62) if not foot.afar else ():
         k.plain(k.oak, b, (x - 0.03, x + 0.03), (0.32, 0.50), (-1.05, 1.05), wood)
     if foot.afar:
         k.plain(k.sack, b, (-0.58, 0.58), (0.40, 0.66), (-1.0, 1.0), SACKING * 1.1, spread=0)
@@ -356,10 +366,13 @@ def pound(k, foot, r):
     f = at(52.9, 11.7).on(0, 0.62, 0, turn=34, pitch=78)
     copper = wares.colour((0.300, 0.118, 0.058))
     rings = [(0.0, -0.62), (0.30, -0.58), (0.54, -0.42), (0.66, -0.12), (0.64, 0.24), (0.70, 0.30), (0.70, 0.34), (0.62, 0.32)]
-    k.tint(k.dark, copper, 0.05)
-    k.lathe(k.dark, f, rings, 7 if foot.afar else 16)
-    k.tint(k.dark, copper * 0.30, 0.05)
-    k.lathe(k.dark, f, [(0.62, 0.32), (0.58, -0.10), (0.40, -0.42), (0.0, -0.50)], 7 if foot.afar else 16)
+    hollow = [(0.62, 0.32), (0.58, -0.10), (0.40, -0.42), (0.0, -0.50)]
+    if foot.afar:
+        rings, hollow = [(0.0, -0.62), (0.54, -0.42), (0.66, -0.12), (0.70, 0.34)], [(0.62, 0.32), (0.0, -0.50)]
+    k.tint(k.dark, copper, 0.0 if foot.afar else 0.05)
+    k.lathe(k.dark, f, rings, 6 if foot.afar else 16)
+    k.tint(k.dark, copper * 0.30, 0.0 if foot.afar else 0.05)
+    k.lathe(k.dark, f, hollow, 6 if foot.afar else 16)
     tag(k, foot, f.at(0.0, 0.34, 0.70), s.out - s.along * 0.6, r, 0.22)
     foot.stops(k, s, (51.8, 54.0), (10.6, 12.8), 1.5)
     # Bales with cloth in them, and a chest.
@@ -459,12 +472,13 @@ def stall(k, foot, r):
 def covered(k, foot, s, u, d, high, r, floor=None):
     """A load that somebody has drawn a sail over and tied down. It lies on the ground, or on a floor."""
     ground = (lambda a, b: foot.under_side(s, a, b)) if floor is None else (lambda a, b: floor)
-    n, m = (3, 2) if foot.afar else (11, 9)
+    n, m = (3, 3) if foot.afar else (11, 9)
     lump = lambda x, y: 0.0 if foot.afar else 0.13 * float(noise([(x * 2.3, y * 2.3, 2.0)], 87)[0]) + 0.05 * float(noise([(x * 6.0, y * 6.0, 2.0)], 88)[0])
     at = {}
     for i in range(n + 1):
         for j in range(m + 1):
-            x, y = 2 * i / n - 1, 2 * j / m - 1
+            # From far away it has the same shoulders in fewer faces.
+            x, y = [(-1, -0.72, 0.72, 1)[e] for e in (i, j)] if foot.afar else (2 * i / n - 1, 2 * j / m - 1)
             e = max(abs(x), abs(y)) ** 7
             a, b = (u[0] + u[1]) / 2 + (u[1] - u[0]) / 2 * x * (0.90 + 0.08 * e), (d[0] + d[1]) / 2 + (d[1] - d[0]) / 2 * y * (0.90 + 0.08 * e)
             h = high * (1 - 0.92 * e) * (0.80 + 0.20 * cos(1.1 * x + 0.6)) * (1.0 if y < 0.3 else 0.86)
@@ -639,7 +653,7 @@ def flax(k, foot, u, d, r, tall=0.62):
         for j in range(m):
             p = [at[i, j], at[i + 1, j], at[i + 1, j + 1], at[i, j + 1]]
             # It is the flowers that one sees from the side, and the green under them from above.
-            haze = 0.40 if foot.afar else 0.36 + 0.40 * float(noise([p[0] / 1.4], 97)[0])
+            haze = 0.52 if foot.afar else 0.36 + 0.40 * float(noise([p[0] / 1.4], 97)[0])
             leaf_of(k, None, FLAX * (1 - haze) * 0.85 + vec(0.062, 0.092, 0.150) * haze, UP, p)
     if foot.afar:
         for t, a, b in ((s, u, d[1]), (cross(s, u[0], -1), d, 0.0), (cross(s, u[1], 1), d, 0.0)):
@@ -668,7 +682,8 @@ def rows(k, foot, u, d, crops, r, wide=0.95, path=0.42):
     from wallfoot import BEAN, CABBAGE, LEEK, crop, green, soil
 
     if foot.afar:
-        return beds(k, foot, u, d, crops, r, wide, path)
+        # What is thin here is a green wall there, so from far away all that is low is as low as cabbage.
+        return beds(k, foot, u, d, tuple({"leek": "cabbage", "kale": "cabbage"}.get(e, e) for e in crops), r, wide, path)
     s = foot.side()
     for i, what in enumerate(crops):
         a = u + (wide + path) * i
@@ -721,12 +736,12 @@ def squares(k, foot, u, d, r, n=4, wide=2.05, gap=0.62):
             a, b = u + i * (wide + gap), d + j * (wide + gap)
             g = foot.under_side(s, a + wide / 2, b + wide / 2)
             f = s.frame(a, g, b)
-            k.plain(k.dark, f, (0.03, wide - 0.03), (-0.1, 0.08), (0.03, wide - 0.03), vec(0.92, 0.76, 0.60), skip="d", spread=0)
+            k.plain(k.dark, f, (0.03, wide - 0.03), (-0.1, 0.08), (0.03, wide - 0.03), vec(0.92, 0.76, 0.60), skip="dlrbf" if foot.afar else "d", spread=0)
             for x, z in (((0, wide), (-0.02, 0.03)), ((0, wide), (wide - 0.03, wide + 0.02)), ((-0.02, 0.03), (0, wide)), ((wide - 0.03, wide + 0.02), (0, wide))):
                 if not foot.afar:
                     k.plain(k.oak, f, x, (-0.1, 0.13), z, SPLIT * 0.85, skip="d", spread=0.05)
             if foot.afar:
-                k.plain(k.plaster, f, (0.3, wide - 0.3), (0.1, 0.32), (0.3, wide - 0.3), CABBAGE / vec(0.378, 0.306, 0.182), skip="d", spread=0)
+                k.plain(k.plaster, f, (0.5, wide - 0.5), (0.1, 0.32), (0.5, wide - 0.5), CABBAGE * 0.9 / vec(0.378, 0.306, 0.182), skip="d", spread=0)
                 continue
             for x in (0.40, wide / 2, wide - 0.40):
                 for z in (0.40, wide / 2, wide - 0.40):
@@ -766,7 +781,7 @@ def sacks(k, foot, u, d, r, n=8, high=4.42, seed=1):
             for ix in range(nx):
                 for iy in range(ny):
                     c = [(ix / nx, iy / ny), ((ix + 1) / nx, iy / ny), ((ix + 1) / nx, (iy + 1) / ny), (ix / nx, (iy + 1) / ny)]
-                    k.cloth.brush, k.cloth.shift = tone * (0.80 + 0.20 * (1 - iy / max(ny, 1))), np.zeros(2)
+                    k.cloth.brush, k.cloth.shift = tone * (0.90 if foot.afar else 0.80 + 0.20 * (1 - iy / ny)), np.zeros(2)
                     k.cloth.face([spot(*e, way) for e in c], s.along * way, [(e[0] * wide, -e[1] * down) for e in c])
             if foot.afar:
                 continue
@@ -835,7 +850,7 @@ def slips(k, foot, r):
     # The second field is shorter, for the gate opens there.
     for u, end in (((first[1] + 4.1, first[1] + 7.5), ENDS[0] - 0.9), ((first[1] + 8.2, first[2] - 0.6), ENDS[0] - 2.9)):
         flax(k, foot, u, (1.2, end), r)
-    shed(k, foot, first[1] + 0.35, 3.1, 2.5, back=3.4, front=2.65, roof="thatch", sides=("wattle", "wattle"), within=filled("tools"), r=r)
+    shed(k, foot, first[1] + 0.35, 3.1, 2.5, back=3.4, front=2.65, roof="thatch", sides=("boards", "boards"), within=filled("tools"), r=r)
     squares(k, foot, first[2] + 0.95, 1.35, r)
 
 
@@ -971,7 +986,7 @@ def bark_mill(k, foot, r):
                 a, b = 2 * pi * i / 28, 2 * pi * (i + 1) / 28
                 p = [(q0, a), (q1, a), (q1, b), (q0, b)]
                 k.dark.brush = wares.colour(vec(0.085, 0.064, 0.044) * tone * r.uniform(0.9, 1.1))
-                k.dark.quad(*(s.at(u + q * cos(t), foot.under_side(s, u + q * cos(t), d + q * sin(t)) + 0.018, d + q * sin(t)) for q, t in p), normal=UP)
+                k.dark.quad(*(s.at(u + q * cos(t), foot.under_side(s, u + q * cos(t), d + q * sin(t)) + 0.030, d + q * sin(t)) for q, t in p), normal=UP)
         # What has been ground, in tubs and sacks, and a shovel.
         for a, b, w in ((u - 0.95, d + 5.75, 0.42), (u - 0.02, d + 5.85, 0.36)):
             h = s.frame(a, foot.under_side(s, a, b), b)
@@ -1062,7 +1077,8 @@ def rick(k, foot, u, d, high, r, legs=1.10, show=(-1, 1)):
                     k.oak.face([f.at(q * cos(w + t), q * sin(w + t), 0.03) for t in np.linspace(0, 2 * pi, 7)[:-1]], f.z, [(0.1 * cos(t), 0.1 * sin(t)) for t in np.linspace(0, 2 * pi, 7)[:-1]])
                     # The hollow of it, and where it does not quite close.
                     k.oak.brush = RAW_BARK * 0.22
-                    k.oak.face([f.at(q * e * cos(w + t), q * e * sin(w + t), 0.034) for e, t in ((0.70, 0.5), (0.74, 1.9), (0.72, 3.3), (0.76, 4.8), (1.02, 5.9))], f.z, [(0, 0)] * 5)
+                    if fine:
+                        k.oak.face([f.at(q * e * cos(w + t), q * e * sin(w + t), 0.034) for e, t in ((0.70, 0.5), (0.74, 1.9), (0.72, 3.3), (0.76, 4.8), (1.02, 5.9))], f.z, [(0, 0)] * 5)
                     b += 0.215 if fine else 0.34
                 y += 0.19 if fine else 0.27
     # Straw over it, down over both its long sides.
@@ -1070,7 +1086,8 @@ def rick(k, foot, u, d, high, r, legs=1.10, show=(-1, 1)):
     for b, way in ((d[1], 1), (d[0], -1)):
         ring = [s.at(u[0] - 0.3, y1 - 0.18, b + way * over), s.at(u[1] + 0.3, y1 - 0.18, b + way * over), s.at(u[1] + 0.3, top, mid), s.at(u[0] - 0.3, top, mid)]
         if foot.afar:
-            plain_roof(k, *ring, THATCH * 0.92, 0.2)
+            # The straw lies on what this ring tells, a hand and a half thick.
+            plain_roof(k, *(q + UP * 0.26 for q in ring), THATCH * 0.92, 0.26)
         else:
             thatch(k, *ring, r, 1.0)
     foot.dry(s, (u[0] - 0.3, u[1] + 0.3), (d[0] - over, d[1] + over), (y1 + top) / 2)
@@ -1205,7 +1222,7 @@ def boat(k, foot, r):
     top = lambda t: rim + deep * (1 - 0.34 * abs(t) ** 3.2)
     at = lambda t, q, side, out=0.0: s.at(c + t * long * (1 - 0.035 * sin(pi / 2 * q) * (abs(t) > 0.99)), low(t) + (top(t) - low(t)) * sin(pi / 2 * q) ** 0.92 + out * 0.6 * q, mid + side * (half(t) * max(cos(pi / 2 * q), 0.0) ** 0.85 + out))
     n, m = (4, 2) if foot.afar else (12, 7)
-    ts = np.linspace(-1, 1, n + 1)
+    ts = np.array((-1.0, -0.8, -0.35, 0.35, 0.8, 1.0)) if foot.afar else np.linspace(-1, 1, n + 1)
     for side in (-1, 1):
         for j in range(m):
             new = r.random() < 0.12 and not foot.afar
@@ -1343,7 +1360,7 @@ def saddles(k, foot, r):
     for d, over in ((d1, 0.42), (d0, -0.42)):
         ring = [s.at(RAIL[0] - 0.25, g + high - 0.27, d + over), s.at(RAIL[1] + 0.25, g + high - 0.27, d + over), s.at(RAIL[1] + 0.25, top, mid), s.at(RAIL[0] - 0.25, top, mid)]
         if foot.afar:
-            plain_roof(k, *ring, THATCH * 0.92, 0.2)
+            plain_roof(k, *(q + UP * 0.26 for q in ring), THATCH * 0.83, 0.26)
         else:
             thatch(k, *ring, r, 0.9)
     foot.dry(s, (RAIL[0] - 0.25, RAIL[1] + 0.25), (d0 - 0.42, d1 + 0.42), g + high + 0.25)
@@ -1364,7 +1381,7 @@ def saddles(k, foot, r):
         a = RAIL[0] + 1.15 + (RAIL[1] - RAIL[0] - 2.3) * i / (n - 1)
         if i != empty:
             f = s.frame(a, g + 1.29, mid)
-            saddle(k, foot, f, looks[(i * 3) % 4] if not foot.afar else ((red + white) / 2,), r)
+            saddle(k, foot, f, looks[(i * 3) % 4] if not foot.afar else ((red * 9 + white * 8 + blue * 7) / 24 * 0.95,), r)
         if foot.afar:
             continue
         p = s.at(a, g + 2.22, mid + 0.18)
@@ -1388,15 +1405,16 @@ def saddles(k, foot, r):
             continue
         y, dye = foot.under_side(s, a, d) + 1.60, (OAKEN * 1.4, vec(1.5, 0.45, 0.28), GREY * 1.6)[i % 3]
         f = s.frame(a, y, d + 0.24)
+        if foot.afar:
+            for way in (1, -1):
+                far.flat(k.oak, Side(f.o, s.along, s.out * way), (-0.16, 0.16), (-0.74, 0.16), 0.03, dye * 0.8)
+            continue
         for x in (-1, 1):
             bow = [f.at(x * w, h, 0.02) for w, h in ((0.05, 0.16), (0.17, 0.0), (0.25, -0.26), (0.20, -0.55), (0.06, -0.74))]
-            if foot.afar:
-                bow = [bow[0], bow[2], bow[4]]
             for p, q in zip(bow, bow[1:]):
                 k.beam(p, q, 0.075, 0.055, dye, up=f.z, chip=0, ends=False)
-        if not foot.afar:
-            k.rope([f.at(-0.10, 0.09, 0.03), f.at(0.10, 0.09, 0.03)], 0.018, vec(0.34, 0.22, 0.14), n=4)
-            k.rope([f.at(-0.05, -0.74, 0.02), f.at(0.05, -0.74, 0.02), f.at(0.07, -1.0, 0.04)], 0.016, vec(0.34, 0.22, 0.14), n=3)
+        k.rope([f.at(-0.10, 0.09, 0.03), f.at(0.10, 0.09, 0.03)], 0.018, vec(0.34, 0.22, 0.14), n=4)
+        k.rope([f.at(-0.05, -0.74, 0.02), f.at(0.05, -0.74, 0.02), f.at(0.07, -1.0, 0.04)], 0.016, vec(0.34, 0.22, 0.14), n=3)
     # Beside the church there is a seat under a roof, and what the bell-ringer grows.
     free_shed(k, foot, (407.1, 415.1), (6.6, 9.2), 3.2, "shakes", r, bench, sides=("low", "boards"))
     fence(k, foot, [(418.1, 9.7), (418.1, 7.4), (425.6, 7.4), (425.6, 9.7)], "pales", 1.0, r=r, inside=-1)
@@ -1420,7 +1438,7 @@ def barrow_house(k, foot, r):
         planking(k, foot, t, u, lambda a: eaves + 0.05, r, wood)
         ring = [s.at(u[0] - 0.35, eaves - 0.16, e + way * 0.30), s.at(u[1] + 0.25, eaves - 0.16, e + way * 0.30), s.at(u[1] + 0.25, top, mid), s.at(u[0] - 0.35, top, mid)]
         if foot.afar:
-            plain_roof(k, *ring, GREY * 1.32, 0.08)
+            plain_roof(k, *ring, GREY * 1.45, 0.08)
         else:
             ROOFS["shakes"][0](k, *ring, r, 1.1)
     foot.dry(s, (u[0] - 0.35, u[1] + 0.25), (d[0] - 0.3, d[1] + 0.3), (eaves + top) / 2)
@@ -1480,7 +1498,7 @@ def planking(k, foot, t, u, top, r, tone):
         b = u[1] if foot.afar else min(a + r.uniform(0.18, 0.30), u[1])
         b = u[1] if u[1] - b < 0.08 else b
         c = (a + b) / 2
-        low = foot.under_side(t, c, 0.0) - 0.05
+        low = min(foot.under_side(t, e, 0.0) for e in (a, b)) - 0.05
         k.tint(k.oak, tone * (0.85 if foot.afar else r.choice([0.75, 0.92, 1.0, 1.18])), 0.0 if foot.afar else 0.06)
         peak = [(c, top(c))] if foot.afar and top(c) > max(top(a), top(b)) + 0.1 else []
         for way in (1, -1):
