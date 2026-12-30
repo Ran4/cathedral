@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["numpy==2.5.5"]
+# dependencies = ["numpy==2.5.5", "pillow", "scipy", "shapely"]
 # ///
 """Hold the packed fronts of a street against what the tests of src/city/fronts ask of them, without building the game.
 
@@ -57,6 +57,32 @@ for p in P:
         w = q[:, [0, 2]] + mid - frm; R.setdefault((p["stretch"], far), []).append((w.min(0), w.max(0), np.linalg.norm(w, axis=1).max()))
 for k, v in sorted(R.items()):
     lo, hi, r = np.min([e[0] for e in v], 0), np.max([e[1] for e in v], 0), max(e[2] for e in v); print("  stretch", k, "half its length", round(float((hi - lo).max() / 2), 1), "farthest", round(float(r), 1))
+# The simple form is no smaller than 0.8 of the near one, for each stretch and each way (`the_simple_form_takes_over_where_the_other_ends`).
+if housed:
+    for k in sorted({p["stretch"] for p in P}):
+        size = []
+        for far in (False, True):
+            q = np.concatenate([b[2] for p in P if p["stretch"] == k and p["cities"] & 1 for b in p["ms"] if b[0] == far]); size.append(q.max(0) - q.min(0))
+        print("  size of stretch", k, "near", np.round(size[0], 2), "far", np.round(size[1], 2), "share", np.round(size[1] / size[0], 3), "OK" if (size[1] >= .8 * size[0]).all() else "WRONG")
+# What is low and farther out than a hand has to stop a body (`what_stands_on_the_street_stops_a_body`). Here only what is told of nothing.
+FLAT, CLEAR = 0.165, 2.6
+sys.path.insert(0, str(ROOT / "scripts/terrain"))
+if housed and not (ROOT / f"assets/places/{name}.tsv").exists():
+    import json
+    import make_city_ground as terrain
+    field = terrain.Ground(terrain.OUT, (726, 832), (-368.0, -484.0))
+    lifts = {l.split("\t")[0]: float(l.split("\t")[1]) for l in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:]}
+    plan = {b["id"]: b for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["buildings"]}
+    for p in P:
+        if p["kind"] != 4:
+            continue
+        ring = np.array(plan[p["house"]]["polygon"], float); half = np.linalg.norm(ring[(p["edge"] + 1) % len(ring)] - ring[p["edge"]]) / 2; on = np.array((-p["out"][1], p["out"][0]))
+        q = np.concatenate([b[2] for b in p["ms"] if not b[0]]).astype(float); at = q[:, [0, 2]] + mid; w = at - p["mid"]; al, ou = w @ on, w @ p["out"]
+        flat = np.where(ou < 0, np.abs(al) < half + FLAT, ou < FLAT)
+        for city in (1, 2):
+            if p["cities"] & city:
+                over = q[:, 1] - (np.array(field.heights([tuple(e) for e in at])) - lifts[p["house"]] if city == 2 else 0.0); bad = ~flat & (over <= CLEAR - 0.02)
+                print("  stands at", p["house"], "in", "level" if city == 1 else "terraces", "low and out:", int(bad.sum()), *([f"along {al[bad].min():.2f} to {al[bad].max():.2f}, out {ou[bad].max():.4f}, high {q[bad, 1].min():.2f} to {q[bad, 1].max():.2f}"] if bad.any() else []))
 # The gables from behind, as in `no_sky_comes_through_the_gables_from_behind`.
 def hidden(p, far, over, backs):
     S = set(); on = np.array((-p["out"][1], p["out"][0]))

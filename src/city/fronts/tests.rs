@@ -1588,7 +1588,12 @@ fn the_simple_form_takes_over_where_the_other_ends() {
             assert!(low.cmpge(near_low - 0.3).all(), "{low} {near_low}");
             assert!(high.cmple(near_high + 0.3).all(), "{high} {near_high}");
             // It is no smaller either, but for what hangs far out.
-            assert!((high - low).cmpge((near_high - near_low) * 0.8).all());
+            let [far, near] = [high - low, near_high - near_low];
+            assert!(
+                far.cmpge(near * 0.8).all(),
+                "{}: {far} of {near}",
+                street.file
+            );
             // One who stands in the street sees the near form of all that is around.
             let reach = (near_high - near_low).max_element() * 0.5;
             assert!(change.start > reach + 34.0, "{change:?} {reach}");

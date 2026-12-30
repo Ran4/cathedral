@@ -723,7 +723,7 @@ WEST = Street(
     width=7.4, dice=(16760, 161000, 162000, 16790, 16820),
     last=(0.75, 0.95), first=(0.62, 0.82), step=(0.24, 0.38), most=1.3, brow=(0.16, 0.26), brow_most=1.5, halves=(0.2, 0.34),
     arm=3.1, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.15), sail=(0.7, 0.9), board=(0.8, 0.95),
-    carts=(1.3, 2.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.45, lean=True, stretch=60.0, far=90.0, boarded=0.10, washed=True, homes=0.4, few=0.5, gloom=0.6,
+    carts=(1.3, 2.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.45, lean=True, stretch=66.0, far=90.0, boarded=0.10, washed=True, homes=0.4, few=0.5, gloom=0.6,
     airy={"omb_i0559": (1, "glass")}, oiled={"omb_f0435/1"},
     bays={"omb_f0435/1", "omb_f0437"},
     arms={"omb_i0559": (0.0, "panes"), "omb_f0349": (0.0, "bale"), "omb_f0438": (0.0, "coils"), "omb_f0436": (0.25, "cask")},

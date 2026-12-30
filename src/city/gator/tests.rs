@@ -1108,10 +1108,11 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
     assert_eq!((wet.1, wet.2, wet.3), (response.smooth_to, mirrors, 1.0));
 }
 
-/// The stone of the common houses has a picture of its own, and is the fieldstone in all else.
+/// The stone of the common houses has a picture of its own, and is the fieldstone in all else. The walls of the
+/// terraces are of the same stone as the houses that stand on them.
 #[test]
 fn the_stone_of_a_house_is_the_fieldstone_with_another_picture() {
-    let (app, [.., terrace, _, footing], _) = laid();
+    let (app, [.., terrace, _, footing], city) = laid();
     let base = |wall: Entity| {
         let own = app.world().get::<MeshMaterial3d<Walls>>(wall).unwrap();
         let walls = app.world().resource::<Assets<Walls>>();
@@ -1121,13 +1122,18 @@ fn the_stone_of_a_house_is_the_fieldstone_with_another_picture() {
         let picture = wall.base_color_texture.as_ref().unwrap();
         picture.path().unwrap().path().to_owned()
     };
-    let [house, beside] = [footing, terrace].map(base);
-    assert_eq!(picture(house), Path::new(RUBBLE));
-    assert_eq!(house.uv_transform.matrix2.x_axis.x, RUBBLE_TIMES);
-    assert_ne!(picture(beside), picture(house));
+    // The quays and the bridges have the fieldstone itself, which none of these walls has.
+    let sources = app.world().resource::<Assets<StandardMaterial>>();
+    let beside = sources.get(&city.fieldstone).unwrap();
     assert_eq!(beside.uv_transform, Affine2::IDENTITY);
-    assert_eq!(beside.base_color, house.base_color);
-    assert_eq!(beside.perceptual_roughness, house.perceptual_roughness);
+    for wall in [footing, terrace].map(base) {
+        assert_eq!(picture(wall), Path::new(RUBBLE));
+        assert_eq!(wall.uv_transform.matrix2.x_axis.x, RUBBLE_TIMES);
+        assert_ne!(picture(beside), picture(wall));
+        let light = |stone: &StandardMaterial| stone.base_color.to_linear();
+        assert_eq!(light(beside), light(wall));
+        assert_eq!(beside.perceptual_roughness, wall.perceptual_roughness);
+    }
 }
 
 /// A wall of a terrace has a street on either side of it, one of them two metres down.
@@ -1280,8 +1286,13 @@ fn one_material_does_for_all_that_differ_in_numbers_alone() {
             world.resource::<Assets<Ground>>(),
             world.resource::<Assets<Walls>>(),
         );
-        let wanted = if apart { [KINDS, 13] } else { [1, 10] };
+        // Of the thirteen kinds of wall four are of the stone of the houses, and two of worn limestone.
+        let wanted = if apart { [KINDS, 13] } else { [1, 9] };
         assert_eq!([grounds.len(), walls.len()], wanted);
+        let own = |wall: Entity| world.get::<MeshMaterial3d<Walls>>(wall).unwrap().0.id();
+        let [_, plaster, .., terrace, _, footing] = things;
+        assert_eq!(own(terrace) == own(footing), !apart);
+        assert_ne!(own(plaster), own(footing));
         things.map(|thing| {
             let own = world.get::<MeshMaterial3d<Ground>>(thing)?;
             let kind = world.get::<MeshTag>(thing)?.0 as usize;
