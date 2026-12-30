@@ -65,14 +65,7 @@ PAILS = (1.72, -0.55), (1.86, 0.32)
 MINE, YOURS = ((221.5, -265.0), (209.9, -266.9)), ((221.27, -266.45), (209.67, -268.35))
 
 
-# The open ground of all this. In the game the stone of a street goes on for some metres to its sides (`scripts/gator/mask.py`),
-# and it has to end here: at the grass, before the hives, and in the step that nobody has. The way through the gate keeps it.
-PLOTS = [
-    [(234.8, -249.9), (231.6, -251.9), (225.2, -254.2), (220.5, -253.6), (217.1, -250.3), (214.9, -245.5), (213.5, -239.0), (212.3, -231.0), (211.4, -223.0),
-     (208.6, -203.4), (208.7, -200.2), (210.8, -196.6), (213.8, -193.9), (217.2, -192.8), (220.5, -230.1), (231.6, -229.2)],
-    [(236.3, -228.6), (241.7, -228.2), (240.9, -243.4), (240.8, -246.5), (239.9, -248.2), (239.3, -248.4), (238.4, -243.0)],
-    [(221.5, -265.2), (209.9, -267.1), (209.7, -268.1), (221.3, -266.2)],
-]
+# Where this is no street but open ground, for the stone of the street ends there: `scripts/gator/plots.tsv`, under `tally`.
 
 # How high `build_city` lays the cobbles, the flags and the bare ground (`src/city/gator.rs`).
 COBBLES, FLAGS, EARTH = 0.024, 0.012, -0.035

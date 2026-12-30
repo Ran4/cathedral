@@ -28,7 +28,6 @@ sys.dont_write_bytecode = True
 import streets  # noqa: E402
 from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
-from parish import PLOTS  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", half=False, **{"with": ""})
@@ -570,8 +569,10 @@ if STREET:
             # The squares are laid with flags. The ground that is kept for a church is like any yard.
             if site["kind"] in ("square", "monument", "precinct"):
                 flags |= within(site["polygon"])
-        for ring in PLOTS:
-            beside &= ~within(ring)
+        for row in (ROOT / "scripts/gator/plots.tsv").read_text().splitlines()[1:]:
+            _, _, city_, ground_, corners = row.split("\t") if "\t" in row else ("", "", "", "stone", "")
+            if city_ in ("both", "terraces") and ground_ != "stone":
+                beside &= ~within([tuple(map(float, corner.split(","))) for corner in corners.split()])
         flags = flags[a] & flags[c] & ~paved
         paved |= beside[a] & beside[c] & ~flags
         for name_, take_, m_, tile_ in (("soil near", ~paved & ~flags, city["yard_ground"], 7.0), ("flags near", flags, city["paving"], 7.0), ("road near", paved, city["cobbles"], 4.0)):
