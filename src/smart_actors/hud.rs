@@ -26,6 +26,7 @@ const VOICE_PANEL_FONT_SIZE: f32 = 15.6;
 const VOICE_PANEL_CONTROLS_FONT_SIZE: f32 = 11.7;
 /// About two lines of the panel.
 const MICROPHONE_PROBLEM_CHARS: usize = 90;
+const NPC_VOICE_PROBLEM_CHARS: usize = 90;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum VoiceModelUiState {
@@ -140,6 +141,9 @@ pub struct SmartActorHudState {
     pub listening: bool,
     pub transcription_backend: String,
     pub npc_voice_backend: String,
+    /// Why the voices were last silent, until one is heard again or the player
+    /// chooses another kind.
+    npc_voice_problem: String,
     cloud_voice: VoiceBackendUi,
     local_voice: VoiceBackendUi,
     voice_loader_phase: f32,
@@ -169,6 +173,7 @@ impl Default for SmartActorHudState {
             listening: false,
             transcription_backend: "CLOUD".into(),
             npc_voice_backend: "CHECKING".into(),
+            npc_voice_problem: String::new(),
             cloud_voice: VoiceBackendUi::checking(),
             local_voice: VoiceBackendUi::checking(),
             voice_loader_phase: 0.0,
@@ -332,7 +337,7 @@ impl SmartActorHudState {
         self.listening = false;
         self.cloud_voice = VoiceBackendUi::checking();
         self.local_voice = VoiceBackendUi::checking();
-        self.npc_voice_backend = "OFF".into();
+        self.set_npc_voice_backend(bridge::TtsBackend::Off);
     }
 
     /// What the HUD says about the world it was projecting — the offer card
@@ -375,10 +380,43 @@ impl SmartActorHudState {
 
     pub fn set_npc_voice_backend(&mut self, backend: bridge::TtsBackend) {
         self.npc_voice_backend = match backend {
-            bridge::TtsBackend::Cloud => "OPENAI".into(),
+            bridge::TtsBackend::Cloud => "ELEVENLABS".into(),
             bridge::TtsBackend::Local => "POCKET TTS".into(),
             bridge::TtsBackend::Off => "OFF".into(),
         };
+        self.npc_voice_problem.clear();
+    }
+
+    /// A status row of the voices. What went wrong stays on the panel: the
+    /// toast that also says it is gone in four seconds, and a player who hears
+    /// nobody wants to know why for longer than that.
+    pub fn apply_npc_voice_status(&mut self, state: &str, message: Option<&str>) {
+        match state {
+            "degraded" | "unavailable" => {
+                let problem = message.unwrap_or("not working");
+                self.npc_voice_problem = problem.chars().take(NPC_VOICE_PROBLEM_CHARS).collect();
+            }
+            "ready" | "idle" | "selected" => self.npc_voice_problem.clear(),
+            _ => {}
+        }
+    }
+
+    /// Whether the panel already gives this reason.
+    pub(super) fn tells_npc_voice_problem(&self, reason: &str) -> bool {
+        self.npc_voice_problem()
+            .is_some_and(|problem| reason.starts_with(problem))
+    }
+
+    pub(super) fn npc_voice_problem(&self) -> Option<&str> {
+        (!self.npc_voice_problem.is_empty()).then_some(self.npc_voice_problem.as_str())
+    }
+
+    /// What the voice panel says of the voices.
+    fn npc_voice_text(&self) -> String {
+        match self.npc_voice_problem() {
+            Some(problem) => format!("{} — {problem}", self.npc_voice_backend),
+            None => self.npc_voice_backend.clone(),
+        }
     }
 
     pub fn apply_transcription_status(
@@ -867,7 +905,7 @@ pub fn update_smart_actor_hud(
     let voice_panel_text = format!(
         "VOICE INPUT\nMODEL   {}\nMIC     {microphone}\nNPC VOICES  {}\nSTATUS  {} — {selected_detail}",
         state.transcription_backend,
-        state.npc_voice_backend,
+        state.npc_voice_text(),
         selected_state.label(),
     );
     if selected_state.busy() {
@@ -1273,6 +1311,53 @@ mod tests {
 
         state.apply_transcription_status("local", "idle", None);
         assert_eq!(state.local_voice.state, VoiceModelUiState::Ready);
+    }
+
+    #[test]
+    fn the_voice_panel_tells_why_nobody_is_heard() {
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<SmartActorHudState>()
+            .add_systems(Startup, spawn_smart_actor_hud)
+            .add_systems(Update, update_smart_actor_hud);
+        let mut line_after = |change: fn(&mut SmartActorHudState)| {
+            change(&mut app.world_mut().resource_mut::<SmartActorHudState>());
+            app.update();
+            app.update();
+            let world = app.world_mut();
+            let mut panel = world.query_filtered::<&Text, With<VoicePanelText>>();
+            let panel = &panel.single(world).expect("the voice panel exists").0;
+            let line = panel.lines().find(|line| line.starts_with("NPC VOICES"));
+            line.expect("a line about the voices").to_string()
+        };
+        assert_eq!(
+            line_after(|hud| hud.set_npc_voice_backend(bridge::TtsBackend::Cloud)),
+            "NPC VOICES  ELEVENLABS"
+        );
+        let silent = "NPC VOICES  ELEVENLABS — ElevenLabs is out of credits";
+        assert_eq!(
+            line_after(|hud| hud
+                .apply_npc_voice_status("degraded", Some("ElevenLabs is out of credits"))),
+            silent
+        );
+        // The next line on its way changes nothing; one that is heard does.
+        assert_eq!(
+            line_after(|hud| hud.apply_npc_voice_status("synthesizing", None)),
+            silent
+        );
+        assert_eq!(
+            line_after(|hud| hud
+                .apply_npc_voice_status("idle", Some("First cloud PCM in 140 ms"))),
+            "NPC VOICES  ELEVENLABS"
+        );
+        // Another choice has nothing to do with it.
+        assert_eq!(
+            line_after(|hud| {
+                hud.apply_npc_voice_status("degraded", None);
+                hud.set_npc_voice_backend(bridge::TtsBackend::Local);
+            }),
+            "NPC VOICES  POCKET TTS"
+        );
     }
 
     #[test]

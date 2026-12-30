@@ -48,7 +48,8 @@ What headless changes, and why:
   do not want to hear. That also silences the soundscape's playback systems and
   their `[soundscape] bed in: …` lines, and turns the handful of ungated sound
   loads into `Could not find an asset loader matching: … sounds/*.wav` errors —
-  both expected. For a run that is *about* sound, add
+  both expected. The cloud voices cost money, so a run that nobody hears starts
+  with them off. For a run that is *about* sound, add
   `CATHEDRAL_HEADLESS_AUDIO=1` to keep the lot.
 - The app ticks `Continuous` rather than dropping to the unfocused 60 Hz, so a
   headless run keeps a played one's pace.
@@ -645,7 +646,7 @@ as before, three times as coarse, to lay two pictures side by side),
 `CATHEDRAL_NO_RUTS=1` (for measuring only: the streets without the ruts of the wagons, the lime under the Stone Gate and the ground
 trodden to earth before the gates of the Cut; the slabs of the Cut and of Tanners' Slip stay),
 `CATHEDRAL_NO_LANTERNS=harne_road,the_cut` (leaves out the lanterns of the streets with these files, on
-iron arms and in the stalls, `src/city/hung_lanterns.rs`, to measure what they cost; `all` for every one. They burn from
+iron arms and in the stalls, `src/city/hung_lanterns.rs`, to measure what they cost; `maps` for those by the maps of the roads, `all` for every one. They burn from
 the dusk to 21:00, so a picture of them is taken between 19:30 and 20:55),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
