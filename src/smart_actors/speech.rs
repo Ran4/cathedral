@@ -784,10 +784,15 @@ pub fn start_ready_audio(
     if let Some(active) = state.active_voice.as_ref() {
         let age = now - active.started_at;
         let sink = sinks.get(active.entity);
-        let sink_start_timed_out = sink.is_err() && age >= AUDIO_SINK_START_TIMEOUT_SECONDS;
-        let playback_timed_out = age >= AUDIO_PLAYBACK_TIMEOUT_SECONDS;
-        let finished = sink.is_ok_and(AudioSinkPlayback::empty)
-            || commands.get_entity(active.entity).is_err()
+        // Bevy takes the voice away once it has ended, later in the same frame as
+        // this looks at it. One that ends in between is gone the next time, and
+        // has been heard to its end. Only one that is still here can have failed.
+        let gone = commands.get_entity(active.entity).is_err();
+        let sink_start_timed_out =
+            !gone && sink.is_err() && age >= AUDIO_SINK_START_TIMEOUT_SECONDS;
+        let playback_timed_out = !gone && age >= AUDIO_PLAYBACK_TIMEOUT_SECONDS;
+        let finished = gone
+            || sink.is_ok_and(AudioSinkPlayback::empty)
             || sink_start_timed_out
             || playback_timed_out;
         if !finished {
@@ -1898,6 +1903,47 @@ mod tests {
         assert_eq!(state.subtitles.len(), 1);
         advance_subtitle_queue(&mut state, 600.1);
         assert!(state.subtitles.is_empty());
+    }
+
+    /// Heard in a real run on 2026-12-30: two lines in thirty-three ended between
+    /// this system and Bevy's clean-up in one frame, and the player was told that
+    /// a voice which had just been heard could not start.
+    #[test]
+    fn a_voice_that_bevy_has_taken_away_was_heard_and_did_not_fail() {
+        for (taken_away, told) in [
+            (true, None),
+            (
+                false,
+                Some("NPC voice could not start; text remains available"),
+            ),
+        ] {
+            let mut app = App::new();
+            app.init_resource::<Time>()
+                .init_resource::<Assets<AudioSource>>()
+                .init_resource::<SmartActorsConfig>()
+                .init_resource::<SmartActorHudState>()
+                .add_systems(Update, start_ready_audio);
+            let entity = app.world_mut().spawn(NpcVoice).id();
+            app.insert_resource(SpeechPresentationState {
+                active_voice: Some(ActiveVoice {
+                    entity,
+                    event_id: "speech-1".into(),
+                    started_at: 0.0,
+                }),
+                ..default()
+            });
+            if taken_away {
+                app.world_mut().despawn(entity);
+            }
+            let mut time = app.world_mut().resource_mut::<Time>();
+            time.advance_by(Duration::from_secs(7));
+            app.update();
+
+            let hud = app.world().resource::<SmartActorHudState>();
+            assert_eq!(hud.transient_text().as_deref(), told);
+            let state = app.world().resource::<SpeechPresentationState>();
+            assert!(state.active_voice.is_none(), "the next voice may begin");
+        }
     }
 
     /// The sound card takes its time to let go of the microphone. With a cloud
