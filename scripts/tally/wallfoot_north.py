@@ -225,11 +225,12 @@ def moulds(k, foot, r):
     cope(k, foot, 92.8, 4.6, 0.46, 190, -20, r, old=0.0, seed=8)
     core(k, foot, 83.6, 5.4, 0.72, 0.9, r, old=0.4)
     core(k, foot, 83.2, 11.0, 0.46, 1.0, r)
-    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=82)
+    shards(k, foot, 86.0, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=82)
     shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, old=0.20, count=54)
     shards(k, foot, 76.4, 14.4, (1.7, 1.1), 0.45, r, old=0.75, count=26)
     # Clay, straw and dung for the next.
-    shed(k, foot, 73.4, 5.4, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
+    # Clemence Quern begins her day beside it, and waits for her money (p0091).
+    shed(k, foot, 76.2, 5.2, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
     weeds(k, foot, (72.0, 82.0), (16.2, 19.2), 50, r)
     weeds(k, foot, (71.7, 73.0), (3.4, 18.8), 40, r)
     weeds(k, foot, (74.4, 84.4), (21.3, 22.1), 26, r)
@@ -307,7 +308,7 @@ def rack(k, foot, u, r):
         for i in range(5):
             k.dark.brush = vec(0.35, 0.27, 0.2)
             k.dark.quad(*(f.at(-0.21 + 0.085 * i + x, 0.12 + 0.17 * j + y, 0.032) for x, y in ((0, 0), (0.016, 0), (0.016, 0.10), (0, 0.10))), normal=f.z)
-    q = s.frame(u + wide - 1.5, g, 1.35)
+    q = s.frame(u + wide - 1.5, foot.under_side(s, u + wide - 1.5, 1.35) - 0.01, 1.35)
     k.plain(k.oak, q, (-0.17, 0.17), (0.40, 0.45), (-0.15, 0.15), GREY * 1.4)
     for x in (-0.12, 0.12):
         for z in (-0.10, 0.10):
@@ -379,7 +380,7 @@ def muster(k, foot, r):
 
 def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, seed=1, worn=False):
     """A sluice gate of oak that leans on the wall: planks as thick as a hand between two posts, three ribs and a brace, straps of iron, and
-    the marks of the water that stood against it."""
+    the marks of the water that stood against it. In one post is a ring. Returns where a line can be made fast in that, as (u, d, how high over the ground)."""
     g = foot.ground(u, lean)
     tilt = np.degrees(np.arctan2(lean - 0.25, high))
     f = foot.side(u, lean + 0.1, turn).frame(0, g - 0.06, 0).on(pitch=-tilt, roll=slip)
@@ -395,6 +396,11 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
         return vec(0.50, 0.62, 0.40) * 0.62 if t < 0.24 else vec(0.62, 0.66, 0.50) * 0.80 if t < 0.52 else vec(1.0, 1.0, 0.98) * 1.10
     base = GREY * 1.10
     foot.stops(k, foot.side(u, 0.0, turn), (-half - 0.35, half + 0.35), (0.0, lean + 0.62), high * 0.93)
+    # The ring is in the post where `u` is less.
+    post_ = min((-half + 0.14, half - 0.14), key=lambda x: float(at(x, 3.9, 0) @ foot.side().along))
+    held = at(post_, 3.9, 0.27)
+    end = held - UP * 0.17
+    fast = (*foot_of(foot, end[0] + foot.middle[0], end[2] + foot.middle[1]), float(end[1] - foot.under(end)))
     if foot.afar:
         for y0, y1 in ((0, high * 0.24), (high * 0.24, high * 0.52), (high * 0.52, high)):
             k.oak.brush, k.oak.shift = base * stain((y0 + y1) / 2) * 0.80, np.zeros(2)
@@ -406,7 +412,11 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
             k.oak.quad(at(-half, y - 0.14, 0.24), at(half, y - 0.14, 0.24), at(half, y + 0.14, 0.24), at(-half, y + 0.14, 0.24), normal=front, long=0)
         for x in (-half, half):
             k.oak.quad(at(x, 0, -0.1), at(x, 0, 0.22), at(x, high, 0.22), at(x, high, -0.1), normal=f.x * np.sign(x))
-        return
+        return fast
+    k.pole(at(post_, 3.9, 0.20), at(post_, 3.9, 0.30), 0.022, vec(2.2, 1.35, 0.85), k.iron, n=5)
+    turns = [held + (f.x * cos(t) - UP * (1 + sin(t))) * 0.085 for t in np.linspace(0, 2 * pi, 10)]
+    for p, q in zip(turns, turns[1:]):
+        k.pole(p, q, 0.012, vec(2.2, 1.35, 0.85), k.iron, n=4, thin=1.0, ends=False)
     y = 0.02
     while y < high - 0.04:
         e = min(y + dice.uniform(0.26, 0.40), high)
@@ -458,6 +468,7 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
         for y0, y1 in zip(np.linspace(0.62, high * 0.35, 7), np.linspace(0.62, high * 0.35, 7)[1:]):
             k.oak.brush, k.oak.shift = SPLIT * 0.62, np.zeros(2)
             k.oak.quad(at(x - w, y0, 0.073), at(x + w, y0, 0.073), at(x + w, y1, 0.073), at(x - w, y1, 0.073), normal=front)
+    return fast
 
 
 def windlass(k, foot, u, d, r, size=1.05):
@@ -531,13 +542,13 @@ def river_gates(k, foot, r):
     """The two gates that shut the river out of the Cut, till there was no river to shut out. Nobody would pay to have them carted away.
     Now a laundress has her lines from the rings in them."""
     # One on each side of a pier of the wall.
-    paddle(k, foot, 403.2, r, seed=1, worn=True)
+    # The nearer one stands steeper, for Renn Rusk begins his day before it, with mud on his coat (p004d).
+    ring = paddle(k, foot, 403.2, r, lean=1.6, seed=1, worn=True)
     paddle(k, foot, 411.0, r, wide=4.6, high=6.0, lean=2.5, turn=5, slip=-3.5, seed=2)
     windlass(k, foot, 396.6, 3.7, r)
     posts = [(376.0, 4.2, 3.10), (376.6, 12.6, 3.24), (387.0, 8.6, 3.34), (397.2, 12.4, 3.24)]
     for u, d, high in posts:
         post(k, foot, u, d, high, r)
-    ring = (401.2, 1.6, 3.3)
     # The lines hang over the heads of all. A sheet stops nobody.
     washing(k, foot, [(376.0, 4.2, 2.98), (387.0, 8.6, 3.18), ring], r, 5)
     washing(k, foot, [(376.6, 12.6, 3.12), (387.0, 8.6, 3.18), (397.2, 12.4, 3.12)], r, 8)
@@ -632,7 +643,7 @@ def sorted_stones(k, foot, u, d, rows, r):
         for i in range(n):
             long, high, deep = size * (1.35, 0.80, 0.90)[0], size * 0.80, size * 0.90
             for y in range(lift if i < n - 1 else 1):
-                f = s.frame(x + long / 2, foot.under_side(s, x + long / 2, b) + y * (high + 0.03), b).on(turn=0 if foot.afar else r.uniform(-4, 4))
+                f = s.frame(x + long / 2, foot.under_side(s, x + long / 2, b) - 0.035 + y * (high - 0.012), b).on(turn=0 if foot.afar else r.uniform(-4, 4))
                 box = ((-long / 2, long / 2), (0, high), (-deep / 2, deep / 2), CUT * (0.95 if foot.afar else r.uniform(0.82, 1.12)))
                 if foot.afar:
                     k.plain(k.cut, f, *box, skip="bd")
@@ -741,7 +752,7 @@ def wheels(k, foot, r):
             k.lathe(k.iron, q.on(pitch=90), [(size, -0.035), (size, 0.035), (size - 0.014, 0.035), (size - 0.014, -0.035), (size, -0.035)], 18)
         for _ in range(26):
             a, e = r.uniform(0, 2 * pi), r.uniform(1.15, 1.9)
-            p = foot.p(u + e * cos(a), d + e * sin(a), 0.02)
+            p = foot.p(u + e * cos(a), d + e * sin(a), 0.010)
             w = vec(cos(a * 3), 0, sin(a * 3)) * r.uniform(0.05, 0.13)
             k.dark.brush, k.dark.shift = vec(0.25, 0.23, 0.22) * r.uniform(0.7, 1.4), np.zeros(2)
             k.dark.quad(p - w, p + vec(w[2], 0, -w[0]) * 0.5, p + w, p - vec(w[2], 0, -w[0]) * 0.5, normal=UP)
@@ -753,7 +764,8 @@ def wheels(k, foot, r):
         if foot.afar:
             return
         for x, z in ((-0.4, -0.35), (0.4, -0.35), (0, 0.45)):
-            k.pole(f.at(x * 1.2, 0, z * 1.2), f.at(x, 0.62, z), 0.04, GREY * 1.1, n=5)
+            k.pole(f.at(x, -0.06, z), f.at(x * 0.5, 0.57, z * 0.5), 0.04, GREY * 1.1, n=5)
+        k.lathe(k.oak, f, [(0.0, 0.565), (0.31, 0.565), (0.31, 0.605), (0.0, 0.605)], 9)
         k.lathe(k.oak, f, [(0.11, 0.60), (0.15, 0.68), (0.15, 0.80), (0.10, 0.90), (0.0, 0.90)], 10)
         for i in range(10):
             t = 2 * pi * i / 10
@@ -762,7 +774,7 @@ def wheels(k, foot, r):
         for i in range(5):
             a = u[1] - 0.35 - 0.36 * i
             for j in range(4):
-                k.pole(s.at(a, foot.under_side(s, a, d[0]) + 0.10 + 0.13 * j, d[0] + 0.05), s.at(a + 0.02, foot.under_side(s, a, d[0]) + 0.10 + 0.13 * j, d[0] + 0.85), 0.062, SPLIT * r.uniform(0.6, 1.0), n=5)
+                k.pole(s.at(a, foot.under_side(s, a, d[0]) + 0.05 + 0.125 * j, d[0] + 0.05), s.at(a + 0.02, foot.under_side(s, a, d[0] + 0.85) + 0.05 + 0.125 * j, d[0] + 0.85), 0.062, SPLIT * r.uniform(0.6, 1.0), n=5)
     shed(k, foot, 121.8, 8.2, 4.0, back=4.2, front=2.5, roof="shakes", sides=("boards", "low"), within=bench, r=r, bay=2.8)
     fence(k, foot, [(120.4, 0.5), (120.4, 13.6), (127.6, 14.2)], "rails", 1.15, r=r)
     fence(k, foot, [(132.0, 14.5), (141.4, 14.9)], "rails", 1.15, r=r)
@@ -1011,12 +1023,14 @@ def hooks_and_ladders(k, foot, r):
         for x in np.linspace(u[0] + 0.6, u[1] - 0.6, 4):
             for y in (0.48, 1.10, 1.72):
                 k.beam(t.at(x, g + y, 0), t.at(x, g + y + 0.03, 0.55), 0.06, 0.07, GREY * 1.1, chip=0)
-        # Buckets of leather on their pegs, and one peg where there is none.
+        # Buckets of leather on the pegs of a rail, and one peg where there is none.
+        k.beam(s.at(u[0] - 0.1, g + 2.20, d[1] + 0.03), s.at(u[1] + 0.1, g + 2.20, d[1] + 0.03), 0.05, 0.10, GREY * 1.2, chip=0, cut=2.6)
         for i in range(11):
             x = u[0] + 0.45 + 0.80 * i
+            k.pole(s.at(x, g + 2.165, d[1] + 0.03), s.at(x, g + 2.195, d[1] + 0.21), 0.014, SPLIT * 0.7, n=5)
             if i == 7:
                 continue
-            f = s.frame(x, g + 1.72 + r.uniform(-0.01, 0.01), d[1] + 0.02).on(turn=r.uniform(-20, 20))
+            f = s.frame(x, g + 1.725 + r.uniform(-0.004, 0.004), d[1] + 0.14).on(turn=r.uniform(-20, 20))
             k.dark.brush, k.dark.shift = vec(0.075, 0.046, 0.030) * r.uniform(0.8, 1.3) / far.DARK, np.zeros(2)
             k.lathe(k.dark, f, [(0.0, -0.01), (0.105, 0.0), (0.135, 0.30), (0.118, 0.30), (0.095, 0.05), (0.0, 0.05)], 9)
             for a, b in zip(np.linspace(0, pi, 6), np.linspace(0, pi, 6)[1:]):
@@ -1061,9 +1075,10 @@ def rakers(k, foot, r):
     """Three bays where what comes off the streets is kept apart: straw and dung for the gardens, ash for the trades, black silt for whoever
     will have it. And a byre, whose people sell the milk across the lane."""
     s = foot.side()
-    for u in (150.2, 154.1, 158.0, 161.9):
+    # Warin Tarn, who is one of them, begins his day at the wall, by the forks (p008e).
+    for u in (154.6, 158.5, 162.4, 166.3):
         fence(k, foot, [(u, 0.5), (u, 4.9)], "stones", 1.15, r=r, inside=-1)
-    for u, tone, high, what in ((152.15, vec(0.115, 0.082, 0.042), 1.35, "dung"), (156.05, vec(0.185, 0.178, 0.165), 0.85, "ash"), (159.95, vec(0.038, 0.034, 0.028), 1.05, "silt")):
+    for u, tone, high, what in ((156.55, vec(0.115, 0.082, 0.042), 1.35, "dung"), (160.45, vec(0.185, 0.178, 0.165), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
         f = foot.side(u, 2.1).frame(0, foot.ground(u, 2.1), 0)
         k.heap(k.dark, f, (1.70, 2.0), high, tone / far.DARK, n=7 if foot.afar else 14, rings=2 if foot.afar else 5, rough=0.16, seed=int(u))
         foot.stops(k, foot.side(u, 2.1), (-1.95, 1.95), (-2.1, 2.45), high * 1.3 + 0.15)
@@ -1076,7 +1091,7 @@ def rakers(k, foot, r):
                 q = p + w * r.uniform(0.10, 0.26)
                 k.oak.face([p - x, p + x, q], UP + w * 0.1, [(0, 0), (0.02, 0), (0.01, -0.2)])
     # The cart, tipped on its shafts, with what is left in it, and a post where the days of the crew are cut.
-    on_its_shafts(k, foot, 165.8, 7.2, -38, r)
+    on_its_shafts(k, foot, 165.4, 9.0, -38, r)
     if not foot.afar:
         f = foot.side(148.9, 6.0).frame(0, foot.ground(148.9, 6.0), 0)
         k.beam(f.at(0, -0.3, 0), f.at(0, 1.65, 0), 0.17, 0.17, GREY * 1.2, up=f.z)
@@ -1084,14 +1099,14 @@ def rakers(k, foot, r):
             if i % 6 != 5:
                 k.dark.brush = vec(0.3, 0.24, 0.18)
                 k.dark.quad(f.at(-0.075, 0.55 + 0.055 * i, 0.087), f.at(0.02, 0.55 + 0.055 * i, 0.087), f.at(0.02, 0.565 + 0.055 * i, 0.087), f.at(-0.075, 0.565 + 0.055 * i, 0.087), normal=f.z)
-        for i, x in enumerate((163.1, 163.7, 164.4)):
+        for i, x in enumerate((150.3, 150.8, 151.4)):
             a, b = foot.p(x, 1.25, 0.02), s.at(x + 0.1, foot.ground(x, 0.2) + 1.62, 0.20)
             k.pole(a, b, 0.020, SPLIT * 0.75, n=5)
             f = foot.side(x, 1.25).frame(0, foot.ground(x, 1.25), 0)
             for e in (-0.09, 0.0, 0.09):
                 k.pole(f.at(e, 0.34, -0.22), f.at(e * 1.3, 0.0, 0.02), 0.010, (1.8, 1.5, 1.2), k.iron, n=4, thin=0.4)
     foot.stops(k, foot.side(148.9, 6.0), (-0.12, 0.12), (-0.12, 0.12), 1.7)
-    foot.stops(k, foot.side(), (162.7, 164.9), (0.0, 1.45), 1.8)
+    foot.stops(k, foot.side(), (149.9, 151.75), (0.0, 1.45), 1.8)
     fence(k, foot, [(147.8, 0.5), (147.8, 17.9), (155.0, 18.0)], "pales", 1.2, r=r, tone=0.9)
     fence(k, foot, [(161.6, 17.8), (170.6, 17.3), (170.6, 0.5)], "pales", 1.2, r=r, tone=0.9)
     # The byre.

@@ -11,7 +11,7 @@ import far
 import wares
 from kit import UP, Mason, Side, noise, soiled, spread, stains, unit, vec
 from wallfoot import (
-    BARK, CUT, GREY, OVER, ROOFS, SPLIT, STONE, WALK, buttress, casks, cordwood, crown, faggots, fence, filled, hay, leaning, line, lumber, place,
+    BARK, CUT, GREY, ROOFS, SPLIT, STONE, WALK, buttress, casks, cordwood, crown, faggots, fence, filled, hay, leaning, line, lumber, place,
     plain_roof, shed, stair, weeds,
 )
 
@@ -1572,7 +1572,7 @@ def reed(k, foot, r):
 @place("wall_watch", 4)
 def watch(k, foot, r):
     """The first of the two stairs on this side, and a shed with the spades that the watch clears the walk with."""
-    climb(k, foot, 296.0, r)
+    stair(k, foot, 296.0, r)
     shed(k, foot, 317.0, 8.0, 4.6, back=4.0, front=2.4, roof="boards", sides=("boards", "low"), within=filled("tools"), r=r)
 
 
@@ -1631,36 +1631,10 @@ def ovens(k, foot, r):
     foot.stops(k, s, (257.6, 262.6), (10.6, 11.6), 1.0)
 
 
-def climb(k, foot, u, r, wide=1.05, stone=4.4):
-    """The stair of the watch. From far away `wallfoot.stair` has the side of its masonry, and here is what one sees from the lane before it: the
-    steps, which are the lightest thing by the whole wall, the landing, and the gate at the foot."""
-    stair(k, foot, u, r, wide=wide, stone=stone)
-    if not foot.afar:
-        return
-    s, d0 = foot.side(), OVER + 0.14
-    d1, tread, rise = d0 + wide, 0.27, 0.205
-    g, n = foot.ground(u, d1), round(stone / rise)
-    run, top = u + n * tread, g + n * rise
-    k.cut.brush, k.cut.shift = CUT * 0.90, np.zeros(2)
-    for (a0, y0), (a1, y1), way in (((u, g), (run, top), unit(s.way(-0.76, 1, 0))), ((run, top), (run + 1.25, top), UP)):
-        ring = [s.at(a0, y0, 0.0), s.at(a1, y1, 0.0), s.at(a1, y1, d1 + 0.05), s.at(a0, y0, d1 + 0.05)]
-        k.cut.quad(*ring, normal=way, probes=far.probes(ring, way))
-    for d in (d0 - 0.02, d1 + 0.02):
-        k.beam(s.at(u, g - 0.3, d), s.at(u, g + 2.35, d), 0.15, 0.15, GREY * 0.95, up=s.out, chip=0, ends=False)
-    k.beam(s.at(u, g + 2.30, 0.05), s.at(u, g + 2.30, d1 + 0.18), 0.15, 0.17, GREY * 0.95, chip=0, ends=False)
-    # Four broad bars for fourteen, and one of the three across.
-    for d in np.linspace(0.2, d1 - 0.12, 4):
-        for way in (1, -1):
-            far.flat(k.iron, Side(s.at(u, 0, d), s.out * way, s.along * way), (-0.045, 0.045), (g + 0.1, g + 2.24), 0.0, RUST)
-    for way in (1, -1):
-        far.flat(k.iron, Side(s.at(u, 0, (0.05 + d1) / 2), s.out * way, s.along * way), (-(d1 - 0.05) / 2, (d1 - 0.05) / 2), (g + 1.12, g + 1.18), 0.01, RUST)
-    far.fold(k, ("iron",))
-
-
 @place("wall_stair", 6)
 def up(k, foot, r):
     cordwood(k, foot, (567.1, 575.1), (0.9, 2.1), 1.7, r)
-    climb(k, foot, 587.1, r)
+    stair(k, foot, 587.1, r)
     fence(k, foot, [(611.1, 0.6), (611.1, 8.0), (625.1, 8.0), (625.1, 0.6)], "wattle", 1.15, gate=(16.8, 1.4, 90), r=r, inside=-1)
     shed(k, foot, 615.1, 7.0, 4.2, back=4.0, front=2.4, roof="thatch", sides=("boards", "wattle"), within=filled("casks", share=0.5), r=r)
     rows(k, foot, 612.0, (4.9, 7.4), ("kale", "leek"), r)

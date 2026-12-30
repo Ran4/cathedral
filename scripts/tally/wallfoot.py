@@ -502,7 +502,9 @@ def shed(k, foot, u, wide, deep, back=3.7, front=2.35, roof="shakes", sides=("bo
     ground = lambda a, d: foot.under_side(s, a, d)
     line = lambda d: g + back - fall * (d - 0.02)
     if foot.afar:
-        plain_roof(k, *ring, far_tone * tone, 0.26 if roof == "thatch" else 0.08)
+        # The straw lies on what carries it.
+        thick = 0.26 if roof == "thatch" else 0.08
+        plain_roof(k, *((q + UP * thick for q in ring) if roof == "thatch" else ring), far_tone * tone, thick)
         for a in posts:
             far.flat(k.oak, s, (a - 0.07, a + 0.07), (ground(a, deep) - 0.1, line(deep)), deep + 0.06, wood * 0.8)
         far.flat(k.oak, s, (u, u + wide), (line(deep) - 0.16, line(deep)), deep + 0.07, wood * 0.8, 0)
@@ -749,7 +751,7 @@ def lumber(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
             hidden = "" if y + 0.085 >= g + high - 0.04 else "u"
             k.plain(k.oak, s.frame(0, y, 0), (r.uniform(-0.12, 0.08), wide + r.uniform(-0.08, 0.14)), (0, 0.042), (a + 0.012, b - 0.012), SPLIT * r.uniform(0.55, 0.95) * tone, skip="d" + hidden + ("b" if i else "") + ("f" if i < n - 1 else ""), grain=0)
         y += 0.042
-        if y < g + high - 0.10:
+        if y + 0.043 < g + high - 0.04:
             for a in sticks:
                 k.plain(k.oak, s.frame(a, y, 0), (-0.02, 0.02), (0, 0.043), (d[0], d[1]), GREY * 0.8, skip="ud")
         y += 0.043
@@ -819,9 +821,9 @@ def tools(k, foot, s, u, d, high, r):
     for i, a in enumerate(np.arange(u[0] + 0.25, u[1] - 0.2, 0.42)):
         b, g = d[0] + 0.45, foot.under_side(s, a, d[0] + 0.45)
         top = s.at(a + r.uniform(-0.12, 0.12), g + r.uniform(1.45, 1.75), d[0] - 0.05)
-        low = s.at(a, g + 0.02, b)
+        low = s.at(a, g, b)
         k.pole(low, top, 0.019, SPLIT * r.uniform(0.5, 0.9), n=5)
-        f = s.frame(a, g, b)
+        f = s.frame(a, g - 0.02, b)
         if i % 3 == 0:
             k.plain(k.oak, f, (-0.10, 0.10), (0.0, 0.30), (-0.012, 0.012), GREY * 1.1)
             k.plain(k.iron, f, (-0.105, 0.105), (-0.01, 0.07), (-0.016, 0.016), (1.8, 1.5, 1.3))
@@ -921,6 +923,19 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
         for t in np.linspace(land1 + 1.2, end - 0.4, 4):
             y = top + (t - land1) * slope_ - 0.1
             k.beam(s.at(x(t), y - 1.5, 0.0), s.at(x(t), y, d1 - 0.05), 0.15, 0.15, GREY, chip=0, ends=False)
+        # The steps of stone, which are the lightest thing by the whole wall, the landing, and the gate at the foot.
+        for (a0, y0), (a1, y1), out in (((0, g), (land0, top), unit(s.way(-0.76 * way, 1, 0))), ((land0, top), (land1, top), UP)):
+            q = [s.at(x(a0), y0, 0.0), s.at(x(a1), y1, 0.0), s.at(x(a1), y1, d1 + 0.05), s.at(x(a0), y0, d1 + 0.05)]
+            k.cut.brush, k.cut.shift = CUT * 0.90, np.zeros(2)
+            k.cut.quad(*q, normal=out, probes=far.probes(q, out))
+        for d in (d0 - 0.02, d1 + 0.02):
+            k.beam(s.at(x(0), g - 0.3, d), s.at(x(0), g + 2.35, d), 0.15, 0.15, GREY * 0.95, up=s.out, chip=0, ends=False)
+        k.beam(s.at(x(0), g + 2.30, 0.05), s.at(x(0), g + 2.30, d1 + 0.18), 0.15, 0.17, GREY * 0.95, chip=0, ends=False)
+        rust = vec(0.052, 0.040, 0.032) / far.DARK
+        for turn in (1, -1):
+            for d in np.linspace(0.2, d1 - 0.12, 4):
+                far.flat(k.dark, Side(s.at(x(0), 0, d), s.out * turn, s.along * turn), (-0.045, 0.045), (g + 0.1, g + 2.24), 0.0, rust)
+            far.flat(k.dark, Side(s.at(x(0), 0, (0.05 + d1) / 2), s.out * turn, s.along * turn), (-(d1 - 0.05) / 2, (d1 - 0.05) / 2), (g + 1.12, g + 1.18), 0.01, rust)
         return x(end)
     mason = Mason(k)
     base = STONE * vec(1.04, 1.02, 0.98)
