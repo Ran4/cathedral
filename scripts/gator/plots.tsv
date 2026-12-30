@@ -1,4 +1,20 @@
 name	owner	city	ground	corners
+# Open ground that is no street: gardens, yards and the floors of what stands there. The stone, the gutter and the
+# puddles end at it. What each column says is in plots.py. Each owner has their own part, so that they do not meet.
+
+# maren
+ruin	maren	both	earth	184.27,304.83 174.64,308.38 172.37,302.22 181.99,298.67
+rented plots	maren	both	garden	169.15,310.16 159.01,313.90 156.59,307.33 166.72,303.59
+yard of the bridgewright	maren	both	trodden	204.14,286.00 196.07,295.42 190.38,290.53 198.45,281.12
+yard of the poles	maren	both	earth	188.32,312.62 189.56,324.75 183.29,325.39 182.05,313.26
+
+# tally
+grass of the close	tally	both	earth	234.80,-249.90 231.60,-251.90 225.20,-254.20 220.50,-253.60 217.10,-250.30 214.90,-245.50 213.50,-239.00 212.30,-231.00 211.40,-223.00 208.60,-203.40 208.70,-200.20 210.80,-196.60 213.80,-193.90 217.20,-192.80 220.50,-230.10 231.60,-229.20
+before the hives	tally	both	earth	236.30,-228.60 241.70,-228.20 240.90,-243.40 240.80,-246.50 239.90,-248.20 239.30,-248.40 238.40,-243.00
+the step that nobody has	tally	both	earth	221.50,-265.20 209.90,-267.10 209.70,-268.10 221.30,-266.20
+
+# wickmarket
+
 # bellstand
 timber yard by the Stone Gate	bellstand	both	trodden	343.33,198.21 344.65,182.67 332.99,181.69 332.28,188.94 331.37,197.20
 where the wall is mended	bellstand	both	trodden	346.11,165.32 348.77,133.84 338.02,132.93 335.36,164.41
@@ -14,3 +30,5 @@ two upper leases	bellstand	both	garden	-59.43,-465.78 -79.82,-465.38 -79.53,-450
 sty by the tower	bellstand	both	trodden	-81.02,-465.36 -90.22,-465.18 -90.04,-456.15 -80.87,-457.19
 two lower leases	bellstand	both	garden	-105.42,-464.89 -125.82,-464.49 -125.55,-451.00 -115.75,-450.99 -115.34,-450.70 -105.14,-450.90
 drying ground by the old gates	bellstand	both	earth	-143.11,-464.16 -183.21,-463.38 -183.04,-454.68 -168.68,-449.26 -142.83,-449.77
+
+# gator
