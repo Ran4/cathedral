@@ -152,8 +152,8 @@ Form, siluett, läge, vad som skymmer vad, om gatan blir smalare, om platsen gå
 
 ## Kamerorna till natten
 
-`indata/kameror-55.tsv` har 154 lägen, och `korningar55.py` gör dem och disets lista till 25 körningar med 446 bilder i `indata/korningar-55.tsv`. Räknat är knappt en
-och en halv timme tillsammans, och därtill 25 starter av spelet. Det är inte provkört.
+`indata/kameror-55.tsv` har 154 lägen, och `korningar55.py` gör dem och disets lista till 27 körningar med 464 bilder i `indata/korningar-55.tsv`. Räknat är drygt en
+och en halv timme tillsammans, och därtill 27 starter av spelet. Det är inte provkört.
 
 | Jobb | Bilder | Vad |
 |---|---:|---|
@@ -162,17 +162,23 @@ och en halv timme tillsammans, och därtill 25 starter av spelet. Det är inte p
 | `55-c-ljus` | 155 | de 18 som alltid tas, och kväll, natt och regn |
 | `55-d-byte` | 16 | åtta platser på 97 och 93 m. Bilderna i ett par ska se lika ut |
 | `55-e-folk` | 12 | The Cut klockan 10, 10:30 och 11. Någon ska stå närmare än 30 m i två av tre |
-| `55-f-dis` | 100 | diset, varje körning med och utan spaken. Se nedan |
+| `55-f-dis` | 118 | diset, med och utan spakarna. Se nedan |
 
-- **Räcker inte natten:** ta `a`, `b` och `c` i den klättrande staden först, och de sex första i `f` (omkring 17 minuter).
+- **Räcker inte natten:** ta `a`, `b` och `c` i den klättrande staden först, och de sex första i `f` (omkring 6 minuter och sex starter). De räcker för att välja disets styrka på dagen.
 - **Kontrollerat:** ingen kamera står i ett hus, utanför muren eller i ett hinder, räknat på formen i `fff30df` och `a865dbd`. Flyttas en plats, flytta kameran.
 - **Flyttade efter fronternas rättelser:** `mitt-kiln-k3`, `mitt-river_gates-t1` och `mitt-loads-l3`. Ny: `mitt-sacks-s2b`.
 
 ## Diset
 
-Diset är ljusare i klart väder i 55 (`50ddf61e`). Det går bara att döma i spelet. Listan är disets egen, `indata/dis-55.tsv`, tolv körningar i par: samma kameror med det nya
-diset och med spaken `CATHEDRAL_DARK_HAZE=1`, som ger det gamla (namnen med `-forut`). Loggen ska ha raden `[weather] CATHEDRAL_DARK_HAZE` i de
-körningarna. De går på dag 2, som i 53 och 54, så att de går att lägga bredvid.
+Diset är ljusare i klart väder i 55 (`50ddf61e`). Det går bara att döma i spelet. Listan är disets egen, `indata/dis-55.tsv` (`260a18f5`), 14 körningar med samma kameror:
+
+| Namn | Spak | Diset | Raden i loggen |
+|---|---|---|---|
+| utan ändelse | ingen | 1,44 gånger ljusare, som det är i 55 | |
+| `-125` | `CATHEDRAL_FAIR_HAZE=1.25` | 1,25 gånger, bara mitt på dagen, i båda städerna | `[weather] CATHEDRAL_FAIR_HAZE` |
+| `-forut` | `CATHEDRAL_DARK_HAZE=1` | som i 54 | `[weather] CATHEDRAL_DARK_HAZE` |
+
+`CATHEDRAL_FAIR_HAZE` finns först i `260a18f5`. Saknas raden i loggen är den ändringen inte med i bygget, och då är bilderna inte till någon nytta. De går på dag 2, som i 53 och 54, så att de går att lägga bredvid.
 
 **Räknat mitt på dagen, inte sett** (avstånd till disbandet i steg av 255; sikten är antagen till 700 m i den klättrande staden och 340 i den platta):
 
@@ -183,5 +189,5 @@ körningarna. De går på dag 2, som i 53 och 54, så att de går att lägga bre
 | **Ljus puts och kalksten** | 100–300 m: från 14–22 steg ljusare än bandet till 1–2 | 100 m: från 18 till 2. 200 m: från 7 till 0 | **Här är risken:** ljusa hus kan smälta ihop med diset |
 
 **Titta först på** ljusa hus mot bandet i `him-torn-vast-dag`, `him-torn-ost-dag`, `dis-bort-dag`, `him-cut-dag`, `him-gradine-dag` och `kv-S-07`, och börja med den platta staden.
-**Nej** om ljusa hus försvinner mot bandet, eller om tegel inte längre läses som rött på 100 m i den platta staden och 200 m i den klättrande. Sänk då `FAIR_HAZE`
-från 1,44 mot 1,25; räknat ger det 5–10 stegs skillnad i stället för 1–2. Syns bandet ännu: höj mot 1,6.
+**Nej** om ljusa hus försvinner mot bandet, eller om tegel inte längre läses som rött på 100 m i den platta staden och 200 m i den klättrande. Är `-125` bättre
+blir `FAIR_HAZE` 1,25; räknat ger det 5–10 stegs skillnad i stället för 1–2. Syns bandet ännu: höj mot 1,6. Disets tråd har räknat om talen och fått detsamma.
