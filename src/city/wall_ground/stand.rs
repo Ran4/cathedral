@@ -9,7 +9,7 @@ use std::f32::consts::PI;
 
 use super::super::{
     CityMaterials, CityMeshes, MeshData, ROOF_LAP, TOWER_EAVES, TOWER_RISE, gates, hip_roof,
-    spawn_batch, spawn_mesh_named, spawn_upper_store,
+    spawn_batch, spawn_mesh_named, spawn_upper_store, wall_stone,
 };
 use super::{
     Barrier, CityPlan, Face, Form, Gate, GateRequest, Masonry, Part, Rect, SolidId, WallFault,
@@ -217,13 +217,16 @@ pub(in crate::city) fn build(
     let mut stone = MeshData::default();
     let mut walk = MeshData::default();
     fit.append_mesh(&mut stone, &mut walk);
-    spawn_batch(
-        commands,
-        assets,
-        &materials.limestone,
-        stone,
-        "Ombreval city wall",
-    );
+    // Its stone is drawn by `wall_stone`.
+    if wall_stone::old() {
+        spawn_batch(
+            commands,
+            assets,
+            &materials.limestone,
+            stone,
+            "Ombreval city wall",
+        );
+    }
     spawn_batch(
         commands,
         assets,

@@ -97,9 +97,10 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
         let ray = Ray3d::new(at, Dir3::new(wall).unwrap());
         let facing_fire = props.iter(world).any(|(name, handle, pose)| {
             // The walls of the great gates are their own (`gates/works.rs`), and the oldest has a foot
-            // of boulders.
+            // of boulders. The postern has the stone of the wall (`wall_stone.rs`).
             let city = name.as_str().starts_with("Limestone buildings [");
-            let own = [" Gate walls", " Gate rubble"].map(|end| name.as_str().ends_with(end));
+            let own = [" Gate walls", " Gate rubble", " Postern tower, stone"]
+                .map(|end| name.as_str().ends_with(end));
             if !city && !own.contains(&true) {
                 return false;
             }
