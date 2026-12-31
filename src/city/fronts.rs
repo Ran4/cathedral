@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 36] = [
+static STREETS: [Street; 52] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -269,6 +269,102 @@ static STREETS: [Street; 36] = [
         name: "the house across from the bark mill",
         file: "across_bark",
         pack: include_bytes!("../../assets/places/across_bark.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from the western wall to the Wickmarket",
+        file: "wick_north",
+        pack: include_bytes!("../../assets/places/wick_north.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way south from the Wickmarket",
+        file: "west_residential_1",
+        pack: include_bytes!("../../assets/places/west_residential_1.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lofts of the draper within the western wall",
+        file: "west_residential_2",
+        pack: include_bytes!("../../assets/places/west_residential_2.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from the wall by the tanners to the Bellstand",
+        file: "reed_cross",
+        pack: include_bytes!("../../assets/places/reed_cross.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lane along the inside of the western wall",
+        file: "river_east_lane",
+        pack: include_bytes!("../../assets/places/river_east_lane.bin"),
+        told: "",
+    },
+    Street {
+        name: "Eelback Alley",
+        file: "eelback",
+        pack: include_bytes!("../../assets/places/eelback.bin"),
+        told: "",
+    },
+    Street {
+        name: "the row across from the church of the River Ward",
+        file: "cut_south_mid",
+        pack: include_bytes!("../../assets/places/cut_south_mid.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from the Tallage to the River Ward",
+        file: "river_ward_cross",
+        pack: include_bytes!("../../assets/places/river_ward_cross.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way behind the west side of the Cut",
+        file: "cut_south_west",
+        pack: include_bytes!("../../assets/places/cut_south_west.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from Fabric Way to the Cut",
+        file: "west_cut_link",
+        pack: include_bytes!("../../assets/places/west_cut_link.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from Fabric Way round to the houses of the hosier and the capper",
+        file: "north_east_arc",
+        pack: include_bytes!("../../assets/places/north_east_arc.bin"),
+        told: "",
+    },
+    Street {
+        name: "the upper end of that way, to the Bellstand",
+        file: "north_arc_upper",
+        pack: include_bytes!("../../assets/places/north_arc_upper.bin"),
+        told: "",
+    },
+    Street {
+        name: "the ring street inside the wall in the east",
+        file: "north_inner_wall",
+        pack: include_bytes!("../../assets/places/north_inner_wall.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lower half of the ring street in the east",
+        file: "north_ring_lower",
+        pack: include_bytes!("../../assets/places/north_ring_lower.bin"),
+        told: "",
+    },
+    Street {
+        name: "the ring street inside the wall in the north",
+        file: "east_inner_wall",
+        pack: include_bytes!("../../assets/places/east_inner_wall.bin"),
+        told: "",
+    },
+    Street {
+        name: "the western half of the ring street in the north",
+        file: "east_ring_lower",
+        pack: include_bytes!("../../assets/places/east_ring_lower.bin"),
         told: "",
     },
 ];

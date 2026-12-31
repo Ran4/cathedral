@@ -1,4 +1,4 @@
-Status: 2026-12-31 · **Del 1 är i develop (bygge 54),** godkänd i spelet och mätt: högst 0,2 ms per plats. Del 2 är bygge 55 och görs av projektet på Claude Cloud.
+Status: 2026-12-31 · **Del 1 är i develop (bygge 54),** godkänd i spelet och mätt: högst 0,2 ms per plats. Del 2 är inne i bygge 55 och väntar på resten av bilderna och mätningen. Del 3 är hopslagen till bygge 57 i molnet och väntar på bilder och mätning.
 
 # Bostadskvarteren och gatan innanför stadsmuren
 
@@ -21,8 +21,26 @@ i stället för att saker strös ut på en stor yta.
 
 ## Del 2, bygge 55: vid murens fot
 
-Fjorton platser längs ringgatan, sju i norr och öster och sju i söder, väster och det nordvästra hörnet, med högst 35 meter
-tomt mellan dem. Planerna med kartor är godkända och står i M15 och M15B under vertikalitet/ på arbetsgrenarna.
+Trettiotvå platser längs ringgatan, tretton i norr och öster ([M15](vertikalitet/M15_vid_murens_fot.md)) och nitton i söder, väster och
+det nordvästra hörnet ([M15B](vertikalitet/M15B_murens_fot_soder.md)), med högst 35 meter tomt mellan dem, och tolv hus mitt emot dem
+([M15C](vertikalitet/M15C_mitt_emot_muren.md)). Allt är inne i 55. Kvar är resten av bilderna och mätningen.
+
+## Del 3: gatorna där husen ännu var släta (bygge 57)
+
+**Byggt i molnet 2026-12-31 och hopslaget till bygge 57, ovanpå 56. Inte sett i spelet, inte mätt.** Sexton nya filer i `assets/places`, inga nya hinder, så gångvägarna
+ligger. Vem som bor var, vad man ser och vad som är läst och påhittat står i varje spec.
+
+| Gator | Spec | Fronter |
+|---|---|---|
+| `north_east_arc` och `north_arc_upper`, bågen från Fabric Way till Bellstand | [M10A](implemented/vertikalitet/M10A_norra_portstrak.md), "Bågen och ringgatan" | 31 |
+| `north_inner_wall`, `north_ring_lower`, `east_inner_wall` och `east_ring_lower`, ringgatan innanför muren i öster och norr | samma | 49 |
+| `wick_north`, `west_residential_1` och `west_residential_2`, från västra muren till Wickmarket | [M10C](vertikalitet/M10C_vastra_gatorna.md) | 26 |
+| `reed_cross`, `eelback`, `cut_south_mid`, `river_ward_cross`, `cut_south_west`, `river_east_lane` och `west_cut_link`, bakgatorna i söder | [M5B](implemented/vertikalitet/M5B_sodra_gardar.md), "De sju sista bakgatorna" | 47 |
+
+Bilderna och mätningen ligger i `scripts/bild/natten-57/KORPLAN.md`.
+
+**Störst behov därefter:** `east_residential_2`, `south_service`, `loft_lane` och `maren_north_lane`, med 18, 17, 13 och 12 hus utan front, räknat på bygge 54. Ingen spec än. Varje gata är ett
+eget stycke arbete av samma slag som de som finns: egen rad i `scripts/tally/streets.py`, egen pack, inga nya hinder.
 
 ## Klart när
 

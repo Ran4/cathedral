@@ -1,7 +1,7 @@
 //! Where the lines at the stalls run. The street node of a stall is often the board itself, so
 //! whoever came to buy stood in whoever was before them. Now each line leads away from the board
 //! round what stands there, beside the streets and the tracks of the wagons
-//! (`features/ingen_star_i_nagon.md`). Averil's straight one is in `bread_line.rs`.
+//! (`features/implemented/ingen_star_i_nagon.md`). Averil's straight one is in `bread_line.rs`.
 use super::*;
 use std::sync::LazyLock;
 

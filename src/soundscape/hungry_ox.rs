@@ -18,9 +18,16 @@ pub(super) fn install(app: &mut App) {
     }
 }
 
-/// Over the street, as the door is.
-pub(super) fn source() -> Vec3 {
+/// Over the street, as the door is. The stool and the cough come from here, for the room is only
+/// struck dumb by whoever stands at the painted door.
+fn source() -> Vec3 {
     DOOR.as_vec3().with_y(1.35)
+}
+
+/// Where the listener hears the murmur of the room from, over the street: under the ox, at the door
+/// to the Cut and at the bays to the lane from there, and in the room from the middle of it.
+pub(super) fn murmur(listener: Vec3) -> Vec3 {
+    crate::city::hungry_ox::heard_from(listener)
 }
 
 fn at_door(position: Vec3) -> bool {

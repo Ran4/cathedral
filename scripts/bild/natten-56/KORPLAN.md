@@ -42,7 +42,7 @@ En plan i stället för sex. Den ersätter `scripts/bild/natten-tyg/KORPLAN.md`,
 1. Hämta. Bara det som saknas laddas ner:
    ```sh
    git fetch origin develop claude/project-thread-1pt3pg claude/project-thread-lpwqsx
-   git lfs fetch origin @@SHA56@@ 3b9ddc7910e78fe47c2b79a66151dfe13a161233
+   git lfs fetch origin 07245f0a0ef1368ad4a5ccdedc726c8a86fef5c8 3b9ddc7910e78fe47c2b79a66151dfe13a161233
    ```
 2. En egen gren för nattens bilder. Den slås aldrig ihop med något:
    ```sh

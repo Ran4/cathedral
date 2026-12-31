@@ -26,12 +26,14 @@ sys.dont_write_bytecode = True
 
 import alley  # noqa: E402
 import approach  # noqa: E402
+import backlanes  # noqa: E402,F401
 import bellside  # noqa: E402
 import cartway  # noqa: E402
 import chapter  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
+import northside  # noqa: E402
 import opposite  # noqa: E402
 import parish  # noqa: E402
 import portway  # noqa: E402
@@ -46,6 +48,7 @@ import wallfoot_north  # noqa: E402,F401
 import wallfoot_proof  # noqa: E402,F401
 import wallfoot_south  # noqa: E402,F401
 import warden  # noqa: E402
+import westside  # noqa: E402
 import westway  # noqa: E402
 import ways  # noqa: E402
 import yard  # noqa: E402
@@ -99,6 +102,8 @@ class Street:
         self.loft = (0.95, 1.2)
         # How far the roof of a gable goes out beside the house, where no neighbour is near.
         self.past = 0.42
+        # And where two that stand askew would meet over the gap between them: the most at either end of these houses.
+        self.tight = {}
         # How much farther out one half of a broad house stands than the other.
         self.halves = (0.55, 0.8)
         # The tip of a beam with a load, how high it starts over the eaves and how much it rises, and the
@@ -210,6 +215,9 @@ class Street:
         # So much of the street has one mesh of each material. And where a simpler form takes over, from
         # the middle of such a piece, or 0 for a street that has none.
         self.stretch, self.far = 60.0, 0.0
+        # Do any of the houses stand so near when they change to their simple form that this needs the shores of the
+        # beams with loads, and the dark in the hatches?
+        self.nearer = False
         # How often a storey has boards and no plaster, and how often each of the limes comes.
         self.boarded, self.limes = 0.17, (0.27, 0.25, 0.2, 0.14, 0.14)
         # A bridge of timber: its houses, a place on the map that it goes over, and its deck over the floor
@@ -263,6 +271,8 @@ class House:
         # And what the rain meets, as (u0, u1, ridge, d0, d1, top, slope): how it falls on both sides of
         # the ridge, over the floor of the house.
         self.covered, self.panes, self.tents, self.holes = [], [], [], []
+        # The hatches that stand open upstairs, for the simple form: the middle, the foot, the breadth, the height and how far out.
+        self.lofts, self.shored = [], []
         self.gap = [street.past] * 2
         # Is there no house as high as this one beside each end of its wall?
         self.bare = [True, True]
@@ -273,6 +283,8 @@ class House:
         # The gables over its bays: the middle, half the breadth, the foot, the top, and how far out their wall, their
         # brow and the end of their ridge are.
         self.heads = []
+        # What else is seen from far away of what only this house has: each draws itself (`opposite.afar`).
+        self.own_far = []
 
     def shape(self, u):
         """The opening of the workshop at this place of the wall."""
@@ -377,6 +389,7 @@ def houses(street):
         if street.washed and h.levels == 1 and h.under["reach"] > 0.45:
             # The ground is high here, and the edge of so low a roof must not come down on anybody's head.
             h.gap = [min(0.22, gap) for gap in h.gap]
+        h.gap = [min(pair) for pair in zip(h.gap, street.tight.get(h.id, h.gap))]
     return made
 
 
@@ -779,6 +792,7 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
     out = float((face.o - h.side.o) @ h.side.out)
     # The timbers of the wall of the house stand out from it.
     h.panes += [(u, f, w, t, out - 0.065, out - 0.065 - 0.15) for u, f, w, t, kind in windows if kind not in ("open", "shut")]
+    h.lofts += [(u, f, w, t, out) for u, f, w, t, kind in windows if kind == "open"]
     holes = [(c_ - w / 2, c_ + w / 2, f, f + t) for c_, f, w, t, _ in windows]
     if boarded:
         wood.boards(face, (p.a, p.b), (foot - 0.12, head), holes, p.oak * r.uniform(0.75, 0.95))
@@ -1264,12 +1278,13 @@ def arm(k, h, where, what, r):
     tip = root + up
     tone = OAK * 0.42
     k.beam(s.at(u, root - 0.1, out - 0.5), s.at(u, tip, reach), 0.24, 0.30, tone, chip=0.025, cut=1.5)
-    for y, far in ((1.75, 0.66), (0.85, 0.30)):
-        t = far
-        k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
+    shores = [(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t)) for y, t in ((1.75, 0.66), (0.85, 0.30))]
+    for a, b in shores:
+        k.beam(a, b, 0.16, 0.19, tone * 0.95, chip=0.014)
+    h.shored += shores if h.street.nearer else []
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24), beef=(0.40, 2.00, 0.62), panes=(1.10, 0.36, 0.60), buckets=(1.05, 1.62, 1.05), sacks=(0.95, 0.88, 0.55), bark=(0.95, 0.88, 0.55))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24), beef=(0.40, 2.00, 0.62), panes=(1.10, 0.36, 0.60), buckets=(1.05, 1.62, 1.05), sacks=(0.95, 0.88, 0.55), bark=(0.95, 0.88, 0.55), **westside.SIZES)[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -1278,6 +1293,8 @@ def arm(k, h, where, what, r):
     h.hung.append((u, root - 0.1, tip, reach, out, low, size, OAK))
     if what in opposite.LOADS:
         h.load = opposite.LOADS[what]
+    if what in westside.AFAR:
+        h.load = westside.AFAR[what]
     load = s.frame(u, low, reach - 0.25)
     if what in ("bale", "salt"):
         cloth = SACKING * r.uniform(0.6, 0.95) if what == "bale" else SACKING * vec(1.45, 1.5, 1.6)
@@ -1323,6 +1340,8 @@ def arm(k, h, where, what, r):
         opposite.buckets(k, load, r)
     elif what in ("sacks", "bark"):
         opposite.sacks(k, load, SACKING * 1.5 if what == "sacks" else opposite.DUSTY / vec(0.30, 0.235, 0.15), r)
+    elif what in westside.LOADS:
+        westside.LOADS[what](k, load, r)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.
@@ -1336,12 +1355,12 @@ def arm(k, h, where, what, r):
         # They hang in a loop through their eyes.
         for way in (-1, 1):
             k.rope([knot, load.at(0, size[1] * 0.80, way * size[2] * 0.62), load.at(0, size[1] * 0.80, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
-    if what in ("bell", "wheel", "beef", "buckets", "sacks", "bark"):
+    if what in ("bell", "wheel", "beef", "buckets", "sacks", "bark", "cauldron"):
         # That of the ox parts over its hoof.
         k.rope([knot, load.at(0, size[1] * (1.055 if what == "beef" else 0.96), 0)], 0.030, base=(0.30, 0.22, 0.145), n=5)
     # Round loads have them on their own round, and the bale on its rounded corners.
-    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), salt=((0.50, 0.37), (0.51, 0.38)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)), planks=((0.70, 0.265), (0.70, 0.265)), stone=((0.26, 0.315), (0.26, 0.315)), panes=((0.40, 0.33), (0.40, 0.33))).get(what, (None, None))
-    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell", "wheel", "beef", "buckets", "sacks", "bark") else ():
+    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), salt=((0.50, 0.37), (0.51, 0.38)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)), planks=((0.70, 0.265), (0.70, 0.265)), stone=((0.26, 0.315), (0.26, 0.315)), panes=((0.40, 0.33), (0.40, 0.33)), parcel=((0.44, 0.40), (0.44, 0.40))).get(what, (None, None))
+    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell", "wheel", "beef", "buckets", "sacks", "bark", "cauldron") else ():
         top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
         k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
     k.pole(knot - UP * 0.05, knot + UP * 0.09, 0.055, (1.2, 1.0, 0.9), k.iron, 6)

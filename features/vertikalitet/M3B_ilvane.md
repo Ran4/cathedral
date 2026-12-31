@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Finns i develop, sedd i spelet och godkänd. Den omarbetade stenen (`ca8a10a`) är sedd i bygge 38 och var för ljus. Den mörkare och varmare tonen och de slutna hällarna är sedda bara i Blender och går till bygge 39. **2026-12-29:** husen på vägen dit är skrivna till 51 på `vertical/t10-cut-green`, inte byggda.
+Status: 2026-12-31 · Klar i develop, sedd i spelet och godkänd, med den mörkare och varmare stenen (39), husen på vägen dit (51) och småfelen (52). **Kvar: en bild i regn.** Stänken på taket är rättade 2026-12-31, byggt ovanpå 56.
 
 # M3B · Det enda levande fönstret vid Ilvane
 
@@ -108,21 +108,19 @@ kapellet gick man mellan stora grå stenhus med likadana fönster i rutnät. Gre
 
 ## Kvar
 
-* Bygge och bilder av rättningarna och av den omarbetade stenen (integr, bild).
-* Farten: högst 0,2 ms mer per bildruta på platsen.
-* Regnkartan räknar fortfarande med det gamla lägre taket. Regnet syns inte inne i huset, men
-  stänken på taket saknas.
+* **Regnet på taket.** Regnkartan räknade med det gamla lägre taket, så stänken saknades. Sedan 2026-12-31 slutar regnet på de skifferplattor som
+  ritas (`ilvane::roof`), i båda städerna. Prövat i kod mot varje platta, inte sett i spelet.
 
 ## Småfel rättade till 52
 
-Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
+I develop sedan 52. Sett i bilderna av bygge 50.
 
 * **Hällarnas kant var en svart hackig trappa** ute mot gatan. Varje hörn sänks nu för sig, så att de yttersta går ner i jorden.
 * **Stenarna vid strävans fot såg ut som säckar.** De är kantigare.
 
 ## Ett streck för varje vers, till 52
 
-Skrivet 2026-12-29 efter orkestratorns ja (1047), inte byggt.
+I develop sedan 52, efter orkestratorns ja (1047).
 
 Den som kommer till gluggen med en ärlig nyhet får en vers, och har alltid ristat ett streck i muren för den, fem och
 fem. **Att de ristas är vår tolkning.** Loren säger att Dame Aldith betalar nyheter med verser, att barnen också gör det,

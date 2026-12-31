@@ -3,7 +3,7 @@ and the lofts on the face of the warehouse. From the square, the way of the old 
 is to the left and the warehouse to the right.
 
 Where stone may stand on the ground is settled by the ways of people and wagons: see
-`features/vertikalitet/M7A_tallage_tally_cut.md`.
+`features/implemented/vertikalitet/M7A_tallage_tally_cut.md`.
 """
 from math import cos, pi, sin
 

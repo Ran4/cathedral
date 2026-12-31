@@ -66,7 +66,7 @@ def storey(k, wood, h, p, y, n, out, r):
         return odd(k, wood, h, p, y, n, out, r)
     if what == "stuffed" and n == h.levels - 1 and p is h.parts[0]:
         return stuffed(k, wood, h, p, y, n, out, r)
-    return None
+    return OWN_STOREYS[what](k, wood, h, p, y, n, out, r) if what in OWN_STOREYS else None
 
 
 def framed(wood, h, p, y, n, out, windows, r):
@@ -647,11 +647,15 @@ def tavern(k, h, clear, r, where=None, end=1):
 
 
 HUNG = dict(ledge=lambda k, h, clear, r: ledge(k, h), coats=coats, sheets=sheets, tavern=tavern, drawings=drawings, trap=trap)
+# A storey that another module has a way of its own to make. What hangs out goes into `HUNG`, and what draws it from far away into `h.own_far`.
+OWN_STOREYS = {}
 
 
 def afar(k, h):
     """The same from far away, on the simple front."""
     s = h.side
+    for draw in h.own_far:
+        draw(k)
     for posts, low, high, d in getattr(h, "wood", ()):
         # As dark as the wood lies in there, with the posts before it.
         far.flat(k.dark, s, (posts[0], posts[-1]), (low, high), d, plain((0.030, 0.019, 0.011)))
@@ -692,3 +696,6 @@ def afar(k, h):
             b = k.batches[name]
             for p in {p for face in b.i if max(b.p[q][1] for q in face) < h.eave + 0.25 for p in face}:
                 b.c[p] = np.asarray(b.c[p], float)[:3] * (1 - share) + BARK / mean * share
+    # What the houses inside the western wall have (`westside.py`).
+    for form in getattr(h, "simple", ()):
+        form(k)

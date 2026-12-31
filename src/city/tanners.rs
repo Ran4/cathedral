@@ -18,7 +18,7 @@ mod tests;
 
 use super::{
     Building, CollisionWorld, FacadeOpening, MeshData, OpeningKind, afar::near_and_far, drapers,
-    terrain_trial::View, wickmarket,
+    hung_lanterns, terrain_trial::View, wickmarket,
 };
 use bevy::{light::NotShadowCaster, math::vec2, prelude::*};
 use drapers::pack::{Batch, Lamp};
@@ -35,6 +35,8 @@ const GROUPS: [&[&str]; 3] = [
 const NEAR_M: f32 = 80.0;
 /// The wares and the small ironwork are gone before that.
 const WARES_M: f32 = 55.0;
+/// The panes of a lantern are nearer to its flame than this, and those of every window farther off.
+const PANE_M: f32 = 0.25;
 
 /// All their roofs are over this part of the plan.
 const OVER: Rect = Rect {
@@ -121,11 +123,53 @@ fn over(&[a, b, c]: &[Vec3; 3], at: Vec2) -> Option<f32> {
     (parts.min_element() >= 0.0).then(|| parts.dot(vec3(a.y, b.y, c.y)))
 }
 
+/// The glass that the evening lights, that of the windows and that of the lanterns. The lanterns are
+/// put out at the Snuffing, and somebody is up behind the windows until the morning. The plain form
+/// has no lanterns.
+fn apart(glass: &Batch, lamps: &[Lamp]) -> [Batch; 2] {
+    let mesh = &glass.mesh;
+    let hangs = |at: [f32; 3]| {
+        let mut flames = lamps.iter().map(|lamp| lamp.at);
+        flames.any(|flame| flame.distance(at.into()) < PANE_M)
+    };
+    [false, true].map(|lantern| {
+        let mut own = MeshData::default();
+        let (mut tangents, mut rise) = (Vec::new(), Vec::new());
+        let mut number = vec![None; mesh.positions.len()];
+        for (k, &at) in mesh.positions.iter().enumerate() {
+            if hangs(at) != lantern {
+                continue;
+            }
+            number[k] = Some(own.positions.len() as u32);
+            own.positions.push(at);
+            own.normals.push(mesh.normals[k]);
+            own.uvs.push(mesh.uvs[k]);
+            own.colors.push(mesh.colors[k]);
+            tangents.push(glass.tangents[k]);
+            rise.push(glass.rise[k]);
+        }
+        for face in mesh.indices.chunks_exact(3) {
+            let face = [0, 1, 2].map(|k| number[face[k] as usize]);
+            if let [Some(a), Some(b), Some(c)] = face {
+                own.indices.extend([a, b, c]);
+            }
+        }
+        Batch {
+            name: if lantern { "lantern" } else { glass.name },
+            mesh: own,
+            tangents,
+            rise,
+        }
+    })
+}
+
+/// `evening` is the glass of the lanterns that are put out at the Snuffing.
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     cloths: &drapers::Stuff,
     chandlery: &wickmarket::Stuff,
+    evening: &Handle<StandardMaterial>,
     trial: Option<&View>,
 ) {
     // For measuring only: what stops a body is there all the same.
@@ -143,7 +187,15 @@ pub(super) fn spawn(
         let stands = house.stands(trial.is_some());
         let group = GROUPS.iter().position(|g| g.contains(&house.form.house));
         let group = group.expect("a group for every house");
-        for batch in house.form.batches {
+        let lamps = house.form.lamps;
+        let batches = house.form.batches.into_iter().flat_map(|batch| {
+            if batch.name == "lit" {
+                Vec::from(apart(&batch, &lamps))
+            } else {
+                vec![batch]
+            }
+        });
+        for batch in batches.filter(|batch| !batch.mesh.is_empty()) {
             let Batch {
                 name,
                 mesh,
@@ -163,8 +215,8 @@ pub(super) fn spawn(
             all.indices.extend(mesh.indices.iter().map(|k| first + k));
             along.extend(tangents);
         }
-        for Lamp { at, reach, strong } in house.form.lamps {
-            let mut lantern = commands.spawn(wickmarket::lantern(stands + at, reach, strong));
+        for Lamp { at, reach, strong } in lamps {
+            let mut lantern = commands.spawn(hung_lanterns::lantern(stands + at, reach, strong));
             lantern.insert(Name::new("Tanners' Slip lantern light"));
         }
     }
@@ -193,6 +245,7 @@ pub(super) fn spawn(
             "tile" => (&chandlery.tile, true),
             "pane" => (&chandlery.pane, false),
             "lit" => (&chandlery.lit, false),
+            "lantern" => (evening, false),
             other => panic!("no material for {other}"),
         };
         let mesh = mesh.into_mesh();

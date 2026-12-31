@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 36] = [
+const RULES: [Rules; 52] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -655,14 +655,282 @@ const RULES: [Rules; 36] = [
         least: 4_000,
         most: [6_000, 400],
     },
+    // From the open plots inside the western wall to the Wickmarket (`features/vertikalitet/M10C_vastra_gatorna.md`).
+    Rules {
+        file: "wick_north",
+        walls: 4.0,
+        carts: 1.3,
+        banks: 2.4,
+        loads: 1.7,
+        houses: [10, 8],
+        broad: 6,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 120,
+        joists: 30,
+        near: 6,
+        tiles: 4_200,
+        least: 34_000,
+        most: [39_000, 2_500],
+    },
+    Rules {
+        file: "west_residential_1",
+        walls: 4.0,
+        carts: 1.3,
+        banks: 2.4,
+        loads: 1.7,
+        houses: [5, 1],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 40,
+        joists: 10,
+        near: 0,
+        tiles: 1_500,
+        least: 13_000,
+        most: [16_000, 1_000],
+    },
+    Rules {
+        file: "west_residential_2",
+        walls: 4.0,
+        carts: 1.3,
+        banks: 2.4,
+        loads: 1.7,
+        houses: [2, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 14,
+        joists: 3,
+        near: 0,
+        tiles: 600,
+        least: 4_000,
+        most: [6_000, 400],
+    },
+    Rules {
+        file: "reed_cross",
+        walls: 3.7,
+        carts: 1.3,
+        banks: 2.2,
+        loads: 1.6,
+        houses: [3, 2],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 20,
+        joists: 6,
+        near: 2,
+        tiles: 800,
+        least: 7_500,
+        most: [10_000, 600],
+    },
+    Rules {
+        file: "river_east_lane",
+        walls: 3.7,
+        carts: 1.3,
+        banks: 2.2,
+        loads: 1.6,
+        houses: [5, 1],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 35,
+        joists: 7,
+        near: 4,
+        tiles: 900,
+        least: 13_000,
+        most: [17_000, 800],
+    },
+    Rules {
+        file: "eelback",
+        walls: 2.2,
+        carts: 0.9,
+        banks: 1.4,
+        loads: 0.6,
+        houses: [2, 2],
+        broad: 0,
+        over: [4.0, 3.8],
+        panes: 18,
+        joists: 5,
+        near: 2,
+        tiles: 600,
+        least: 5_500,
+        most: [8_000, 500],
+    },
+    Rules {
+        file: "cut_south_mid",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 7.0,
+        houses: [5, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 25,
+        joists: 5,
+        near: 2,
+        tiles: 1_100,
+        least: 10_000,
+        most: [13_000, 600],
+    },
+    Rules {
+        file: "river_ward_cross",
+        walls: 3.7,
+        carts: 1.3,
+        banks: 2.2,
+        loads: 1.6,
+        houses: [7, 1],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 60,
+        joists: 13,
+        near: 0,
+        tiles: 1_400,
+        least: 16_000,
+        most: [20_000, 1_200],
+    },
+    Rules {
+        file: "cut_south_west",
+        walls: 3.7,
+        carts: 1.3,
+        banks: 2.2,
+        loads: 1.6,
+        houses: [4, 5],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 55,
+        joists: 16,
+        near: 4,
+        tiles: 2_000,
+        least: 28_000,
+        most: [35_000, 1_400],
+    },
+    Rules {
+        file: "west_cut_link",
+        walls: 3.9,
+        carts: 1.3,
+        banks: 2.2,
+        loads: 1.6,
+        houses: [6, 4],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 65,
+        joists: 14,
+        near: 8,
+        tiles: 2_200,
+        least: 18_000,
+        most: [23_000, 1_400],
+    },
+    // The way that goes round from Fabric Way to the Bellstand, in two files.
+    Rules {
+        file: "north_east_arc",
+        walls: 4.0,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [9, 7],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 95,
+        joists: 28,
+        near: 20,
+        tiles: 2_400,
+        least: 28_000,
+        most: [36_000, 2_600],
+    },
+    // And the upper end of it.
+    Rules {
+        file: "north_arc_upper",
+        walls: 4.0,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [7, 8],
+        broad: 5,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 190,
+        joists: 44,
+        near: 12,
+        tiles: 3_000,
+        least: 36_000,
+        most: [44_000, 3_200],
+    },
+    // Along the ring street the houses stand one by one, and the wall of the city is on the other side. In the
+    // upper half all have their backs to the city.
+    Rules {
+        file: "north_inner_wall",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.3,
+        houses: [10, 0],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 58,
+        joists: 15,
+        near: 0,
+        tiles: 2_500,
+        least: 17_000,
+        most: [24_000, 1_500],
+    },
+    Rules {
+        file: "north_ring_lower",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.3,
+        houses: [6, 6],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 60,
+        joists: 18,
+        near: 0,
+        tiles: 2_500,
+        least: 19_000,
+        most: [26_000, 1_600],
+    },
+    // The same in the north.
+    Rules {
+        file: "east_inner_wall",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.3,
+        houses: [7, 7],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 58,
+        joists: 19,
+        near: 0,
+        tiles: 2_500,
+        least: 20_000,
+        most: [27_000, 1_600],
+    },
+    Rules {
+        file: "east_ring_lower",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.3,
+        houses: [10, 3],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 75,
+        joists: 20,
+        near: 0,
+        tiles: 2_500,
+        least: 19_000,
+        most: [26_000, 1_500],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
-/// and the yard on either side of it.
-const BETWEEN: [&str; 4] = ["omb_f0137", "omb_f0361", "omb_f0362", "omb_f0363"];
+/// and the yard on either side of it. The last is at the corner of the bellfounders' spur and the ring street.
+const BETWEEN: [&str; 5] = [
+    "omb_f0137",
+    "omb_f0361",
+    "omb_f0362",
+    "omb_f0363",
+    "omb_f0328",
+];
 
 /// These stand across the ring street from the places by the wall of the city, with a front on two walls.
-const ACROSS: [&str; 12] = [
+const ACROSS: [&str; 13] = [
     "omb_f0246",
     "omb_i0007",
     "omb_i0015",
@@ -673,6 +941,7 @@ const ACROSS: [&str; 12] = [
     "omb_i0261",
     "omb_i0263",
     "omb_i0358",
+    "omb_i0404",
     "omb_i0520",
     "omb_i0566",
 ];
@@ -794,6 +1063,10 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
                 "omb_f0060" | "omb_f0416" | "omb_f0422" | "omb_f0424" | "omb_f0435"
                 | "omb_i0499" => 2,
                 "omb_f0244" | "omb_f0252" => 2,
+                // At corners in the west.
+                "omb_f0222" | "omb_f0224" | "omb_f0241" | "omb_i0459" | "omb_i0553" => 2,
+                // And in the south.
+                "omb_f0336" | "omb_f0442" => 2,
                 across if ACROSS.contains(&across) => 2,
                 between if BETWEEN.contains(&between) => 2,
                 _ => 1,
@@ -1521,12 +1794,16 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    // Washing hangs in two of them, written leaves in one, the beds of the lodgers in one, the
-    // goods of the merchant in one, the glass of the guild in one and the wood for the kiln in one.
+    // Washing hangs in four of them, written leaves in one, the beds of the lodgers in one, goods
+    // in two, the glass of the guild in one, the wood for the kiln in one and wicks in one.
     let wanted = [
         "omb_f0085",
+        "omb_f0222",
         "omb_f0361",
         "omb_f0362",
+        "omb_f0368",
+        "omb_f0448",
+        "omb_i0181",
         "omb_i0186",
         "omb_i0240",
         "omb_i0350",
@@ -1557,7 +1834,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 10);
+    assert_eq!(under, 13);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
@@ -1917,6 +2194,22 @@ fn a_street_can_be_left_out() {
         "across_loads",
         "across_sacks",
         "across_bark",
+        "wick_north",
+        "west_residential_1",
+        "west_residential_2",
+        "reed_cross",
+        "river_east_lane",
+        "eelback",
+        "cut_south_mid",
+        "river_ward_cross",
+        "cut_south_west",
+        "west_cut_link",
+        "north_east_arc",
+        "north_arc_upper",
+        "north_inner_wall",
+        "north_ring_lower",
+        "east_inner_wall",
+        "east_ring_lower",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1976,8 +2269,14 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0034",
         "omb_f0065",
         "omb_f0070",
+        "omb_f0127",
         "omb_f0128",
         "omb_f0167",
+        "omb_f0168",
+        "omb_f0218",
+        "omb_f0225",
+        "omb_f0233",
+        "omb_f0257",
         "omb_f0291",
         "omb_f0292",
         "omb_f0293",
@@ -1987,12 +2286,30 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0329",
         "omb_f0330",
         "omb_f0335",
+        "omb_f0344",
         "omb_f0356",
         "omb_f0363",
         "omb_f0373",
         "omb_f0432",
         "omb_f0439",
+        "omb_f0442",
+        "omb_f0450",
         "omb_f0451",
+        "omb_f0452",
+        "omb_i0084",
+        "omb_i0126",
+        "omb_i0166",
+        "omb_i0234",
+        "omb_i0266",
+        "omb_i0271",
+        "omb_i0313",
+        "omb_i0421",
+        "omb_i0428",
+        "omb_i0437",
+        "omb_i0448",
+        "omb_i0458",
+        "omb_i0469",
+        "omb_i0562",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -2004,7 +2321,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        // Three of them have their eaves to the street, and only a roof over the wall.
+        // Twelve of them have their eaves to the street, and only a roof over the wall.
         let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
         for &[from, to, _, _, far, ..] in out {
             gables += 1;
@@ -2017,7 +2334,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 32);
+    assert_eq!(gables, 52);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
@@ -3030,7 +3347,7 @@ fn a_flame_goes_round_without_a_jump() {
 }
 
 /// The anvil stands in one workshop in either city, with room for the two smiths and for whoever comes
-/// in by the arch ("Vem som går in i rummen" in `features/gangvagarna_bakas_om.md`).
+/// in by the arch ("Vem som går in i rummen" in `features/implemented/gangvagarna_bakas_om.md`).
 #[test]
 fn there_is_room_at_the_anvil() {
     let places = [
@@ -3107,6 +3424,22 @@ fn a_front_has_the_colour_of_its_house() {
         "across_river_gates",
         "across_loads",
         "across_sacks",
+        "wick_north",
+        "west_residential_1",
+        "west_residential_2",
+        "reed_cross",
+        "river_east_lane",
+        "eelback",
+        "cut_south_mid",
+        "river_ward_cross",
+        "cut_south_west",
+        "west_cut_link",
+        "north_east_arc",
+        "north_arc_upper",
+        "north_inner_wall",
+        "north_ring_lower",
+        "east_inner_wall",
+        "east_ring_lower",
     ];
     // The dust of the bark has dyed the front across from the mill.
     assert!(off_colour(&plan, "across_bark") > 0.2);

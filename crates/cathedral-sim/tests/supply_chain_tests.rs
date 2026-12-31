@@ -322,7 +322,7 @@ fn catalog_sale_is_atomic_conserving_and_respects_offers() {
 
 /// Every deal in goods is done as a whole or not at all, and none of them copies the city to
 /// manage that. A stall serves somebody every four seconds, and with two copies of everybody
-/// for each loaf that was a long frame every time (`features/jamnare_bildrutor.md`).
+/// for each loaf that was a long frame every time (`features/implemented/jamnare_bildrutor.md`).
 #[test]
 fn a_deal_that_falls_through_leaves_no_trace_and_none_copies_the_world() {
     fn without_a_copy<T>(deal: impl FnOnce() -> T) -> T {

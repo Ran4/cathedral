@@ -451,7 +451,7 @@ CHAIN = Street(
     first=(0.95, 1.2), last=(1.1, 1.4), step=(0.36, 0.54), most=2.1, brow_most=2.4,
     rise=lambda h: (1.1 if h.levels == 2 else 0.55, 1.7),
     dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.3, stretch=120.0, far=100.0, boarded=0.10, washed=True,
-    high={"omb_f0030"},
+    high={"omb_f0030"}, nearer=True,
     bays={"omb_f0029"},
     arms={"omb_f0030": (0.0, "bale"), "omb_f0029": (0.25, "basket"), "omb_i0326": (-0.24, "cask")},
     signs={"omb_f0029": [(-0.3, -1.0, (1, 3))], "omb_f0028": [(0.3, 0.9, (0, 1))]},
@@ -894,4 +894,211 @@ ACROSS = (
     across("across_bark", (-319.0, -195.0), {"omb_i0007": 0, "omb_i0007/1": 1}, 19360, walk=[(-334.0, -240.0), (-336.0, -154.0), (-336.0, -130.0)], arms={"omb_i0007": (0.0, "bark")}, across={"omb_i0007": ("stained",), "omb_i0007/1": ("stained",)}),
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS)}
+# The streets inside the western wall (`M10C_vastra_gatorna.md`). What six of the houses have of their own is in `westside.py`.
+# The street lies more than a metre over the floor of `omb_f0219`, so the eaves of that house are at arm's length and it keeps its wall.
+_WICK_NORTH = {f"omb_{n}": 0 for n in ("f0218", "f0220", "f0224", "f0225", "f0226", "f0228", "f0229", "i0535")}
+_WICK_SOUTH = {f"omb_{n}": 2 for n in ("i0323", "f0221", "f0222", "i0459", "f0223", "i0562", "f0227")}
+_NARROW = dict(
+    width=8.0, last=(0.75, 1.0), first=(0.6, 0.85), step=(0.22, 0.36), most=1.35, brow=(0.15, 0.24), brow_most=1.55, halves=(0.2, 0.32), loft=(0.7, 0.95),
+    arm=3.1, rise=lambda h: (1.2, 1.3) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.3, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, far=92.0, boarded=0.12, limes=(0.30, 0.26, 0.14, 0.24, 0.06), homes=0.3, few=0.6, washed=True,
+)
+WICK = Street(
+    "wick_north", (84.0, 258.0), _WICK_NORTH | {"omb_i0448": 3, "omb_i0553": 2, "omb_i0553/1": 1} | _WICK_SOUTH, **_NARROW, dice=(19460, 201000, 202000, 19490, 19520), stretch=70.0,
+    walk=[(-14.0, 272.0), (45.0, 278.0), (100.0, 266.0), (140.0, 246.0), (175.0, 214.0)],
+    airy={"omb_f0222": (2, "wicks")}, across={"omb_f0220": ("oven",), "omb_f0222": ("wicks",), "omb_f0228": ("chamber", -0.27)},
+    bays={"omb_f0226"}, pents={"omb_f0221"},
+    arms={"omb_f0227": (0.0, "bale"), "omb_f0229": (0.0, "basket"), "omb_i0459": (0.0, "cask")},
+    trades={"omb_f0220": "bench"},
+    signs={"omb_f0218": [(0.0, 0.9, (1, 0))]},
+    shops={"omb_f0223"},
+    # What the city has set down by the doors.
+    taken={"omb_f0228": (-2.2, 3.15), "omb_i0553": (1.2, 2.9), "omb_i0562": (-2.6, -1.2)},
+)
+RESERVE = Street(
+    "west_residential_1", (106.0, 290.0), {"omb_i0467": 0, "omb_f0235": 3, "omb_f0233": 3, "omb_f0224/3": 3, "omb_i0459/3": 3, "omb_f0222/1": 1}, **_NARROW, dice=(19560, 211000, 212000, 19590, 19620), stretch=80.0,
+    walk=[(101.5, 336.0), (103.5, 281.0), (100.0, 258.0)],
+    airy={"omb_f0222/1": (2, "wicks")}, across={"omb_f0222/1": ("wicks",), "omb_i0467": ("horn", 1)},
+    arms={"omb_f0235": (0.0, "cauldron"), "omb_f0224/3": (0.24, "parcel")},
+    trades={"omb_f0224/3": "bench"},
+    shops={"omb_i0467", "omb_f0233"},
+    taken={"omb_f0235": (-2.3, 2.7), "omb_f0233": (-2.5, -1.2), "omb_f0224/3": (-2.8, 2.9), "omb_i0459/3": (-2.35, -1.2), "omb_f0222/1": (-2.6, 3.1)},
+)
+LOFTS = Street(
+    "west_residential_2", (181.0, 262.0), {"omb_f0241": 1, "omb_f0241/2": 2}, **_NARROW, dice=(19666, 221000, 222000, 19690, 19720), stretch=60.0,
+    walk=[(192.5, 329.0), (188.0, 285.0), (193.0, 258.0)], arms={"omb_f0241": (0.22, "bale")}, shops={"omb_f0241"}, taken={"omb_f0241": (-2.8, 2.4)},
+)
+
+
+def back(name, middle, houses, dice, **more):
+    """The narrow back streets in the south and the west of the city (`backlanes.py`), seven and a half metres from wall to wall. All that they have
+    hangs over the street or lies flat on the wall, so nobody has to go round anything."""
+    look = dict(
+        width=7.4, dice=(dice, dice * 10, dice * 10 + 1000, dice + 30, dice + 60),
+        last=(0.72, 0.95), first=(0.60, 0.82), step=(0.24, 0.38), most=1.3, brow=(0.16, 0.26), brow_most=1.5, halves=(0.2, 0.34), loft=(0.7, 0.92),
+        arm=3.1, rise=lambda h: (1.4, 1.5) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.15), sail=(0.7, 0.9), board=(0.8, 0.95), carts=(1.3, 2.2), dense=lambda h: False,
+        rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.12, limes=(0.28, 0.26, 0.16, 0.20, 0.10), homes=0.3, few=0.6, gloom=0.6, washed=True,
+    )
+    return Street(name, middle, houses, **(look | more))
+
+
+BACK = (
+    # From the wall by the tanners to the houses of the Bellstand, across the Cut and Tanners' Slip. A guide who walks pilgrims to the Old Sluice, a
+    # fuller, and three taverns, for this is where those who work on the Cut go in the evening.
+    back(
+        "reed_cross", (-230.0, -182.0), {"omb_f0452": 0, "omb_f0453": 0, "omb_f0454": 0, "omb_f0455": 2, "omb_f0456": 2}, 20760, homes=0.0,
+        kept={"omb_f0453": [(-4.6, 4.6, 4.1, 6.4)], "omb_f0454": [(-1.75, 1.75, 4.0, 6.4)], "omb_f0455": [(1.6, 4.4, 6.9, 9.6)]},
+        across={"omb_f0453": ("arches",), "omb_f0454": ("tun", 0.0), "omb_f0455": ("steps", 0.22), "omb_f0456": ("mugs",)},
+        taken={"omb_f0456": (-9.0, -0.9)}, signs={"omb_f0456": [(-0.27, 0.9, (0, 2))]},
+    ),
+    # Along the inside of the wall in the west: a crier, a gravedigger and a wheelwright's apprentice between two stores.
+    back(
+        "river_east_lane", (-316.0, -146.0), {"omb_i0380": 0, "omb_f0365": 0, "omb_f0366": 0, "omb_f0367": 0, "omb_f0368": 0, "omb_f0364": 2}, 21760,
+        # The beam of the city's own hoist, and the sign of the shop.
+        kept={"omb_f0366": [(-1.25, 1.25, 4.2, 6.6)], "omb_f0364": [(-1.5, 1.5, 4.0, 9.6)], "omb_i0380": [(-1.32, -0.12, 6.9, 8.4)], "omb_f0365": [(-0.1, 0.1, 2.4, 3.42)]},
+        taken={"omb_i0380": (1.85, 3.15), "omb_f0367": (-2.8, -1.55)},
+        across={"omb_f0366": ("rims", 0.0), "omb_f0367": ("pulpit", 0.0), "omb_f0364": ("bier", 0.0), "omb_f0368": ("gallery", 2, True)},
+        arms={"omb_f0365": (-0.25, "coils")}, pents={"omb_i0380"}, bays={"omb_f0365"}, airy={"omb_f0368": (2, "linen")},
+    ),
+    # The narrowest of them, from Maren's Slip to the Cut, past the back of the Hungry Ox. No cart comes here.
+    back(
+        "eelback", (-265.0, -345.0), {"omb_f0168": 2, "omb_f0169": 2, "omb_f0170": 0, "omb_f0171": 0}, 22760, width=4.4,
+        last=(0.62, 0.78), first=(0.52, 0.68), step=(0.14, 0.24), most=0.98, brow=(0.08, 0.14), brow_most=1.1, halves=(0.12, 0.2), loft=(0.6, 0.75), arm=2.0, carts=(0.9, 1.4), over=(4.0, 3.8),
+        kept={"omb_f0171": [(1.75, 2.5, 3.9, 6.1)]},
+        across={"omb_f0169": ("both", ("pots", 0.36), ("ribs", (0.81, 5.0, 0.5), (-1.14, 5.05, 0.5))), "omb_f0168": ("ribs", (0.95, 4.9, 0.55))}, homes=0.0,
+    ),
+    # The row across from the church of the River Ward: a butcher, an old furnace hand and a boatwoman, and a store.
+    back(
+        "cut_south_mid", (-262.0, -12.0), {"omb_f0442": 3, "omb_i0368": 0, "omb_i0276": 0, "omb_i0476": 0, "omb_i0181": 0}, 23760, width=20.0,
+        last=(0.90, 1.15), first=(0.70, 0.95), step=(0.30, 0.46), most=1.55, brow=(0.22, 0.34), brow_most=1.85, halves=(0.28, 0.42), arm=3.6, carts=(2.0, 3.2),
+        # The stair of the city goes up along the last of them to a door in the second storey, so the front begins over that.
+        kept={"omb_i0476": [(-2.9, -1.2, 2.2, 3.62)], "omb_i0181": [(0.5, 2.75, 2.9, 5.5)]}, high={"omb_i0181"},
+        taken={"omb_i0476": (-9.0, -1.0), "omb_i0276": (-9.0, 9.0), "omb_i0181": (-9.0, 9.0)},
+        # These dice leave the plaster by that door whole.
+        numbers={"omb_i0181": 35},
+        # The two stand askew, and their roofs would meet.
+        tight={"omb_i0276": (0.42, 0.32), "omb_i0476": (0.32, 0.42)},
+        across={"omb_i0276": ("horns",), "omb_i0476": ("henhouse", -5.05, -2.30), "omb_i0181": ("gallery", 2, True)},
+        arms={"omb_i0368": (0.0, "bale")}, airy={"omb_i0181": (2, "linen")},
+    ),
+    # Down from the Tallage over the Cut to the River Ward. One who makes balances, and two with a bird of clay in the pocket.
+    back(
+        "river_ward_cross", (-190.0, -5.0), {"omb_i0158": 2, "omb_f0442": 2, "omb_f0443": 0, "omb_f0444": 2, "omb_f0445": 2, "omb_f0446": 2, "omb_i0232": 2, "omb_i0507": 2}, 24760,
+        # Where a line with washing is made fast, here and in the two streets below.
+        kept={"omb_f0444": [(1.16, 1.40, 4.4, 5.0)]},
+        across={"omb_f0443": ("scales", 0.0), "omb_f0444": ("chute", -3.4, 3.2), "omb_i0232": ("birds", 1), "omb_i0507": ("birds",)},
+        arms={"omb_f0445": (0.0, "cask"), "omb_i0158": (0.24, "bale")}, bays={"omb_i0232"}, high={"omb_f0446"}, hatches={"omb_f0444"}, numbers={"omb_f0443": 23},
+    ),
+    # Behind the houses on the west side of the Cut. One who lends money and one who weighs for the city in the north, and past the empty
+    # plots a widow who sells fish, a slaughterer and a great store.
+    back(
+        "cut_south_west", (-270.0, 210.0), {"omb_f0450": 0, "omb_f0449": 0, "omb_i0472": 0, "omb_f0360": 2, "omb_f0359": 2, "omb_f0358": 2, "omb_i0028": 2, "omb_f0448": 0, "omb_f0447": 2}, 25760,
+        kept={
+            "omb_f0359": [(-1.2, 1.2, 6.8, 9.6)],
+            "omb_f0448": [(-1.79, -1.55, 3.8, 4.4), (0.14, 0.38, 4.8, 5.4)], "omb_f0447": [(1.52, 1.76, 4.1, 4.7), (-0.40, -0.16, 4.9, 5.5)],
+        },
+        across={"omb_f0449": ("stripes",), "omb_f0359": ("chest", 0.0), "omb_f0447": ("shells",), "omb_f0448": ("gallery", 2)},
+        arms={"omb_i0472": (0.0, "salt"), "omb_f0360": (0.25, "bale"), "omb_f0448": (-0.25, "basket")}, pents={"omb_f0358"}, airy={"omb_f0448": (2, "goods")},
+    ),
+    # From Fabric Way behind the Wickmarket to the Cut, by the works of the Sparrs and the church of the West Cut: a brewer and the baker she fell out
+    # with, a chandler, a lamplighter, a miller, and past the church one who grinds lenses.
+    back(
+        "west_cut_link", (-130.0, 290.0),
+        {"omb_f0336": 2, "omb_f0337": 2, "omb_f0339": 2, "omb_f0344": 2, "omb_f0345": 2, "omb_f0340": 0, "omb_f0341": 0, "omb_f0342": 0, "omb_f0346": 0, "omb_f0347": 2}, 26760, width=7.8,
+        kept={
+            "omb_f0339": [(-1.1, 1.1, 2.3, 3.86), (-1.40, -1.16, 4.2, 4.8)],
+            "omb_f0340": [(-2.57, -2.33, 4.0, 4.6)], "omb_f0337": [(0.10, 0.34, 3.8, 4.4)], "omb_f0342": [(-1.97, -1.73, 4.2, 4.8)],
+        },
+        taken={"omb_f0337": (1.65, 2.9), "omb_f0339": (1.05, 2.25)},
+        across={"omb_f0337": ("flue", -0.36), "omb_f0339": ("vat",), "omb_f0347": ("plates",)}, slates={"omb_f0337": 1.55},
+        arms={"omb_f0340": (0.25, "cask"), "omb_f0345": (0.0, "bale")}, bays={"omb_f0336", "omb_f0346"}, pents={"omb_f0342"}, trades={"omb_f0341": "lamps"},
+    ),
+)
+
+# The arc in the north east, from Fabric Way up to the last stretch before the Bellstand. By the way that the people of its eight
+# homes live, a person is dressed here from head to foot as one comes up from the Stone Gate: caps, hose, a coat, and shoes
+# (`northside.py`). The covered way, the three lines with washing and the stair in the yard of `omb_f0261` are those of the city.
+_ARC = dict(
+    width=8.0, past=0.28, washed=True,
+    last=(0.70, 0.90), first=(0.62, 0.84), step=(0.24, 0.38), most=1.4, brow=(0.16, 0.28), brow_most=1.55, halves=(0.2, 0.34), loft=(0.75, 0.95),
+    arm=3.2, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.2), sail=(0.7, 0.9), board=(0.85, 1.0),
+    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=70.0, far=92.0, boarded=0.14, limes=(0.30, 0.26, 0.16, 0.20, 0.08), homes=0.3, few=0.6,
+)
+_RING = dict(width=14.0, past=0.32, arm=3.4, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.3), boarded=0.12, homes=0.25, few=0.6, stretch=90.0)
+ARC = Street(
+    "north_east_arc", (262.0, 6.0),
+    {f"omb_{n}": 2 for n in ("f0253", "f0254", "f0255", "f0256", "i0551", "f0261", "f0262", "f0263", "f0264")}
+    | {f"omb_f0{n}": 0 for n in (257, 258, 259, 260, 265, 266, 267)},
+    dice=(19460, 194600, 195600, 19490, 19520), **_ARC,
+    shops={"omb_f0256", "omb_f0265"}, high={"omb_f0267"}, hatches={"omb_f0261"}, pents={"omb_f0257", "omb_f0259"}, whole={"omb_f0257"},
+    arms={"omb_f0261": (0.0, "bale"), "omb_f0260": (0.0, "planks"), "omb_f0267": (0.0, "bale")},
+    signs={"omb_f0256": [(-0.3, 0.9, (0, 1))]},
+    kept={"omb_f0263": [(-0.89, 1.61, 4.5, 7.5)], "omb_f0266": [(2.53, 5.03, 4.5, 7.5)]},
+    across={"omb_f0255": ("caps",), "omb_i0551": ("stool", 0.18), "omb_f0258": ("leg", -0.20), "omb_f0263": ("quilt", -0.30, 3)},
+    # What the city has set down by the doors.
+    taken={"omb_f0253": (-2.4, 1.3), "omb_f0255": (-9.0, 9.0), "omb_f0262": (-2.8, 1.3), "omb_f0263": (-9.0, 9.0), "omb_f0264": (-9.0, 9.0), "omb_f0259": (-2.4, 1.3)},
+)
+ARC_UP = Street(
+    "north_arc_upper", (180.0, -52.0),
+    {f"omb_{n}": 2 for n in ("i0189", "f0268", "f0269", "f0270", "f0271", "i0548", "f0275")}
+    | {f"omb_{n}": 0 for n in ("f0272", "f0273", "f0274", "f0276", "f0277", "f0278", "f0279", "i0347")},
+    dice=(19560, 195600, 196600, 19590, 19620), walk=[(221.0, -15.0), (210.0, -21.0), (171.5, -57.4), (143.5, -105.0)], **_ARC,
+    shops={"omb_f0272", "omb_f0276"}, high={"omb_f0277", "omb_f0269"}, pents={"omb_f0278"},
+    arms={"omb_f0269": (0.0, "bale"), "omb_i0189": (0.0, "planks"), "omb_f0273": (0.0, "cask"), "omb_i0347": (0.0, "basket")},
+    trades={"omb_f0268": "knives", "omb_f0275": "candles", "omb_f0279": "hides"},
+    signs={"omb_f0272": [(0.3, 0.9, (1, 3))]}, across={"omb_f0274": ("unclaimed",)},
+    kept={
+        "omb_f0269": [(0.32, 0.56, 3.9, 5.9)], "omb_f0273": [(-3.69, -3.45, 3.9, 5.5)], "omb_f0270": [(1.57, 1.81, 3.6, 4.9)], "omb_f0274": [(-2.31, -2.07, 3.6, 4.9)],
+        "omb_f0275": [(1.78, 2.02, 3.5, 4.6)], "omb_f0276": [(0.68, 0.92, 3.6, 4.9)], "omb_f0271": [(-0.1, 0.1, 2.4, 3.42)],
+    },
+    taken={"omb_f0269": (-2.4, 1.3), "omb_f0270": (-2.4, 1.3), "omb_f0271": (-9.0, 9.0)},
+)
+
+# The ring street in the east, inside the wall. On the other side of it are the places along the wall, and three of the houses have their front in
+# `across_masons`, `across_kiln` and `across_sacks`. Each half is a file, since a street has no more than 45 meshes.
+NORTH_RING = across(
+    "north_inner_wall", (326.0, 90.0),
+    {f"omb_{n}": e for n, e in (("i0510", 3), ("i0290", 2), ("i0421", 3), ("i0246", 3), ("i0404", 3), ("i0404/0", 0), ("i0037", 3), ("i0342", 2), ("i0491", 2), ("i0105", 2))},
+    19667, **_RING, walk=[(318.5, 301.0), (332.5, 154.0), (332.5, 7.0), (322.0, -90.0)],
+    shops={"omb_i0037"}, high={"omb_i0105"}, pents={"omb_i0491"}, bays={"omb_i0037"}, arms={"omb_i0510": (0.0, "bale")}, trades={"omb_i0342": "shoes"},
+    across={"omb_i0404": ("patched",), "omb_i0404/0": ("patched",), "omb_i0246": ("walking", 0.0, 9), "omb_i0421": ("finds", 0.0)},
+    taken={"omb_i0510": (-9.0, 9.0), "omb_i0290": (-2.1, 1.3), "omb_i0342": (-2.1, 1.3)},
+)
+NORTH_RING_LOW = across(
+    "north_ring_lower", (309.0, -220.0),
+    {f"omb_{n}": e for n, e in (("i0277", 3), ("i0523", 1), ("i0473", 1), ("i0171", 3), ("i0437", 1), ("i0425", 1), ("i0045", 3), ("i0199", 1), ("i0406", 3), ("i0084", 2), ("i0082", 0), ("i0234", 2))},
+    19860, **_RING, walk=[(322.0, -90.0), (315.0, -154.0), (304.5, -339.5)],
+    shops={"omb_i0171", "omb_i0045"}, high={"omb_i0082"}, hatches={"omb_i0277", "omb_i0473"}, pents={"omb_i0199", "omb_i0084"},
+    arms={"omb_i0277": (0.0, "planks"), "omb_i0473": (0.0, "cask"), "omb_i0082": (0.0, "salt"), "omb_i0425": (0.0, "basket")},
+    signs={"omb_i0171": [(0.28, 0.9, (0, 3))], "omb_i0045": [(-0.25, 0.9, (2, 1))]},
+    taken={"omb_i0523": (-2.2, 1.3), "omb_i0437": (-9.0, 9.0), "omb_i0406": (-9.0, 9.0)},
+)
+# The ring street in the north, past the Harne Gate and the River Gates. `across_moulds` and `across_river_gates` have three of the houses. `omb_f0328` has another
+# front on the bellfounders' spur.
+EAST_RING = across(
+    "east_inner_wall", (165.0, -435.0),
+    {f"omb_{n}": e for n, e in (
+        ("i0210", 2), ("i0271", 0), ("i0313", 2), ("i0428", 2), ("f0328", 0), ("i0080", 2), ("i0458", 2), ("i0207", 0), ("i0371", 2), ("i0140", 0), ("i0506", 2), ("i0126", 0), ("i0204", 0), ("i0445", 1),
+    )}, 19760, **_RING, walk=[(290.5, -427.0), (154.0, -444.5), (30.0, -447.6)],
+    shops={"omb_f0328", "omb_i0371", "omb_i0140"}, high={"omb_i0140"}, hatches={"omb_i0080"}, pents={"omb_i0313"},
+    arms={"omb_i0080": (0.0, "bale"), "omb_i0204": (0.0, "cask")},
+    trades={"omb_i0210": "shield", "omb_i0458": "herbs", "omb_i0445": "pans"}, signs={"omb_i0140": [(0.0, 0.9, (1, 3))]},
+    across={"omb_i0506": ("cheeses",), "omb_i0207": ("barred", 0.3), "omb_i0271": ("pipes", 0.0), "omb_i0126": ("story", 0.0)},
+    # A line over the lane begins on the wall of three of the houses here and in the other half, and the city has a sign on a fourth.
+    kept={"omb_i0428": [(0.7, 1.5, 3.6, 5.2)]}, taken={"omb_i0210": (-1.3, 2.8)},
+)
+EAST_RING_LOW = across(
+    "east_ring_lower", (-120.0, -443.0),
+    {f"omb_{n}": e for n, e in (
+        ("i0164", 1), ("f0127", 1), ("i0315", 1), ("i0549", 1), ("i0519", 1), ("i0166", 1), ("i0266", 0), ("i0469", 0), ("i0403", 1), ("i0573", 3), ("i0118", 1), ("i0244", 3), ("i0091", 1),
+    )}, 19960, **_RING, walk=[(30.0, -447.6), (-133.0, -444.5), (-273.0, -434.0)],
+    shops={"omb_i0403", "omb_i0118"}, hatches={"omb_i0244"}, pents={"omb_i0266", "omb_i0164"},
+    arms={"omb_i0549": (0.0, "planks"), "omb_i0244": (0.0, "basket"), "omb_i0573": (0.0, "beef")},
+    trades={"omb_i0315": "brooms", "omb_i0166": "cakes", "omb_i0469": "hides"}, signs={"omb_i0403": [(-0.25, 0.9, (1, 1))]},
+    kept={"omb_i0519": [(-0.4, 0.4, 3.6, 5.2)], "omb_i0166": [(-0.4, 0.4, 3.6, 5.2)], "omb_f0127": [(-0.1, 0.1, 2.4, 3.42)]},
+    taken={"omb_f0127": (-9.0, 9.0), "omb_i0549": (-9.0, 9.0)},
+)
+
+NORTHSIDE = (ARC, ARC_UP, NORTH_RING, NORTH_RING_LOW, EAST_RING, EAST_RING_LOW)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS, WICK, RESERVE, LOFTS, *BACK, *NORTHSIDE)}

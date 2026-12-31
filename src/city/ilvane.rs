@@ -18,6 +18,7 @@ mod verses;
 use super::{
     Building, CityMaterials, MeshData,
     cathedral::carve::{Span, Wall, lathe, weather},
+    foundations::{FLOORS, TERRACED, column},
     maren,
     plan::{self, CityPlan},
     skinners, terrain_trial,
@@ -30,6 +31,7 @@ use crate::{
 use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
+    math::vec2,
     pbr::MaterialExtension,
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
@@ -98,6 +100,37 @@ pub(super) fn tip(house: &Building) -> (Vec3, Vec2) {
 pub(super) fn flue(house: &Building) -> Vec3 {
     let [u, y, d] = cell::STACK;
     walls(house)[1].at((u[0] + u[1]) / 2., y[1] + 0.05, (d[0] + d[1]) / 2.)
+}
+
+/// How high the rain ends on the slates of the chapel and of the house of the cell, in the level city
+/// or in the one that climbs. They lie as `roofs` in either file lays them, the sunk ridges too.
+pub(crate) fn roof(x: f32, z: f32, climbs: bool) -> Option<f32> {
+    /// Both houses with a little round them.
+    const ROUND: Rect = Rect {
+        min: vec2(103.0, -92.0),
+        max: vec2(148.0, -37.0),
+    };
+    type Roofs = ([Wall; 2], [[f32; 2]; 2]);
+    static KNOWN: std::sync::OnceLock<Roofs> = std::sync::OnceLock::new();
+    let at = vec2(x, z);
+    if !ROUND.contains(at) {
+        return None;
+    }
+    let (fronts, floors) = KNOWN.get_or_init(|| {
+        let plan = plan::load();
+        let [chapel, cell] = houses(&plan).map(walls);
+        let floors = column(TERRACED, "floor", FLOORS);
+        let floors = [CHAPEL, CELL].map(|id| floors[id] as f32);
+        ([chapel[2], cell[1]], [[0.0; 2], floors])
+    });
+    let of = |wall: &Wall| {
+        let from = at.extend(0.0).xzy() - wall.at(0.0, 0.0, 0.0);
+        [from.dot(wall.along), from.dot(wall.out)]
+    };
+    let [floor, low] = floors[usize::from(climbs)];
+    let chapel = chapel::over(of(&fronts[0])).map(|y| floor + y);
+    let cell = cell::over(of(&fronts[1])).map(|y| low + y);
+    chapel.into_iter().chain(cell).reduce(f32::max)
 }
 
 /// Both houses in one batch to a material, with the floor of the chapel at 0 and that of

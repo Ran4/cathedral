@@ -50,6 +50,54 @@ fn the_axes_are_those_of_the_plan() {
     }
 }
 
+/// Whoever walks in from the street under the ox, through the passage and the room and out to the Cut
+/// or to the lane hears the company all the way, and it never leaps from one place to another.
+#[test]
+fn the_company_is_heard_through_the_whole_house_and_from_its_doors() {
+    let there = |at: Vec2| (CORNER + ALONG * at.x + INTO * at.y).extend(0.9).xzy();
+    let from = |at: Vec2| own(heard_from(there(at)).xz());
+    let ways = [
+        vec![vec2(10.0, -8.0), vec2(10.0, 19.0), vec2(14.2, 22.9)],
+        vec![vec2(14.2, 22.9), vec2(18.0, 22.25), vec2(26.0, 22.25)],
+        vec![vec2(14.2, 22.9), vec2(18.55, 26.0), vec2(18.55, 29.5)],
+        vec![vec2(14.2, 22.9), vec2(12.3, 25.5), vec2(12.3, 29.5)],
+        // Past every bay and round the corner to the door.
+        vec![vec2(8.0, 30.0), vec2(22.0, 30.0), vec2(22.0, 18.0)],
+    ];
+    for way in ways {
+        for leg in way.windows(2) {
+            let steps = (leg[0].distance(leg[1]) / 0.05).ceil();
+            let at = |step: f32| leg[0].lerp(leg[1], step / steps);
+            for step in 0..steps as usize {
+                let (here, next) = (at(step as f32), at(step as f32 + 1.0));
+                let leap = from(here).distance(from(next));
+                assert!(leap < 0.5, "it leaps {leap} m on the way to {next}");
+                let far = from(next).distance(next);
+                assert!(far < 8.5, "it is {far} m off at {next}");
+            }
+        }
+    }
+    // Every place in the room is within the eight metres where the sound is at its loudest.
+    for x in 0..=20 {
+        for z in 0..=20 {
+            let share = vec2(x as f32, z as f32) / 20.0;
+            let at = ROOM.min + 0.01 + (ROOM.size() - 0.02) * share;
+            assert!(from(at).distance(at) < 8.0, "far off at {at}");
+        }
+    }
+    // Out of doors it comes from the hole that is nearest, and never through a pane.
+    for (at, want) in [
+        (vec2(10.0, -20.0), vec2(10.0, 0.0)),
+        (vec2(32.0, 20.0), vec2(20.0, 22.25)),
+        (vec2(24.0, 24.0), vec2(20.0, 22.25)),
+        (vec2(20.0, 31.0), vec2(18.55, 28.0)),
+    ] {
+        assert!(from(at).distance(want) < 0.1, "{} at {at}", from(at));
+    }
+    // Over the roof there is no room to stand in.
+    assert_eq!(heard_from(there(vec2(14.2, 22.9)).with_y(14.0)).y, 1.35);
+}
+
 #[test]
 fn the_files_are_whole_and_of_a_size_for_the_street() {
     let within = ["oak", "stone", "plaster", "plain", "glow", "flame"];

@@ -1,4 +1,4 @@
-Status: 2026-12-30 · **orkestratorn har sagt ja till alla sju (1177). Alla är skrivna i `scripts/tally/wallfoot_south.py`, räknade i båda städerna och ritade i Blender minst en gång. Åtta saker är rättade sedan dess och ska ritas om. Inget är packat på riktigt, kompilerat, provkört eller mätt.** Verktygen och hur man gör klart det: `scripts/murfot_soder/README.md`. Till bygge 55 (`uppdrag/55.md`). Norr och öster har bellstand (`M15_vid_murens_fot.md`).
+Status: 2026-12-31 · **Alla nitton sträckor är inne i bygge 55,** packade, bakade och provkörda i molnet. Linet lyste blått i skymningen och är dämpat ovanpå 56 (sett i förhandsbild på dagen, inte i spelet). Verktygen: `scripts/murfot_soder/README.md`. Norr och öster står i [M15](M15_vid_murens_fot.md). **Kvar: resten av bilderna och mätningen.**
 
 # M15B · Vid murens fot, söder, väster och nordvästra hörnet
 

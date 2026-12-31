@@ -524,7 +524,8 @@ fn no_timber_of_the_walls_comes_up_through_the_tiles() {
     assert!(count > 400, "{count}");
 }
 
-/// New tiles have no moss, and the tiles of a house have the colour that the table gives them.
+/// New tiles have no moss, and the tiles of a house have the colour that the table gives them, or
+/// their own where it gives none.
 #[test]
 fn a_mended_roof_has_new_tiles_on_an_old_one() {
     let plan = plan::load();
@@ -548,11 +549,12 @@ fn a_mended_roof_has_new_tiles_on_an_old_one() {
         let new = tiles.colors.iter().filter(|colour| colour[3] == NEW);
         assert_eq!(new.count(), clean.iter().map(Range::len).sum::<usize>());
         mended += usize::from(!clean.is_empty());
-        let own = known(house.plan).unwrap().roofs[0].tiles[0];
-        let Some(own) = own.filter(|_| kind == RoofKind::Terracotta) else {
+        if kind != RoofKind::Terracotta {
             continue;
-        };
+        }
+        // A house with a front keeps the tiles that it had, for the front has them too.
         let look = Look::of(house.plan).roof;
+        let own = known(house.plan).unwrap().roofs[0].tiles[0].unwrap_or(look);
         let first = tiles.colors[0];
         for k in 0..3 {
             assert!(
@@ -564,7 +566,7 @@ fn a_mended_roof_has_new_tiles_on_an_old_one() {
         painted += 1;
     }
     assert!(
-        mended > 300 && painted > 600,
+        mended > 300 && painted > 1000,
         "{mended} mended, {painted} painted"
     );
 }

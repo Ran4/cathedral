@@ -519,3 +519,40 @@ fn the_flags_mirror_what_the_weather_says() {
     app.update();
     assert_eq!(mirrored(&app), 0.06);
 }
+
+/// The rain ends on the slates that are drawn, and not on the low roofs that the plan has here.
+#[test]
+fn the_rain_ends_on_the_slates() {
+    let plan = plan::load();
+    let all = pieces(&mut carved(&plan, 0.));
+    let (mut slates, mut worst) = (0, 0.0_f32);
+    for i in 0..90 {
+        for k in 0..110 {
+            let at = vec2(103.25 + 0.5 * i as f32, -91.75 + 0.5 * k as f32);
+            let Some((name, down)) = first(&all, at.extend(30.).xzy(), Vec3::NEG_Y) else {
+                continue;
+            };
+            // The stone on the gables, the flue and the boards over the holes stand higher.
+            if name != "slates" {
+                continue;
+            }
+            let there = roof(at.x, at.y, false).unwrap_or_else(|| panic!("no roof at {at}"));
+            worst = worst.max((there - (30. - down)).abs());
+            slates += 1;
+        }
+    }
+    eprintln!("KAJ_ILVANE slates={slates} worst={worst:.2}");
+    assert!(slates > 6_000, "{slates}");
+    assert!(worst < 0.3, "{worst}");
+    // In the city that climbs each house has its own floor, and the chapel stands higher.
+    let [chapel, cell] = houses(&plan).map(walls);
+    let ridge = chapel[2].at(17., 0., -10.);
+    let shed = cell[1].at(15., 0., -2.);
+    let lift = |at: Vec3| [true, false].map(|climbs| roof(at.x, at.z, climbs).unwrap());
+    let [ridge, shed] = [ridge, shed].map(lift).map(|[high, low]| high - low);
+    assert!((ridge - 20.398).abs() < 0.01 && (shed - 19.699).abs() < 0.01);
+    // Before the walls it falls on the ground.
+    for at in [cell[1].at(9., 0., 1.6), chapel[2].at(17., 0., 1.5)] {
+        assert_eq!(roof(at.x, at.z, false), None);
+    }
+}

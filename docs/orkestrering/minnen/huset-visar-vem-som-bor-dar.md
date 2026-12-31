@@ -8,7 +8,7 @@ metadata:
   modified: 2026-12-29T17:55:50.647Z
 ---
 
-När en gata får fronter: slå först upp vem som bor i varje hus (`assets/world/homes.json` → `lore/characters`), och låt yrket och livet synas i husets form, inte bara på en skylt. Tvätterskan har galleri med lakan, garvaren torkloft, karrodrängen en kärra som inte är färdig. Regeln står i `features/vertikalitet/M5A_ostra_husrader.md` och `M5B_sodra_gardar.md`.
+När en gata får fronter: slå först upp vem som bor i varje hus (`assets/world/homes.json` → `lore/characters`), och låt yrket och livet synas i husets form, inte bara på en skylt. Tvätterskan har galleri med lakan, garvaren torkloft, karrodrängen en kärra som inte är färdig. Regeln står i `features/implemented/vertikalitet/M5A_ostra_husrader.md` och `M5B_sodra_gardar.md`.
 
 **Why:** orkestratorn kallade det den bästa idén på länge och gjorde den till regel (svar på 873). Loren för platsen ger ofta mer än husets `use`: Maren's Slip blev båtarnas gata.
 

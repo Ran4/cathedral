@@ -3868,13 +3868,13 @@ fn update_virtualized_loops(
     if let (Some(beds), Some(listener)) = (beds.as_deref(), player_position) {
         let level = land.level(listener);
         for bed in AREA_BEDS {
-            // Count the company across the whole room as before. Only
-            // sound reaching the street passes through the signed door.
+            // Count the company across the whole room as before. The street
+            // hears it through the doors and bays that stand open.
             let (anchor, distance_m, share) = if bed.sound == SoundscapeSound::HungryOxDoorway {
-                let door = land.over(hungry_ox::source());
+                let from = land.over(hungry_ox::murmur(level));
                 (
-                    door,
-                    door.distance(listener),
+                    from,
+                    from.distance(listener),
                     hush.as_ref().map_or(1.0, |h| h.gain(now)),
                 )
             } else {

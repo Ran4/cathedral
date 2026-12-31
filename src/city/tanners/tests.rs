@@ -384,6 +384,49 @@ fn every_light_has_its_lantern() {
     assert_eq!(count, 7);
 }
 
+/// Their panes are drawn apart from those of the windows, and nothing is lost or drawn twice.
+#[test]
+fn the_lanterns_are_put_out_and_the_windows_are_not() {
+    let faces = |batch: &Batch| batch.mesh.indices.len() / 3;
+    let [mut windows, mut hung] = [0; 2];
+    for house in pack::houses(true) {
+        let lamps = &house.form.lamps;
+        for glass in &house.form.batches {
+            let hangs = |at: [f32; 3]| {
+                let away = lamps.iter().map(|lamp| lamp.at.distance(at.into()));
+                away.fold(f32::MAX, f32::min)
+            };
+            if glass.name == "~lit" {
+                assert!(glass.mesh.positions.iter().all(|&at| hangs(at) > 1.0));
+            }
+            if glass.name != "lit" {
+                continue;
+            }
+            let [window, lantern] = apart(glass, lamps);
+            assert_eq!([window.name, lantern.name], ["lit", "lantern"]);
+            assert_eq!(faces(&window) + faces(&lantern), faces(glass));
+            for batch in [&window, &lantern] {
+                let mesh = &batch.mesh;
+                let rest = [
+                    mesh.normals.len(),
+                    mesh.uvs.len(),
+                    mesh.colors.len(),
+                    batch.tangents.len(),
+                    batch.rise.len(),
+                ];
+                assert_eq!(rest, [mesh.positions.len(); 5]);
+            }
+            // No pane of a window is near the bound.
+            assert!(window.mesh.positions.iter().all(|&at| hangs(at) > 1.0));
+            windows += faces(&window);
+            hung += faces(&lantern);
+        }
+    }
+    // Six sides to each of the seven, and a few windows.
+    assert_eq!(hung, 7 * 12);
+    assert!(windows > 20, "{windows}");
+}
+
 /// The bays hang before two walls of the city. No window of these shows through, and the others of
 /// the same houses stay.
 #[test]

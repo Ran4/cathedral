@@ -1,6 +1,6 @@
 # Överlämning · gator (marken, putsen, väggarna) · 2026-12-30 09:22
 
-Jag har gjort det som drar ned hela staden: vad marken mellan husen är, husens puts och sten, terrassmurarna, och hur fort staden startar och ritas. Spec: `features/vertikalitet/M12_gator_och_puts.md` och `features/vertikalitet/M5C_cut_till_wickmarket.md`.
+Jag har gjort det som drar ned hela staden: vad marken mellan husen är, husens puts och sten, terrassmurarna, och hur fort staden startar och ritas. Spec: `features/implemented/vertikalitet/M12_gator_och_puts.md` och `features/vertikalitet/M5C_cut_till_wickmarket.md`.
 
 **Staden finns i två versioner på samma plan:** `terraces` klättrar 30 m och är standard, `level` är platt. Allt ska stämma i båda. +x är norr, −z är öster. Yaw 0 ser mot −z, −90 mot +x.
 
@@ -60,7 +60,7 @@ Ringgatan `west_inner_wall` går i planen genom stadsmuren. Spelet lägger den n
 ### D. Väntar på mätningar från användarens dator
 - **Starten:** målet är under 5 s, och den var 7,0 s i release i bygge 50. Två steg ligger i develop sedan 52. Behåll det första om det ger minst 0,3 s varmt. Spakar för jämförelsen: `CATHEDRAL_LATE_SKY=1` och `CATHEDRAL_KEEP_PICTURES=1`.
 - **Packade bilder (BC7):** 899 MB på kortet kan bli 277. Beslutet väntar på `pictures up` och `meshes up` i `[start]`-raden: tar näten tiden ger det nästan inget. Läs `features/farten_tillbaka.md`.
-- **Sparningen:** `pump: saving` med 1 000 extra personer. Mer än 10 ms tas upp igen (`features/jamnare_bildrutor.md`).
+- **Sparningen:** `pump: saving` med 1 000 extra personer. Mer än 10 ms tas upp igen (`features/implemented/jamnare_bildrutor.md`).
 - **Gränserna i `perf_places.py`** är satta utan spelet: 15 % för klockan, 25 % för delad kärna, en tiondel på små kärnor. Justera dem efter första jobbet.
 
 ## 4. Så gör man om det i molnet
