@@ -26,12 +26,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/terrain")]
 
+import numpy as np  # noqa: E402
+
 import bake_navigation as level  # noqa: E402
 import bake_terrace_navigation as terraces  # noqa: E402
 import door_props  # noqa: E402
 from bake_resident_places import bake_resident_places, segment_exact, without_people  # noqa: E402
 from bake_route_clearance import corridor  # noqa: E402
-from nav_links import Links, ground_of  # noqa: E402
+from nav_links import TAKES_M, Links, ground_of  # noqa: E402
 from scipy.spatial import cKDTree  # noqa: E402
 
 # Two streets meet without a link where a node of the one is so near a node of the other, over open ground, and it
@@ -39,9 +41,16 @@ from scipy.spatial import cKDTree  # noqa: E402
 NEAR_M, ROUND_M = 12.0, 90.0
 
 
-def close_gaps(graph, surface):
-    """Link the streets where they meet, the nearest first, until nobody is sent round for a few metres."""
-    count = runs = 0
+def close_gaps(graph, surface, people):
+    """Link the streets where they meet, the nearest first, until nobody is sent round for a few metres. Not over the
+    place of anybody: nobody stands in a street, and a house would lose those who stand before it. Gives the links."""
+    count, runs, old = 0, 0, {frozenset(edge) for edge in graph.edges}
+
+    def takes(p, q):
+        p, way = np.array(p), np.subtract(q, p)
+        along = np.clip((people - p) @ way / (way @ way), 0.0, 1.0)
+        return np.hypot(*(people - p - along[:, None] * way).T).min() < TAKES_M
+
     while True:
         now, before = Links(graph.nodes, graph.edges), count
         on = sorted(now.near)
@@ -50,7 +59,7 @@ def close_gaps(graph, surface):
         near = sorted((math.dist(places[i], places[j]), on[min(i, j)], on[max(i, j)]) for i, j in near)
         for run, a, b in near:
             ends = graph.nodes[a], graph.nodes[b]
-            if now.between(a, b, ROUND_M) <= ROUND_M or not segment_exact(surface, *ends):
+            if now.between(a, b, ROUND_M) <= ROUND_M or not segment_exact(surface, *ends) or takes(*ends):
                 continue
             now.add(a, b, run)
             graph.lay(a, b, ends)
@@ -59,6 +68,7 @@ def close_gaps(graph, surface):
         if count == before:
             break
     level.log(f"places where two streets met without a link: {count}, {runs:.0f} m")
+    return sorted(sorted(edge) for edge in {frozenset(edge) for edge in graph.edges} - old)
 
 
 def level_city():
@@ -76,12 +86,15 @@ def level_city():
     outside = level.build_walkable(plan, grid, footprints=solid)
     outside = level.Surface(grid, door_props.largest(outside & main))
     graph = terraces.lay_shut(doc, streets, outside)
-    close_gaps(graph, outside)
+    # The pictures of what lies on the streets have a path along every link but these (scripts/gator/mask.py).
+    unpaved = close_gaps(graph, outside, np.array([s["xz"] for p in old["resident_places"]["patches"] for s in p["spots"]]))
     terraces.see_rooms(graph)
     for a, b in graph.edges:
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)
     doc["edges"] = terraces.as_before(doc, graph, corridor(streets))
     doc["nodes"] = [list(p) for p in graph.nodes]
+    now = {frozenset(edge) for edge in graph.edges}
+    doc["unpaved_ways"] = [way for way in doc.get("unpaved_ways", []) if frozenset(way) in now] + unpaved
     raw, hashes = level.walkable_bitset(plan, grid, shut)
     doc["grid"].update(hashes)
     doc.update(told)

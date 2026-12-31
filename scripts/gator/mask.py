@@ -293,8 +293,11 @@ def town(terraced):
     folder = "world/terraces" if terraced else "world"
     graph = json.loads((ROOT / "assets" / folder / "navigation.json").read_text())
     path = Field(3.0)
+    # Where two streets met without a link one was laid later. People go over the earth there.
+    unpaved = {frozenset(way) for way in graph.get("unpaved_ways", [])}
     for a, b, *_ in graph["edges"]:
-        path.line(graph["nodes"][a], graph["nodes"][b], PATH_M)
+        if frozenset((a, b)) not in unpaved:
+            path.line(graph["nodes"][a], graph["nodes"][b], PATH_M)
 
     # The stone goes on along the houses and through narrow lanes, and less far in the open.
     free = np.where(wall.d > 0.05, 0.5 + 0.5 * step(wall.d, 0.8, 3.2), -1.0)

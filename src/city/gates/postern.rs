@@ -48,7 +48,7 @@ const HINGE: Vec2 = Vec2::new(SHUT_M + 0.035, 1.10);
 const LONG_M: f32 = 2.10;
 const HIGH_M: f32 = 2.62;
 const THICK_M: f32 = 0.135;
-const RING_M: f32 = 0.03;
+const RING_M: f32 = 0.045;
 /// Under the vault, in steps: from the middle to here, and how high it is free there.
 const VAULT: [[f32; 2]; 2] = [[0.90, 3.10], [HALF_M, 2.68]];
 const ARCH: [[f32; 2]; 2] = [[0.60, 2.38], [DOOR_M, 2.04]];

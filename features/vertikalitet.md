@@ -82,8 +82,7 @@ och med bygge 29 är murar, gator och gångnät frysta, så att stadens egna spa
   56: de har stolpar, bjälkar och puts, i färgerna hos huset vid ena änden. Inte sett i spelet.
 - Tre saker såg fel ut på håll i 55 och är rättade 2026-12-31 ovanpå 56: burspråken och kranarna på gatan mot Chain Bridge, hörnet på strävan
   vid flodportarna, och linet vid norra muren, som lyste blått i skymningen. Sedda i förhandsbild, inte i spelet.
-- Den platta stadens gångnät har 64 luckor, se "Den platta stadens luckor" i [gangvagarna_bakas_om.md](implemented/gangvagarna_bakas_om.md).
-  Att laga dem kräver en ny bakning.
+- Den platta stadens gångnät hade luckor där två gator möts. De är lagade till 58, se "Den platta stadens luckor" i [gangvagarna_bakas_om.md](implemented/gangvagarna_bakas_om.md).
 - De flesta av simuleringens prov går på den platta stadens gator. För den klättrande finns prov av gångnätet,
   vagnarna, omvägen runt pantbanken, höjderna och sparningarna, och hela berättelsen är spelad i den.
 

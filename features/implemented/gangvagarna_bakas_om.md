@@ -420,6 +420,13 @@ På 64 ställen möts två gator utan länk: de ligger högst 12 m isär och ser
 klättrande staden har ett, på 101 m, för den lagar sina i bakningen. **Beslut 2026-12-26: de lagas inte i den här bakningen.** Det ändrar folks
 vägar och tider i hela den platta staden, och då går det inte att se vad själva bakningen gör. Samma kod kan laga dem för sig efteråt.
 
+**Lagade till 58 (2026-12-31),** av `close_gaps` i `scripts/shut_streets.py`: 95 länkar, 417 m, den kortaste först. Från en dörr till en annan
+eller till en plats är det nu 675 m i genomsnitt, mot 1 015. Ingen väg är längre än förut.
+
+* **Ingen länk går över någons plats.** Annars hade huset `omb_f0270` blivit av med sitt folk. Därför är tre ställen kvar, där det är 91 till 113 m runt.
+* **Inget ser annorlunda ut.** Länkarna står också i `unpaved_ways` i `navigation.json`, och `scripts/gator/mask.py` lägger ingen gatsten längs dem.
+* **Den klättrande staden är oförändrad,** byte för byte. Sparningar därifrån går att ladda, men inte de från den platta.
+
 ## Prov som vaktar
 
 | Prov | Vad det fångar |

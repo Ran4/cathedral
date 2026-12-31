@@ -65,8 +65,10 @@ släpper ingen ut före Dayspring. Raden kostar inget mellan 7 och 21.
 ## Gångnäten
 
 Folk går inte in i gången, så näten är desamma. Tornet står som ett helt hus i filen som näten bakas av, på samma sätt som de andra husen med
-rum som bara spelaren går in i (`src/city/carved.rs`). **Porten kräver alltså ingen ny bakning.** Den platta stadens 64 luckor gör det, och de bakas för sig
-i samma bygge.
+rum som bara spelaren går in i (`src/city/carved.rs`). **Porten kräver alltså ingen ny bakning.** Två av murens hinder är kortare inne i tornet, och
+det ändrar inget i näten.
+
+Den platta stadens luckor gör det, och de är lagade i samma bygge: `features/implemented/gangvagarna_bakas_om.md`, "Den platta stadens luckor".
 
 ## Prov
 

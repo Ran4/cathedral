@@ -153,7 +153,8 @@ After step 1, `uv run --script scripts/shut_streets.py` leads people round it in
 the same with `--check` says whether it would make the same again. It lays again only the links
 that are shut, from the last node before the thing to the first after it. Every other link and
 number stays, so that people go where they went. After a full bake one of them can find a door by
-another street: thirteen tests failed that way once. Then steps 3 and 4 and 11.
+another street: thirteen tests failed that way once. Then steps 3 and 4 and 11. In the level city it also lays a
+link where two streets meet without one, but over nobody's place. Those are in `unpaved_ways`, and step 11 gives them no path.
 `scripts/folk/baka.sh` does it with all the checks. What the places in `assets/places` call a `thing` and
 the export has not, such as the crown of a tree over the heads of people, is gone round as well. It stops if a door
 or a place is shut, and then a full bake has to find another. New ground is not made use of, and
@@ -183,5 +184,5 @@ or a place is shut, and then a full bake has to find another. New ground is not 
     map of the game. It takes the houses from `city_map.png`, so after a change to them run
     `scripts/render_map_texture.py` first.
 11. `uv run --script scripts/gator/mask.py`, and then the same with `--check`. The pictures of
-    what lies on the streets have a path along every link of both cities, and flags before
-    every door.
+    what lies on the streets have a path along every link of both cities but the `unpaved_ways`, and
+    flags before every door.

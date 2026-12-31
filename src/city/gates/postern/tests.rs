@@ -495,8 +495,11 @@ fn on_foot(city: City) {
         for _ in 0..ticks {
             app.update();
             app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
-            let (_, y) = where_(app);
-            heights = [heights[0].min(y), heights[1].max(y)];
+            let (there, y) = where_(app);
+            // Further in the street goes up the slope, and further out the bank goes down.
+            if there.x.abs() < DEEP_M + 1.0 {
+                heights = [heights[0].min(y), heights[1].max(y)];
+            }
         }
         app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(key);
         // Nobody stumbles, or falls through the floor.
