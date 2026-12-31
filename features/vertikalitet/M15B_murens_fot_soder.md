@@ -1,4 +1,4 @@
-Status: 2026-12-31 · **Alla nitton sträckor är inne i bygge 55,** packade, bakade och provkörda i molnet. Verktygen: `scripts/murfot_soder/README.md`. Norr och öster står i [M15](M15_vid_murens_fot.md). **Kvar: resten av bilderna och mätningen.**
+Status: 2026-12-31 · **Alla nitton sträckor är inne i bygge 55,** packade, bakade och provkörda i molnet. Linet lyste blått i skymningen och är dämpat ovanpå 56 (sett i förhandsbild på dagen, inte i spelet). Verktygen: `scripts/murfot_soder/README.md`. Norr och öster står i [M15](M15_vid_murens_fot.md). **Kvar: resten av bilderna och mätningen.**
 
 # M15B · Vid murens fot, söder, väster och nordvästra hörnet
 

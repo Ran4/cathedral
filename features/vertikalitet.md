@@ -78,6 +78,10 @@ och med bygge 29 är murar, gator och gångnät frysta, så att stadens egna spa
 
 - Den korta sidotrappan nära toppen av den övre stora trappan lutade åt sidan upptill och såg vriden ut. Rättat 2026-12-31 ovanpå 56: den slutar
   plant mot ett av den stora trappans steg. Inte sett i spelet.
+- Väggarna på de täckta broarna över gränderna (som i Parish Close) var en låda med en utdragen bild av korsvirke. Rättat 2026-12-31 ovanpå
+  56: de har stolpar, bjälkar och puts, i färgerna hos huset vid ena änden. Inte sett i spelet.
+- Tre saker såg fel ut på håll i 55 och är rättade 2026-12-31 ovanpå 56: burspråken och kranarna på gatan mot Chain Bridge, hörnet på strävan
+  vid flodportarna, och linet vid norra muren, som lyste blått i skymningen. Sedda i förhandsbild, inte i spelet.
 - Den platta stadens gångnät har 64 luckor, se "Den platta stadens luckor" i [gangvagarna_bakas_om.md](implemented/gangvagarna_bakas_om.md).
   Att laga dem kräver en ny bakning.
 - De flesta av simuleringens prov går på den platta stadens gator. För den klättrande finns prov av gångnätet,

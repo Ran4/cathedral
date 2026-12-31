@@ -1187,8 +1187,9 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
 MENDED = dict(old=(STONE * vec(1.50, 1.44, 1.34), 1.0), rains=(STONE * vec(1.85, 1.75, 1.56), 0.8), hammering=(STONE * vec(1.40, 1.27, 1.14), 1.25))
 
 
-def buttress(k, foot, u, r, out=2.0, wide=2.2, high=8.4, time="old"):
-    """A great buttress in two steps, that leans a little. `u` is its middle. Returns how far out it stands at the height of a head."""
+def buttress(k, foot, u, r, out=2.0, wide=2.2, high=8.4, time="old", toothed=False):
+    """A great buttress in two steps, that leans a little. `u` is its middle. Returns how far out it stands at the height of a head. A
+    `toothed` one has the long and the short stones of its corners far away too, for one sees it change."""
     s, (base, rough) = foot.side(), MENDED[time]
     low, g = foot.spans(s, (u - wide / 2, u + wide / 2), (0.0, out))
     stages = [(0.0, 0.52 * high, out, out * 0.86, wide / 2, wide / 2 * 0.95), (0.52 * high, high, out * 0.56, out * 0.46, wide / 2 * 0.90, wide / 2 * 0.86)]
@@ -1207,7 +1208,7 @@ def buttress(k, foot, u, r, out=2.0, wide=2.2, high=8.4, time="old"):
             for ring, way, flat in faces:
                 p = [s.at(u + x, y, d) for x, y, d in ring]
                 # The flanks of the lower step are the darkest of it near by, with what runs down them.
-                k.stone.brush, k.stone.shift = base * ((0.86 if flat == 0 or i else 0.57) if foot.afar else 1.0), np.array((u * 0.37 % 1, i * 0.3))
+                k.stone.brush, k.stone.shift = base * ((0.45 if toothed and flat == 0 else 0.86 if flat == 0 or i else 0.57) if foot.afar else 1.0), np.array((u * 0.37 % 1, i * 0.3))
                 k.stone.face(p, way, [(q[flat] * rough, -q[1] * rough) for q in ring], tones=None if foot.afar else list(0.5 + 0.5 * soiled(stains(np.array(p), b + 0.4, g, 21))),
                              probes=far.probes(p, unit(way)) if foot.afar else None)
         # Its head, that throws off the rain onto the next step or away from the wall.
@@ -1223,11 +1224,19 @@ def buttress(k, foot, u, r, out=2.0, wide=2.2, high=8.4, time="old"):
             # Its light corners, by which one knows it: a band on each of the two sides of them.
             pale = CUT * (0.62 if time == "hammering" else 0.80) * (vec(1.0, 0.9, 0.8) if time == "old" else 1.0)
             k.cut.brush, k.cut.shift = pale, np.zeros(2)
+            top, front = b - 0.16, s.way(0, (d0 - d1) / (y1 - y0), 1)
+            # From where to where, how far in on the front and on the flank, and how light: one band, or the long and the short stones.
+            courses = [(a, top, 0.46, 0.46, 1.0)]
+            if toothed:
+                courses = [(y, min(y + 0.47, top), *((0.62, 0.36) if m % 2 else (0.36, 0.62)), (1.0, 1.2, 0.85)[m % 3]) for m, y in enumerate(np.arange(max(a, g - 0.15), top - 0.2, 0.5))]
             for e in (-1, 1):
-                for ring, way in (([(w0, a, d0), (w0 - 0.46, a, d0), (w1 - 0.46, b - 0.16, d1), (w1, b - 0.16, d1)], s.way(0, (d0 - d1) / (y1 - y0), 1)),
-                                  ([(w0, a, d0), (w0, a, d0 - 0.46), (w1, b - 0.16, d1 - 0.46), (w1, b - 0.16, d1)], s.way(e, 0, 0))):
-                    p = [s.at(u + e * x, y, d) + unit(way) * 0.02 for x, y, d in ring]
-                    k.cut.quad(*p, normal=way, probes=far.probes(p, unit(way)))
+                for low_, high_, wide_, deep_, light in courses:
+                    (wa, da), (wb, db) = ((w0 + (w1 - w0) * t, d0 + (d1 - d0) * t) for t in ((q - a) / (top - a) for q in (low_, high_)))
+                    for ring, way in (([(wa, low_, da), (wa - wide_, low_, da), (wb - wide_, high_, db), (wb, high_, db)], front),
+                                      ([(wa, low_, da), (wa, low_, da - deep_), (wb, high_, db - deep_), (wb, high_, db)], s.way(e, 0, 0))):
+                        p = [s.at(u + e * x, y, d) + unit(way) * 0.02 for x, y, d in ring]
+                        k.cut.brush = pale * light * (1.35 if toothed and way is not front else 1.0)
+                        k.cut.quad(*p, normal=way, probes=far.probes(p, unit(way)))
             continue
         # Its corners, stone by stone. Those of the Hammering do not go all the way up.
         y, m = max(a, g - 0.15), 0

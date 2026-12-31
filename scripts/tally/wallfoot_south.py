@@ -661,7 +661,8 @@ LOTS = (37.1, 49.3, 61.5, 73.7), (92.6, 104.8, 117.0, 129.2)
 ENDS = 13.2, 12.8
 # How wide a gate has to be, so that one gets in past its posts and its leaf: what a fence stops goes on over its ends.
 GATES = dict(pales=1.4, wattle=1.4, rails=1.7, stones=1.8)
-FLAX, FLOWER, STEM = vec(0.075, 0.105, 0.045), vec(0.075, 0.130, 0.420), vec(0.085, 0.120, 0.040)
+# A blue as clear as that of the sky shone in the dusk, when the light itself is blue. Flax is greyer.
+FLAX, FLOWER, STEM = vec(0.075, 0.105, 0.045), vec(0.090, 0.135, 0.225), vec(0.085, 0.120, 0.040)
 STRAW = vec(0.190, 0.165, 0.080) / vec(0.098, 0.070, 0.048)
 PAPER, OAK_IS = vec(0.48, 0.44, 0.34), vec(0.098, 0.070, 0.048)
 
@@ -714,7 +715,7 @@ def flax(k, foot, u, d, r, tall=0.62):
             p = [at[i, j], at[i + 1, j], at[i + 1, j + 1], at[i, j + 1]]
             # What one sees between the stalks. Smooth and blue it would be a pond.
             haze = 0.34 if foot.afar else 0.05
-            green_ = (FLAX * (1 - haze) * 0.85 + vec(0.062, 0.092, 0.150) * haze) * (1.0 if foot.afar else 0.62 + 0.30 * float(noise([p[0] / 0.8], 97)[0]))
+            green_ = (FLAX * (1 - haze) * 0.85 + vec(0.064, 0.094, 0.114) * haze) * (1.0 if foot.afar else 0.62 + 0.30 * float(noise([p[0] / 0.8], 97)[0]))
             leaf_of(k, None, green_, UP, p, tones=[deep[i, j], deep[i + 1, j], deep[i + 1, j + 1], deep[i, j + 1]])
     for t, a, b in ((s, (u[0] + inside, u[1] - inside), d[1] - inside), (cross(s, u[0], -1), (d[0], d[1] - inside), -inside), (cross(s, u[1], 1), (d[0], d[1] - inside), -inside)):
         # Near by it is what one sees behind the outermost stalks.

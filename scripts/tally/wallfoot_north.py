@@ -608,7 +608,7 @@ def river_gates(k, foot, r):
             k.barrel(s.frame(u[1] - 0.75, foot.under_side(s, u[1] - 0.75, d[1] - 0.5), d[1] - 0.5), 0.42, 0.52, GREY * 1.5, full=vec(0.10, 0.11, 0.11), n=12, solid=False)
     shed(k, foot, 379.6, 4.6, 3.0, back=3.5, front=2.3, roof="boards", sides=("boards", "low"), within=boil, r=r)
     cordwood(k, foot, (385.0, 387.6), (0.6, 1.6), 1.2, r)
-    buttress(k, foot, 368.4, r, time="rains", high=7.8, wide=2.0)
+    buttress(k, foot, 368.4, r, time="rains", high=7.8, wide=2.0, toothed=True)
     weeds(k, foot, (400.4, 413.6), (2.3, 3.2), 64, r, tall=(0.15, 0.5))
     weeds(k, foot, (375.0, 398.0), (0.6, 14.0), 120, r, tall=(0.06, 0.20))
 
