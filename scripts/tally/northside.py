@@ -63,36 +63,68 @@ def pole(k, h, u, y, d, long, up=0.10, thick=0.034):
 # The arc: caps, hose, a coat's worth of scraps, and shoes.
 
 
+def loft(k, f, rows, n=8, close=False):
+    """A skin over rings about the Y of a frame, each as (half as broad, half as deep, height, how far to the side, how far out)."""
+    ring = lambda row: [f.at(row[3] + row[0] * sin(2 * pi * i / n), row[2], row[4] + row[1] * cos(2 * pi * i / n)) for i in range(n)]
+    for a, b in zip(rows, rows[1:]):
+        p, q = ring(a), ring(b)
+        mids = f.at(a[3], a[2], a[4]), f.at(b[3], b[2], b[4])
+        lean = (a[0] - b[0]) / (abs(b[2] - a[2]) + 1e-3)
+        for i in range(n):
+            j = (i + 1) % n
+            corners = [p[i], p[j], q[j], q[i]]
+            up = f.y * float(np.clip(lean, -3, 3)) * (1 if b[2] >= a[2] else -1)
+            normals = [unit(unit(c - m + f.z * 1e-6) + up) for c, m in zip(corners, (mids[0], mids[0], mids[1], mids[1]))]
+            k.dark.face(corners, sum(normals), [(0, 0)] * 4, normals=normals)
+    if close:
+        k.dark.face(ring(rows[-1]), f.y, [(0, 0)] * n)
+
+
 def caps(k, h, clear, r):
-    """New caps dry on wooden heads, one beside the other on the beam of the first storey, so that a row of people without faces
-    looks down on the street. The bare ones are sold."""
-    s = h.side
-    kinds = (
-        [(0.104, 0.02), (0.160, 0.03), (0.172, 0.080), (0.138, 0.118), (0.112, 0.20), (0.05, 0.245), (0.0, 0.250)],
-        [(0.110, 0.02), (0.132, 0.03), (0.118, 0.17), (0.086, 0.315), (0.0, 0.370)],
-        [(0.104, 0.04), (0.205, 0.05), (0.232, 0.090), (0.150, 0.140), (0.0, 0.155)],
-    )
-    dyes = (MADDER, WOAD, UNDYED, WELD, SOOT, WALNUT, FADED)
+    """New caps stand on wooden heads on the beam of the first storey, one beside the other, so that a row of people without faces looks down on the
+    street: caps with a tip that falls over, flat ones as broad as a plate, coifs, and hoods with a long tail. The bare heads are sold."""
+    s, made = h.side, [0]
+    dyes = (MADDER * 0.85, WOAD * 0.8, UNDYED * 0.78, vec(0.200, 0.140, 0.050), SOOT, WALNUT * 1.1, FADED * 0.8, vec(0.072, 0.084, 0.050))
     for p in h.parts:
         first = min(p.feet)
-        y, d = p.feet[first] + 0.30, p.outs[first] + 0.10
-        count = int((p.wide - 0.5) / 0.47)
+        y, d = p.feet[first] + 0.26, p.outs[first] + 0.10
+        count = int((p.wide - 0.3) / 0.74)
         last = -1
         for i in range(count):
             u = p.a + p.wide * (i + 0.5) / count + r.uniform(-0.03, 0.03)
-            kind, hue, bare = int(r.integers(3)), int(r.integers(len(dyes) - 1)), r.random() < 0.16
+            kind, hue, turn = (0, 1, 3, 2, 0, 4, 1, 3)[(made[0] + int(r.integers(2))) % 8], int(r.integers(len(dyes) - 1)), r.uniform(-24, 24)
             hue += hue >= last
-            last = hue
-            tone, turn = dyes[hue] * r.uniform(0.9, 1.15), r.uniform(-14, 14)
-            k.pole(s.at(u, y - 0.12, d - 0.10), s.at(u, y + 0.08, d + 0.17), 0.024, OLD * 0.6, n=4)
-            g = s.frame(u, y + 0.14, d + 0.20).on(turn=turn, pitch=20)
-            dye(k, vec(0.300, 0.215, 0.130))
-            k.lathe(k.dark, g, [(0.0, -0.13), (0.070, -0.11), (0.104, 0.0), (0.104, 0.05)] + ([(0.080, 0.14), (0.0, 0.17)] if bare else []), 7)
-            if not bare:
-                dye(k, tone)
-                k.lathe(k.dark, g, kinds[kind], 8)
-            high = 0.20 if bare else (0.30, 0.40, 0.21)[kind]
-            shut(h, u, (0.20, 0.32, 0.24, 0.42)[0 if bare else kind + 1], y + 0.02, high, d + 0.20, vec(0.24, 0.17, 0.10) if bare else tone)
+            last, tone, way = hue, dyes[hue] * r.uniform(0.9, 1.15), 1 if r.random() < 0.5 else -1
+            made[0] += 1
+            k.pole(s.at(u, y - 0.16, d - 0.10), s.at(u, y + 0.10, d + 0.20), 0.030, OLD * 0.55, n=5)
+            g = s.frame(u, y + 0.10, d + 0.22).on(turn=turn, pitch=14)
+            # The head, of lime wood: a neck, a chin that goes out, a nose and a brow.
+            dye(k, vec(0.235, 0.165, 0.098))
+            loft(k, g, [(0.070, 0.075, 0.0, 0, 0), (0.066, 0.070, 0.09, 0, 0), (0.092, 0.115, 0.13, 0, 0.015), (0.120, 0.138, 0.25, 0, 0), (0.118, 0.135, 0.34, 0, 0), (0.070, 0.085, 0.43, 0, -0.01)], 8, True)
+            k.dark.face([g.at(-0.020, 0.205, 0.128), g.at(0.020, 0.205, 0.128), g.at(0.0, 0.200, 0.172)], g.z, [(0, 0)] * 3)
+            for e in (-1, 1):
+                k.dark.face([g.at(0.020 * e, 0.205, 0.128), g.at(0.0, 0.200, 0.172), g.at(0.004 * e, 0.292, 0.136)], g.way(e, 0, 0.5), [(0, 0)] * 3)
+            dye(k, tone)
+            if kind == 0:
+                loft(k, g, [(0.140, 0.156, 0.245, 0, 0), (0.146, 0.162, 0.310, 0, 0), (0.132, 0.146, 0.40, 0.010 * way, 0), (0.094, 0.104, 0.52, 0.045 * way, 0.01), (0.058, 0.060, 0.60, 0.115 * way, 0.03), (0.036, 0.036, 0.585, 0.190 * way, 0.05), (0.004, 0.004, 0.52, 0.235 * way, 0.06)], 8)
+                dye(k, tone * 0.62)
+                loft(k, g, [(0.146, 0.162, 0.235, 0, 0), (0.158, 0.174, 0.262, 0, 0), (0.152, 0.168, 0.312, 0, 0)], 8)
+            elif kind == 1:
+                tilt = g.on(0, 0.32, 0, roll=11 * way)
+                loft(k, tilt, [(0.124, 0.140, -0.035, 0, 0), (0.128, 0.144, 0.015, 0, 0), (0.255, 0.255, 0.030, 0.02, 0), (0.262, 0.262, 0.060, 0.02, 0), (0.190, 0.190, 0.105, 0.02, 0), (0.05, 0.05, 0.118, 0.02, 0)], 10, True)
+            elif kind == 2:
+                # A coif, that covers the ears and is tied under the chin.
+                loft(k, g.on(0, 0, -0.018), [(0.134, 0.130, 0.130, 0, 0), (0.140, 0.140, 0.25, 0, 0), (0.136, 0.150, 0.34, 0, 0.012), (0.080, 0.095, 0.440, 0, 0), (0.01, 0.01, 0.455, 0, 0)], 8)
+            elif kind == 3:
+                # The hood lies in a ring round the head, and its tail falls down beside the face.
+                loft(k, g, [(0.128, 0.144, 0.27, 0, 0), (0.200, 0.214, 0.300, 0, 0), (0.212, 0.226, 0.345, 0, 0), (0.170, 0.184, 0.392, 0, 0), (0.070, 0.080, 0.385, 0, 0)], 9, True)
+                dye(k, tone * 0.82)
+                tail = [(0.175 * way, 0.34, 0.075), (0.215 * way, 0.18, 0.110), (0.205 * way, -0.10, 0.100), (0.215 * way, -0.38, 0.085)]
+                for a, b in zip(tail, tail[1:]):
+                    k.pole(g.at(*a), g.at(*b), 0.034, plain(tone * 0.82), k.dark, 5, 0.9)
+            low, high, wide = (0.24, 0.34, 0.30) if kind == 0 else (0.29, 0.15, 0.48) if kind == 1 else (0.26, 0.17, 0.40) if kind == 3 else (0.20, 0.24, 0.27)
+            shut(h, u, wide if kind != 4 else 0.22, y + 0.10 + low, high, d + 0.24, tone if kind != 4 else vec(0.19, 0.135, 0.080))
+            shut(h, u, 0.20, y + 0.12, low, d + 0.23, vec(0.19, 0.135, 0.080))
     return True
 
 
@@ -141,7 +173,14 @@ def leg(k, h, clear, r, where):
         k.dark.face(q, sum(q) / 4 - s.at(u, top - 0.71 * big, out), [(0, 0)] * 4)
     for e in (-0.13, 0.13):
         k.pole(s.at(u, top - 0.02, out + e * big), line(0.12 / 1.54 + (out + e * big - d) / 1.54), 0.013, IRON / vec(0.0045, 0.0049, 0.0049) * 0.12, k.iron, 4, 1.0, ends=False)
-    h.flown = getattr(h, "flown", []) + [(u, top - 1.40 * big, top, out - 0.13 * big, out + 0.14 * big, vec(0.300, 0.205, 0.150)), (u, top - 1.60 * big, top - 1.38 * big, out - 0.10 * big, out + 0.42 * big, vec(0.300, 0.205, 0.150))]
+
+    def simple(m):
+        for way, tone in ((1, two[0]), (-1, two[1])):
+            m.dark.brush = plain(tone * 0.75)
+            for low, high, near, off in ((top - 1.46 * big, top, out - 0.13 * big, out + 0.14 * big), (top - 1.60 * big, top - 1.46 * big, out - 0.10 * big, out + 0.42 * big)):
+                m.dark.quad(*(s.at(u, y_, d_) + s.along * 0.01 * way for y_, d_ in ((low, near), (low, off), (high, off), (high, near))), normal=s.along * way)
+
+    h.own_far.append(simple)
     return True
 
 
@@ -158,7 +197,7 @@ def quilt(k, h, clear, r, where, n):
     down, wide = 9, 6
     phase = r.uniform(0, 6)
     at = lambda i, j: s.at(u + (0.03 + 0.085 * j / down) * sin(1.25 * i + phase + 0.35 * j), y - 0.03 + 0.14 * (0.18 + long * i / wide) / long - deep * j / down * (1 + 0.012 * sin(2.0 * i + phase)), d + 0.18 + long * i / wide)
-    scraps = (MADDER, WOAD * 1.25, WELD, UNDYED, WALNUT, WOAD * 0.75, UNDYED * 0.85, FADED, SOOT * 1.5, WELD * 0.7)
+    scraps = (MADDER * 0.85, WOAD * 0.85, vec(0.235, 0.165, 0.060), UNDYED, WALNUT * 1.3, WOAD * 0.55, UNDYED * 0.75, FADED * 0.9, SOOT * 1.6, vec(0.120, 0.125, 0.070), UNDYED * 0.9, WALNUT * 0.9)
     hues = np.zeros((wide, down), int)
     for i in range(wide):
         for j in range(down):
@@ -191,20 +230,23 @@ def unclaimed(k, h, clear, r):
     for p in h.parts:
         first = min(p.feet)
         y, d = p.feet[first] + 0.34, p.outs[first] + 0.16
-        count = int((p.wide - 0.5) / 0.60)
+        count = int((p.wide - 0.4) / 0.72)
         for i in range(count):
             u = p.a + p.wide * (i + 0.5) / count + r.uniform(-0.05, 0.05)
             top, old = float(r.choice([0.04, 0.10, 0.20, 0.27])), r.random()
             tone = (vec(0.115, 0.058, 0.030) * (1 - old) + vec(0.165, 0.150, 0.125) * old) * r.uniform(0.75, 1.2)
             drop, turn = 0.10 + 0.05 * r.random(), r.uniform(35, 65) * (1 if r.random() < 0.7 else -1)
-            pair = s.frame(u, y - drop - top - 0.075, d).on(turn=turn)
+            # A little larger than life, or nobody would see from the street what they are.
+            big = 1.38
+            pair = s.frame(u, y - drop - (top + 0.075) * big, d + 0.03).on(turn=turn)
             dye(k, IRON)
             k.pole(s.at(u, y, d - 0.10), s.at(u, y + 0.015, d + 0.02), 0.012, plain(IRON), k.dark, 3, 1.0)
             for way in (-1, 1):
-                g = pair.on(way * 0.055, -0.03 * (way > 0), 0.015 * way, turn=r.uniform(-8, 8), pitch=r.uniform(8, 24))
+                g = pair.on(way * 0.074, -0.04 * (way > 0), 0.02 * way, turn=r.uniform(-8, 8), pitch=r.uniform(8, 24))
+                g.x, g.y, g.z = g.x * big, g.y * big, g.z * big
                 trades.shoe(k, g, top, tone)
                 k.pole(g.at(0, 0.07 + top, -0.045), s.at(u, y + 0.01, d), 0.006, HEMP * 0.8, k.rope_batch, 3, 1.0, ends=False)
-            shut(h, u, 0.24, y - drop - top - 0.10, top + 0.12, d + 0.04, tone)
+            shut(h, u, 0.32, y - drop - (top + 0.09) * big, (top + 0.09) * big, d + 0.04, tone)
     return True
 
 
@@ -243,7 +285,7 @@ def patched(k, h, clear, r, more=1.0):
     """A house that a mender has seen to herself: where the plaster has fallen she has sewn squares of old cloth to the laths, with a thread as
     thick as a finger."""
     s = h.side
-    dyes = (UNDYED * 1.05, WOAD * 1.05, WALNUT * 1.2, FADED * 1.15, vec(0.210, 0.200, 0.180), WELD * 0.85)
+    dyes = (UNDYED * 0.95, vec(0.105, 0.120, 0.135), WALNUT * 1.2, FADED, vec(0.200, 0.190, 0.170), vec(0.195, 0.150, 0.075))
     made, last = [], -1
 
     def patch(u, y, wide, high, d, lean, hue):
@@ -256,15 +298,15 @@ def patched(k, h, clear, r, more=1.0):
                 cloth(k, dyes[hue] * r.uniform(0.94, 1.06))
                 k.cloth.face(q, s.out, [(wide * x, -high * z) for x, z in ((a, b), (a1, b), (a1, b1), (a, b1))], probes=[p + s.out * 0.25 for p in q])
         thread = vec(0.055, 0.045, 0.036) if dyes[hue].sum() > 0.5 else vec(0.42, 0.37, 0.27)
-        for along, n in ((True, round(wide / 0.20)), (False, round(high / 0.20))):
+        for along, n in ((True, round(wide / 0.165)), (False, round(high / 0.165))):
             for i in range(n):
-                t = (i + 0.5) / n + r.uniform(-0.02, 0.02)
+                t = (i + 0.5) / n + r.uniform(-0.035, 0.035)
                 for e in (0.0, 1.0):
                     x, z = (t, e) if along else (e, t)
-                    c, tilt = g.on(wide * (x - 0.5), high * (z - 0.5), 0.022), r.uniform(-14, 14) + (90 if along else 0)
+                    c, tilt = g.on(wide * (x - 0.5), high * (z - 0.5), 0.022), r.uniform(8, 38) + (90 if along else 0)
                     c = c.on(roll=tilt)
                     dye(k, thread * r.uniform(0.85, 1.1))
-                    q = [c.at(v, w, 0.0) for v, w in ((-0.085, -0.016), (0.085, -0.016), (0.085, 0.016), (-0.085, 0.016))]
+                    q = [c.at(v, w, 0.0) for v, w in ((-0.075, -0.011), (0.075, -0.011), (0.075, 0.011), (-0.075, 0.011))]
                     k.dark.face(q, s.out, [(0, 0)] * 4, probes=[p + s.out * 0.25 for p in q])
         shut(h, u, wide, y - high / 2, high, d + 0.03, dyes[hue] * 0.95)
 
@@ -272,9 +314,9 @@ def patched(k, h, clear, r, more=1.0):
         for n, out in p.outs.items():
             foot, head = p.feet[n] + 0.36, (p.feet[n + 1] if n + 1 in p.feet else h.eave - 0.2) - 0.12
             holes = [(c - w / 2 - 0.16, c + w / 2 + 0.16, f - 0.16, f + t + 0.16) for c, f, w, t, *_ in h.panes if p.a < c < p.b and foot - 0.5 < f < head]
-            want = max(2, round(p.wide / 3.0 * more))
-            for _ in range(90):
-                wide, high, lean = r.uniform(0.75, 1.5), r.uniform(0.65, 1.35), r.uniform(-7, 7)
+            want = max(3, round(p.wide / 1.9 * more))
+            for _ in range(160):
+                wide, high, lean = r.uniform(0.50, 1.45), r.uniform(0.45, 1.30), r.uniform(-7, 7)
                 u, y = r.uniform(p.a + 0.2 + wide / 2, p.b - 0.2 - wide / 2), r.uniform(foot, head)
                 box = (u - wide / 2 - 0.08, u + wide / 2 + 0.08, y - high / 2 - 0.08, y + high / 2 + 0.08)
                 hit = any(box[0] < b and a < box[1] and box[2] < t and f < box[3] for a, b, f, t in holes)
@@ -287,10 +329,10 @@ def patched(k, h, clear, r, more=1.0):
         if p.roof[0] == "gable":
             # And one that is seen from far down the street.
             _, front, peak, *_ = p.roof
-            size = min(1.15, (peak - h.eave) * 0.42)
+            size = min(1.05, (peak - h.eave) * 0.36)
             if size > 0.6:
                 hue = (last + 2) % len(dyes)
-                patch(p.mid + 0.18 * p.wide / 2, h.eave + 0.34 + size / 2, size * 1.1, size, front + 0.10, 5.0, hue)
+                patch(p.mid + 0.46 + size * 0.5, h.eave + 0.30 + size / 2, size * 0.95, size, front + 0.10, 5.0, hue)
                 last = hue
     return True
 
@@ -307,7 +349,8 @@ def walking(k, h, clear, r, where, count=7):
     k.pole(s.at(ends[0], y, d), s.at(ends[1], y + 0.05, d), 0.030, OLD * 0.55, n=5)
     for e in (ends[0] + 0.12, u, ends[1] - 0.12):
         k.pole(s.at(e, y - 0.14, d - 0.66), s.at(e, y + 0.01, d + 0.08), 0.034, OLD * 0.5, n=5)
-    pairs = ((MADDER, MADDER), (UNDYED, UNDYED), (WOAD * 1.1, WELD), (SOOT * 1.4, SOOT * 1.4), (WELD, WELD), (MADDER, UNDYED), (WALNUT, WALNUT), (WOAD, WOAD), (UNDYED * 0.9, SOOT * 1.4))
+    weld = vec(0.245, 0.170, 0.055)
+    pairs = ((MADDER * 0.9,) * 2, (UNDYED * 0.85,) * 2, (WOAD * 0.75, weld), (SOOT * 1.4,) * 2, (weld,) * 2, (MADDER * 0.9, UNDYED * 0.85), (WALNUT,) * 2, (WOAD * 0.75,) * 2, (UNDYED * 0.8, SOOT * 1.4))
     for i in range(count):
         c, step = u + (i - (count - 1) / 2) * apart, r.uniform(17, 30)
         for way, tone in zip((-1, 1), pairs[i % len(pairs)]):
@@ -352,10 +395,11 @@ def finds(k, h, clear, r, where):
     for i in range(count):
         u = p.mid - half + 2 * half * (i + 0.5) / count
         long = room * r.uniform(0.55, 0.98) - 0.10
-        k.pole(s.at(u, y, d), s.at(u, y - long, d), 0.0065, HEMP * 0.9, k.rope_batch, 3, 1.0, ends=False)
+        k.pole(s.at(u, y, d), s.at(u, y - long, d), 0.0085, HEMP * 1.1, k.rope_batch, 3, 1.0, ends=False)
         v, n = 0.14, i
         while v < long + 0.02:
             what, g = int(r.integers(5)), s.frame(u, y - v, d).on(turn=r.uniform(-50, 50), roll=r.uniform(-15, 15))
+            g.x, g.y = g.x * 1.25, g.y * 1.25
             if what == 0:
                 # A shell, white and as broad as a hand.
                 dye(k, vec(0.430, 0.400, 0.350) * r.uniform(0.85, 1.05))
@@ -382,9 +426,10 @@ def finds(k, h, clear, r, where):
             v += r.uniform(0.15, 0.23)
         shut(h, u, 0.07, y - long, long, d, vec(0.200, 0.175, 0.145))
     # The beam, and the cup of tin on a string so short that no broom gets it down.
-    root, tip = s.at(p.mid, h.eave + 0.95, p.front - 0.05), s.at(p.mid, h.eave + 1.25, p.front + 1.55)
+    peak = p.roof[2] if p.roof[0] == "gable" else h.eave + 2.2
+    root, tip = s.at(p.mid, peak - 0.95, p.front - 0.05), s.at(p.mid, peak - 0.72, p.front + 1.55)
     k.beam(root, tip, 0.12, 0.13, OLD * 0.42, chip=0)
-    g = s.frame(p.mid, h.eave + 0.72, p.front + 1.46).on(roll=24)
+    g = s.frame(p.mid, peak - 1.30, p.front + 1.46).on(roll=24)
     k.rope([tip - s.out * 0.09, g.at(0.09, 0.10, 0)], 0.008, base=HEMP, n=3)
     dye(k, vec(0.330, 0.335, 0.340))
     k.lathe(k.dark, g, [(0.0, 0.0), (0.066, 0.0), (0.080, 0.16), (0.070, 0.16), (0.058, 0.02)], 9)
@@ -417,7 +462,7 @@ def cheeses(k, wood, h, p, y, n, out, r):
         k.plain(k.oak, f, (a, b), (low - 0.06, high + 0.05), (0.09, deep), tone, skip="b")
     rows = 3
     step = (high - low) / rows
-    tones = (vec(0.420, 0.300, 0.105), vec(0.360, 0.215, 0.080), vec(0.430, 0.390, 0.285), vec(0.300, 0.150, 0.060))
+    tones = (vec(0.270, 0.180, 0.066), vec(0.215, 0.120, 0.046), vec(0.290, 0.240, 0.150), vec(0.150, 0.062, 0.034))
     for j in range(rows + 1):
         k.plain(k.oak, f, (c - half, c + half), (low + step * j - 0.045, low + step * j), (0.09, deep), tone * 1.1, skip="blr", grain=0)
     for j in range(rows):
@@ -446,7 +491,7 @@ def cheeses(k, wood, h, p, y, n, out, r):
         k.plain(k.oak, f, (u - 0.022, u + 0.022), (low - 0.05, high + 0.04), (deep, deep + 0.025), tone * 1.25, skip="b")
     wood.slope(face.at(c - half - 0.18, high + 0.03, deep + 0.22), face.at(c + half + 0.18, high + 0.03, deep + 0.22), face.at(c + half + 0.18, high + 0.33, 0.06), face.at(c - half - 0.18, high + 0.33, 0.06), sag=0.01, step=2.0, rolls=h.street.rolls, base=p.tiles * 0.95, seed=int(r.integers(90)), verge="lr")
     for j in range(rows):
-        shut(h, c, 2 * half, low + step * j + 0.05, step * 0.74, out + deep, vec(0.225, 0.155, 0.070))
+        shut(h, c, 2 * half, low + step * j + 0.05, step * 0.70, out + deep, vec(0.150, 0.098, 0.046))
     shut(h, c, 2 * half + 0.3, high + 0.02, 0.24, out + deep + 0.16, vec(0.150, 0.070, 0.045))
     return holes + [(c - half - 0.1, c + half + 0.1, low, high)]
 
@@ -479,7 +524,7 @@ def barred(k, h, clear, r, where):
     if u is None:
         return False
     fees(k, h, u, wide, high, at(u), r)
-    shut(h, u, wide, at(u) + 0.98, high, 0.05, vec(0.115, 0.080, 0.050))
+    shut(h, u, wide, at(u) + 0.98, high, 0.05, vec(0.048, 0.034, 0.024))
     return True
 
 
@@ -524,35 +569,44 @@ def fees(k, h, u, wide, high, ground, r):
 
 
 def pipes(k, h, clear, r, where):
-    """Reeds, cut to length and bound in a row before the gable, by an old soldier who has a whistle up his sleeve. When the wind stands on the wall
-    from the north the whole house hums, and he says that it never slept on a watch."""
+    """Reeds, cut to length, stand in the gable of an old militiaman who has a whistle up his sleeve: the longest beside the hatch and the shortest at the eaves, so
+    that his whole house is one instrument. When the wind stands on the wall from the north it hums, and he says that no watch of his ever slept."""
     s = h.side
     p = min(h.parts, key=lambda q: abs(q.mid - where * h.wide))
-    count, apart = 13, 0.150
-    top, rise = h.eave + 0.14, p.roof[2] - h.eave if p.roof[0] == "gable" else 1.0
-    long = lambda i: 0.52 + min(1.55, rise * 0.62) * (1 - i / (count - 1)) ** 1.15
-    d = p.front + 0.20
-    start = p.mid - (count - 1) * apart / 2
-    line = top + long(0)
-    if top - 0.6 < clear:
+    if p.roof[0] != "gable":
         return False
-    for i in range(count):
-        u, tone = start + i * apart, STRAW * r.uniform(0.78, 1.15)
-        # They stand on one line of openings, and it is their feet that end higher and higher up.
-        low = line - long(i) - (0.36 if i < 4 else 0.0)
-        k.pole(s.at(u, low, d), s.at(u, line, d), 0.062, plain(tone), k.dark, 7, 1.0)
-        dye(k, SOOT * 0.35)
-        ring = [s.at(u + 0.046 * cos(t), line + 0.004, d + 0.046 * sin(t)) for t in np.linspace(0, 2 * pi, 7)[:-1]]
-        k.dark.face(ring, UP, [(0, 0)] * 6)
-        # The mouth that sounds.
-        k.dark.face([s.at(u - 0.030, line - 0.18, d + 0.064), s.at(u + 0.030, line - 0.18, d + 0.064), s.at(u + 0.022, line - 0.09, d + 0.064), s.at(u - 0.022, line - 0.09, d + 0.064)], s.out, [(0, 0)] * 4)
-    for v in (line - 0.27, line - 0.45):
-        for off in (0.0, 0.080):
-            k.beam(s.at(start - 0.14, v, d + off), s.at(start + (count - 1) * apart + 0.14, v, d + off), 0.050, 0.030, OLD * 0.42, chip=0)
-    for e in (start - 0.02, start + (count - 1) * apart + 0.02):
-        k.pole(s.at(e, line - 0.36, d - 0.30), s.at(e, line - 0.36, d), 0.030, OLD * 0.45, n=4)
-    for i in range(0, count, 3):
-        shut(h, start + (i + 1) * apart if i + 2 < count else start + i * apart, apart * (3 if i + 2 < count else 1) - 0.03, line - long(i + 1 if i + 2 < count else i), long(i + 1 if i + 2 < count else i), d + 0.05, STRAW * 0.85)
+    peak, slope = p.roof[2:4]
+    pane = max((w / 2 + abs(c - p.mid) for c, f, w, *_ in h.panes if p.a < c < p.b and f > h.eave - 0.3), default=0.30)
+    apart, foot, d = 0.152, h.eave + 0.27, p.front + 0.19
+    for way in (-1, 1):
+        made = []
+        for i in range(14):
+            u = p.mid + way * (pane + 0.24 + i * apart)
+            long = peak - slope * (abs(u - p.mid) + 0.07) - 0.36 - foot
+            if long < 0.42:
+                break
+            tone = STRAW * r.uniform(0.62, 1.0)
+            k.pole(s.at(u, foot, d), s.at(u, foot + long, d), 0.064, plain(tone), k.dark, 7, 1.0, ends=False)
+            for e in range(1, int(long / 0.55) + 1):
+                # The knots of the reed.
+                k.pole(s.at(u, foot + 0.55 * e - 0.02 * (i % 3), d), s.at(u, foot + 0.55 * e - 0.02 * (i % 3) + 0.025, d), 0.071, plain(tone * 0.62), k.dark, 7, 1.0, ends=False)
+            dye(k, SOOT * 0.35)
+            k.dark.face([s.at(u + 0.060 * cos(t), foot + long - 0.004, d + 0.060 * sin(t)) for t in np.linspace(0, 2 * pi, 8)[:-1]], UP, [(0, 0)] * 7)
+            # The mouth that sounds.
+            k.dark.face([s.at(u + a, foot + b, d + 0.066) for a, b in ((-0.030, 0.26), (0.030, 0.26), (0.020, 0.36), (-0.020, 0.36))], s.out, [(0, 0)] * 4)
+            made.append((u, long, tone))
+        if len(made) < 4:
+            return False
+        a, b = sorted((made[0][0] - way * 0.10, made[-1][0] + way * 0.10))
+        k.beam(s.at(a, foot - 0.05, d), s.at(b, foot - 0.05, d), 0.20, 0.10, OLD * 0.45, chip=0)
+        k.beam(s.at(a, foot + 0.17, d + 0.075), s.at(b, foot + 0.17, d + 0.075), 0.035, 0.055, OLD * 0.40, chip=0)
+        # And one that goes up with them.
+        far_ = [made[0], made[-1]]
+        ends = [s.at(q[0] - way * 0.09 * (1 if q is far_[0] else -1), foot + q[1] - 0.24, d + 0.075) for q in far_]
+        k.beam(*ends, 0.035, 0.050, OLD * 0.40, chip=0)
+        for i in range(0, len(made), 2):
+            group = made[i:i + 2]
+            shut(h, sum(q[0] for q in group) / len(group), apart * len(group) - 0.02, foot, sum(q[1] for q in group) / len(group), d + 0.06, group[0][2] * 0.55)
     return True
 
 

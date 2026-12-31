@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 36] = [
+const RULES: [Rules; 40] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -655,6 +655,74 @@ const RULES: [Rules; 36] = [
         least: 4_000,
         most: [6_000, 400],
     },
+    // The way that goes round from Fabric Way to the Bellstand, in two files.
+    Rules {
+        file: "north_east_arc",
+        walls: 4.0,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [9, 7],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 95,
+        joists: 28,
+        near: 20,
+        tiles: 2_400,
+        least: 28_000,
+        most: [36_000, 2_600],
+    },
+    // And the upper end of it.
+    Rules {
+        file: "north_arc_upper",
+        walls: 4.0,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [7, 8],
+        broad: 5,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 190,
+        joists: 44,
+        near: 12,
+        tiles: 3_000,
+        least: 36_000,
+        most: [44_000, 3_200],
+    },
+    // Along the ring street the houses stand one by one, and the wall of the city is on the other side.
+    Rules {
+        file: "north_inner_wall",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.5,
+        houses: [16, 6],
+        broad: 6,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 120,
+        joists: 34,
+        near: 0,
+        tiles: 5_000,
+        least: 37_000,
+        most: [46_000, 3_000],
+    },
+    // The same in the north.
+    Rules {
+        file: "east_inner_wall",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.5,
+        houses: [10, 17],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 140,
+        joists: 40,
+        near: 0,
+        tiles: 5_000,
+        least: 40_000,
+        most: [50_000, 3_200],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
@@ -662,7 +730,7 @@ const RULES: [Rules; 36] = [
 const BETWEEN: [&str; 4] = ["omb_f0137", "omb_f0361", "omb_f0362", "omb_f0363"];
 
 /// These stand across the ring street from the places by the wall of the city, with a front on two walls.
-const ACROSS: [&str; 12] = [
+const ACROSS: [&str; 13] = [
     "omb_f0246",
     "omb_i0007",
     "omb_i0015",
@@ -673,6 +741,7 @@ const ACROSS: [&str; 12] = [
     "omb_i0261",
     "omb_i0263",
     "omb_i0358",
+    "omb_i0404",
     "omb_i0520",
     "omb_i0566",
 ];
@@ -1917,6 +1986,10 @@ fn a_street_can_be_left_out() {
         "across_loads",
         "across_sacks",
         "across_bark",
+        "north_east_arc",
+        "north_arc_upper",
+        "north_inner_wall",
+        "east_inner_wall",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1976,8 +2049,10 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0034",
         "omb_f0065",
         "omb_f0070",
+        "omb_f0127",
         "omb_f0128",
         "omb_f0167",
+        "omb_f0257",
         "omb_f0291",
         "omb_f0292",
         "omb_f0293",
@@ -1993,6 +2068,18 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0432",
         "omb_f0439",
         "omb_f0451",
+        "omb_i0084",
+        "omb_i0126",
+        "omb_i0166",
+        "omb_i0234",
+        "omb_i0266",
+        "omb_i0271",
+        "omb_i0313",
+        "omb_i0421",
+        "omb_i0428",
+        "omb_i0437",
+        "omb_i0458",
+        "omb_i0469",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -3107,6 +3194,10 @@ fn a_front_has_the_colour_of_its_house() {
         "across_river_gates",
         "across_loads",
         "across_sacks",
+        "north_east_arc",
+        "north_arc_upper",
+        "north_inner_wall",
+        "east_inner_wall",
     ];
     // The dust of the bark has dyed the front across from the mill.
     assert!(off_colour(&plan, "across_bark") > 0.2);
