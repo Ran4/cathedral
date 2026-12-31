@@ -220,7 +220,7 @@ en front skulle hänga i huvudhöjd.
 | `eelback` | 6 457 | 354 |
 | `cut_south_mid` | 10 869 | 469 |
 | `river_ward_cross` | 18 083 | 1 028 |
-| `cut_south_west` | 31 888 | 1 408 |
+| `cut_south_west` | 31 888 | 1 248 |
 | `west_cut_link` | 20 372 | 1 158 |
 
 **Räknat ur spelets former i molnet:** 4 069 meshar (bygge 56: 3 934). Med de enkla formerna ritas 2 836 532 trianglar från Wickmarket (56: 2 841 348) och
