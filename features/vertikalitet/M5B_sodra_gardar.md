@@ -223,8 +223,8 @@ en front skulle hänga i huvudhöjd.
 | `cut_south_west` | 31 888 | 1 248 |
 | `west_cut_link` | 20 372 | 1 158 |
 
-**Räknat ur spelets former i molnet:** 4 069 meshar (bygge 56: 3 934). Med de enkla formerna ritas 2 836 532 trianglar från Wickmarket (56: 2 841 348) och
-1 980 738 från The Cut (56: 1 988 918), alltså inga fler än förut från de två mätplatserna. Tretton fönster till lyser på kvällen fast ingen bor i huset.
+**Räknat ur spelets former i molnet:** 4 070 meshar (bygge 56: 3 934). Med de enkla formerna ritas 2 839 164 trianglar från Wickmarket (56: 2 841 348) och
+1 984 698 från The Cut (56: 1 988 918), alltså inga fler än förut från de två mätplatserna. Tretton fönster till lyser på kvällen fast ingen bor i huset.
 Taken i `roofs.tsv` är omräknade med `scripts/roofs/plan.py`: 46 hus har fått en front, och 34 grannar har fått tegel från en annan bränning.
 
 ## Hur mycket det gås på de södra bakgatorna
