@@ -38,6 +38,18 @@ pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f
     let large = h > 1.7;
     let near = h > 1.3 && foot.y < 12.;
     let kind = seed % 6;
+    if m.is_coarse() {
+        distant_figure(m, f);
+        if large {
+            let middle = vec2(foot.x + f.sway(1.78) * k, foot.y + 1.77 * k);
+            let disc = ring(middle, 0.24 * k, 6);
+            for i in 1..5 {
+                m.flat(w, [disc[0], disc[i], disc[i + 1]], d - 0.05 * k);
+            }
+        }
+        m.single = false;
+        return;
+    }
     if near {
         robe(m, f, seed);
         head(m, f, seed);
@@ -208,6 +220,25 @@ fn block_figure(m: &mut Carving, f: &Figure, seed: usize) {
         let crown = [[0.1, 1.81, 0.117, 0.], [0.122, 1.95, 0.14, 0.12]];
         loft(m, &crown.map(rim), false);
     }
+}
+
+/// From two hundred metres away a figure is a dozen dots high: a robe, as wide at the elbows as
+/// the arms are, and a head.
+fn distant_figure(m: &mut Carving, f: &Figure) {
+    let rim = |[wide, y, deep]: [f32; 3]| -> Vec<Vec3> {
+        [-1., -0.5, 0.5, 1.]
+            .map(|x: f32| f.at(x * wide, y, if x.abs() < 0.9 { deep } else { -0.3 * deep }))
+            .to_vec()
+    };
+    let robe = [
+        [0.28, 0.03, 0.22],
+        [0.26, 1.1, 0.2],
+        [0.24, 1.4, 0.15],
+        [0.06, 1.56, 0.06],
+    ];
+    loft(m, &robe.map(rim), false);
+    let head = [[0.06, 1.56, 0.07], [0.105, 1.78, 0.12], [0.05, 1.93, 0.06]];
+    loft(m, &head.map(rim), false);
 }
 
 /// Half the width of a clothed body at this height, half its depth and how deep the folds are.

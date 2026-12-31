@@ -70,6 +70,56 @@ fn sound(name: &str, mesh: &crate::city::MeshData) {
     }
 }
 
+/// From where it is seen so, the church that is cut for far away looks as the other does: what one
+/// meets first is as far off, but for what is smaller than a pixel.
+#[test]
+fn cut_for_far_away_it_is_the_same_church_in_half_as_many_corners() {
+    let (near, far) = (carved(), carved_for_afar());
+    let count = |works: &Works| {
+        let batches = [&works.stone, &works.fine, &works.thin];
+        batches
+            .map(|batch| batch.mesh.triangles())
+            .iter()
+            .sum::<u32>()
+    };
+    let (fine, coarse) = (count(&near), count(&far));
+    assert!(coarse * 2 < fine, "{coarse} of {fine}");
+    for ((name, near), (_, far)) in batches(&near).into_iter().zip(batches(&far)) {
+        sound(name, far);
+        if near.positions.is_empty() {
+            continue;
+        }
+        let ends = |mesh: &crate::city::MeshData| {
+            let mut places = mesh.positions.iter().map(|p| Vec3::from_array(*p));
+            let first = places.next().unwrap();
+            places.fold([first; 2], |[low, high], p| [low.min(p), high.max(p)])
+        };
+        for (near, far) in ends(near).into_iter().zip(ends(far)) {
+            assert!(near.distance(far) < 0.35, "{name}: {near} and {far}");
+        }
+    }
+    let mut same = 0;
+    let mut met = 0;
+    for from in 0..12 {
+        let (sin, cos) = (std::f32::consts::TAU * from as f32 / 12.).sin_cos();
+        let eye = vec3(sin * CHANGE_M, 5. + 12. * (from % 4) as f32, cos * CHANGE_M);
+        let across = vec3(cos, 0., -sin);
+        for i in 0..14 {
+            let wide = 6.3 * i as f32 - 41.;
+            let aim = across * wide + Vec3::Y * (6. + (i * 5 % 14) as f32 * 3.7);
+            let [near, far] = [&near, &far].map(|works| look(works, eye, aim));
+            met += usize::from(near.is_some());
+            same += usize::from(match (near, far) {
+                (Some((_, near)), Some((_, far))) => (near - far).abs() < 0.3,
+                (None, None) => true,
+                _ => false,
+            });
+        }
+    }
+    assert!(met > 100, "{met}");
+    assert!(same >= 164, "only {same} of 168");
+}
+
 /// The orders of the main door are narrower than the saints in them. What does not fit has to
 /// end in the wall beside the outermost, not come out through its face.
 #[test]

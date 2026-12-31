@@ -13,8 +13,9 @@
 //!
 //! The walls of the houses are left as they are: they are large faces already, and a gap in them
 //! would be seen. Only the rails of the terraces, of the same kind, are rods and boards. The
-//! Lanthorn is left too, which one looks at from everywhere, and what glows, for that is small and
-//! seen at night from far away. A shutter that opens for an arrest is seen to do so only near by.
+//! Lanthorn is left too, which one looks at from everywhere: it is cut a second time for far away,
+//! with the same tools (`cathedral`). So is what glows, for that is small and seen at night from
+//! far away. A shutter that opens for an arrest is seen to do so only near by.
 
 #[cfg(test)]
 mod dump;
@@ -57,8 +58,9 @@ const LEAST: usize = 400;
 const WORTH: f32 = 0.7;
 const GROUND_WORTH: f32 = 0.85;
 /// Things with these in their names are left as they are: one looks at the church from everywhere,
-/// and panes light up when it gets dark.
+/// and panes light up when it gets dark. The poles round its north tower are poles like any others.
 const KEPT: [&str; 5] = ["Lanthorn", "Lantern", "lantern", "window", "glass"];
+const NOT_KEPT: &str = "Lanthorn scaffold";
 /// The dots go by the place of a thing and not by its middle. If that is further than this from
 /// where it would have to be, the shapes change places at once and go by the middle. But what fades
 /// out later on does so by the same dots, so there the change goes by the place as well, however far
@@ -83,6 +85,8 @@ enum Fine {
     /// With 2: the ground, and the houses but for what the rule for all things makes of them. That
     /// is what came after the rest, so that each can be measured in the same program.
     GroundAndHouses,
+    /// With 3: the stone of the Lanthorn and the poles round its north tower.
+    Church,
 }
 
 impl Fine {
@@ -90,6 +94,7 @@ impl Fine {
         match asked {
             None => Self::Nothing,
             Some("2") => Self::GroundAndHouses,
+            Some("3") => Self::Church,
             Some(_) => Self::Everything,
         }
     }
@@ -106,6 +111,12 @@ impl Fine {
 #[allow(dead_code)] // The Wickmarket is about to ask for it.
 pub(super) fn near_and_far(change: f32, gone: f32) -> [Option<VisibilityRange>; 2] {
     ranges(change, gone, Fine::asked() == Fine::Everything)
+}
+
+/// The same for the stone of the Lanthorn, which can be measured by itself.
+pub(super) fn of_the_church(change: f32) -> [Option<VisibilityRange>; 2] {
+    let fine = matches!(Fine::asked(), Fine::Everything | Fine::Church);
+    ranges(change, f32::INFINITY, fine)
 }
 
 fn ranges(change: f32, gone: f32, fine: bool) -> [Option<VisibilityRange>; 2] {
@@ -182,7 +193,12 @@ impl Afar {
         };
         let few = |count: &usize| *count as f32 <= most;
         let form = Self::form(from, source.cut).filter(|form| few(&form.triangles.len()));
-        let Some(Form { corners, triangles }) = form else {
+        let Some(Form {
+            corners,
+            moved,
+            triangles,
+        }) = form
+        else {
             let given = source.given.is_some().then(|| self::triangles(from));
             return Some(Self {
                 triangles: given.filter(few)?,
@@ -194,7 +210,15 @@ impl Afar {
             // A corner looks like one of the mesh, and may stand where another does.
             let place = usize::from(attribute.id == Mesh::ATTRIBUTE_POSITION.id);
             let corners = corners.iter().map(|corner| corner[place] as usize);
-            simple.insert_attribute(*attribute, picked(values, corners)?);
+            let mut picked = picked(values, corners)?;
+            if place == 1
+                && let VertexAttributeValues::Float32x3(places) = &mut picked
+            {
+                for &(corner, at) in &moved {
+                    places[corner as usize] = at.to_array();
+                }
+            }
+            simple.insert_attribute(*attribute, picked);
         }
         let told = triangles.iter().flatten();
         // The same width as before, for the renderer keeps the two apart.
@@ -330,7 +354,7 @@ struct Built {
 
 impl BuiltItem<'_, '_> {
     /// How it is to be made simpler. None if it is one of those that stay as they are.
-    fn cut(&self, materials: &Assets<StandardMaterial>) -> Option<Cut> {
+    fn cut(&self, materials: &Assets<StandardMaterial>, fine: Fine) -> Option<Cut> {
         let rail = self.name.starts_with("Terrace rail");
         match self.left {
             Some(LeftPlain::Ground) => return Some(Cut::Ground),
@@ -339,7 +363,8 @@ impl BuiltItem<'_, '_> {
             None if self.walls.is_some() => return rail.then_some(Cut::Things),
             None => {}
         }
-        let kept = KEPT.iter().any(|kept| self.name.contains(kept));
+        let kept = KEPT.iter().any(|kept| self.name.contains(kept))
+            && (fine == Fine::Church || !self.name.starts_with(NOT_KEPT));
         let plain = is_plain(materials.get(&self.plain?.0)?);
         (plain && !kept).then_some(Cut::Things)
     }
@@ -364,7 +389,7 @@ fn stand_in(
     let all = &*meshes;
     let mut things = Vec::new();
     for own in &built {
-        if let Some(cut) = own.cut(&materials)
+        if let Some(cut) = own.cut(&materials, fine)
             && (cut, fine) != (Cut::Ground, Fine::GroundAndHouses)
             && let Some(shape) = all.get(&own.mesh.0).filter(|mesh| triangles(mesh) >= LEAST)
             && let Some(bounds) = shape.compute_aabb()

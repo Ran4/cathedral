@@ -25,6 +25,14 @@ struct Drawing {
     /// Where each outline ends among the points. The stone lies to the left of them all.
     outlines: Vec<usize>,
     faces: Vec<usize>,
+    far: Face,
+}
+
+/// Its flat face in fewer corners, for far away. The largest is drawn within 6 cm.
+#[derive(Deserialize)]
+struct Face {
+    points: Vec<[f32; 2]>,
+    faces: Vec<usize>,
 }
 
 fn drawing() -> &'static Drawing {
@@ -60,18 +68,22 @@ pub(super) fn pane(w: &Wall, at: Vec2, radius: f32, d: f32) -> Transform {
 }
 
 /// The stone, from `d[0]` at the glass to its flat face at `d[1]`. If they are the same it is
-/// the face alone.
+/// the face alone, and so it is from far away.
 pub(super) fn wheel(m: &mut Carving, w: &Wall, at: Vec2, radius: f32, d: Span) {
     let drawing = drawing();
-    let points: Vec<Vec2> = drawing
-        .points
+    let (points, faces) = if m.is_coarse() {
+        (&drawing.far.points, &drawing.far.faces)
+    } else {
+        (&drawing.points, &drawing.faces)
+    };
+    let points: Vec<Vec2> = points
         .iter()
         .map(|p| at + Vec2::from_array(*p) * radius)
         .collect();
-    for face in drawing.faces.chunks_exact(3) {
+    for face in faces.chunks_exact(3) {
         m.flat(w, [points[face[0]], points[face[1]], points[face[2]]], d[1]);
     }
-    if d[0] == d[1] {
+    if d[0] == d[1] || m.is_coarse() {
         return;
     }
     let mut start = 0;

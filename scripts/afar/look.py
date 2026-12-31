@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Draws what the game would: python look.py OUT.png FOLDER VIEW [--fine] [--zoom X0,Y0,X1,Y1] [--hour 12.6] [--size 1920]
+               [--only WORD]
 
 Every material has the colour that its picture has on average, and there is no haze: what is wrong far away is seen
 better here than in the game. --fine draws the form of close by everywhere. Four samples in each point."""
@@ -170,9 +171,12 @@ def main():
     ask.add_argument("--zoom", default="0,0,1,1")
     ask.add_argument("--hour", type=float, default=12.6)
     ask.add_argument("--size", type=int, default=1920)
+    ask.add_argument("--only", default="", help="nothing but the things with this in their names")
     ask = ask.parse_args()
     city = City(ask.folder)
-    picture, _ = draw(city, view(city, ask.view), ask.size, ask.hour, ask.fine, tuple(map(float, ask.zoom.split(","))))
+    eye = view(city, ask.view)
+    city.hidden |= [ask.only not in name for name in city.names]
+    picture, _ = draw(city, eye, ask.size, ask.hour, ask.fine, tuple(map(float, ask.zoom.split(","))))
     Image.fromarray(shown_as(picture)).save(ask.out)
 
 

@@ -2,7 +2,9 @@
 //!
 //! A mesh here is many things side by side, boards, stones and candles. Each of them is made
 //! simpler by itself, along its own axes, so that a board that leans is still a board. Corners
-//! that stand close together become one of them, which stays where it is. Then the faces that are
+//! that stand close together become one of them, which stays where it is. A stone that lies in a
+//! wall and stands out by a finger's breadth is no more than its face, as wide as the stone. Then
+//! the faces that are
 //! too narrow to be seen are left out, unless many of them side by side make up something that is
 //! not. What is broad both ways, a wall or a roof, keeps every corner, for its neighbours go on
 //! where it ends and a gap would be seen.
@@ -16,6 +18,8 @@ use bevy::{
 const GRAIN_M: f32 = 0.25;
 /// What is wider than this in two directions is not touched.
 const BROAD_M: f32 = 3.0;
+/// What stands out by less than this from what is behind it, and has no back, has no sides either.
+const FLAT_M: f32 = 0.06;
 /// A face narrower than this is left out. From 120 m away it is two thirds of a pixel on a screen
 /// of 1080 lines.
 const LEAST_M: f32 = 0.10;
@@ -33,6 +37,8 @@ const BESIDE: usize = 15;
 pub(super) struct Form {
     /// For each corner the one of the mesh that it looks like, and the one where it stands.
     pub(super) corners: Vec<[u32; 2]>,
+    /// Those of the corners that stand where none of the mesh does, and where that is.
+    pub(super) moved: Vec<(u32, Vec3)>,
     pub(super) triangles: Vec<[u32; 3]>,
 }
 
@@ -125,11 +131,12 @@ impl Bounds {
     }
 
     /// The box that a corner of the thing is in. They are equally large, or a post would lose
-    /// more on one side than on the other.
-    fn slot(self, at: Vec3) -> [i32; 3] {
+    /// more on one side than on the other. What is `flat` has one box from its face inward.
+    fn slot(self, at: Vec3, flat: bool) -> [i32; 3] {
         let (size, from) = (self.size(), at - self.0[0]);
         [0, 1, 2].map(|axis| {
-            let boxes = (size[axis] / GRAIN_M - 1e-3).ceil().max(2.0);
+            let least = if flat && axis == 2 { 1.0 } else { 2.0 };
+            let boxes = (size[axis] / GRAIN_M - 1e-3).ceil().max(least);
             let part = from[axis] / size[axis].max(0.001);
             (part * boxes).floor().min(boxes - 1.0) as i32
         })
@@ -165,8 +172,9 @@ pub(super) fn simple(points: &[Vec3], normals: &[Vec3], triangles: &[[u32; 3]]) 
         .collect();
 
     let places = gather(&faces, stands.len(), &at);
+    let at = |place: u32| places[place as usize].at;
     let mut seen = HashSet::new();
-    let moved: Vec<Face> = faces
+    let joined: Vec<Face> = faces
         .iter()
         .filter_map(|face| {
             let places = face.places.map(|place| places[place as usize].goes);
@@ -178,8 +186,8 @@ pub(super) fn simple(points: &[Vec3], normals: &[Vec3], triangles: &[[u32; 3]]) 
         .collect();
 
     let mut made = HashMap::new();
-    let mut corners = Vec::new();
-    let triangles = visible(&moved, &places, &at)
+    let (mut corners, mut moved) = (Vec::new(), Vec::new());
+    let triangles = visible(&joined, &places, &at)
         .into_iter()
         .map(|face| {
             [0, 1, 2].map(|k| {
@@ -187,19 +195,30 @@ pub(super) fn simple(points: &[Vec3], normals: &[Vec3], triangles: &[[u32; 3]]) 
                 // A corner for each side that it is seen from.
                 let side = (normals[told as usize] * 2.0).round().as_ivec3();
                 *made.entry((place, side)).or_insert_with(|| {
-                    corners.push([told, stands[place as usize]]);
-                    corners.len() as u32 - 1
+                    let corner = corners.len() as u32;
+                    let stands = stands[place as usize];
+                    if at(place) != points[stands as usize] {
+                        moved.push((corner, at(place)));
+                    }
+                    corners.push([told, stands]);
+                    corner
                 })
             })
         })
         .collect();
-    Form { corners, triangles }
+    Form {
+        corners,
+        moved,
+        triangles,
+    }
 }
 
 /// What becomes of a place where corners stand.
 struct Place {
     /// The place that they go to.
     goes: u32,
+    /// Where it is itself, once all have gone.
+    at: Vec3,
     /// It is in a thing that is not touched.
     broad: bool,
 }
@@ -233,13 +252,14 @@ fn gather(faces: &[Face], count: usize, at: &impl Fn(u32) -> Vec3) -> Vec<Place>
         bounds[thing[place]].take_in(own(place));
     }
     let broad: Vec<bool> = bounds.iter().map(|bounds| bounds.is_broad()).collect();
+    let flat = flat(faces, &thing, &axes, &bounds);
     let slot = |place: usize| {
         let thing = thing[place];
         let slot = if broad[thing] {
             // One of its own.
             [-1, -1, place as i32]
         } else {
-            bounds[thing].slot(own(place))
+            bounds[thing].slot(own(place), flat[thing])
         };
         (thing, slot)
     };
@@ -251,10 +271,20 @@ fn gather(faces: &[Face], count: usize, at: &impl Fn(u32) -> Vec3) -> Vec<Place>
         let most = most.entry(slot).or_insert(0.0_f32);
         *most = most.max(*carried);
     }
+    // Of those of a flat thing the outermost on its face, and it comes forward as far as any.
+    let mut front = HashMap::new();
+    for (place, slot) in slots.iter().enumerate() {
+        if flat[slot.0] {
+            let front = front.entry(slot).or_insert(f32::NEG_INFINITY);
+            *front = front.max(own(place).z);
+        }
+    }
     let mut stays = HashMap::new();
     for (place, slot) in slots.iter().enumerate() {
-        if carries[place] >= most[slot] * 0.5 {
-            let out = bounds[thing[place]].out(own(place));
+        let front = front.get(slot);
+        if front.is_some() || carries[place] >= most[slot] * 0.5 {
+            let own = own(place);
+            let out = bounds[slot.0].out(front.map_or(own, |front| own.with_z(*front)));
             let best = stays.entry(slot).or_insert((out, place as u32));
             if best.0 < out {
                 *best = (out, place as u32);
@@ -263,9 +293,31 @@ fn gather(faces: &[Face], count: usize, at: &impl Fn(u32) -> Vec3) -> Vec<Place>
     }
     slots
         .iter()
-        .map(|slot| Place {
+        .enumerate()
+        .map(|(place, slot)| Place {
             goes: stays[slot].1,
+            at: front.get(slot).map_or(at(place as u32), |front| {
+                axes[slot.0].transpose() * own(place).with_z(*front)
+            }),
             broad: broad[slot.0],
+        })
+        .collect()
+}
+
+/// Which things are the face of something in a wall: they stand out by less than [`FLAT_M`], and
+/// next to nothing of them is turned to what is behind.
+fn flat(faces: &[Face], thing: &[usize], axes: &[Mat3], bounds: &[Bounds]) -> Vec<bool> {
+    let mut turned = vec![[0.0_f32; 2]; bounds.len()];
+    for face in faces {
+        let thing = thing[face.places[0] as usize];
+        let away = (axes[thing] * face.normal).z < -0.1;
+        turned[thing][usize::from(away)] += face.area;
+    }
+    turned
+        .iter()
+        .zip(bounds)
+        .map(|([out, back], bounds)| {
+            !bounds.is_broad() && bounds.size().z < FLAT_M && *back < 0.02 * out
         })
         .collect()
 }

@@ -18,12 +18,12 @@ mod tests;
 
 pub(super) use carve::weather;
 
-use super::{CityMaterials, terrain_trial};
+use super::{CityMaterials, afar::of_the_church, terrain_trial};
 use crate::{
     materials::load_repeating_texture, scene::nave::NaveRite, smart_actors::WorldClockState,
     weather::WeatherReactiveMaterials,
 };
-use bevy::{light::NotShadowCaster, math::vec3, prelude::*};
+use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, math::vec3, prelude::*};
 use carve::{Carving, Span, WARM, beside};
 use west_front::*;
 
@@ -31,6 +31,11 @@ use west_front::*;
 const LIMESTONE_M: f32 = 9.6;
 const SLATE_M: f32 = 7.;
 const TIMBER_M: f32 = 3.5;
+/// So far from the middle of the church its stone is seen as it is cut for far away. No part of
+/// it is nearer than 130 m then, and the west front no nearer than 157.
+const CHANGE_M: f32 = 250.;
+/// How coarsely that is cut. It is a third of a pixel at the most, on a screen of 1080 lines.
+const COARSE_M: f32 = 0.06;
 
 /// Everything under the chisel, one batch to a material. `fine` is the carved work: the
 /// same stone as `stone`, but small.
@@ -196,7 +201,20 @@ fn uncut() -> Works {
 }
 
 fn carved() -> Works {
+    built(uncut())
+}
+
+/// The same church with the same tools, but in fewer corners. Its glass, its roofs and its doors
+/// have few anyhow.
+fn carved_for_afar() -> Works {
     let mut works = uncut();
+    for batch in [&mut works.stone, &mut works.fine, &mut works.thin] {
+        batch.coarse = COARSE_M;
+    }
+    built(works)
+}
+
+fn built(mut works: Works) -> Works {
     west_front::build(&mut works);
     body::build(&mut works);
     south_tower::build(&mut works);
@@ -219,27 +237,49 @@ pub(super) fn spawn(
 ) {
     let stuff = Stuff::new(assets, materials, city.lanthorn_stone.clone());
     let lift = Vec3::Y * trial.map_or(0., |view| view.church());
-    let works = carved();
+    let (works, coarse) = std::thread::scope(|scope| {
+        let coarse = scope.spawn(carved_for_afar);
+        (carved(), coarse.join().expect("the church for far away"))
+    });
+    let [near, afar] = of_the_church(CHANGE_M);
     // Batches of their own instead of `spawn_batch`: its tiles would cut the front in two.
+    let mut lay = |carving: Carving,
+                   material: &Handle<StandardMaterial>,
+                   name: &str,
+                   shadow: bool,
+                   range: Option<VisibilityRange>| {
+        let mut batch = commands.spawn((
+            Name::new(name.to_owned()),
+            Mesh3d(meshes.add(carving.mesh.into_mesh())),
+            MeshMaterial3d(material.clone()),
+            Transform::from_translation(lift),
+        ));
+        if let Some(range) = range {
+            batch.insert(range);
+        }
+        if !shadow {
+            batch.insert(NotShadowCaster);
+        }
+    };
+    for (close, coarse, name, shadow) in [
+        (works.stone, coarse.stone, "Lanthorn masonry", true),
+        (works.fine, coarse.fine, "Lanthorn carving", true),
+        (works.thin, coarse.thin, "Lanthorn blind arches", false),
+    ] {
+        lay(close, &stuff.stone, name, shadow, near.clone());
+        if afar.is_some() {
+            let name = format!("{name} from afar");
+            lay(coarse, &stuff.stone, &name, shadow, afar.clone());
+        }
+    }
     for (carving, material, name, shadow) in [
-        (works.stone, &stuff.stone, "Lanthorn masonry", true),
-        (works.fine, &stuff.stone, "Lanthorn carving", true),
-        (works.thin, &stuff.stone, "Lanthorn blind arches", false),
         // The glass keeps the sun out. What of its light comes in is laid by `scene.rs`.
         (works.glass, &stuff.glass, "Lanthorn painted glass", true),
         (works.lead, &stuff.slate, "Lanthorn roofs", true),
         (works.wood, &city.timber, "Lanthorn doors and louvres", true),
         (works.soot, &stuff.soot, "Lanthorn soot", false),
     ] {
-        let mut batch = commands.spawn((
-            Name::new(name),
-            Mesh3d(meshes.add(carving.mesh.into_mesh())),
-            MeshMaterial3d(material.clone()),
-            Transform::from_translation(lift),
-        ));
-        if !shadow {
-            batch.insert(NotShadowCaster);
-        }
+        lay(carving, material, name, shadow, None);
     }
     let disc = meshes.add(Circle::new(1.).mesh().resolution(64));
     for pane in rose::panes() {

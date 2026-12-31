@@ -58,6 +58,9 @@ pub(in crate::city) struct Carving {
     /// breadth is thinner than a pixel from the square, and a dark side would break up
     /// into dashes.
     pub(in crate::city) soft: f32,
+    /// The stone as it is cut for far away: what is off by less than this many metres is not cut
+    /// at all, and what is round has as few sides. Near by it is 0.
+    pub(in crate::city) coarse: f32,
 }
 
 impl Carving {
@@ -68,11 +71,26 @@ impl Carving {
             tile,
             single: false,
             soft: 0.,
+            coarse: 0.,
         }
+    }
+
+    /// Whether this is seen from far away only.
+    pub(in crate::city) fn is_coarse(&self) -> bool {
+        self.coarse > 0.
     }
 
     pub(in crate::city) fn brush(&mut self, colour: [f32; 3]) {
         self.mesh.set_brush(colour);
+    }
+
+    /// How many sides something round of this radius has, of those that it has near by.
+    fn sides(&self, radius: f32, near: usize) -> usize {
+        if !self.is_coarse() {
+            return near;
+        }
+        let half = (1. - self.coarse / radius.max(self.coarse)).acos();
+        ((PI / half).ceil() as usize).max(4).min(near)
     }
 
     fn picture(&self, at: Vec2) -> Vec2 {
@@ -304,6 +322,7 @@ pub(in crate::city) fn moulding(
         .iter()
         .map(|p| vec2(d + reach * p[0], y[0] + (y[1] - y[0]) * p[1]))
         .collect();
+    let points = relief(points, m.coarse);
     let mut run = 0.;
     for edge in points.windows(2) {
         let (p, q) = (edge[0], edge[1]);
@@ -342,13 +361,16 @@ pub(in crate::city) fn corbels(m: &mut Carving, w: &Wall, u: Span, y: f32, d: f3
     let n = ((u[1] - u[0]) / 0.62).max(1.) as usize;
     for i in 0..n {
         let x = u[0] + (i as f32 + 0.5) * (u[1] - u[0]) / n as f32;
-        block(
-            m,
-            w,
-            [x - 0.13, x + 0.13],
-            [y - 0.34, y + 0.28],
-            [d, d + 0.3],
-        );
+        let (u, y, d) = ([x - 0.13, x + 0.13], [y - 0.34, y + 0.28], [d, d + 0.3]);
+        if m.is_coarse() {
+            // The cornice lies on them.
+            panel(m, w, u, y, d[1], 1.6);
+            cheek(m, w, u[0], y, d, -1.);
+            cheek(m, w, u[1], y, d, 1.);
+            shelf(m, w, u, y[0], d, -1.);
+        } else {
+            block(m, w, u, y, d);
+        }
     }
 }
 
@@ -451,7 +473,88 @@ pub(in crate::city) fn hoop(m: &mut Carving, w: &Wall, path: &[Vec2], profile: &
     draw(m, w, path, profile, true);
 }
 
+/// A line without the corners that it can do without: no point of it moves further than `most`.
+pub(in crate::city) fn fewer(line: &[Vec2], most: f32) -> Vec<Vec2> {
+    let kept = keep(line.len(), most, |i, from, to| {
+        aside(line[i], line[from], line[to])
+    });
+    kept.into_iter().map(|i| line[i]).collect()
+}
+
+/// The same of a closed one, which keeps at least three.
+fn fewer_round(line: &[Vec2], most: f32) -> Vec<Vec2> {
+    if most <= 0. {
+        return line.to_vec();
+    }
+    // From one corner to the one furthest from it, and home again.
+    let turned = (1..line.len()).max_by(|&a, &b| {
+        let far = |i: usize| line[i].distance_squared(line[0]);
+        far(a).total_cmp(&far(b))
+    });
+    let turned = turned.unwrap_or(0);
+    let round: Vec<Vec2> = line.iter().chain(&line[..1]).copied().collect();
+    let mut kept = fewer(&round[..=turned], most);
+    kept.pop();
+    kept.extend(fewer(&round[turned..], most));
+    kept.pop();
+    if kept.len() < 3 { line.to_vec() } else { kept }
+}
+
+/// Which places of a row are kept, the first and the last among them, so that none that is left
+/// out is further than `most` from the line between its neighbours. `aside(i, from, to)` says how
+/// far that is.
+fn keep(n: usize, most: f32, aside: impl Fn(usize, usize, usize) -> f32) -> Vec<usize> {
+    if most <= 0. || n < 3 {
+        return (0..n).collect();
+    }
+    let mut kept = vec![0, n - 1];
+    let mut spans = vec![(0, n - 1)];
+    while let Some((from, to)) = spans.pop() {
+        let worst = (from + 1..to)
+            .map(|i| (i, aside(i, from, to)))
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((i, off)) = worst
+            && off > most
+        {
+            kept.push(i);
+            spans.extend([(from, i), (i, to)]);
+        }
+    }
+    kept.sort_unstable();
+    kept
+}
+
+/// How far a point is from the line between two others.
+fn aside(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let along = b - a;
+    let share = (p - a).dot(along) / along.length_squared().max(1e-12);
+    p.distance(a + along * share.clamp(0., 1.))
+}
+
+/// The side view of a moulding in fewer corners. However slight, it still stands out: without
+/// that it would lie in the wall behind it.
+fn relief(profile: Vec<Vec2>, most: f32) -> Vec<Vec2> {
+    let mut kept = fewer(&profile, most);
+    if kept.len() == 2 && profile.len() > 2 {
+        let off = |p: &Vec2| aside(*p, kept[0], kept[1]);
+        let far = profile.iter().map(off).fold(0., f32::max);
+        let crest: Vec<Vec2> = profile
+            .iter()
+            .filter(|p| off(p) > far - 1e-3)
+            .copied()
+            .collect();
+        kept.insert(1, crest.iter().sum::<Vec2>() / crest.len() as f32);
+    }
+    kept
+}
+
 fn draw(m: &mut Carving, w: &Wall, path: &[Vec2], profile: &[Vec2], closed: bool) {
+    let path = &if closed {
+        fewer_round(path, m.coarse)
+    } else {
+        fewer(path, m.coarse)
+    };
+    let profile = &relief(profile.to_vec(), m.coarse);
     let n = path.len();
     // Away from the opening at every point, long enough to mitre the corner there.
     let away: Vec<Vec2> = (0..n)
@@ -520,6 +623,15 @@ pub(in crate::city) fn round_hole(at: Vec2, radius: f32, n: usize) -> Hole {
 /// A panel with a hole in it.
 pub(in crate::city) fn pierced(m: &mut Carving, w: &Wall, [u, y]: [Span; 2], d: f32, hole: &Hole) {
     const CELL: f32 = 1.3;
+    // Its edge below and above.
+    let edges = [1, 2].map(|k| -> Vec<Vec2> { hole.iter().map(|p| vec2(p[0], p[k])).collect() });
+    let hole: Hole = keep(hole.len(), m.coarse, |i, from, to| {
+        let off = |edge: &Vec<Vec2>| aside(edge[i], edge[from], edge[to]);
+        off(&edges[0]).max(off(&edges[1]))
+    })
+    .into_iter()
+    .map(|i| hole[i])
+    .collect();
     let (first, last) = (hole[0][0], hole[hole.len() - 1][0]);
     if first > u[0] + 1e-4 {
         panel(m, w, [u[0], first], y, d, CELL);
@@ -593,6 +705,12 @@ pub(in crate::city) fn roundel(m: &mut Carving, w: &Wall, at: Vec2, radius: f32,
 
 /// A turned body: radius and height from the bottom up.
 pub(in crate::city) fn lathe(m: &mut Carving, at: Vec3, rings: &[Span], sides: usize) {
+    let line: Vec<Vec2> = rings.iter().copied().map(Vec2::from_array).collect();
+    let rings: Vec<Span> = fewer(&line, m.coarse)
+        .iter()
+        .map(|p| p.to_array())
+        .collect();
+    let sides = m.sides(rings.iter().map(|ring| ring[0]).fold(0., f32::max), sides);
     let way = |i: usize| {
         let (sin, cos) = (TAU * i as f32 / sides as f32).sin_cos();
         vec3(cos, 0., sin)
@@ -662,6 +780,19 @@ pub(in crate::city) fn bud(m: &mut Carving, at: Vec3, out: Vec3, size: f32) {
     let side = Vec3::Y.cross(out).normalize_or(Vec3::X) * size * 0.36;
     let up = Vec3::Y * size;
     let heart = at + out * size * 0.42 + up * 0.18;
+    if m.is_coarse() {
+        // Two leaves that meet in front.
+        let tip = heart + out * size * 0.36 - up * 0.2;
+        let top = heart + up * 0.46;
+        for way in [side, -side] {
+            m.face(
+                [heart + way - up * 0.3, tip, top],
+                out * side.length() + way + up * 0.1,
+                [vec2(0., 0.), vec2(size, 0.), vec2(size / 2., -size)],
+            );
+        }
+        return;
+    }
     let round = [
         heart - out * size * 0.4 - up * 0.3,
         heart + side,
