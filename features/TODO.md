@@ -36,6 +36,7 @@ features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [klar i develop, folk tar vä
 features/vertikalitet/M9D_sista_biten_mot_bellstand.md [klar i develop (51)]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [klar i develop: portvägen (50) och murarmästarens gata (51)]
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [husen innanför Wool Gate i develop (50)]
+features/vertikalitet/M10C_vastra_gatorna.md [klar i molnet ovanpå 56: fronter på de tre andra gatorna i väster, inte sedda i spelet]
 features/vertikalitet/M13_stadsportarna.md [fyra portar i develop (53), hällar och slaglist i 54. Stone Gate är 0,1 ms över gränsen och släpptes in som undantag. Reed Postern vilar]
 features/vertikalitet/M14_stadsmuren.md [klar i develop (54), snabbare än de gamla lådorna]
 features/vertikalitet/M15_vid_murens_fot.md [inne i 55: gatan innanför muren i norr och öster, tretton platser, godkända i förhandsbild, inte sedda i spelet]

@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 36] = [
+const RULES: [Rules; 39] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -655,6 +655,55 @@ const RULES: [Rules; 36] = [
         least: 4_000,
         most: [6_000, 400],
     },
+    // From the open plots inside the western wall to the Wickmarket (`features/vertikalitet/M10C_vastra_gatorna.md`).
+    Rules {
+        file: "wick_north",
+        walls: 4.0,
+        carts: 1.3,
+        banks: 2.4,
+        loads: 1.7,
+        houses: [10, 8],
+        broad: 6,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 120,
+        joists: 30,
+        near: 6,
+        tiles: 4_200,
+        least: 34_000,
+        most: [39_000, 2_500],
+    },
+    Rules {
+        file: "west_residential_1",
+        walls: 4.0,
+        carts: 1.3,
+        banks: 2.4,
+        loads: 1.7,
+        houses: [5, 1],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 40,
+        joists: 10,
+        near: 0,
+        tiles: 1_500,
+        least: 13_000,
+        most: [16_000, 1_000],
+    },
+    Rules {
+        file: "west_residential_2",
+        walls: 4.0,
+        carts: 1.3,
+        banks: 2.4,
+        loads: 1.7,
+        houses: [2, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 14,
+        joists: 3,
+        near: 0,
+        tiles: 600,
+        least: 4_000,
+        most: [6_000, 400],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
@@ -794,6 +843,8 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
                 "omb_f0060" | "omb_f0416" | "omb_f0422" | "omb_f0424" | "omb_f0435"
                 | "omb_i0499" => 2,
                 "omb_f0244" | "omb_f0252" => 2,
+                // At corners in the west.
+                "omb_f0222" | "omb_f0224" | "omb_f0241" | "omb_i0459" | "omb_i0553" => 2,
                 across if ACROSS.contains(&across) => 2,
                 between if BETWEEN.contains(&between) => 2,
                 _ => 1,
@@ -1522,9 +1573,11 @@ fn the_glass_is_in_the_frames() {
         }
     }
     // Washing hangs in two of them, written leaves in one, the beds of the lodgers in one, the
-    // goods of the merchant in one, the glass of the guild in one and the wood for the kiln in one.
+    // goods of the merchant in one, the glass of the guild in one, the wood for the kiln in one and
+    // wicks in one.
     let wanted = [
         "omb_f0085",
+        "omb_f0222",
         "omb_f0361",
         "omb_f0362",
         "omb_i0186",
@@ -1917,6 +1970,9 @@ fn a_street_can_be_left_out() {
         "across_loads",
         "across_sacks",
         "across_bark",
+        "wick_north",
+        "west_residential_1",
+        "west_residential_2",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1978,6 +2034,9 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0070",
         "omb_f0128",
         "omb_f0167",
+        "omb_f0218",
+        "omb_f0225",
+        "omb_f0233",
         "omb_f0291",
         "omb_f0292",
         "omb_f0293",
@@ -1993,6 +2052,8 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0432",
         "omb_f0439",
         "omb_f0451",
+        "omb_i0448",
+        "omb_i0562",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -2004,7 +2065,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        // Three of them have their eaves to the street, and only a roof over the wall.
+        // Five of them have their eaves to the street, and only a roof over the wall.
         let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
         for &[from, to, _, _, far, ..] in out {
             gables += 1;
@@ -2017,7 +2078,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 32);
+    assert_eq!(gables, 37);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
@@ -3107,6 +3168,9 @@ fn a_front_has_the_colour_of_its_house() {
         "across_river_gates",
         "across_loads",
         "across_sacks",
+        "wick_north",
+        "west_residential_1",
+        "west_residential_2",
     ];
     // The dust of the bark has dyed the front across from the mill.
     assert!(off_colour(&plan, "across_bark") > 0.2);

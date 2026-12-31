@@ -78,8 +78,13 @@ def wicks(k, h, p, y, out, posts, r):
     long = min(1.42, top - foot - 1.16)
     empty = len(posts) - 2
     seen = []
-    # Behind them it is dark.
-    panel(k.dark, [s.at(a, v, 0.24) for a, v in ((p.a + 0.05, foot + 0.05), (p.b - 0.05, foot + 0.05), (p.b - 0.05, head - 0.05), (p.a + 0.05, head - 0.05))], s.out, plain((0.034, 0.028, 0.023)))
+    # Behind them it is dark, but for the two windows of the wall (`lane.gallery`), which are lit when she sits up late.
+    low, high = foot + 0.70, foot + 0.80 + min(1.15, head - foot - 1.0)
+    holes = [p.a + p.wide * e for e in (0.2, 0.8)]
+    edges = [p.a + 0.05, holes[0] - 0.45, holes[0] + 0.45, holes[1] - 0.45, holes[1] + 0.45, p.b - 0.05]
+    dark = [(edges[0], edges[-1], foot + 0.05, low), (edges[0], edges[-1], high, head - 0.05)] + [(edges[n], edges[n + 1], low, high) for n in (0, 2, 4)]
+    for a, b, y0, y1 in dark:
+        panel(k.dark, [s.at(a, y0, 0.24), s.at(b, y0, 0.24), s.at(b, y1, 0.24), s.at(a, y1, 0.24)], s.out, plain((0.034, 0.028, 0.023)))
     for i, (a, b) in enumerate(zip(posts, posts[1:])):
         for row, (d, more, share) in enumerate(((out - 0.16, 0.0, 1.0), (out - 0.52, 0.10, 0.52))):
             line = lambda t, a=a, b=b, d=d: s.at(a + 0.02 + (b - a - 0.04) * t, top - 0.02 * sin(pi * t), d)

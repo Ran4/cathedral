@@ -17,7 +17,7 @@ Räknat på alla vägar som 519 personer går en vanlig dag, på näten i 48. Pa
 | `west_residential_1` | 7 | 27 |
 | `west_residential_2` | 2 | 14 |
 
-De tre andra gatorna är de som den gamla beställningen nämner. Där går få i båda städerna, och de kan få vanliga fronter senare.
+De tre andra gatorna är de som den gamla beställningen nämner. Där går få i båda städerna. De har fått fronter i [M10C](M10C_vastra_gatorna.md).
 
 Loren (`00_city_plan.md`, `03_new_places_and_infrastructure.md`) säger att packdjuren räknas i en kil innanför porten, och att billiga rum, foder,
 seldon, mäklare och matstånd trängs vid första kröken.
