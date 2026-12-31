@@ -1,11 +1,11 @@
-Status: 2026-12-30 · **Formen är packad och ritad i Blender. Inget är kompilerat, sett i spelet eller mätt.** Beställd ur bilds promenad (954, punkt 10) och nu punkt 6 i bygge 54. Wickmarket började, gator fortsätter på `vertical/t10-vaggar-54`.
+Status: 2026-12-31 · **I develop sedan bygge 54: gatan `cinder_west_cross` och muren `dawn_bearer_wall`.** Kvar: tre små ändringar ovanpå 55, se [Ändrat efter 54](#ändrat-efter-54). De är packade, ritade i Blender i båda städerna och byggda i molnet, med proven för staden och vädret gröna. De är inte sedda i spelet eller mätta. Beställd ur bilds promenad (954, punkt 10), punkt 6 i bygge 54.
 
 # M5C · Från The Cut till Wickmarket
 
 `cinder_west_cross` i planen, 180 m från The Cut vid (−213; 182) till torget vid (−45; 231). Det är den vägen man går mellan de två platser som är mest färdiga i
 staden, och husen längs den är de vanliga. Regeln i M5B gäller: **huset ser ut som de som bor där.**
 
-## Vad man ser i dag
+## Vad man såg före 54
 
 Ur `dag-2-ner-014` och `-016` (bygge 49f, i spelet):
 
@@ -16,7 +16,7 @@ Ur `dag-2-ner-014` och `-016` (bygge 49f, i spelet):
 
 ## Vem som bor där
 
-Uppslaget i `assets/world/homes.json` och `lore/characters`. "Förslag" är just det tills det är mätt vad som får plats.
+Uppslaget i `assets/world/homes.json` och `lore/characters`. Tabellen är planen. Det som blev annorlunda står under den.
 
 | Hus | Vem | Förslag |
 |---|---|---|
@@ -30,9 +30,34 @@ Uppslaget i `assets/world/homes.json` och `lore/characters`. "Förslag" är just
 | `omb_f0436`, `f0438`, `f0440` | Ingen. Verkstäder | Yrkestecken (`trades`) och öppna luckor |
 | `omb_f0439`, en våning | Ingen. Handel | Vanlig front |
 
+**Så blev det i stället:**
+
+* `omb_i0559`: ingen aska eller sand vid porten, för ingenting får stå på vägen. Skivorna och blyet ligger i loftet.
+* `omb_f0435`: ingen bokhylla i fönstret. Remmen för fem böcker, med en bok kvar, säger samma sak nere vid griffeltavlan.
+* `omb_f0432`: samma lykta är släckt varje kväll. De fyra på raden är former utan ljus och tänds inte av `hung_lanterns.rs`.
+* `omb_f0438`: ugnsjärnen fick inte plats under bjälkarna och hängdes aldrig upp. De hänger på `omb_f0436` nu.
+
 **Inte med:** `named_glaziers_guild` är en namngiven byggnad med egen form och får en egen uppgift om den ska göras om. `omb_f0030` och `omb_f0031` har redan fronter mot The Cut.
 
+## Ändrat efter 54
+
+Gren `claude/project-thread-749a37`, ovanpå 55 (`3b9ddc79`). Bara `cinder_west_cross.bin` är omgjord.
+
+| Hus | Vad | Varför |
+|---|---|---|
+| `omb_f0435` | Griffeltavlan går att läsa: A B C D E, och elevens rad med C åt fel håll | Hela tavlan var spegelvänd. En väggs X går åt vänster för den som står framför den |
+| `omb_f0431` | **Petronels nyckel:** tre kalkade brädor i ögonhöjd med en röd nyckel, 1,1 m lång, och under den fem nycklar som folk har kommit med. Ingen är lik | De sista tolv metrarna före torget var slät sten. Hon letar efter nyckeln till en delad kista (loren). Att hon frågar så här är mitt förslag |
+| `omb_f0436` | Ugnsjärnen under bjälkarna, mitt emot glasmästarnas gillehus | De saknades, se ovan |
+
+* **Trianglar i sikte från Wickmarket** (kameran i `afar/tests.rs`), räknade ur packfilen: gatan 5 192 före och 5 354 efter, alltså **162 fler**. Muren under Dawn Bearer 6 542, oförändrad. Provet ger samma summa för hela staden: 3 228 548 av 3 230 000, så 1 452 är kvar. Från The Cut är det 2 301 862, oförändrat.
+* **Hela gatan:** 32 576 trianglar nära (32 286 före) och 1 695 på håll, som förut. Ingen ny sort och ingen ny mesh. Tiden per bildruta för gatan i 54 har jag inte hittat i repot.
+* **Provkört på `80661e99`** (byggtråden, 2026-12-31): filtren `city::` och `weather` 931 gröna, spelets långsamma prov 5 gröna, inget rött. 3 924 meshar och 4 552 hinder, lika många som i 55. Spelets övriga 897 prov och simuleringens är inte körda på den här ändringen: hela sviten körs när den slås ihop.
+* **Inga hinder är ändrade,** så gångvägarna behöver inte bakas om. Allt nytt ligger inom 16 cm från väggen. Taken blir desamma (`scripts/roofs/plan.py` med gammal och ny form ger samma fil).
+* **Att se i spelet:** `tp -49 0.91 227.5 62 5` (nyckeln från torget), `tp -55.16 0.91 227.6 143.5 2` (nära) och `tp -135.51 0.91 201.09 166 2` (tavlan).
+
 ## Att mäta innan formerna ritas
+
+Mätt före 54. Listan är kvar som bakgrund.
 
 1. **Fritt utrymme vid väggarna** på båda näten. Vägen är 4 m bred, så räkna med att det mesta måste hänga platt.
 2. **Långsidan av `omb_f0435`** (kant 1) och gaveln (kant 2) är två väggar på samma hus och på samma gata. Verktyget tar i dag en vägg per hus och gata. Alternativ: en egen liten fil för platsen vid svängen, som gården bakom tullmagasinet.

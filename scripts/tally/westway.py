@@ -4,8 +4,8 @@ First comes the store of the glaziers' guild, with an open loft: panes on edge i
 from it lodges Ansel of Ostrelle, whom all call Magister though he is none. He has a slate for his pupils, as high as
 they are, and a strap for five books with one in it; the rest are in pawn. One pane of his room under the roof is of
 oiled cloth. Tobin Vell lights the lamps and would rather cast bells. Gile Skell sells pies, and
-where his mother's copper pot should be there is an empty hook. Petronel Clove has the tray that she sells from.
-All of it lies flat on the walls, for the way is narrow and everybody goes close by them.
+where his mother's copper pot should be there is an empty hook. Petronel Clove has the tray that she sells from, and by
+the market she asks everybody for a key that she has lost. All of it lies flat on the walls, for the way is narrow and everybody goes close by them.
 """
 from math import cos, pi, sin
 
@@ -23,6 +23,8 @@ CHALK = vec(0.42, 0.41, 0.38)
 IRON = (0.030, 0.029, 0.028)
 COPPER = (0.150, 0.070, 0.040)
 BRONZE = vec(0.165, 0.112, 0.045)
+# Boards with lime on them, that the grain shows through.
+LIMED = vec(2.30, 2.46, 2.62)
 
 
 def dull(albedo):
@@ -124,6 +126,11 @@ def chalk(k, f, points, z, r, wide=0.017):
         k.dark.face([f.at(*q, z) for q in ((x0 - a, y0 - b), (x1 - a, y1 - b), (x1 + a, y1 + b), (x0 + a, y0 + b))], f.z, [(0, 0)] * 4)
 
 
+def read(points):
+    """What has a right way round, as one who stands before the wall sees it: the X of a wall goes to the left of them."""
+    return [(-x, y) for x, y in points]
+
+
 def letters(k, f, r):
     """The slate of the teacher, as high as a child. His own row is above. Below a pupil has begun on the same one,
     and has turned a letter the wrong way round."""
@@ -133,14 +140,14 @@ def letters(k, f, r):
     k.dark.face([f.at(x, y, 0.048) for x, y in ((-0.66, 0.57), (0.66, 0.57), (0.66, 1.31), (-0.66, 1.31))], f.z, [(0, 0)] * 4)
     for i, name in enumerate("ABCDE"):
         for line in LETTERS[name]:
-            chalk(k, f, [(-0.60 + 0.25 * i + 0.17 * x, 1.01 + 0.23 * y) for x, y in line], 0.050, r)
+            chalk(k, f, read((-0.60 + 0.25 * i + 0.17 * x, 1.01 + 0.23 * y) for x, y in line), 0.050, r)
     for x0, x1 in ((-0.62, 0.62),):
         chalk(k, f, [(x0, 0.955), (0.0, 0.952), (x1, 0.956)], 0.050, r, 0.007)
     for i, name in enumerate("ABC"):
         big, tilt = r.uniform(0.85, 1.2), r.uniform(-0.05, 0.05)
         for line in LETTERS[name]:
             turned = [((1 - x) if name == "C" else x, y) for x, y in line]
-            chalk(k, f, [(-0.57 + 0.29 * i + 0.17 * big * x + tilt * y + r.uniform(-0.008, 0.008), 0.66 + 0.19 * big * y + r.uniform(-0.010, 0.010)) for x, y in turned], 0.050, r, 0.020)
+            chalk(k, f, read((-0.57 + 0.29 * i + 0.17 * big * x + tilt * y + r.uniform(-0.008, 0.008), 0.66 + 0.19 * big * y + r.uniform(-0.010, 0.010)) for x, y in turned), 0.050, r, 0.020)
     # A piece of chalk that is almost used up.
     k.plain(k.dark, f.on(0.42, 0.52, 0.085, turn=30), (-0.024, 0.024), (0.0, 0.014), (-0.007, 0.007), dull(CHALK * 1.1), skip="d")
 
@@ -176,6 +183,42 @@ def tray(k, f, r):
         k.beam(f.at(x + 0.42, 0.0, 0.10), f.at(x + 0.42 + lean, 0.92, 0.045), 0.05, 0.045, OLD * 0.5, chip=0)
     k.beam(f.at(0.24, 0.90, 0.052), f.at(0.86, 0.90, 0.052), 0.05, 0.05, OLD * 0.55, chip=0)
     k.beam(f.at(0.28, 0.36, 0.105), f.at(0.80, 0.36, 0.105), 0.035, 0.04, OLD * 0.5, chip=0)
+
+
+def flat(k, f, points, z, colour, tones=None):
+    """A piece of paint on the wall. Its shade is measured before it, for the wall would make it black."""
+    at = read(points)
+    k.dark.brush = dull(colour)
+    k.dark.face([f.at(x, y, z) for x, y in at], f.z, [(0, 0)] * len(at), tones=tones, probes=[f.at(x, y, z + 0.10) for x, y in at])
+
+
+def key_shape(k, f, x, y, long, z, colour, n, teeth, r, thick=0.032):
+    """A key that lies along the wall with its bow at `x`, as flat faces: the ring with `n` corners, the shank and the bit under its
+    end. `teeth` is where the bit begins and ends along the last fifth, and how deep it goes."""
+    big, worn = long * 0.155, lambda count: r.uniform(0.72, 1.12, count)
+    ring = [(cos(2 * pi * i / n) * e, sin(2 * pi * i / n) * e) for i, e in enumerate(r.uniform(0.94, 1.06, n))]
+    for (c0, s0), (c1, s1) in zip(ring, ring[1:] + ring[:1]):
+        flat(k, f, [(x + big * (e * c + 1), y + big * e * s) for e, c, s in ((1.0, c0, s0), (1.0, c1, s1), (0.55, c1, s1), (0.55, c0, s0))], z, colour, worn(4))
+    half = long * thick
+    flat(k, f, [(x + a, y + b) for a, b in ((big * 1.9, -half * 1.15), (long, -half * 0.9), (long * 0.99, half * 0.85), (big * 1.9, half))], z, colour, worn(4))
+    for a, b, deep in teeth:
+        flat(k, f, [(x + long * e, y + d) for e, d in ((0.78 + 0.2 * a, -half * 0.9), (0.78 + 0.2 * b, -half * 0.9), (0.785 + 0.2 * b, -long * deep), (0.775 + 0.2 * a, -long * deep * 0.94))], z, colour, worn(4))
+
+
+def lost_key(k, f, r):
+    """What Petronel Clove asks of all who come by: the key to a chest that she shares with others. She has had it painted on
+    limed boards as she remembers it, as long as an arm, and from the ledge under it hang the keys that people have brought.
+    None is like it."""
+    for (x0, x1), (y0, y1) in (((-0.84, 0.80), (1.255, 1.465)), ((-0.79, 0.85), (1.475, 1.690)), ((-0.86, 0.78), (1.700, 1.900))):
+        k.plain(k.oak, f, (x0, x1), (y0, y1), (0.0, 0.026), LIMED * r.uniform(0.86, 1.06), skip="b", grain=0, spread=0.05)
+    key_shape(k, f, -0.55, 1.63, 1.10, 0.030, vec(0.150, 0.040, 0.026), 11, ((0.0, 0.40, 0.20), (0.40, 0.66, 0.11), (0.66, 1.0, 0.19)), r)
+    k.plain(k.oak, f, (-0.70, 0.70), (1.15, 1.20), (0.0, 0.085), OLD * 0.60, skip="b")
+    kinds = (((0.0, 1.0, 0.19),), ((0.0, 0.35, 0.24), (0.65, 1.0, 0.24)), ((0.3, 1.0, 0.16),), ((0.0, 1.0, 0.28),), ((0.5, 1.0, 0.22),))
+    for i, teeth in enumerate(kinds):
+        # Each hangs by its bow from a nail in the edge of the ledge.
+        tone = vec(*IRON) * r.uniform(1.0, 2.0) if i != 3 else vec(*COPPER) * 0.9
+        g, long = f.on(-0.54 + 0.27 * i + r.uniform(-0.04, 0.04), 1.185, 0.088, roll=90 + r.uniform(-6, 6)), r.uniform(0.24, 0.36)
+        key_shape(k, g, 0.0, 0.0, long, 0.0, tone, 7, teeth, r, thick=0.042)
 
 
 def lamp_ladder(k, f, r):
@@ -236,8 +279,8 @@ def pie_board(k, f, r):
 
 
 # These lie as flat on the wall as its timbers.
-FLAT = {"letters", "strap", "tray", "lamp ladder", "lamp row", "pie board"}
-THINGS = {"letters": letters, "strap": strap, "tray": tray, "lamp ladder": lamp_ladder, "lamp row": lamp_row, "pie board": pie_board}
+FLAT = {"letters", "strap", "tray", "lost key", "lamp ladder", "lamp row", "pie board"}
+THINGS = {"letters": letters, "strap": strap, "tray": tray, "lost key": lost_key, "lamp ladder": lamp_ladder, "lamp row": lamp_row, "pie board": pie_board}
 
 
 # What hangs under the joists (`trades.hang`).
