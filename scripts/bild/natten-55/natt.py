@@ -216,8 +216,13 @@ class Others(threading.Thread):
 
 
 def card():
-    told = Person.told("nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits")
-    return int(told.split()[0]) if told and told.split()[0].isdigit() else None
+    """Procent av vad kortet orkar på full klocka. I vila går det på 210 av 3105 MHz, och då är skrivbordets 30 procent bara två."""
+    told = Person.told("nvidia-smi", "--query-gpu=utilization.gpu,clocks.gr,clocks.max.gr", "--format=csv,noheader,nounits")
+    try:
+        used, now, full = (int(word) for word in told.split("\n")[0].split(","))
+        return round(used * now / full)
+    except (AttributeError, ValueError, ZeroDivisionError):
+        return None
 
 
 def free_gb():
