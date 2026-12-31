@@ -39,11 +39,16 @@ from scipy.spatial import cKDTree  # noqa: E402
 # Two streets meet without a link where a node of the one is so near a node of the other, over open ground, and it
 # is farther than so to walk from one to the other.
 NEAR_M, ROUND_M = 12.0, 90.0
+# No link may give people another way between these two places of the level city. On the first one the pigs are
+# driven home, and turn off at the alleys that src/smart_actors/pigs/route.rs names. The second goes through The
+# Needle, where whoever passes covers an eye (src/smart_actors/body/needle.rs).
+KEPT = ("The River Gate", "Chain Well"), ("Cinder Row", "Dawn Bearer statue")
 
 
-def close_gaps(graph, surface, people):
+def close_gaps(graph, surface, people, kept):
     """Link the streets where they meet, the nearest first, until nobody is sent round for a few metres. Not over the
-    place of anybody: nobody stands in a street, and a house would lose those who stand before it. Gives the links."""
+    place of anybody: nobody stands in a street, and a house would lose those who stand before it. Nor where
+    one would have a shorter way between two nodes in `kept`. Gives the links."""
     count, runs, old = 0, 0, {frozenset(edge) for edge in graph.edges}
 
     def takes(p, q):
@@ -51,19 +56,31 @@ def close_gaps(graph, surface, people):
         along = np.clip((people - p) @ way / (way @ way), 0.0, 1.0)
         return np.hypot(*(people - p - along[:, None] * way).T).min() < TAKES_M
 
+    def ends_of(links):
+        """How far it is from both ends of every way that is kept, and from the one to the other."""
+        far = [[links.past(end, ()) for end in way] for way in kept]
+        return [(here, there, here[way[1]]) for (here, there), way in zip(far, kept)]
+
+    def shorter(a, b, run):
+        return any(min(here[a] + there[b], here[b] + there[a]) + run < long - 1e-6 for here, there, long in ways)
+
     while True:
         now, before = Links(graph.nodes, graph.edges), count
+        ways = ends_of(now)
         on = sorted(now.near)
         places = [graph.nodes[n] for n in on]
         near = cKDTree(places).query_pairs(NEAR_M)
         near = sorted((math.dist(places[i], places[j]), on[min(i, j)], on[max(i, j)]) for i, j in near)
         for run, a, b in near:
             ends = graph.nodes[a], graph.nodes[b]
-            if now.between(a, b, ROUND_M) <= ROUND_M or not segment_exact(surface, *ends) or takes(*ends):
+            if now.between(a, b, ROUND_M) <= ROUND_M or not segment_exact(surface, *ends):
+                continue
+            if takes(*ends) or shorter(a, b, run):
                 continue
             now.add(a, b, run)
             graph.lay(a, b, ends)
             count, runs = count + 1, runs + run
+            ways = ends_of(now)
         # What lies on the new links can be near another street in its turn.
         if count == before:
             break
@@ -87,7 +104,9 @@ def level_city():
     outside = level.Surface(grid, door_props.largest(outside & main))
     graph = terraces.lay_shut(doc, streets, outside)
     # The pictures of what lies on the streets have a path along every link but these (scripts/gator/mask.py).
-    unpaved = close_gaps(graph, outside, np.array([s["xz"] for p in old["resident_places"]["patches"] for s in p["spots"]]))
+    people = np.array([spot["xz"] for patch in old["resident_places"]["patches"] for spot in patch["spots"]])
+    named = {place["name"]: place["node"] for place in doc["places"]}
+    unpaved = close_gaps(graph, outside, people, [[named[name] for name in way] for way in KEPT])
     terraces.see_rooms(graph)
     for a, b in graph.edges:
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)

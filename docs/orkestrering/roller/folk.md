@@ -45,7 +45,8 @@ I den klättrande staden lade bakningen själv tre vägar in: till gårdarna vid
 
 **Näten till 58** är bakade 2026-12-31 från `c284e41d` (57). Bara den platta stadens `navigation.json` är ändrad:
 
-- 95 länkar är lagda där två gator möttes utan en (`close_gaps` i `scripts/shut_streets.py`). Inget nummer och ingen plats är flyttad, och ingen har förlorat sin plats. Folk går i genomsnitt 675 m från dörr till dörr, mot 1 015. Länkarna får ingen gatsten: de står i `unpaved_ways`.
+- 91 länkar är lagda där två gator möttes utan en (`close_gaps` i `scripts/shut_streets.py`). Inget nummer och ingen plats är flyttad, och ingen har förlorat sin plats. Folk går i genomsnitt 680 m från dörr till dörr, mot 1 015. Länkarna får ingen gatsten: de står i `unpaved_ways`.
+- Sju ställen är kvar med flit. Två vägar får inte bli kortare (`KEPT`): grisarnas från River Gate till Chain Well, och den genom The Needle till statyn. Med alla 95 länkarna blev bara en gris kvar i ledet och folk från Cinder Row gick runt The Needle. Två prov i spelet såg det (`pigs`, `needle`).
 - Prov som räknade med omvägarna faller. Låt dem räkna ut vägen ur nätet i stället för att byta tal.
 - **Sparningar från den platta staden går inte att ladda,** men de från den klättrande går.
 

@@ -67,8 +67,10 @@ fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
 }
 
 /// No walk may be longer than the same walk in the level city by more than this. The
-/// longest detour is 122 m.
-const LONGER_M: f64 = 150.0;
+/// longest detour is 151 m, for `p0097`: a step of three metres in the ground, at
+/// (61–66; 191–199), keeps them from the street that they take there. It was 122 m until the
+/// streets of the level city were linked where they meet; their own way is as long as before.
+const LONGER_M: f64 = 155.0;
 /// The ways under the roofs of the cloth halls, from gable to gable: `WAYS` in
 /// `scripts/bake_navigation.py`. In the level city, whose streets end two metres from one
 /// another there, they save up to half a kilometre. That says nothing about the walls and the
@@ -103,6 +105,7 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
         .filter(|&node| in_a_hall(level.node_point(node)))
         .collect();
     let mut spared: f64 = 0.0;
+    let mut whose = String::new();
     for (id, stops) in days(&city) {
         // A stall of the level city can stand where somebody starts in this one.
         let start = level.initial_surface_position(stops[0], 40.0, &[]);
@@ -154,7 +157,10 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
                 spared = spared.max(walked - same);
                 same = past.length_m;
             }
-            longest = f64::max(longest, walked - same);
+            if walked - same > longest {
+                longest = walked - same;
+                whose = format!("{id} from {from:?} to {:?}", pair[1]);
+            }
         }
     }
     eprintln!(
@@ -164,7 +170,7 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
         before / 1000.0,
     );
     assert!(step <= terraces::tests::STEP_M, "{step}");
-    assert!(longest <= LONGER_M, "{longest}");
+    assert!(longest <= LONGER_M, "{longest} for {whose}");
     // Control: a walk that is compared with a way through a hall is too long.
     assert!(spared > LONGER_M, "{spared}");
     assert!(metres <= before, "{metres} {before}");

@@ -154,7 +154,8 @@ the same with `--check` says whether it would make the same again. It lays again
 that are shut, from the last node before the thing to the first after it. Every other link and
 number stays, so that people go where they went. After a full bake one of them can find a door by
 another street: thirteen tests failed that way once. Then steps 3 and 4 and 11. In the level city it also lays a
-link where two streets meet without one, but over nobody's place. Those are in `unpaved_ways`, and step 11 gives them no path.
+link where two streets meet without one, but over nobody's place, and none that would make one of the
+ways in `KEPT` shorter. Those are in `unpaved_ways`, and step 11 gives them no path.
 `scripts/folk/baka.sh` does it with all the checks. What the places in `assets/places` call a `thing` and
 the export has not, such as the crown of a tree over the heads of people, is gone round as well. It stops if a door
 or a place is shut, and then a full bake has to find another. New ground is not made use of, and

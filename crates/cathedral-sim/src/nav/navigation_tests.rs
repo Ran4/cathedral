@@ -217,7 +217,7 @@ fn navigation_the_saves_of_both_cities_still_load() {
     let shelters = include_str!("../../../../assets/world/shelters.json");
     let shelters = crate::ShelterMap::from_json_str(shelters).unwrap();
     for (nav, saved) in [
-        (nav(), 10849900103813569599),
+        (nav(), 11777791060805814174),
         (NavData::terraced().unwrap(), 17801928807585730973),
     ] {
         let nav = nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();
