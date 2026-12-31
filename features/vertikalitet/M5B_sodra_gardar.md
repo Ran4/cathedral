@@ -182,7 +182,7 @@ står. Hus som inte nämns har vanliga fronter med last, bod eller svalgång eft
 | | `omb_f0454` | Krog, ingen boende | Gaveln av ett stort fat inbyggd i väggen, med ett fönster i och en tapp under |
 | | `omb_f0455` | Tam Rud, 29, valkare | En gul dörr högst upp som alltid står öppen, och fyra trappsteg från den rakt upp i luften |
 | | `omb_f0456` | Krog, ingen boende | Stamgästernas muggar på krokar under bjälken, en färg var |
-| `river_east_lane` | `omb_f0366` | Ewart Lark, 18, hjulmakarlärling med en vassvissla i ärmen | Samma vissla för vinden: elva rör, tjocka som en arm, surrade i rad |
+| `river_east_lane` | `omb_f0366` | Ewart Lark, 18, hjulmakarlärling | Fällgar på formen: sex ribbor böjda i ånga runt pinnar, den ena utanför den andra som en regnbåge i trä. Den innersta är svart av ålder, den yttersta nyhuggen. En har slagit upp sig och pekar ut i gatan |
 | | `omb_f0367` | Ansel of the Sluice, 31, utropare | En liten blå och gul predikstol framför fönstret, med ett tak som kastar rösten ner i gatan |
 | | `omb_f0364` | Ewart Fitch, 27, dödgrävare | Församlingens bår på väggen, för den får inte plats i kyrkan, och bårtäcket på tork över den |
 | `eelback` | `omb_f0169` | Tobin Alder, 17, båtfolk som hatar vattnet | En skorsten av nio bottenlösa krus på varandra. Vasstängerna över dörren fanns redan |
@@ -215,7 +215,7 @@ en front skulle hänga i huvudhöjd.
 | Fil | Trianglar nära | På håll, från 90 m |
 |---|---:|---:|
 | `reed_cross` | 8 487 | 448 |
-| `river_east_lane` | 14 784 | 647 |
+| `river_east_lane` | 14 340 | 655 |
 | `eelback` | 6 457 | 354 |
 | `cut_south_mid` | 11 229 | 493 |
 | `river_ward_cross` | 18 083 | 1 028 |

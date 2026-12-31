@@ -319,45 +319,71 @@ def pulpit(k, h, clear, r, where=0.0):
     return True
 
 
-def reeds(k, h, clear, r, where=0.0):
-    """The wheelwright's apprentice carries a reed whistle in his sleeve. This is the same thing for the wind: eleven reeds as thick as an arm, lashed
-    under the gable, and on a night with a gale nobody in the street sleeps."""
+def rims(k, h, clear, r, where=0.0):
+    """The wheelwright's apprentice bends the rims at home. They come wet and hot out of the steam, are forced round the pegs, one outside the other, and
+    stay there until they have forgotten that they were straight. The inmost is black with age and the outermost was a tree this spring. One has let go."""
     s = h.side
-    u, _, _ = pole_of(h, where, 0.0)
-    p = part_at(h, u)
-    d, count, apart = getattr(p, "front", p.top) + 0.30, 11, 0.185
-    top = h.eave + 0.78
-    longs = [3.05 - 0.205 * i for i in range(count)]
-    if top - longs[0] < clear:
+    p = part_at(h, where * h.wide)
+    n = min(p.feet)
+    u, y, d = where * h.wide, p.feet[n] + 1.30, p.outs[n] + 0.05
+    deep, thick, legs, count = 0.10, 0.098, 0.68, 6
+    if y - legs - 0.2 < clear or y + 1.4 > h.eave:
         return False
-    left = u - (count - 1) / 2 * apart
-    for i, long in enumerate(longs):
-        x, dye = left + apart * i, STRAW * r.uniform(0.82, 1.12)
-        f = s.frame(x, top + r.uniform(-0.02, 0.02), d)
-        k.dark.brush = plain(dye)
-        k.lathe(k.dark, f, [(0.080, -long), (0.084, -long * 0.5), (0.082, 0.0), (0.060, 0.0)], n=7)
-        k.dark.brush = plain((0.020, 0.018, 0.015))
-        k.dark.face([f.at(0.062 * cos(a), -0.03, 0.062 * sin(a)) for a in np.linspace(0, 2 * pi, 8)[:-1]], UP, [(0, 0)] * 7)
-        k.dark.face([f.at(0.078 * cos(a), -long + 0.004, 0.078 * sin(a)) for a in np.linspace(0, 2 * pi, 8)[:-1]], -UP, [(0, 0)] * 7)
-        # The joints of the reed, that are darker.
-        for v in np.arange(0.52 + r.uniform(-0.1, 0.1), long - 0.12, 0.62):
-            k.dark.brush = plain(dye * 0.42)
-            k.lathe(k.dark, f, [(0.089, -v - 0.018), (0.089, -v + 0.018)], n=7)
-    ends = left - 0.24, left + (count - 1) * apart + 0.24
-    for v in (0.24, 0.78):
-        for q in (-0.105, 0.105):
-            k.pole(s.at(ends[0], top - v, d + q), s.at(ends[1], top - v + 0.02, d + q), 0.026, OLD * 0.55, n=5)
-        for i in range(count + 1):
-            x = left + apart * (i - 0.5)
-            k.rope([s.at(x, top - v - 0.05, d + 0.135), s.at(x + 0.02, top - v + 0.06, d + 0.135)], 0.015, base=HEMP, n=3)
-    for x in (left + 0.5 * apart, left + (count - 1.5) * apart):
-        k.pole(s.at(x, top - 0.24, d - 1.0), s.at(x, top - 0.24, d + 0.17), 0.045, OLD * 0.5, n=5)
-        k.rope([s.at(x, top - 0.24, d + 0.12), s.at(x + (u - x) * 0.6, top + 0.62, d - 0.24)], 0.014, base=HEMP, n=3)
+    old, new, green = vec(0.075, 0.050, 0.034), vec(0.300, 0.180, 0.085), vec(0.440, 0.315, 0.175)
+    # Two boards across the wall that the pegs are in.
+    for v, wide in ((y - legs + 0.10, 1.30), (y - 0.04, 1.30)):
+        k.beam(s.at(u - wide, v, d - 0.03), s.at(u + wide, v, d - 0.03), 0.13, 0.05, OLD * 0.34, chip=0)
+
+    def lath(line, tone, last):
+        """One rim along the points of a line in the plane of the wall, as (along, up, out from the wall)."""
+        line = [np.asarray(q, float) for q in line]
+        sides = []
+        for a, b in zip([line[0], *line], [*line[1:], line[-1]]):
+            way = (b - a)[:2] if np.hypot(*(b - a)[:2]) > 1e-6 else sides[-1][1]
+            sides.append((a, way / np.hypot(*way)))
+        ways = [w for _, w in sides[1:]]
+        rows = []
+        for q, one, two in zip(line, [ways[0], *ways], [*ways, ways[-1]][: len(line)]):
+            w = one + two
+            w = w / np.hypot(*w)
+            out = np.array((w[1], -w[0])) * thick / 2
+            rows.append([s.at(q[0] + e * out[0], q[1] + e * out[1], q[2] + f) for e, f in ((1, 0.0), (1, deep), (-1, deep), (-1, 0.0))])
+        k.oak.brush, k.oak.shift = OLD * 0 + tone / vec(0.180, 0.120, 0.075), r.uniform(0, 1, 2)
+        for a, b in zip(rows, rows[1:]):
+            middle = sum(a + b) / 8
+            for i, e in ((0, 1), (1, 2), (2, 3)):
+                q = [a[i], a[e], b[e], b[i]]
+                k.oak.quad(*q, normal=sum(q) / 4 - middle)
+        for row, other in ((rows[0], rows[1]), (rows[-1], rows[-2])):
+            k.oak.quad(*row, normal=sum(row) - sum(other))
+
+    loose = count - 2
+    for i in range(count):
+        big, share = 0.27 + 0.195 * i, i / (count - 1)
+        tone = (old + (new - old) * min(1, share * 1.5) if share < 0.67 else new + (green - new) * (share - 0.67) * 3) * r.uniform(0.93, 1.06)
+        ring = [(u + big * cos(a), y + big * sin(a), d) for a in np.linspace(pi, 0, 9 + i)]
+        left, right = (u - big, y - legs - r.uniform(0.0, 0.07), d), (u + big, y - legs - r.uniform(0.0, 0.07), d)
+        if i == loose:
+            # It has sprung from its pegs on the right, and that end stands out into the street.
+            half = len(ring) // 2 + 1
+            ring = ring[:half] + [(u + big * 0.62, y + big * 0.98, d + 0.10), (u + big * 1.02, y + big * 0.80, d + 0.26), (u + big * 1.42, y + big * 0.50, d + 0.46)]
+            lath([left, *ring], tone, True)
+        else:
+            lath([left, *ring, right], tone, False)
+        # The pegs on both sides of each leg.
+        for way in (-1, 1):
+            for v in (y - legs + 0.10, y - 0.04):
+                x = u + way * (big + 0.092)
+                k.pole(s.at(x, v, d - 0.02), s.at(x, v, d + deep + 0.05), 0.017, OLD * 0.42, n=4, thin=0.8)
+    for way in (-1, 1):
+        k.pole(s.at(u + way * 0.17, y - 0.04, d - 0.02), s.at(u + way * 0.17, y - 0.04, d + deep + 0.05), 0.017, OLD * 0.42, n=4, thin=0.8)
+    # From far away it is half a disc in three colours, and the wall within it, in as few steps as look round.
     h.shut = getattr(h, "shut", [])
-    for a, b in ((0, 4), (4, 8), (8, 11)):
-        long = longs[(a + b) // 2]
-        h.shut.append((left + apart * (a + b - 1) / 2, apart * (b - a), top - long, long, d + 0.08, STRAW * 0.80))
-    h.flown = getattr(h, "flown", []) + [(left + 0.1, top - longs[1], top, d - 0.09, d + 0.09, STRAW * 0.8)]
+    for big, tone, lift in ((1.29, green * 0.80, 0.0), (1.02, new * 0.80, 0.04), (0.70, old, 0.08)):
+        cuts = [0.0, 0.45, 0.75, 0.94]
+        for low, high in zip(cuts, cuts[1:]):
+            foot = y + big * low if low else y - legs
+            h.shut.append((u, 2 * big * (1 - ((low + high) / 2) ** 2) ** 0.5, foot, y + big * high - foot, d + deep + lift, tone))
     return True
 
 
@@ -1015,7 +1041,7 @@ def gallery(k, h, clear, r, storey, linen=False):
         foot, head, d = p.feet[storey] + 0.24, p.feet.get(storey + 1, h.eave), p.outs[storey]
         h.shut += [
             (p.mid, p.wide - 0.45, foot + 0.95, head - foot - 1.20, d + 0.05, vec(0.040, 0.030, 0.022)),
-            (p.mid, p.wide - 0.30, foot + 0.10, 0.80, d + 0.05, OLD * 0.45),
+            (p.mid, p.wide - 0.30, foot + 0.10, 0.80, d + 0.05, vec(0.115, 0.082, 0.054)),
         ]
         for i in range(5 if linen else 0):
             wide, deep = p.wide * r.uniform(0.10, 0.14), (head - foot - 1.0) * r.uniform(0.6, 0.9)
@@ -1025,7 +1051,7 @@ def gallery(k, h, clear, r, storey, linen=False):
 
 MADE = dict(
     gallery=gallery,
-    arches=arches, tun=tun, steps=steps, mugs=mugs, pulpit=pulpit, reeds=reeds, bier=bier, pots=pots, ribs=ribs, horns=horns, henhouse=henhouse, scales=scales, chute=chute,
+    arches=arches, tun=tun, steps=steps, mugs=mugs, pulpit=pulpit, rims=rims, bier=bier, pots=pots, ribs=ribs, horns=horns, henhouse=henhouse, scales=scales, chute=chute,
     birds=birds, stripes=stripes, shells=shells, chest=chest, vat=vat, flue=flue, plates=plates,
 )
 

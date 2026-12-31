@@ -922,7 +922,7 @@ BACK = (
         # The beam of the city's own hoist, and the sign of the shop.
         kept={"omb_f0366": [(-1.25, 1.25, 4.2, 6.6)], "omb_f0364": [(-1.5, 1.5, 4.0, 9.6)], "omb_i0380": [(-1.32, -0.12, 6.9, 8.4)], "omb_f0365": [(-0.1, 0.1, 2.4, 3.42)]},
         taken={"omb_i0380": (1.85, 3.15), "omb_f0367": (-2.8, -1.55)},
-        across={"omb_f0366": ("reeds", 0.0), "omb_f0367": ("pulpit", 0.0), "omb_f0364": ("bier", 0.0), "omb_f0368": ("gallery", 2, True)},
+        across={"omb_f0366": ("rims", 0.0), "omb_f0367": ("pulpit", 0.0), "omb_f0364": ("bier", 0.0), "omb_f0368": ("gallery", 2, True)},
         arms={"omb_f0365": (-0.25, "coils")}, pents={"omb_i0380"}, bays={"omb_f0365"}, airy={"omb_f0368": (2, "linen")},
     ),
     # The narrowest of them, from Maren's Slip to the Cut, past the back of the Hungry Ox. No cart comes here.
