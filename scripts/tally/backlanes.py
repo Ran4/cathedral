@@ -763,6 +763,12 @@ def stripes(k, h, clear, r):
             head = (p.feet[n + 1] if n + 1 in p.outs else h.eave - 0.08) - 0.02
             d, patches = out + 0.115, []
             holes = [(u - w / 2 - 0.09, u + w / 2 + 0.09, f - 0.09, f + t + 0.09) for u, f, w, t, e, _ in h.panes if p.a < u < p.b and foot < f < head and abs(e - (out - 0.065)) < 0.02]
+            frames = []
+            for a, b, lo, hi in sorted(holes):
+                if frames and a - frames[-1][1] < 0.2 and frames[-1][2:] == [lo, hi]:
+                    frames[-1][1] = b
+                else:
+                    frames.append([a, b, lo, hi])
             rows = max(2, round((head - foot) / broad))
             tall = (head - foot) / rows
             for j in range(rows):
@@ -790,7 +796,13 @@ def stripes(k, h, clear, r):
                     if v0 == low:
                         k.dark.brush = plain(dye * 0.35)
                         k.dark.quad(s.at(a, v0 + 0.004, d), s.at(b, v0 + 0.004, d), s.at(b, v0 + 0.004, d - 0.10), s.at(a, v0 + 0.004, d - 0.10), normal=-UP)
-                patches.append((p.a, p.b, low, high, dye * 0.90))
+                # From far off too the windows look out between the boards, those beside each other as one.
+                at = p.a
+                for a, b, lo, hi in frames:
+                    if lo < high and hi > low:
+                        patches += [(at, a, low, high, dye * 0.90)] + [(a, b, v0, v1, dye * 0.90) for v0, v1 in ((low, lo), (hi, high)) if v1 - v0 > 0.05]
+                        at = b
+                patches.append((at, p.b, low, high, dye * 0.90))
             for a, b, lo, hi in holes:
                 for u in (a, b):
                     k.plain(k.oak, s.frame(u, lo, d), (-0.05, 0.05), (0.0, hi - lo), (-0.14, 0.03), p.oak * 1.1, skip="b")
