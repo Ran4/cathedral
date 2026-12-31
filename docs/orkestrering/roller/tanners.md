@@ -29,13 +29,13 @@ Specar: `features/vertikalitet/M13_stadsportarna.md`, och i `features/implemente
 
 1. **Fel ur sviten eller bilderna av 54.** Osäkrast är `batched_city_keeps_render_entity_count_bounded` (högst 4 000): muren lägger till omkring 460 nät.
 2. **Bild har sagt ja till hela muren, tornet vid Reed Postern och portarna i spelet** (1246, 2026-12-30). Kvar att se i spelet är bara taket över vaktgången (`mur-tak` i `scripts/wall/indata/kameror-54-muren.tsv`).
-3. **Vilar:** porten vid Reed Postern har bara fått murens sten på tornet. Själva porten är inte ombyggd.
+3. **Reed Postern är en port som går att öppna,** sagt av användaren 2026-12-31. Byggd i molnet till 58, inte sedd i spelet: `features/reed_postern.md`.
 4. **Lyktorna i Tanners' Slip släcks klockan 21** som de andra, sagt av användaren 2026-12-31 och byggt samma dag. Aldrig besvarat: får huset `omb_f0371` bli Hamel Stotts kalkbod?
 
 **Godkänt av orkestratorn (1214 med svar) och bild (1221), ändra inte utan att fråga:**
 - tre spjutspetsar i muren vid milisens tavlor. De är bara form: inget att ta, ingen regel
 - bröstvärnet uppe på gången stoppar ingen
-- Reed Posterns torn har murens sten och inget eget
+- Reed Posterns torn har murens sten. Sedan 58 har det en välvd gång med en dörr
 - inga bikupor på muren, för tally har bina
 
 **Det som bygge 55 vilar på (murens fot, bellstand och wickmarket).** Längs muren räknas `u` i meter från hörnet i planen, och sidorna är numrerade 0 till 6 som i `wall_polygon_xz`:

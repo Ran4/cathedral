@@ -227,6 +227,7 @@ impl PrecipitationOcclusionMap {
                         | "named_copp_shop"
                         | "named_hungry_ox"
                         | "named_moorings_3"
+                        | "gate_reed_1"
                 );
             map.rasterize(&building.polygon, impact_y, material, permeable);
         }
@@ -252,13 +253,12 @@ impl PrecipitationOcclusionMap {
             );
         }
 
-        // Gate vaults: they are open routes under masonry, not house interiors.
+        // Gate vaults: they are open routes under masonry, not house interiors. The Reed Postern has its own within a house.
         for (centre, half, height) in [
             (Vec2::new(-24.5, 332.0), Vec2::new(8.0, 10.0), 13.0),
             (Vec2::new(346.5, 94.5), Vec2::new(10.0, 8.0), 13.0),
             (Vec2::new(10.5, -465.5), Vec2::new(9.0, 9.0), 13.0),
             (Vec2::new(-353.5, -94.5), Vec2::new(9.0, 9.0), 13.0),
-            (Vec2::new(-310.5, -377.5), Vec2::new(8.0, 8.0), 10.0),
         ] {
             map.rasterize_rect(
                 centre - half,
@@ -717,7 +717,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 27] = [
+    const COVERED: [(&str, Vec3); 30] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -745,6 +745,9 @@ mod tests {
         ("the room of the Hungry Ox", Vec3::new(-233.1, 1.5, -332.4)),
         ("its door to the Cut", Vec3::new(-227.1, 1.5, -331.2)),
         ("the lane behind it", Vec3::new(-231.9, 1.5, -323.4)),
+        ("the passage of the Reed Postern", Vec3::new(-318.5, 1.5, -374.5)),
+        ("its doorway", Vec3::new(-327.9, 1.5, -373.3)),
+        ("its arch to the city", Vec3::new(-309.6, 1.5, -375.6)),
     ];
 
     #[test]
@@ -757,6 +760,9 @@ mod tests {
         assert!(!map.is_sheltered(Vec3::new(-17.5, 1.5, 241.5)));
         // Beside the arches, where the plan still has the bridge.
         assert!(!map.is_sheltered(Vec3::new(-213.4, 1.5, 78.5)));
+        // Before the Reed Postern, on both sides.
+        assert!(!map.is_sheltered(Vec3::new(-331.4, 1.5, -372.9)));
+        assert!(!map.is_sheltered(Vec3::new(-306.6, 1.5, -376.0)));
     }
 
     /// The same roofs, squares and open streets at both heights. In both the rain ends on

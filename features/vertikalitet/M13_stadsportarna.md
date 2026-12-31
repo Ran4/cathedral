@@ -1,4 +1,4 @@
-Status: 2026-12-31 · **River Gate, Stone Gate, Wool Gate och Harne Gate är i develop (53),** och hällarna och slaglisten i 54. Mätt per port: 0,0, +0,3, +0,1 och 0,0 ms. **Stone Gate är över gränsen 0,2 inne i valvet** (0,34 ± 0,10) och släpptes in som undantag. Att göra den lättare är kvar. Reed Postern vilar, men dess torn har murens sten (M14).
+Status: 2026-12-31 · **River Gate, Stone Gate, Wool Gate och Harne Gate är i develop (53),** och hällarna och slaglisten i 54. Mätt per port: 0,0, +0,3, +0,1 och 0,0 ms. **Stone Gate är över gränsen 0,2 inne i valvet** (0,34 ± 0,10) och släpptes in som undantag. Att göra den lättare är kvar. Reed Postern har en egen spec, `features/reed_postern.md`, och en gång med en dörr sedan 58 (byggt, inte sett i spelet).
 
 # M13 · Stadsportarna, River Gate först
 
@@ -13,14 +13,14 @@ River Gate får den första riktiga formen. Den görs av delar som de andra port
 | Stone Gate | (346,5; 94,5) | 24 m | 2 | ja | två, 11,9 m var | nej |
 | Wool Gate | (−24,5; 357) | 14 m | 2 | ja | **inga** | nej |
 | Harne Gate | (10,5; −465,5) | 14 m | 2 | ja | **inga** | nej |
-| Reed Postern | (−318,5; −374,5) | 0 m | 1 | nej | inga | nej |
+| Reed Postern | (−318,5; −374,5) | 0 m, sedan 58 en gång på 2,6 m genom tornet | 1 | nej | inga, sedan 58 ett på 2,1 m | nej |
 
 * **Lådorna** kommer ur en enda lista, `build_gatehouses` i `src/city/mod.rs`. **Tornen** är vanliga hus i planen
   (`gate_wool_1` och så vidare) med takfoten på 20 m, Reed Posterns på 17 m.
 * **Bladen** i River Gate och Stone Gate görs av samma funktion, `spawn_paired_leaves` i `src/city/gates.rs`, bara olika långa.
 * **Wool Gate och Harne Gate är öppna hål dygnet runt.** Vakterna står där, men det finns inget att stänga.
-* **Reed Postern går inte att gå igenom.** Tornet står mitt i öppningen i muren, och provet i `src/city/wall_ground/tests/ring.rs`
-  håller fast att det är stängt (`blocked_by`).
+* **Genom Reed Postern går ingen väg för vagnar.** Tornet står mitt i öppningen i muren, och provet i `src/city/wall_ground/tests/ring.rs`
+  håller fast det (`blocked_by`). Till och med 57 var tornet helt. Sedan 58 går det att gå genom det till fots.
 
 ## Delarna
 
@@ -104,7 +104,7 @@ väggen. Ytterbladen täcker åtta av tornens fönster mot landet.
 | **Stone Gate** (se ovan) | "The largest timber cannot pass under a decorative barbican … paired outer and inner doors … a side wicket and inspection shelter" | Ett enda högt valv, vitt av kalk och skrapat av långt timmer. Avvisarstenar vid hörnen. Ett andra par blad som står öppet på utsidan | 24 000 / 710 |
 | **Wool Gate** | "Two squat towers … broad enough for guard rooms and upper storage", och en ficka där packdjuren räknas | Ett ullmagasin i korsvirke och lertegel över ett brett valv, med säckar i luckorna. En bricka på snöre för varje packtåg som är inne. Väggarna är mörka av ullfett där djuren går. Colm Vells (`p00a8`) flyttade korg hänger i lyftkroken. Gallret hänger uppe i valvet | 23 200 / 810 |
 | **Harne Gate** | Bud, forbönder och gårdarna i öster. Vägen gör en krök, och husen lutar sig mot muren | Den äldsta porten: en hög spetsbåge på en fot av gråsten, trasiga tinnar, och vaktens stuga på muren med rök ur skorstenen och tvätt på lina. Renn Skell (`hrnsk`) vill hellre vara forman, och har ritat vagnar och hundar i krita. De 48 gnistor hen är skyldig på tärning är ristade i muren mittemot. Bommarna står resta vid sidorna | 15 800 / 590 |
-| **Reed Postern** | "A work entrance in flood-scarred masonry", för bärare och begravningar | En smal, stängd dörr i tornets båda sidor, med vattenlinjer efter gamla floder | 5 500 / 500 |
+| **Reed Postern** | "A work entrance in flood-scarred masonry", för bärare och begravningar | En smal, stängd dörr i tornets båda sidor, med vattenlinjer efter gamla floder. Sedan 58 en välvd gång i stället (`features/reed_postern.md`) | 5 500 / 500 |
 
 River Gate har 27 600 nära och 690 på håll. Talen är räknade ur formen, utom Reed Posterns som är en uppskattning.
 
@@ -115,8 +115,8 @@ kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 f
 
 * **Wool Gate och Harne Gate på natten.** Användaren sa ja till att de stängs 2026-12-30. De får inga blad: fällgallren går
   ner. Nätet behöver inte bakas om. Se `features/portarna_pa_natten.md`.
-* **En öppen Reed Postern.** Då måste tornets kropp delas och nätet dras igenom. Loren vill det: "a working door".
-  Orkestratorn låter den vara tills vidare (2026-12-29).
+* **En öppen Reed Postern.** Användaren sa ja 2026-12-31, och den är byggd till 58. Tornets kropp är delad, men nätet behövde inte dras
+  igenom: ingen i staden har någon väg eller plats utanför muren. Se `features/reed_postern.md`.
 
 ## Vad Stone Gate kostar inne i valvet (räknat 2026-12-31)
 
@@ -144,4 +144,4 @@ Mätningen av 53 gav 0,34 ± 0,10 ms i Stone Gates valv, mot gränsen 0,2. **For
 ## Ordning
 
 1. River Gate, Stone Gate, Wool Gate och Harne Gate till 53, i en packning (orkestratorn, 2026-12-29).
-2. Reed Postern vilar tills någon har bestämt om den ska gå att gå igenom.
+2. Reed Postern som en port som går att öppna till 58 (användaren, 2026-12-31).
