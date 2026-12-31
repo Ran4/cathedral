@@ -346,7 +346,7 @@ impl Round {
     }
 
     /// For the tests alone: everybody goes to the very point again, as before
-    /// `features/ingen_star_i_nagon.md`.
+    /// `features/implemented/ingen_star_i_nagon.md`.
     #[doc(hidden)]
     pub fn stand_in_each_other(&mut self) {
         self.crowded = true;

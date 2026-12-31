@@ -1,4 +1,4 @@
-Status: ANDRA OMGÅNGEN LEVERERAD FÖR BYGGE 2026-12-24 · gren vertical/t10-coswald. Första omgången är byggd, sedd i spelet och med i 37. Den andra är räknad och läst, inte byggd. Ersätter den gamla modulen på vertical/m4b-coswald, som aldrig byggdes in.
+Status: 2026-12-31 · **Klar i develop:** båda omgångarna, den första sedan 37, med trampad jord och helgonet i muren i 52. Sedd i spelet. Den gamla modulen på `vertical/m4b-coswald` är överspelad.
 
 # M4B · Coswalds gård, stenhuggarnas arbetsplats
 

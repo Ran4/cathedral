@@ -1,4 +1,4 @@
-//! Those who work in the open houses, with their hands at it (`features/folket_arbetar.md`). The
+//! Those who work in the open houses, with their hands at it (`features/implemented/folket_arbetar.md`). The
 //! round says who is at what, and where that lies. Here is how it looks, for those who are near.
 //!
 //! The tools are no items. They lie at the work until nobody is there to see them go, and nobody

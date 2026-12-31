@@ -24,6 +24,14 @@ def painted(colour, most=3.6, old=True):
     return brush * min(1.0, most / float(brush.max()))
 
 
+def worn(colour):
+    """A coat that has stood in the sun and the rain for years, on what is hacked at every week. White lime keeps its light."""
+    grey = float(colour @ vec(0.21, 0.72, 0.07))
+    if grey > 0.4:
+        return painted(colour)
+    return (0.42 * colour + 0.33 * grey + 0.25 * vec(0.150, 0.118, 0.088)) * 0.66 / UNDER_PAINT
+
+
 # The broken moulds. "The mould is broken, and a recast bell keeps its name" (lore/core_lore/candor_and_churches.md).
 
 # The outside of a bell from its lip to its crown, by the radius of its mouth: how high, how far from the middle.
@@ -338,14 +346,24 @@ def pell(k, foot, u, d, r, paint, hat=False):
     f = foot.side(u, d, r.uniform(-20, 20) if not foot.afar else 0).frame(0, foot.ground(u, d), 0)
     if foot.afar:
         k.beam(f.at(0, -0.2, 0), f.at(0, 0.85, 0), 0.24, 0.24, BARK * 1.6, up=f.z, chip=0, ends=False)
-        k.beam(f.at(0, 0.85, 0), f.at(0, 1.85, 0), 0.24, 0.24, painted(paint) * 0.85, up=f.z, chip=0)
+        k.beam(f.at(0, 0.85, 0), f.at(0, 1.85, 0), 0.24, 0.24, (worn(paint) * 0.6 + vec(0.150, 0.118, 0.088) / UNDER_PAINT * 0.4) * 0.85, up=f.z, chip=0)
         return
     foot.stops(k, foot.side(u, d), (-0.25, 0.25), (-0.25, 0.25), 2.15)
     lean = r.uniform(-0.05, 0.05)
     k.tint(k.oak, BARK * 1.7, 0.1)
     k.lathe(k.oak, f, [(0.15, -0.3), (0.145, 0.85)], 8)
-    k.tint(k.oak, painted(paint), 0.06)
-    k.lathe(k.oak, f, [(0.146, 0.85), (0.108, 1.10), (0.104, 1.32), (0.140, 1.52), (0.138, 1.84 + lean), (0.0, 1.88)], 8)
+    # The coat is thin and years old. It is gone where the blows land and the rain stands, and on the edges, and what is left has dulled.
+    dice, coat, bare = np.random.default_rng(int(u * 10)), worn(paint), vec(0.150, 0.118, 0.088) / UNDER_PAINT
+    rings = [(0.146, 0.85), (0.127, 0.97), (0.108, 1.10), (0.105, 1.21), (0.104, 1.32), (0.122, 1.42), (0.140, 1.52), (0.139, 1.68), (0.138, 1.84 + lean), (0.0, 1.88)]
+    gone = (0.35, 0.45, 0.60, 0.75, 0.70, 0.45, 0.20, 0.30, 0.65)
+    for (e0, y0), (e1, y1), share in zip(rings, rings[1:], gone):
+        for i in range(8):
+            a, b = 2 * pi * i / 8, 2 * pi * (i + 1) / 8
+            q = [f.at(e0 * cos(a), y0, e0 * sin(a)), f.at(e0 * cos(b), y0, e0 * sin(b)), f.at(e1 * cos(b), y1, e1 * sin(b)), f.at(e1 * cos(a), y1, e1 * sin(a))]
+            left = float(np.clip(1.15 - share * dice.uniform(0.2, 1.5), 0.12, 1.0))
+            k.oak.brush, k.oak.shift = (coat * left + bare * (1 - left)) * dice.uniform(0.86, 1.10), vec(0.13 * i, 0.0)
+            lift = (e0 - e1) / max(y1 - y0, 0.02)
+            k.oak.face(q, f.way(cos((a + b) / 2), lift, sin((a + b) / 2)), [(0.11 * i, -y0), (0.11 * i + 0.11, -y0), (0.11 * i + 0.11, -y1), (0.11 * i, -y1)], [f.way(cos(c), lift, sin(c)) for c in (a, b, b, a)])
     for y in np.arange(0.52, 0.84, 0.045):
         k.lashing(f.at(0, y, 0), f.y, 0.162, 0.040, vec(0.42, 0.33, 0.19) * r.uniform(0.8, 1.1))
     for _ in range(9):
@@ -982,6 +1000,35 @@ def mound(k, m, f, wide, high, base, n=14, rings=5, rough=0.12, seed=1, bow=2.6,
             m.face(p, way, [((c - f.o) @ f.x, (c - f.o) @ f.z) for c in p], [up[e] for e in q] if lumps is None else None, tones=None if lumps is None else [lumps.uniform(0.78, 1.22)] * len(p))
 
 
+def tipped(k, m, f, wide, high, tone, dice, n, rings, bow, seed, straw=False):
+    """What has been tipped off barrows, one load on another: its foot goes in and out, its side has humps where a load came to lie, and no
+    face has just the light of the next. `straw` lays the grain of the picture every which way, and it looks matted. Returns its faces."""
+    at, first = {}, len(m.i)
+    for i in range(rings + 1):
+        t = 1 - (i / rings) ** 1.15
+        for j in range(n):
+            a = 2 * pi * (j + 0.5 * (i % 2)) / n
+            side = 0.17 * float(noise([(cos(a) * 1.5, 0.3, sin(a) * 1.5)], seed)[0]) + 0.07 * float(noise([(cos(a) * 4.1, 0.7, sin(a) * 4.1)], seed + 1)[0])
+            e = t * (1 + t * min(side, 0.13))
+            x, z = wide[0] * e * cos(a), wide[1] * e * sin(a)
+            hump = 0.11 * float(noise([(x * 2.3, 0.0, z * 2.3)], seed + 2)[0]) + 0.045 * float(noise([(x * 6.1, 0.0, z * 6.1)], seed + 3)[0])
+            at[i, j] = f.at(x, high * (1 - t ** bow) + hump * min(1.0, 4 * (1 - t)) * high - (0.04 if i == 0 else 0), z)
+    for i in range(rings):
+        for j in range(n):
+            k0, k1 = (j + 1) % n, j
+            a, b, c, d = at[i, k1], at[i, k0], at[i + 1, k0], at[i + 1, k1]
+            for q in ([(a, b, d), (b, c, d)] if i % 2 == 0 else [(a, b, c), (a, c, d)]):
+                if np.linalg.norm(np.cross(q[1] - q[0], q[2] - q[0])) < 1e-7:
+                    continue
+                way = np.cross(q[1] - q[0], q[2] - q[0])
+                way = way if way[1] > 0 else -way
+                w = dice.uniform(0, 2 * pi) if straw else 0.35 * j
+                lie = [((p - f.o) @ f.x, (p - f.o) @ f.z) for p in q]
+                m.brush, m.shift = tone * dice.uniform(0.88, 1.14), dice.uniform(0, 1, 2) if straw else np.zeros(2)
+                m.face(q, unit(way) + f.way(*(unit(q[0] + q[1] + q[2] - 3 * f.o) * 0.35)), [(1.8 * (x * cos(w) - z * sin(w)), 1.8 * (x * sin(w) + z * cos(w))) for x, z in lie])
+    return [[m.p[e] for e in t] for t in m.i[first:]]
+
+
 def dropped(p, faces):
     """Where something comes to lie that falls down at `p`, and which way is up there."""
     best, lies = p[1] - 9.0, UP
@@ -1177,38 +1224,46 @@ def rakers(k, foot, r):
     for u, tone, high, what in ((156.55, vec(0.048, 0.034, 0.021), 0.90, "dung"), (160.45, vec(0.118, 0.110, 0.099), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
         # Heaped against the wall, with the last barrows before it.
         f = foot.side(u, 1.95).frame(0, foot.ground(u, 1.95), 0)
+        foot.stops(k, foot.side(u, 2.1), (-1.95, 1.95), (-2.1, 2.45), high * 1.3 + 0.15)
         # Dung lies round, and the others come to a point.
-        bow = 2.6 if what == "dung" else 1.7
-        heap = (lambda *a, **b: k.heap(*a, **b)) if what != "dung" else lambda *a, **b: mound(k, *a, **b)
-        heap(k.dark, f, (1.66, 1.9), high, tone / far.DARK, n=(9 if what == "dung" else 7) if foot.afar else 22, rings=(3 if what == "dung" else 2) if foot.afar else 7, rough=0.14, seed=int(u))
-        if not foot.afar:
-            loads = [(f, 1.66, 1.9, high)]
-            for a, b, e in ((-0.85, 3.45, 0.80), (0.55, 3.75, 0.66), (0.95, 2.95, 0.72)):
-                g = foot.side(u + a, b).frame(0, foot.ground(u + a, b), 0)
-                heap(k.dark, g, (e, e * r.uniform(0.8, 0.95)), high * r.uniform(0.30, 0.46), tone * r.uniform(0.75, 1.3) / far.DARK, n=12, rings=4, rough=0.14, seed=int(u * 3 + b))
-                loads.append((g, e, e * 0.85, high * 0.38))
-            # Lumps of it, that rolled down.
-            for i in range(110):
-                g, w0, w1, top = loads[0 if i % 2 else 1 + i // 2 % 3]
-                a, t, e = r.uniform(0, 2 * pi), r.random() ** 0.5, r.uniform(0.04, 0.12)
-                p = g.at(w0 * 1.04 * t * cos(a), top * (1 - t ** bow) + 0.02, w1 * 1.04 * t * sin(a))
-                x = unit(r.normal(size=3) * vec(1, 0.4, 1))
-                z = unit(np.cross(x, UP + r.normal(size=3) * 0.4))
-                k.dark.brush, k.dark.shift = tone * r.uniform(0.55, 1.7) / far.DARK, np.zeros(2)
-                tip = p + UP * e * r.uniform(0.5, 0.9)
+        bow = 2.3 if what == "dung" else 1.55
+        if foot.afar:
+            if what == "dung":
+                mound(k, k.dark, f, (1.66, 1.9), high, tone / far.DARK, n=9, rings=3, rough=0.14, seed=int(u), bow=2.6)
+            else:
+                k.heap(k.dark, f, (1.66, 1.9), high, tone / far.DARK, n=7, rings=2, rough=0.14, seed=int(u))
+            continue
+        dice = np.random.default_rng(int(u))
+        # Straw in the one, and dust with a grain in it in the others.
+        m, paint = (k.oak, tone * 1.15 / UNDER_PAINT) if what == "dung" else (k.plaster, tone / PLASTER)
+        lie = tipped(k, m, f, (1.66, 1.9), high, paint, dice, 22, 8, bow, int(u), what == "dung")
+        for a, b, e, turn in ((-0.80, 3.35, 0.92, 24), (0.62, 3.50, 0.80, -40), (0.98, 2.85, 0.78, 75)):
+            g = foot.side(u + a, b).frame(0, foot.ground(u + a, b), 0).on(turn=turn)
+            lie += tipped(k, m, g, (e, e * dice.uniform(0.62, 0.78)), high * dice.uniform(0.30, 0.42), paint * dice.uniform(0.85, 1.12), dice, 13, 4, bow * 0.85, int(u * 3 + b), what == "dung")
+        def spot():
+            a, t = dice.uniform(0, 2 * pi), dice.random() ** 0.5
+            return dropped(f.at(1.75 * t * cos(a), 2.5, 0.55 + 2.35 * t * sin(a)), lie)
+        if what == "dung":
+            # Long straw that the forks brought along. It lies on the heap and in it, and a few ends stand out.
+            for i in range(230):
+                p, up = spot()
+                w = unit(np.cross(up, dice.normal(size=3)))
+                x, long = np.cross(w, up) * dice.uniform(0.007, 0.013), dice.uniform(0.14, 0.36)
+                k.tint(k.oak, vec(2.5, 2.05, 1.15) * dice.uniform(0.35, 1.0), 0.05)
+                q = p + w * long + up * (dice.uniform(0.08, 0.2) if i % 9 == 0 else 0.012)
+                k.oak.face([p - x + up * 0.012, p + x + up * 0.012, q], up, [(0, 0), (0.02, 0), (0.01, -0.2)], probes=[p + up * 0.2] * 3)
+        else:
+            # Cinders in the ash, and shards and small stones in the silt. Most have the colour of what they lie in.
+            for i in range(120):
+                p, up = spot()
+                e = dice.uniform(0.012, 0.034) * (1.6 if i % 11 == 0 else 1.0)
+                x = unit(np.cross(up, dice.normal(size=3)))
+                z = np.cross(x, up)
+                k.dark.brush, k.dark.shift = tone * (dice.uniform(0.25, 0.5) if i % 3 == 0 and what == "ash" else dice.uniform(0.75, 1.5)) / far.DARK, np.zeros(2)
+                tip = p + up * e * 0.7
                 ring = [p + x * e, p + z * e * 0.8, p - x * e * 0.8, p - z * e]
                 for q, v in zip(ring, ring[1:] + ring[:1]):
-                    k.dark.face([q, v, tip], (q + v) / 2 - p + UP * e * 0.6, [(0, 0)] * 3)
-        foot.stops(k, foot.side(u, 2.1), (-1.95, 1.95), (-2.1, 2.45), high * 1.3 + 0.15)
-        if what == "dung" and not foot.afar:
-            for i in range(170):
-                a, t = r.uniform(0, 2 * pi), r.random() ** 0.6
-                g, w0, w1, top = loads[i % 4]
-                p = g.at(w0 * t * cos(a), top * (1 - t ** bow) + 0.04, w1 * t * sin(a))
-                w, x = vec(cos(a * 5), r.uniform(-0.1, 0.4), sin(a * 5)), vec(-sin(a * 5), 0, cos(a * 5)) * 0.011
-                k.tint(k.oak, vec(3.0, 2.7, 1.6) * r.uniform(0.5, 1.2), 0.05)
-                q = p + w * r.uniform(0.14, 0.36)
-                k.oak.face([p - x, p + x, q], UP + w * 0.1, [(0, 0), (0.02, 0), (0.01, -0.2)])
+                    k.dark.face([q, v, tip], (q + v) / 2 - p + up * e, [(0, 0)] * 3, probes=[p + up * 0.15] * 3)
     # The cart, tipped on its shafts, with what is left in it, and a post where the days of the crew are cut.
     on_its_shafts(k, foot, 165.4, 9.0, -38, r)
     if not foot.afar:

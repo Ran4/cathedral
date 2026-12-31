@@ -70,7 +70,7 @@ In och ut genom alla tre vägarna i båda städerna, aldrig genom en vägg. Golv
 
 ## Vad som inte går, och vad som är osäkert
 
-* **Ingen kan sitta vid borden.** Nätet är fryst, så rummet självt är tomt. Folket syns genom facken, 0,2–3 m utanför. Hur de kommer in när näten bakas om står i `features/gangvagarna_bakas_om.md`.
+* **Ingen kan sitta vid borden.** Nätet är fryst, så rummet självt är tomt. Folket syns genom facken, 0,2–3 m utanför. Hur de kommer in när näten bakas om står i `features/implemented/gangvagarna_bakas_om.md`.
 * **Rummet är nästan tyst.** Sorlet spelas från oxdörren och når 22 m. Två tredjedelar av golvet hör inget. Det behövs en källa till, vid facken. `src/soundscape/hungry_ox.rs` har en annan ägare.
 * Elden sitter 17 m från husets skorsten. En egen pipa på taket mot The Cut är möjlig.
 * #099, där krogen tystnar, utlöses utanför oxdörren som i dag och inte inifrån.

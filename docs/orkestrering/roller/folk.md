@@ -20,7 +20,7 @@ Folk, integr, bild, gator, bellstand, wickmarket, maren och tally är roller, al
 | samma mapp: `cart_road.rs`, `wagon.rs`, `standing.rs`, `stand_table.rs`, `bread_line.rs`, `waiting.rs`, `at_work.rs` | vagnarnas spår, var var och en står, köerna, arbetsplatser |
 | `src/city/door_props.rs` | tunnor, lådor, säckar och ved vid dörrarna, och brädor i fyra trånga gränder |
 
-Beskrivet i `features/runt_sakerna_vid_dorrarna.md`, `arenden_mellan_klockorna.md`, `gangvagarna_bakas_om.md`, `ingen_star_i_nagon.md` och "After a change" i `scripts/terrain/README.md`.
+Beskrivet i `features/implemented/runt_sakerna_vid_dorrarna.md`, `arenden_mellan_klockorna.md`, `gangvagarna_bakas_om.md`, `ingen_star_i_nagon.md` och "After a change" i `scripts/terrain/README.md`.
 
 ## 2. Läget
 

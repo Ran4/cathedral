@@ -2,9 +2,9 @@
 //! nearest it, and so did everybody's: at Coswald's Yard there are two of those for fifty
 //! people. Now each has a place of their own there, the same every day, and a wander goes to
 //! the point that it is aimed at. Nobody chooses to stand in somebody else, among the buyers
-//! at a stall, in the way of the wagons (`features/folk_gar_ur_vagen_for_vagnar.md`), or in a
+//! at a stall, in the way of the wagons (`features/implemented/folk_gar_ur_vagen_for_vagnar.md`), or in a
 //! thing that is drawn and stops nobody. Whoever prays at the Lanthorn does so in its nave,
-//! though the place itself has its street node outside (`features/forsamlingen_i_katedralen.md`).
+//! though the place itself has its street node outside (`features/implemented/forsamlingen_i_katedralen.md`).
 
 use super::*;
 use crate::custody::{STATION_PLACE_NAMES, guard_standings};

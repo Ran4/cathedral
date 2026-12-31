@@ -1,4 +1,4 @@
-Status: 2026-12-31 · **Del 1 är i develop (bygge 54),** godkänd i spelet och mätt: högst 0,2 ms per plats. Del 2 är bygge 55 och görs av projektet på Claude Cloud.
+Status: 2026-12-31 · **Del 1 är i develop (bygge 54),** godkänd i spelet och mätt: högst 0,2 ms per plats. Del 2 är inne i bygge 55 och väntar på resten av bilderna och mätningen. Del 3 är inte byggd.
 
 # Bostadskvarteren och gatan innanför stadsmuren
 
@@ -21,8 +21,24 @@ i stället för att saker strös ut på en stor yta.
 
 ## Del 2, bygge 55: vid murens fot
 
-Fjorton platser längs ringgatan, sju i norr och öster och sju i söder, väster och det nordvästra hörnet, med högst 35 meter
-tomt mellan dem. Planerna med kartor är godkända och står i M15 och M15B under vertikalitet/ på arbetsgrenarna.
+Trettiotvå platser längs ringgatan, tretton i norr och öster ([M15](vertikalitet/M15_vid_murens_fot.md)) och nitton i söder, väster och
+det nordvästra hörnet ([M15B](vertikalitet/M15B_murens_fot_soder.md)), med högst 35 meter tomt mellan dem, och tolv hus mitt emot dem
+([M15C](vertikalitet/M15C_mitt_emot_muren.md)). Allt är inne i 55. Kvar är resten av bilderna och mätningen.
+
+## Del 3: gatorna där husen ännu är släta (inte byggd)
+
+Väntade i specarna för gatorna runt om, som är klara och flyttade till `features/implemented/vertikalitet/`. Varje gata är ett eget stycke arbete av samma slag
+som de som finns: egen rad i `scripts/tally/streets.py`, egen pack, inga nya hinder, så att gångvägarna får ligga. Reglerna och
+det som gäller av de gamla utkasten står sist i varje spec.
+
+| Gator | Spec | Hus utan front |
+|---|---|---|
+| `north_east_arc`, med trappan mellan `omb_f0261` och `omb_i0551`, galleriet och tre tvättlinor | [M10A](implemented/vertikalitet/M10A_norra_portstrak.md) | 30 |
+| `wick_north`, `west_residential_1` och `west_residential_2` | [M10B](implemented/vertikalitet/M10B_vastra_handelsgardar.md) | 15 på `wick_north` |
+| `reed_cross`, `eelback`, `cut_south_mid`, `river_ward_cross`, `cut_south_west`, `river_east_lane`, `west_cut_link` | [M5B](implemented/vertikalitet/M5B_sodra_gardar.md) | 13 på `west_cut_link` |
+| Störst behov därefter: `north_inner_wall`, `east_inner_wall`, `east_residential_2`, `south_service`, `loft_lane`, `maren_north_lane` | ingen än | 25, 19, 18, 17, 13, 12 |
+
+Antalen är räknade på bygge 54, före de tolv husen mitt emot muren.
 
 ## Klart när
 

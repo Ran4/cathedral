@@ -16,100 +16,25 @@
             "path": "features/figurerna.md"
         },
         {
-            "path": "features/forsamlingen_i_katedralen.md"
-        },
-        {
             "path": "features/vertikalitet.md"
-        },
-        {
-            "path": "features/promenaden.md"
-        },
-        {
-            "path": "features/vertikalitet/M12_gator_och_puts.md"
-        },
-        {
-            "path": "features/vertikalitet/M1A_husformer.md"
-        },
-        {
-            "path": "features/vertikalitet/M1D_fanorna_vid_trappan.md"
-        },
-        {
-            "path": "features/vertikalitet/M1B_gangnivaer.md"
-        },
-        {
-            "path": "features/vertikalitet/M3A_gaunt.md"
         },
         {
             "path": "features/vertikalitet/M3B_ilvane.md"
         },
         {
-            "path": "features/vertikalitet/M4A_sluice.md"
-        },
-        {
-            "path": "features/vertikalitet/M4B_coswald.md"
-        },
-        {
-            "path": "features/vertikalitet/M11_wickmarket.md"
-        },
-        {
-            "path": "features/vertikalitet/M5A_ostra_husrader.md"
-        },
-        {
-            "path": "features/vertikalitet/M5B_sodra_gardar.md"
-        },
-        {
             "path": "features/vertikalitet/M5C_cut_till_wickmarket.md"
-        },
-        {
-            "path": "features/vertikalitet/M5D_kyrkans_gard.md"
         },
         {
             "path": "features/bildsprak_malad_kalk_och_blyglas.md"
         },
         {
-            "path": "features/vertikalitet/M6A_needle_cinder.md"
-        },
-        {
-            "path": "features/vertikalitet/M6B_tanners_alder.md"
-        },
-        {
-            "path": "features/vertikalitet/M7A_tallage_tally_cut.md"
-        },
-        {
             "path": "features/vertikalitet/M7A_the_cut.md"
-        },
-        {
-            "path": "features/vertikalitet/M7B_skinners_malt.md"
-        },
-        {
-            "path": "features/vertikalitet/M8A_drapers_reach.md"
         },
         {
             "path": "features/vertikalitet/M8B_hungry_ox.md"
         },
         {
-            "path": "features/vertikalitet/M9A_eel_green_maren.md"
-        },
-        {
-            "path": "features/vertikalitet/M9B_bellstand.md"
-        },
-        {
-            "path": "features/vertikalitet/M9C_bellfoot.md"
-        },
-        {
-            "path": "features/vertikalitet/M9D_sista_biten_mot_bellstand.md"
-        },
-        {
-            "path": "features/vertikalitet/M10A_norra_portstrak.md"
-        },
-        {
-            "path": "features/vertikalitet/M10B_vastra_handelsgardar.md"
-        },
-        {
             "path": "features/vertikalitet/M13_stadsportarna.md"
-        },
-        {
-            "path": "features/vertikalitet/M14_stadsmuren.md"
         },
         {
             "path": "features/vertikalitet/M15_vid_murens_fot.md"
@@ -121,31 +46,13 @@
             "path": "features/vertikalitet/M15C_mitt_emot_muren.md"
         },
         {
-            "path": "features/jamnare_bildrutor.md"
-        },
-        {
-            "path": "features/folk_gar_ur_vagen_for_vagnar.md"
-        },
-        {
-            "path": "features/folket_arbetar.md"
-        },
-        {
             "path": "features/arenden_mellan_klockorna.md"
-        },
-        {
-            "path": "features/runt_sakerna_vid_dorrarna.md"
         },
         {
             "path": "features/portarna_pa_natten.md"
         },
         {
             "path": "features/folk_i_de_stangda_bladen.md"
-        },
-        {
-            "path": "features/ingen_star_i_nagon.md"
-        },
-        {
-            "path": "features/gangvagarna_bakas_om.md"
         },
         {
             "path": "features/the_cut_improvements/"
@@ -209,6 +116,138 @@
         }
     ],
     "finished": [
+        {
+            "path": "features/implemented/forsamlingen_i_katedralen.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M12_gator_och_puts.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/promenaden.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M1A_husformer.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M1D_fanorna_vid_trappan.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M1B_gangnivaer.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M3A_gaunt.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M4A_sluice.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M4B_coswald.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M11_wickmarket.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M5A_ostra_husrader.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M5B_sodra_gardar.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M5D_kyrkans_gard.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M6A_needle_cinder.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M6B_tanners_alder.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M7A_tallage_tally_cut.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M7B_skinners_malt.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M8A_drapers_reach.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M9A_eel_green_maren.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M9B_bellstand.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M9C_bellfoot.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M9D_sista_biten_mot_bellstand.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M10A_norra_portstrak.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M10B_vastra_handelsgardar.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M14_stadsmuren.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/jamnare_bildrutor.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/folk_gar_ur_vagen_for_vagnar.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/folket_arbetar.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/ingen_star_i_nagon.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/gangvagarna_bakas_om.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/runt_sakerna_vid_dorrarna.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M16_vaster_falt.md",
+            "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M1C_taken.md",
+            "when": "2026-12-31T1410"
+        },
         {
             "path": "features/implemented/elevenlabs_roster/",
             "when": "2026-12-30T0551"

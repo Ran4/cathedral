@@ -1,5 +1,4 @@
-Status: 2026-12-30 · Klar i develop. Båten hänger i kedjorna och vattenlinjen är mjuk sedan 52. Sedd i spelet i båda städerna. Rättelserna efter de första
-bilderna ligger på `vertical/t10-sluice` och är inte byggda. Skymningen och farten är inte sedda.
+Status: 2026-12-31 · **Klar i develop.** Båten hänger i kedjorna och vattenlinjen är mjuk sedan 52. Sedd i spelet i båda städerna.
 
 # M4A · När den långa gatan tar slut
 

@@ -1,9 +1,9 @@
 # Jämnare bildrutor: simuleringens tick och hacket i den klättrande staden
 
-Status: punkt 1 till 3 är i develop. **Köpen var hacket, visat i spelet natten till 2026-12-25:** 4 till 5 bildrutor
+Status: 2026-12-31 · **Klar i develop.** **Köpen var hacket, visat i spelet natten till 2026-12-25:** 4 till 5 bildrutor
 per varv över 25 ms före rättningen och 0 efter. **Pumpens toppar över 12 ms är nästan borta i 45:** 40 bildrutor på fyra varv
 blev 3, och pumpens medel gick från 2,05 till 1,17 ms (754). **I regn var rundan sju gånger dyrare** (766). Orsaken är funnen och
-rättad till 46, inte byggd, se "Regnet". Hittad 2026-12-24 i integrs fartmätning `measure-1d-f2-36e`,
+rättad i 46, se "Regnet". Hittad 2026-12-24 i integrs fartmätning `measure-1d-f2-36e`,
 när figurernas nya kroppar mättes. Allt gäller spelet både med och utan dem.
 
 ## Hackets orsak
@@ -114,7 +114,7 @@ genom hela staden till alla 28 skydd, och räknade vilka av 1 500 som stod under
 
 Stickprov på processortiden (494 i rundan, regn): valet av skydd är 87 %, varav sökningarna 51 och räkningen av folk 36.
 
-**Rättat, till 46, inte byggt:**
+**Rättat, i develop sedan 46:**
 
 * Sökningen ger upp när varje väg som är kvar är längre än 130 m (`NavData::route_nodes_within`). En person öppnar då 146 noder i
   stället för 54 000.

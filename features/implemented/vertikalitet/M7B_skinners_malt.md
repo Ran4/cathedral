@@ -1,4 +1,4 @@
-Status: 2026-12-29 · Finns i develop sedan 49, sedd i spelet i båda städerna och mätt. Kvar till 50: ljuset mot kölnan, takets undersida, glöden och skinnen i korgarna. ⟨par 35⟩
+Status: 2026-12-31 · **Klar i develop** sedan 49, sedd i spelet i båda städerna och mätt. Ljuset mot kölnan, takets undersida, glöden och skinnen i korgarna är rättade i 50.
 
 # M7B · Genom Malt Passage till Skinners' Court
 
@@ -11,7 +11,7 @@ för vagnar.
 
 ## Vad som gäller och vad som är överspelat
 
-Utkastet från 2026-12-19, med siktmått och två förslag, finns i historiken (`git show 8ef601a:features/vertikalitet/M7B_skinners_malt.md`).
+Utkastet från 2026-12-19, med siktmått och två förslag, finns i historiken (`git show 8ef601a:features/implemented/vertikalitet/M7B_skinners_malt.md`).
 Det skrevs innan staden fick terrasser.
 
 * **Gäller:** mälteriets hus, dess gavel mot Fabric Way med kranen och dess lyktor är orörda. Kärrans väg genom gården i den
@@ -73,7 +73,7 @@ Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
   prov har.
 * En enda gångbar ruta stängs in, 0,25 m bred, under loftet.
 * **4 942 rutor (4 946 i den klättrande staden), omkring 300 m², är gångbara i dagens nät men får en kropp över sig.** Ingen väg går där. De rättas i en andra
-  bakning (`features/gangvagarna_bakas_om.md`).
+  bakning (`features/implemented/gangvagarna_bakas_om.md`).
 * **Folkets regnplatser under mälteriet:** var och en av de namngivna får en egen punkt inom 6 m från (149; 104,5), och nätet känner inte de
   nya sakerna. Därför ligger säckarna och kornet vid kölnan. Kvar är brädräcket vid Z 107: omkring två av hundra får sin punkt i det, tills
   näten är bakade igen.
@@ -83,7 +83,7 @@ Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
 * `src/city/skinners.rs` ställer upp allt. Varje del har en egen plats i `assets/places/skinners.tsv` och lyfts med den.
 * Regnet slutar vid de fyra taken (`skinners::roof`, `src/weather/cover.rs`).
 * Hällarna är Ilvanes, med samma ljus i skuggan (`ilvane::wet`). De under tak har inga pölar.
-* Hindren till den andra bakningen står i `features/gangvagarna_bakas_om.md`.
+* Hindren till den andra bakningen står i `features/implemented/gangvagarna_bakas_om.md`.
 
 ## Proven
 

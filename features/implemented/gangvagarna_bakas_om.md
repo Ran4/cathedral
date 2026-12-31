@@ -1,5 +1,4 @@
-Status: 2026-12-30 · **Den andra bakningen är i develop sedan 52,** med Bellfoot, Maren's Green, Skinners' Court och Tanners' Slip. Sparningar från före 52 går inte att ladda. I 54 bakas allt om en gång till, så att vägarna går runt tunnor, lådor och ved vid dörrarna. Till 55 är de bakade igen, runt det som står vid murens fot, och sparningar från 54 nekas.
-Sparningar från före bakningen nekas. Bellfoot-gången, Maren's Green, Skinners' Court, Tanners' Slip och allt som stod ute på gatorna är med nu.
+Status: 2026-12-31 · **Klar i develop sedan 52,** med Bellfoot, Maren's Green, Skinners' Court, Tanners' Slip och allt som stod ute på gatorna. Gångvägarna är bakade igen till 54 (runt tunnor, lådor och ved vid dörrarna), 55 (runt det som står vid murens fot) och 56 (portarnas blad). Efter varje bakning nekas äldre sparningar. Kvar som ett eget val för användaren: den platta stadens 64 luckor, se nedan.
 
 # Baka om gångvägarna, en gång i båda städerna
 

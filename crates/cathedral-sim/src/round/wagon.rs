@@ -3,7 +3,7 @@
 //! (`src/smart_actors/road_carts/team.rs`), so people used to go straight through. Here is
 //! where the two are. Whoever walks goes round a wagon that stands. One that drives they let
 //! by: beside its way they wait, and in it they step aside. For the player the team waits
-//! (`features/folk_gar_ur_vagen_for_vagnar.md`).
+//! (`features/implemented/folk_gar_ur_vagen_for_vagnar.md`).
 //!
 //! `World::step_movement` asks, for those who walk near one. A day without a wagon costs
 //! nothing. Nobody who stands is moved from here: nobody has their place in the way of the

@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Finns i develop (47), sedd i spelet i båda städerna och godkänd. Kostar grafikkortet 0,08 ms (Cinder Row) och 0,06 (The Needle). Rättat till 49 på `vertical/t10-cinder-48`, inte byggt: glasramar som står i varandra, kolen på nära håll, bruket mellan valvens stenar, fönstrets rutmönster, och elden som räknas om varje bildruta. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
+Status: 2026-12-31 · **Klar i develop** sedan 47, sedd i spelet i båda städerna och godkänd. Kostar grafikkortet 0,08 ms (Cinder Row) och 0,06 (The Needle). Småfelen i glasramarna, kolen, valvens bruk, fönstret och elden är rättade i 49. Kartläggningen från 2026-12-19 står längre ner och gäller det som fanns före.
 
 # M6A · The Needle och Cinder Row
 
@@ -45,7 +45,7 @@ håll. Det som bara finns här ligger i två egna filer.
 * **Husets egen vägg är borta** ovanför 2,9 m där fronten har en egen vägg under våningarna. Annars sticker stadens korsvirke ut genom
   valven och putsen.
 * **En lista bredvid nätet** (`assets/places/cinder_row.tsv`) säger var eldarna brinner, var deras ljus faller och vad som stoppar en kropp.
-* **Folk går inte in** förrän näten bakas om. Glasmästarnas platser står i `features/gangvagarna_bakas_om.md`.
+* **Folk går inte in** förrän näten bakas om. Glasmästarnas platser står i `features/implemented/gangvagarna_bakas_om.md`.
 * **Inga nya materialsorter.** Tre nya `StandardMaterial` utan ljus: teglet i rummen, glöden och lyktornas lågor.
 
 

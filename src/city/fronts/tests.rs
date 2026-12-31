@@ -3030,7 +3030,7 @@ fn a_flame_goes_round_without_a_jump() {
 }
 
 /// The anvil stands in one workshop in either city, with room for the two smiths and for whoever comes
-/// in by the arch ("Vem som går in i rummen" in `features/gangvagarna_bakas_om.md`).
+/// in by the arch ("Vem som går in i rummen" in `features/implemented/gangvagarna_bakas_om.md`).
 #[test]
 fn there_is_room_at_the_anvil() {
     let places = [

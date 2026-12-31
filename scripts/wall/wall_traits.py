@@ -1,4 +1,4 @@
-"""What each side of the wall has that no other has. The lore behind it is in features/vertikalitet/M14_stadsmuren.md.
+"""What each side of the wall has that no other has. The lore behind it is in features/implemented/vertikalitet/M14_stadsmuren.md.
 
 0  from the north-west corner to the Stone Gate   leases along the wall, with pears trained against it, and the breach that Coswald held
 1  the north                                      where the muster drills, and three spearheads that nobody has missed aloud

@@ -1,5 +1,5 @@
 //! Where people work in the houses that stand open: the workshops of Cinder Row, the halls of the
-//! Draper's Reach and the churchyard of Saint Maren's (`features/gangvagarna_bakas_om.md`, "Vem
+//! Draper's Reach and the churchyard of Saint Maren's (`features/implemented/gangvagarna_bakas_om.md`, "Vem
 //! som går in i rummen").
 //!
 //! Their round ends at the street node of the place, as it always has, and every save holds that
@@ -146,7 +146,7 @@ const fn place(
     }
 }
 
-/// Measured on the models of the rooms (`features/folket_arbetar.md`). In the city that climbs the
+/// Measured on the models of the rooms (`features/implemented/folket_arbetar.md`). In the city that climbs the
 /// table in the street is three centimetres higher over the feet, and in the other as much lower.
 pub static PLACES: [Place; 33] = [
     // The Sparrs. Jonet lights the second hearth and is at the table in the street from then on.
@@ -179,7 +179,7 @@ pub static PLACES: [Place; 33] = [
     place("p002w", FORGE, WORK, [-96.375, 144.125], 94.0).does(Craft::Fire, [0.39, 0.81, 0.78]),
     // The iron ell is in the third hall. From noon Ewart Skell weaves and sells in the yard, within
     // six metres of its street node, and his daughter measures. All who have a table in the halls
-    // stand so near that their hands are over it (`features/folket_arbetar.md`).
+    // stand so near that their hands are over it (`features/implemented/folket_arbetar.md`).
     place("e1skl", HALL_3, MORNING, [83.625, 233.875], -125.0)
         .does(Craft::Cloth, [0.45, 0.58, 0.97]),
     place("e2rhs", HALL_1, MORNING, [38.375, 251.375], 34.0),

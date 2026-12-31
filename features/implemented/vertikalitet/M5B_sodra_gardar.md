@@ -66,7 +66,7 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 * **Fryst:** nätens noder, dörrar, hem och invånarplatser, murarna och trapporna (`terrain/walls.tsv`, `stairs.tsv`), husens plan och de 2 595 hindren.
 * **Gränden behöver inget av det.** Allt nytt som inte står vid väggen hänger minst 2,6 m över marken. Lyfthusets stolpar står på murkrönet, där ingen kan gå.
 * **Ett undantag:** bänken, baljorna, veden och tunnorna vid väggen, högst 0,85 m ut, är nya hinder. De har kollision och står inte i någon väg eller på någon
-  invånarplats (räknat på båda städernas nät, 47 och 48). De går med i den andra bakningen (`features/gangvagarna_bakas_om.md`).
+  invånarplats (räknat på båda städernas nät, 47 och 48). De går med i den andra bakningen (`features/implemented/gangvagarna_bakas_om.md`).
 * **Nockpannorna på lyfthuset** ligger med fötterna nere i taket på båda sidor (`seated_ridge` i `scripts/tally/frame.py`, som gavlarna på alla gator använder från 51). I den första packningen hängde de 3 till 5 cm över det, och eftersom spelet inte
   ritar baksidor såg man himlen genom själva pannan från trappans fot (998). Rättat till 50.
 * **Fritt över trappan** under lyfthuset: omkring 5,5 m, och 3,7 m intill stolparna där strävorna går ner.

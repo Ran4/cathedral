@@ -17,7 +17,7 @@
 | `scripts/statyer/`, `statues.bin` | statyerna |
 | `scripts/tally/`: `portway.py`, `warden.py` | mina gator i tallys verktyg: vägen från Harne Gate, och murarmästarens gata (`north_cross_2`) |
 
-Specar: `features/vertikalitet/M13_stadsportarna.md`, `M14_stadsmuren.md`, `M8A_drapers_reach.md`, `M6B_tanners_alder.md`, `M3A_gaunt.md`.
+Specar: `features/vertikalitet/M13_stadsportarna.md`, och i `features/implemented/vertikalitet/` `M14_stadsmuren.md`, `M8A_drapers_reach.md`, `M6B_tanners_alder.md`, `M3A_gaunt.md`.
 
 ## 2. Läget
 

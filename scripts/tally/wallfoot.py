@@ -713,6 +713,8 @@ def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
 
 # How far apart the rows of a pile of brushwood lie, and how thick its bundles are.
 LAYER, BUNDLE = 0.50, 0.30
+# The picture of the fieldstone has so much less light than that of the oak, and between the rods lies shade.
+RODS = vec(4.0, 4.1, 4.1) * 0.18
 
 
 def faggot(k, a, b, size, r, floor, tone=1.0, bare=True, top=True, back=False):
@@ -727,8 +729,9 @@ def faggot(k, a, b, size, r, floor, tone=1.0, bare=True, top=True, back=False):
     n = 7
     turn, corners = r.uniform(0, 1), r.uniform(0.84, 1.08, n)
     spot = lambda t, i, thick: a + axis * (long * t) + (x * cos(turn + 2 * pi * (i % n) / n) + y * sin(turn + 2 * pi * (i % n) / n)) * size * thick * corners[i % n]
-    # From the side one sees rods in light and in shade, and not one smooth log.
-    sides = np.roll([0.62, 1.22, 0.80, 1.34, 0.70, 1.12, 0.92], r.integers(n))[:: r.choice([-1, 1])]
+    # From the side one sees rods in light and in shade, and not one smooth log. But its corners are no edges, or it looks like boards.
+    sides = np.roll([0.80, 1.10, 0.90, 1.16, 0.84, 1.06, 0.96], r.integers(n))[:: r.choice([-1, 1])]
+    round_ = lambda i: x * cos(turn + 2 * pi * (i % n) / n) + y * sin(turn + 2 * pi * (i % n) / n)
     if top or bare:
         for t0, t1, e0, e1 in ((0.0, 0.5, 1.04, 0.72), (0.5, 1.0, 0.72, 1.08)):
             for i in range(n):
@@ -740,45 +743,56 @@ def faggot(k, a, b, size, r, floor, tone=1.0, bare=True, top=True, back=False):
                 way = way if way @ (sum(q) / 4 - (a + axis * long * (t0 + t1) / 2)) > 0 else -way
                 if unit(way)[1] < -0.55:
                     continue
-                # The grain of the bark is drawn narrow, so that it looks like many rods and not like one log.
+                # The grain of the bark is drawn so narrow that it looks like rods of a thumb's thickness, and it leans a little on every side.
                 k.oak.brush, k.oak.shift = base * sides[i] * r.uniform(0.92, 1.08), r.uniform(0, 1, 2)
-                k.oak.face(q, way, [(0, -long * t0), (3.3, -long * t0), (3.3, -long * t1), (0, -long * t1)])
+                slant = r.uniform(-0.16, 0.16)
+                k.oak.face(q, way, [(0, -long * t0), (1.35, -long * t0), (1.35 + slant, -long * t1), (slant, -long * t1)], [round_(c) for c in (i, i + 1, i + 1, i)])
         # Loose rods along its upper side, from under the withy and out over the end.
-        for i in range(8):
+        for i in range(12):
             t0, t1 = (0.52, 1.0) if i % 2 else (0.48, 0.0)
-            w = pi / 2 + (i - 3.5) / 3.5 * 1.25 + r.uniform(-0.15, 0.15)
+            w = pi / 2 + (i - 5.5) / 5.5 * 1.45 + r.uniform(-0.12, 0.12)
             at = lambda t, e: a + axis * long * t + (x * cos(w) + y * sin(w)) * size * e
             p, tip = at(t0, 0.74), at(t1, 1.07) + axis * (t1 - t0) * r.uniform(0.0, 0.45) + x * r.uniform(-0.10, 0.10)
-            side = np.cross(axis, x * cos(w) + y * sin(w)) * r.uniform(0.012, 0.020)
-            k.oak.brush, k.oak.shift = base * r.choice([0.45, 0.60, 1.5, 1.8]), r.uniform(0, 1, 2)
+            side = np.cross(axis, x * cos(w) + y * sin(w)) * r.uniform(0.014, 0.024)
+            k.oak.brush, k.oak.shift = base * r.choice([0.40, 0.55, 0.75, 1.25, 1.5]), r.uniform(0, 1, 2)
             k.oak.face([p - side, p + side, tip], x * cos(w) + y * sin(w), [(0, 0), (0.04, 0), (0.02, -0.8)], probes=[v + (x * cos(w) + y * sin(w)) * 0.12 for v in (p, p, tip)])
         c = a + axis * long * 0.5
         k.pole(c - axis * 0.03, c + axis * 0.03, size * 0.765, SPLIT * 0.75, n=7, thin=1.0, ends=False)
     # At its end it opens like a broom: tufts all round, longer twigs among them, and between them one looks in where it is dark.
     for t, e, way in ((1.0, b, axis), (0.0, a, -axis))[: 2 if back else 1]:
-        # Between the ends of the rods one looks in where it is dark. The face is ragged, or the end would look sawn.
+        # Only who goes in between the pile and the wall sees the other end.
+        much = t == 1.0
+        # The ends of the rods stand close, some farther in than others, and what is between them lies in the shade. Were it all dark, the end
+        # would look like the mouth of a pipe.
         rim = lambda c: spot(t, int(c), 1.0) * (1 - c % 1) + spot(t, int(c) + 1, 1.0) * (c % 1)
-        ring = [e + (spot(t, m, 1.0) - e) * r.uniform(0.86, 1.04) + way * r.uniform(-0.12, -0.05) for m in range(n)]
-        k.oak.brush, k.oak.shift = base * r.uniform(0.16, 0.28), r.uniform(0, 1, 2)
-        k.oak.face(ring, way, [(0.02 * m, 0.0) for m in range(n)], probes=[v + way * 0.25 for v in ring])
+        ring = [e + (spot(t, m, 1.0) - e) * r.uniform(0.90, 1.04) + way * r.uniform(-0.12, -0.05) for m in range(n)]
+        heart = e + (x * r.uniform(-0.25, 0.25) + y * r.uniform(-0.25, 0.25)) * size - way * 0.03
+        # The picture of the fieldstone, so small that every stone in it is the end of a rod. That of the wood has a grain, and would make a log of it.
+        shift, flat = r.uniform(0, 1, 2), lambda v: ((v - e) @ x * 11.0, (v - e) @ y * 19.0)
+        for m in range(n):
+            k.stone.brush, k.stone.shift = base * RODS * r.uniform(0.85, 1.1), shift
+            q = (ring[m], ring[(m + 1) % n], heart)
+            k.stone.face(q, way, [flat(v) for v in q], probes=[v + way * 0.3 for v in q])
         # Round its edge the outermost twigs stand off, narrow and of unlike length.
-        for i in range(8):
-            c, w, far_in = (i + r.uniform(0.0, 0.9)) * n / 8, r.uniform(0.09, 0.15), r.uniform(0.10, 0.34)
+        for i in range(6):
+            c, w, far_in = (i + r.uniform(0.0, 0.9)) * n / 6, r.uniform(0.09, 0.15), r.uniform(0.10, 0.34)
             p, q = rim(c), rim(c + w)
             out = unit((p + q) / 2 - e)
             tip = (p + q) / 2 + out * r.uniform(0.00, 0.09) + way * r.uniform(0.04, 0.21) + x * r.uniform(-0.05, 0.05)
             tip[1] = max(tip[1], floor + 0.03)
             k.oak.brush, k.oak.shift = base * r.uniform(0.7, 1.6), r.uniform(0, 1, 2)
             k.oak.face([p - way * far_in, q - way * far_in, tip], out + way * 0.3, [(0, 0), (0.12, 0), (0.06, -0.4)], tones=[0.8, 0.8, 1.15], probes=[v + way * 0.3 + out * 0.06 for v in (p, q, tip)])
-        # The cut ends of the rods, a little lighter than the dark between them. They look out to the lane, and the slivers do not.
-        for i in range(16):
-            w, h, wide = 2.4 * i + r.uniform(-0.3, 0.3), size * 0.92 * ((i + 0.5) / 16) ** 0.5, r.uniform(0.026, 0.046)
-            c, v = e + (x * cos(w) + y * sin(w)) * h + way * r.uniform(-0.035, 0.015), r.uniform(0, 2)
-            k.oak.brush, k.oak.shift = base * r.uniform(0.55, 1.25), r.uniform(0, 1, 2)
-            k.oak.face([c + (x * cos(v + j * 2.1) + y * sin(v + j * 2.1)) * wide for j in range(3)], way, [(0, 0), (0.08, 0), (0.04, -0.08)], probes=[c + way * 0.3 + UP * 0.1] * 3)
+        # Those of the thicker ones were cut with a hook, and the wood is light there. Between them one looks in where it is dark. They look out
+        # to the lane, and the slivers do not.
+        for i in range(10 if much else 5):
+            w, h = 2.4 * i + r.uniform(-0.3, 0.3), size * 0.86 * ((i + 0.5) / (10 if much else 5)) ** 0.5
+            hole = i % 2 == 1
+            wide, c, v = r.uniform(0.030, 0.055) if hole else r.uniform(0.024, 0.045), e + (x * cos(w) + y * sin(w)) * h + way * (0.0 if hole else r.uniform(0.01, 0.05)), r.uniform(0, 2)
+            k.oak.brush, k.oak.shift = base * (r.uniform(0.16, 0.30) if hole else vec(1.10, 1.0, 0.86) * r.uniform(0.75, 1.45)), r.uniform(0, 1, 2)
+            k.oak.face([c + (x * cos(v + j * pi / 2) + y * sin(v + j * pi / 2) * 0.8) * wide for j in range(4)], way, [(0, 0), (0.06, 0), (0.06, -0.06), (0, -0.06)], probes=[c + way * 0.3 + UP * 0.1] * 4)
         # And short ends stick out, each a sliver.
-        for i in range(5):
-            w, h = 2.4 * i + r.uniform(-0.4, 0.4), size * 0.92 * ((i + 0.5) / 5) ** 0.5
+        for i in range(6 if much else 3):
+            w, h = 2.4 * i + r.uniform(-0.4, 0.4), size * 0.92 * ((i + 0.5) / 6) ** 0.5
             p = e + (x * cos(w) + y * sin(w)) * h - way * 0.12
             tip = p + way * r.uniform(0.14, 0.32) + (x * cos(w) + y * sin(w)) * r.uniform(-0.02, 0.09) + x * r.uniform(-0.05, 0.05)
             tip[1] = max(tip[1], floor + 0.03)
@@ -814,7 +828,7 @@ def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
     # In between them it is dark.
     a, b, top = u[0] + size, u[1] - size, max((rows - 1) * layer + 0.06, size)
     slope_ = size * (rows - 1)
-    for e, way in ((d[1] - 0.12, 1), (d[0] + 0.12, -1)):
+    for e, way in ((d[1] - 0.24, 1), (d[0] + 0.24, -1)):
         g = [foot.under_side(s, x, e) for x in (a, b)]
         k.oak.brush, k.oak.shift = TWIGS * 0.24, np.zeros(2)
         k.oak.quad(s.at(a, g[0], e), s.at(b, g[1], e), s.at(b - slope_, g[1] + top, e), s.at(a + slope_, g[0] + top, e), normal=s.out * way)

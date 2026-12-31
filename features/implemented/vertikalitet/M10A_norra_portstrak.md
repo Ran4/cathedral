@@ -60,7 +60,7 @@ Räknat på alla vägar som stadens personer går en vanlig dag, på näten till
 * **Fryst:** nätens noder, dörrar, hem och invånarplatser, husens plan, Coswalds polygon, kran och skydd, och Stone Gate.
 * **På vänster hand går folk 20 till 60 cm från väggen.** Där står ingenting på marken. Stöttorna under ruinen är inte tjockare än 16 cm och ligger mot väggen.
 * **På höger hand** finns elva ståplatser drygt en meter från väggarna. Mellan dem står fem saker tätt mot väggen: en bänk, lådor, sten, en balja och en vedtrave.
-  Alla har minst 60 cm mer fritt än regeln kräver till närmaste väg och ståplats, i båda städernas nät. De är nya hinder, får kollision och går med i den andra bakningen (`features/gangvagarna_bakas_om.md`).
+  Alla har minst 60 cm mer fritt än regeln kräver till närmaste väg och ståplats, i båda städernas nät. De är nya hinder, får kollision och går med i den andra bakningen (`features/implemented/gangvagarna_bakas_om.md`).
 * **Fritt över vagnarna:** minst 5,5 m under stöttan. Linan med korgen hänger 1,9 m från väggen, utanför vagnarnas väg.
 
 ## Prov

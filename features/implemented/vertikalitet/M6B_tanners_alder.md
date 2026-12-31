@@ -112,7 +112,7 @@ Räknat mot båda näten samtidigt, med 0,6 m runt varje plats där någon står
 2. Efter ditt ja: `src/city/tanners.rs` med packfil, kollision, regn, kvällsljus och prov, på samma sätt som `drapers.rs`.
 3. **Farten:** inga nya materialsorter. Högst 65 000 trianglar nära och 6 000 på håll (beslut 2026-12-26). Högst 0,2 ms.
 4. **Stenhällar** i gränden i stället för gatsten: gator, i ett eget steg (leverans 855).
-5. **Folk som går runt husen:** den andra bakningen, `features/gangvagarna_bakas_om.md` steg 10.
+5. **Folk som går runt husen:** den andra bakningen, `features/implemented/gangvagarna_bakas_om.md` steg 10.
 
 ### Formen, 2026-12-26
 

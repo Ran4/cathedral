@@ -1,5 +1,4 @@
-Status: 2026-12-24 · Finns i develop (`cff0df0`), i båda städerna, och sparningar från bygge 29 går att spela vidare.
-Kvar: tomma, knäppta händer, skyltarna i bildkanten och farten inne i långhuset (F5).
+Status: 2026-12-31 · **Klar i develop,** i båda städerna. Sedd i spelet och mätt, och farten inne i långhuset håller gränsen.
 
 # Församlingen i katedralen
 
