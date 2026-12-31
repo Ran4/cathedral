@@ -6,7 +6,7 @@ features/katedralen.md [klar i develop, långhuset är snabbare än före ombygg
 features/figurerna.md [F1–F4 i develop, nackens skarv och kjolens foder i 54. Inte sett: nacken på 30 cm håll]
 features/forsamlingen_i_katedralen.md [klar i develop, fartmätt: håller gränsen]
 features/bostadskvarteren.md ⟨solo⟩ [del 1 i develop (54), del 2 är bygge 55 och görs av projektet på Claude Cloud]
-features/genomlyst_tyg.md ⟨solo⟩ [ljuset går genom tunt tyg, som markiser och tvätt. Byggt 2026-12-31 ovanpå 55, går in efter 55. Inte sett eller mätt i spelet, se scripts/bild/natten-tyg/KORPLAN.md]
+features/genomlyst_tyg.md ⟨solo⟩ [ljuset går genom tunt tyg, som markiser och tvätt. I bygge 56 (2026-12-31), går in efter 55. Inte sett eller mätt i spelet, se scripts/bild/natten-56/KORPLAN.md]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, 53 och 54 i develop, kvar: 55 (bostadskvarteren), se features/bostadskvarteren.md]
 features/vertikalitet/M12_gator_och_puts.md [i develop, vecket, fogarna och skarven vid Saint Maren rättade i 51 och 52]
 features/promenaden.md [alla punkter utom de som går vidare i features/bostadskvarteren.md är klara i 51 och 52]
@@ -20,9 +20,9 @@ features/vertikalitet/M4B_coswald.md ⟨par 31⟩ [klar i develop, trampad jord 
 features/vertikalitet/M11_wickmarket.md [klar i develop, med enklare former på håll (47)]
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩ [klar i develop: sex gator (46 och 49), lyktor och yrken (50)]
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩ [klar i develop: gränden på muren, Maren's Slip, River Cartway och gården bakom tullmagasinet (50–52)]
-features/vertikalitet/M5C_cut_till_wickmarket.md ⟨par 32⟩ [klar i develop (54). Kvar: tre små ändringar ovanpå 55, byggda i molnet med proven för staden gröna, inte sedda i spelet: griffeltavlan rättvänd, Petronels nyckel, ugnsjärnen]
+features/vertikalitet/M5C_cut_till_wickmarket.md ⟨par 32⟩ [klar i develop (54). Tre små ändringar i bygge 56, inte sedda i spelet: griffeltavlan rättvänd, Petronels nyckel, ugnsjärnen]
 features/vertikalitet/M5D_kyrkans_gard.md ⟨par 32⟩ [klar i develop (54), med gatan mot stadsmuren]
-features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-12-20, checklistan prövad på 55: fem av nio klara, dimma och regn rättade, kvar: en natt på datorn]
+features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-12-20, checklistan prövad på 55: fem av nio klara, dimma och regn rättade i bygge 56, kvar: en natt på datorn]
 features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩ [klar i develop (47), småfelen rättade i 49, med smedja och folk vid härdarna]
 features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [klar i develop, Tanners' Slip med stenhällar sedan 49]
 features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [klar i develop]
@@ -48,8 +48,8 @@ features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51), grupper vid tra
 features/ingen_star_i_nagon.md ⟨solo⟩ [klar i develop (52): två minuter på ett dygn i den platta staden och en i den klättrande]
 features/gangvagarna_bakas_om.md ⟨solo⟩ [andra bakningen i develop (52). Till 54: vägarna går runt tunnor och lådor vid dörrarna]
 features/runt_sakerna_vid_dorrarna.md ⟨solo⟩ [folk går runt tunnor, lådor, säckar och ved vid dörrarna. Skrivet till 54, bakas 2026-12-30]
-features/portarna_pa_natten.md ⟨solo⟩ [PÅGÅR 2026-12-31: Wool Gate och Harne Gate stängs på natten med fällgaller. Valen godkända, koden på claude/project-thread-8vd5z6. Går in efter 55]
-features/folk_i_de_stangda_bladen.md [NY 2026-12-31: två soldater och de som söker skydd för regn står i de stängda bladen i Stone Gate och River Gate. Rättas nästa gång näten bakas]
+features/portarna_pa_natten.md ⟨solo⟩ [i bygge 56 (2026-12-31): Wool Gate och Harne Gate stängs på natten med fällgaller. Går in efter 55. Inte sett i spelet, se scripts/bild/natten-56/KORPLAN.md]
+features/folk_i_de_stangda_bladen.md [rättat i bygge 56 med en ny bakning: ingen står i de stängda bladen i Stone Gate och River Gate. Sparningar från 55 nekas. Inte sett i spelet]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en

@@ -1,6 +1,6 @@
 # En natt med det genomlysta tyget på Rasmus dator
 
-Skriven 2026-12-31 i molnet. **Inget här är kört.** Kamerorna är uträknade ur stadens hinder i båda städerna, inte sedda i spelet: ögat står fritt, vägen till duken är fri och hindren släpper fram solen eller skymmer den. Taksprång och bjälkar är inte med i den räkningen.
+Skriven 2026-12-31 i molnet. **Inget här är kört.** Raderna går i en enda natt med resten av bygge 56: `scripts/bild/natten-56/KORPLAN.md`. Kamerorna är uträknade ur stadens hinder i båda städerna, inte sedda i spelet: ögat står fritt, vägen till duken är fri och hindren släpper fram solen eller skymmer den. Taksprång och bjälkar är inte med i den räkningen.
 
 Bygget är spetsen på `claude/project-thread-2u6mn1` (kod 55, `3b9ddc79`, och tyget ovanpå). Före och efter är **samma program**: `CATHEDRAL_NO_SHEER=1` ger staden som den var. Reglerna för natten är de i `scripts/bild/natten-55/KORPLAN.md` på `claude/project-thread-3ckfl1`, och jobben därifrån kan läsa båda tabellerna här om sökvägarna och SHA byts.
 

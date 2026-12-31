@@ -1,0 +1,3 @@
+namn	bygge	spak	sekunder	CATHEDRAL_DRIVE
+porten	56		157	wait-online; weather clear; sleep-sim 10; tp 331 0.95 95 -90 -14; sleep 20; tp -338 0.95 -95 90 -14; sleep 20; tp -25 0.95 341.5 180 -14; sleep 20; tp 11 0.95 -450 0 -14; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; quit
+utanportar	56	CATHEDRAL_OLD_GATES=1	157	wait-online; weather clear; sleep-sim 10; tp 331 0.95 95 -90 -14; sleep 20; tp -338 0.95 -95 90 -14; sleep 20; tp -25 0.95 341.5 180 -14; sleep 20; tp 11 0.95 -450 0 -14; sleep 20; tp 331 0.95 95 -90 -14; sleep 20; quit
