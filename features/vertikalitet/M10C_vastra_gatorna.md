@@ -16,6 +16,8 @@ Kontrollerat mot koden i 56, för listan i M10B var äldre än `west_field` (54)
 | `west_residential_1`, från Wickmarket söderut | inga fronter | 6 hus |
 | `west_residential_2` | alla utom ett hus hade fått front med `west_field` | det sista, `omb_f0241`, två väggar |
 
+Det blir 21 hus och 26 väggar, för tre av hörnhusen står i två av filerna.
+
 **`omb_f0219` har ingen front.** I den klättrande staden ligger gatan 1,16 m över husets golv, så en front skulle hänga 0,54 m för lågt över den som går där.
 
 ## Hus, vem, vad
@@ -43,7 +45,7 @@ och hos Lise Pike är breda lakan. Tunnan, balen och korgen i bommarna finns på
 * **Tre små tillägg i gemensamma filer:** `fronts.py` känner paketet och kitteln, `lane.py` känner vekarna, och `opposite.afar` ritar det som ett hus har lagt i `h.simple`.
   De 75 andra raderna i `streets.STREETS` ger samma former som förut (`prov/samma.py`).
 * **Inga hinder.** Allt som sticker ut hänger minst 2,6 m över gatan eller ligger plant mot väggen, och det som en vagn kör under hänger 3,5 m upp. Räknat i båda städerna:
-  minst 2,62 m och 3,75 m. Gångvägarna bakas inte om.
+  minst 2,63 m och 3,76 m. Gångvägarna bakas inte om.
 * **Ingen ny materialsort, ingen ny textur, inget högre hus, ingen ny person.**
 * **Enkel form** från 92 m från mitten av varje bit, med ugnen, vekarna, kammaren, paketet, kitteln och hörröret.
 * **Spak:** `CATHEDRAL_NO_FRONTS=wick_north,west_residential_1,west_residential_2`.
@@ -57,7 +59,20 @@ och hos Lise Pike är breda lakan. Tunnan, balen och korgen i bommarna finns på
 | `west_residential_1` | 14 082 | 723 |
 | `west_residential_2` | 4 702 | 272 |
 
-TALEN
+Hela staden, i spelets egna prov 2026-12-31, med gatorna och utan dem (spaken):
+
+| | Utan | Med | Gräns |
+|---|---:|---:|---:|
+| Från Wickmarket, trianglar | 2 840 902 | 2 838 206 | 3 230 000 |
+| Från The Cut, trianglar | 1 988 406 | 1 990 584 | 2 320 000 |
+| Meshar | 3 934 | 3 982 | 5 000 |
+
+Från Wickmarket blir det färre, för där syns fronterna i sin enkla form, och staden ritar inte längre fönsterkarmarna och timret som satt på väggarna bakom dem.
+Dit man går nära kostar de däremot sina 36 000 och 14 000 trianglar.
+
+**Prov i molnet:** spelets 1 855 vardagsprov och fem långsamma är gröna. Simuleringens egna prov är inte körda, för inget i den är ändrat.
+
+**Krockar:** gatorna är ritade ur stadens färdiga former (`scripts/afar/look.py`), med markiser, tvättlinor, tunnor och tak. Inget av det går in i fronterna.
 
 ## Kameror
 
