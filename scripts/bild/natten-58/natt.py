@@ -30,7 +30,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # 58 är det bygge som provades i molnet, med 56 och 57 i sig. Slås något mer in är det bara den raden som byts. 56 byggs bara om 58 är sämre än 55.
-SHA = {"58": "f794035aab872ffab96c5aab830cb62b1efe81ef", "55": "3b9ddc7910e78fe47c2b79a66151dfe13a161233", "56": "07245f0a0ef1368ad4a5ccdedc726c8a86fef5c8"}
+SHA = {"58": "ae17abf12dc60c8240c923b4f171a95afd858481", "55": "3b9ddc7910e78fe47c2b79a66151dfe13a161233", "56": "07245f0a0ef1368ad4a5ccdedc726c8a86fef5c8"}
 LIMIT_MS, WORST, LAPS = 0.2, 6, 6  # `vem`: från hur mycket sämre, som mest så många ställen, och så många varv
 MAIN = Path(os.environ.get("NATT_HUVUD", "/home/ran/src/rust/cathedralbevy"))
 AREA = Path(os.environ.get("NATT_YTA", "/home/ran/tmp/cathedralbevy"))

@@ -10,7 +10,7 @@
 
 58 har alltså 56 och 57 i sig. Ett bygge, en `prova.sh`, en mätning mot 55 och bilder av alla tre. De får gå in i develop tillsammans, som 58. Ska bara 56 eller 57 in har just det bygget inte fått någon egen `prova.sh`.
 
-**Räknat i molnet 2026-12-31 på `f794035a`, av tråden för Reed Postern:** hela sviten grön (3 718 vardagsprov, 43 långsamma). **Sparningar:** de från 55 går inte att ladda i någon av städerna. De från den platta staden i 57 går inte heller.
+**Räknat i molnet 2026-12-31, av tråden för Reed Postern:** hela sviten grön (3 719 vardagsprov, 43 långsamma). Spelets 1 877 vardagsprov är körda efter att portens bågar tätades (`ae17abf1`). Resten är körda strax före (`f794035a`): bara formen, två skript, två provfiler och ett dokument skiljer. **Sparningar:** de från 55 går inte att ladda i någon av städerna. De från den platta staden i 57 går inte heller.
 
 **Provat i molnet:** skripten med ett låtsasspel (bygget, hela ordningen, avbrott, släckt skärm, sen start, leveransen, och att mätningen pekar ut rätt bygge när ett ställe görs långsamt med flit), och varje kamera ritad ur 58:s riktiga former i båda städerna, utan ljus, dis och folk. Tre av tygets kameror är därför flyttade: två stod inne i ett hus, och en såg en duk som en front i 57 har ersatt. **Inte provat:** det riktiga spelet, tjänsten och tiderna. Tiderna är räknade ur körningarna av 55 på samma dator.
 
@@ -52,7 +52,7 @@
    ```
 2. Hämta bilderna och formerna. Bara det som saknas laddas ner, omkring 70 MB:
    ```sh
-   git lfs fetch origin f794035aab872ffab96c5aab830cb62b1efe81ef 07245f0a0ef1368ad4a5ccdedc726c8a86fef5c8 3b9ddc7910e78fe47c2b79a66151dfe13a161233
+   git lfs fetch origin ae17abf12dc60c8240c923b4f171a95afd858481 07245f0a0ef1368ad4a5ccdedc726c8a86fef5c8 3b9ddc7910e78fe47c2b79a66151dfe13a161233
    ```
 3. En egen gren för nattens bilder. Den slås aldrig ihop med något:
    ```sh
@@ -116,7 +116,7 @@ Release, 1920x1080, 1 000 extra invånare, den klättrande staden från klockan 
 | Bilder | Ska synas | Fel är |
 |---|---|---|
 | **`reed-gatan`, `-ut`, `-ut-nara`** | valvet mot staden och den smala dörren mot floden. Öppen i `portar-dag-*`, stängd i `-nere-*` och `portar-natt-*`, halvvägs i `-halv-*`, i båda städerna | himmel eller mörka hål i stenen där valvbågarna börjar, eller en dörr som svävar |
-| **`reed-gangen`, `-dorren`** | hällarna med rännan efter hjulen, de tre linjerna efter floderna, vaktens lucka med galler. Bladet ligger mot väggen när det är öppet | att något sticker ut där man går, eller att det regnar i gången (`regn-klattrande`) |
+| **`reed-gangen`, `-dorren`** | bågen rakt framifrån, tät hela vägen ner till sina första stenar (i `f794035a` var det hål där), hällarna med rännan efter hjulen, de tre linjerna efter floderna, vaktens lucka med galler. Bladet ligger mot väggen när det är öppet | att något sticker ut där man går, eller att det regnar i gången (`regn-klattrande`) |
 | **`reed-byte-116`, `-124`, `-132`** | samma torn från floden. Tornet byter till sin enkla form vid 120 m och dörren vid 129 | att öppningen försvinner eller byter färg |
 | **`fot-1` till `fot-4`** | till fots från gatan genom gången och ut, och hem igen | att `2` är innanför dörren, eller att `4` inte är på gatan |
 | **`natt-1` till `natt-9`** | utifrån på natten: stängd med raden om att knacka, dörren på väg upp, öppen, gången till fots, dörren igen, och sist nej inifrån: "Nobody goes out before Dayspring." | att `6` är tagen utanför, eller att dörren står öppen i `8`. Loggen ska ha `[gates] the door of the Reed Postern opens` och `shuts` |
