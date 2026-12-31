@@ -22,7 +22,7 @@ features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩ [klar i develop: sex ga
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩ [klar i develop: gränden på muren, Maren's Slip, River Cartway och gården bakom tullmagasinet (50–52)]
 features/vertikalitet/M5C_cut_till_wickmarket.md ⟨par 32⟩ [ur bilds promenad 954, formerna skrivna, inte mätt eller ritat]
 features/vertikalitet/M5D_kyrkans_gard.md ⟨par 32⟩ [klar i develop (54), med gatan mot stadsmuren]
-features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-12-20, checklistan prövad på 55: fem av nio klara, kvar: en natt på datorn och svar på förslaget om dimma och regn]
+features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-12-20, checklistan prövad på 55: fem av nio klara, dimma och regn rättade, kvar: en natt på datorn]
 features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩ [klar i develop (47), småfelen rättade i 49, med smedja och folk vid härdarna]
 features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [klar i develop, Tanners' Slip med stenhällar sedan 49]
 features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [klar i develop]

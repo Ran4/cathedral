@@ -33,6 +33,7 @@ VIEWS = {
     "crookneck": "180.0 0.90 36.7 57.7 6",
     "cut-norr": "-212.0 0.90 178.0 2 6",
     "tornet": "-46 55.35 72 90 -10",
+    "granden-vaggen": "60.51 0.95 125.59 -80 5",
     "krogen": "-231.1 1.6 -334.4 -170 -16",
     "langbordet": "-236.2 0.91 -329 -90 -4",
 }
@@ -94,8 +95,10 @@ def runs():
     yield "a-stil", "dag", "high_wick", size, dry + day + people + along_the_wall()
     yield "a-stil", "kvall", "lamplight", size, ["weather broken", "sleep-sim 10", *views("495-over-taken", "637-kvallsljus", "torget")]
     yield "a-stil", "natt", "snuffing", size, dry + views("818-mansken", "torget", "langbordet")
-    yield "b-vader", "regn", "high_wick", size, ["weather rain 0.7", "sleep-sim 60", *views("075-marknaden", "215-granden", "637-kvallsljus", "torget", "495-over-taken")]
-    yield "b-vader", "dimma", "high_wick", size, ["weather fog", "sleep-sim 60", *views("075-marknaden", "torget", "crookneck", "495-over-taken", "tornet")]
+    # Dimman och regnet i stilarna kom efter 55: på ett bygge utan dem visar raderna det gamla.
+    yield "b-vader", "regn", "high_wick", size, ["weather rain 0.7", "sleep-sim 60", *views("075-marknaden", "215-granden", "granden-vaggen", "637-kvallsljus", "torget", "495-over-taken")]
+    yield "b-vader", "duggregn", "high_wick", size, ["weather drizzle 0.2", "sleep-sim 60", *views("075-marknaden", "granden-vaggen", "torget")]
+    yield "b-vader", "dimma", "high_wick", size, ["weather fog", "sleep-sim 60", *views("075-marknaden", "215-granden", "torget", "crookneck", "495-over-taken", "tornet")]
     for wide in ("1280x720", "2560x1440"):
         yield "c-storlek", f"storlek-{wide}", "high_wick", f"CATHEDRAL_DRIVE_RES={wide}", dry + views("075-marknaden", "362-stallningen")
     for turn in (1, 2):
