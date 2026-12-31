@@ -1,4 +1,17 @@
-Status: förslag från 2026-12-30, inget är byggt. Antalen är räknade ur filerna för staden som klättrar och är ungefärliga. Inget av det tekniska är prövat i spelet.
+Status: byggt 2026-12-31 på `claude/project-thread-2u6mn1`, ovanpå 55 (`3b9ddc79`), och går in efter 55. **Inte sett och inte mätt i spelet.** Kvar är en natt på datorn: `scripts/bild/natten-tyg/KORPLAN.md`.
+
+**Så blev det.** Koden är `src/city/sheer.rs`. Hela listan under "Vad som ska lysa" är med, inget av "Kanske senare". Allt annat behåller `canvas` och `linen`, och ett prov går igenom båda städerna och ser att bara dukarna i listan släpper igenom ljus.
+
+- **Styrkan är 0,4, inte 0,35.** Prövat med äkta markiser ur The Cut i en egen liten scen med Bevys skuggare, på processorn och utan spelet: i sol blir undersidan tre gånger ljusare, i skugga av ett hus en fjärdedel ljusare, under mulen himmel hälften ljusare. Med en lykta under blir den en femtedel mörkare.
+- **Solsidan** får grundfärgen höjd med en tredjedel och blir en femtedel mörkare än förut.
+- **Dubbla dukar:** `thickness` 0,05 räcker. Med 0 lyser de inte alls, som väntat.
+- **Mörkmålad undersida:** formerna behövde inte packas om.
+- **Madrasserna** lyser inte, för de är tjockare än 5 cm och skuggar sig själva.
+- **Meshar och trianglar är lika många som i 55:** 3 924, och 3 228 386 från Wickmarket. Varje duk hade redan en egen mesh, så materialet byttes där det satt.
+- **Provat i molnet:** hela sviten är grön, 3 664 vardagsprov (tre nya) och 43 långsamma.
+- **Spakar:** `CATHEDRAL_NO_SHEER=1` stänger av allt, `CATHEDRAL_SHEER=0.3` prövar en annan styrka.
+
+Resten av filen är förslaget som det skrevs 2026-12-30.
 
 # Ljuset går genom tunt tyg
 

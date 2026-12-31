@@ -59,7 +59,7 @@ pub(super) fn spawn(
                         Sails,
                         part("Mill stocks", stocks, &m.timber),
                         Transform::from_translation(SHAFT),
-                        children![part("Patched mill sails", cloth, &m.canvas)],
+                        children![part("Patched mill sails", cloth, &m.sheer)],
                     ),
                 ],
             ),

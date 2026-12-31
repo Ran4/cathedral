@@ -447,7 +447,7 @@ pub(super) fn spawn(
             "tile" => (&stuff.tile, "Tally Bridge tiles", true, true),
             "clay" => (&stuff.clay, "Tallage jars", true, false),
             "sack" => (&stuff.sacking, "Tally Bridge sacking", true, false),
-            "cloth" => (&city.canvas, "Tally Bridge awning", true, false),
+            "cloth" => (&city.sheer, "Tally Bridge awning", true, false),
             "rope" => (&city.linen, "Tally Bridge ropes", false, false),
             "iron" => (&city.iron, "Tally Bridge ironwork", false, false),
             "dark" => (&stuff.dark, "Tally Bridge rooms", false, true),

@@ -188,7 +188,7 @@ pub(super) fn spawn(
         (&masonry.oak, "Alder Moorings shingles", bare, true),
         (&city.plaster, "Alder Moorings plaster", shadow, true),
         (&city.iron, "Alder Moorings ironwork", bare, false),
-        (&city.canvas, "Alder Moorings sails", shadow, true),
+        (&city.sheer, "Alder Moorings sails", shadow, true),
         (&wicker, "Alder Moorings baskets", bare, false),
         (&plain, "Alder Moorings ropes", bare, false),
     ];

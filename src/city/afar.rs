@@ -307,7 +307,7 @@ fn change(
 
 /// Something that the city has built.
 #[derive(QueryData)]
-struct Built {
+pub(super) struct Built {
     thing: Entity,
     name: &'static Name,
     mesh: &'static Mesh3d,
@@ -352,7 +352,7 @@ impl BuiltItem<'_, '_> {
     }
 }
 
-fn stand_in(
+pub(super) fn stand_in(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     materials: Res<Assets<StandardMaterial>>,

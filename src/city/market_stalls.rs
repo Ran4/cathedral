@@ -139,7 +139,7 @@ impl StallMeshes {
         spawn_mesh_named(
             commands,
             &self.cloth[dye],
-            &materials.canvas,
+            &materials.sheer,
             pose,
             "Stall awning",
         );
@@ -653,7 +653,7 @@ mod tests {
                     );
                 }
             }
-            assert!(at_frame().any(|p| p.3 == materials.canvas.id()
+            assert!(at_frame().any(|p| p.3 == materials.sheer.id()
                 && meshes.stalls.cloth.iter().any(|c| c.id() == p.2)));
             let goods = at_frame()
                 .find(|p| p.3 == materials.stall_goods.id())
