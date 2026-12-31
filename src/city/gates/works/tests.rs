@@ -416,7 +416,8 @@ fn a_grate_goes_up_out_of_the_way_and_comes_down_to_the_ground() {
             let bars = stone.batches.iter().filter(|batch| batch.name == name);
             let bars = bars.flat_map(triangles).filter(|face| {
                 let within = |at: &Vec3| (at.x - line.x - grates::BEHIND_M).abs() < 0.13;
-                face.iter().all(|at| within(at) && at.y > 7.0)
+                // Over them on the wall stands the house of the watch.
+                face.iter().all(|at| within(at) && (7.0..13.9).contains(&at.y))
             });
             let bars: Vec<_> = bars.flatten().collect();
             assert_eq!(bars.is_empty(), site.crest.is_none(), "{name}");
