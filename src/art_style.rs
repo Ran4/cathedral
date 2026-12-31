@@ -12,6 +12,7 @@ use bevy::{
     },
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     input::{InputSystems, keyboard::KeyboardInput},
+    pbr::{FogMeta, GpuFog, ViewFogUniformOffset},
     prelude::*,
     render::{
         Render, RenderApp, RenderStartup, RenderSystems,
@@ -184,6 +185,7 @@ fn init_pipelines(
                 uniform_buffer::<ViewUniform>(true),
                 texture_2d(TextureSampleType::Float { filterable: true }),
                 sampler(SamplerBindingType::Filtering),
+                uniform_buffer::<GpuFog>(true),
             ),
         ),
     );
@@ -252,15 +254,16 @@ fn paint_city(
         &ViewTarget,
         &ViewPrepassTextures,
         &ViewUniformOffset,
+        &ViewFogUniformOffset,
         &ArtStyle,
     )>,
-    uniforms: Res<ViewUniforms>,
+    (uniforms, fogs): (Res<ViewUniforms>, Res<FogMeta>),
     paints: Res<PaintPipelines>,
     images: Res<RenderAssets<GpuImage>>,
     cache: Res<PipelineCache>,
     mut ctx: RenderContext,
 ) {
-    let (target, prepass, offset, style) = view.into_inner();
+    let (target, prepass, offset, fog, style) = view.into_inner();
     let id = match style {
         ArtStyle::Original => return,
         ArtStyle::Limewash => paints.limewash,
@@ -272,13 +275,22 @@ fn paint_city(
     if target.main_texture_format() != PAINT_FORMAT {
         return;
     }
-    let (Some(pipeline), Some(depth), Some(normals), Some(view_binding), Some(material)) = (
+    let (
+        Some(pipeline),
+        Some(depth),
+        Some(normals),
+        Some(view_binding),
+        Some(fog_binding),
+        Some(material),
+    ) = (
         cache.get_render_pipeline(id),
         prepass.depth_view(),
         prepass.normal_view(),
         uniforms.uniforms.binding(),
+        fogs.gpu_fogs.binding(),
         images.get(&paints.material),
-    ) else {
+    )
+    else {
         return;
     };
 
@@ -293,6 +305,7 @@ fn paint_city(
             view_binding,
             &material.texture_view,
             &material.sampler,
+            fog_binding,
         )),
     );
     let diagnostics = ctx.diagnostic_recorder();
@@ -315,7 +328,7 @@ fn paint_city(
                 multiview_mask: None,
             });
         pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, &bindings, &[offset.offset]);
+        pass.set_bind_group(0, &bindings, &[offset.offset, fog.offset]);
         pass.draw(0..3, 0..1);
     }
     span.end(ctx.command_encoder());
