@@ -216,7 +216,9 @@ fn nobody_walks_into_the_stone() {
     let masonry = ring(None);
     let mut asked = 0;
     // The leaf hangs on its hinge, and has a test of its own in `gates/postern`.
-    for (_, part) in parts(true).iter().filter(|(of, _)| *of != Of::Leaf) {
+    for (of, part) in parts(true).iter().filter(|(of, _)| *of != Of::Leaf) {
+        // One walks on the flags of the passage and before it.
+        let floor = if *of == Of::Postern { 0.06 } else { -0.3 };
         let near: Vec<_> = masonry
             .iter()
             .filter(|body| {
@@ -228,7 +230,7 @@ fn nobody_walks_into_the_stone() {
         for afar in [false, true] {
             // One point for every five centimetres is enough.
             let low: BTreeSet<_> = corners(part, afar)
-                .filter(|at| at.y > -0.3 && at.y < 2.2)
+                .filter(|at| at.y > floor && at.y < 2.2)
                 .map(|at| [at.x, at.z].map(|v| (v * 20.0).round() as i32))
                 .collect();
             asked += low.len();
@@ -312,11 +314,8 @@ fn from_afar_the_stone_of_a_piece_is_one_mesh() {
         after += part.batches.len();
         assert_eq!([false, true].map(|afar| faces(&part, afar)), counts);
         let now: f32 = part.batches.iter().map(light).sum();
-        assert!(
-            (now / lit - 1.0).abs() < 0.01,
-            "{}: {lit} {now}",
-            part.house
-        );
+        // The leaf is all oak and iron.
+        assert!((now - lit).abs() <= 0.01 * lit, "{}: {lit} {now}", part.house);
         for batch in &part.batches {
             let gone = ["~cut", "~stone", "~dark"].contains(&batch.name);
             assert!(!gone, "{}: {}", part.house, batch.name);

@@ -85,7 +85,7 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
 }
 
 #[test]
-fn five_actual_throats_and_no_passage_through_reed() {
+fn five_actual_throats_and_no_road_through_reed() {
     // The first two are as wide as the space between their towers, and of the others the ends of the wall take a little.
     for (gate, width, ends, by_the_wall) in [
         (Gate::River, 33., [-111., -78.], false),

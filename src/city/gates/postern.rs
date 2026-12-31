@@ -51,7 +51,7 @@ const THICK_M: f32 = 0.135;
 const RING_M: f32 = 0.03;
 /// Under the vault, in steps: from the middle to here, and how high it is free there.
 const VAULT: [[f32; 2]; 2] = [[0.90, 3.10], [HALF_M, 2.68]];
-const ARCH: [[f32; 2]; 2] = [[0.60, 2.36], [DOOR_M, 2.04]];
+const ARCH: [[f32; 2]; 2] = [[0.60, 2.38], [DOOR_M, 2.04]];
 /// The tower is whole from here on.
 const OVER_M: f32 = 3.45;
 
@@ -540,7 +540,7 @@ pub(super) fn move_the_leaf(
         Some(Heard::Leaf { opens }) => {
             info!("[gates] the door of the Reed Postern {}", if opens { "opens" } else { "shuts" });
             cues.write(SoundscapeCue::GaolDoor {
-                position: Vec3::new(lock.x, 1.1, lock.y),
+                position: Vec3::new(lock.x, foot + 1.1, lock.y),
             });
         }
         None => {}

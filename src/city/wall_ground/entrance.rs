@@ -62,7 +62,7 @@ impl Gate {
 }
 
 /// The lane that has to be free all the way through, across the gate in world
-/// coordinates. Reed has none.
+/// coordinates. Reed has none: nobody drives through its passage, that is cut in its tower (`gates/postern.rs`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct GateRequest {
     pub gate: Gate,

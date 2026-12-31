@@ -597,7 +597,8 @@ pub(in crate::city) fn pierced(
         let ways = ways.iter();
         let ways: Vec<_> = ways.filter(|way| tower.id == way.house && edge == way.side).collect();
         for way in &ways {
-            for (u, y) in [(0.0, 1.0), (0.9, 0.1), (-0.9, 0.1), (0.9, 0.95), (-0.9, 0.95)] {
+            let crown = (way.high + way.rise - 0.06) / way.high;
+            for (u, y) in [(0.0, crown), (0.9, 0.1), (-0.9, 0.1), (0.9, 0.95), (-0.9, 0.95)] {
                 let [u, y] = [way.middle + u * way.half, y * way.high];
                 assert!(!at(u, y), "{name}: the way at {u}, {y} is walled up");
             }

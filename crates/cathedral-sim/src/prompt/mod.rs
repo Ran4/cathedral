@@ -100,6 +100,8 @@ pub struct PromptStrings {
     pub the_day_label: String,
     /// What whoever is at one of the two gates with a grate knows while it is down.
     pub grate_is_down: String,
+    /// The same at the Reed Postern, that has a door.
+    pub door_is_locked: String,
     /// The parenthesis after `**your_round**`.
     pub round_note: String,
     /// The parenthesis after `**word_in_the_ward**` — the ward's live notices.
@@ -1359,7 +1361,10 @@ fn build_sheet<'a>(
                     time.weekday.prompt_phrase()
                 )
             }),
-            the_gate: by_a_grate_at_night(world, position).then(|| strings.grate_is_down.clone()),
+            the_gate: by_a_shut_gate(world, position).map(|gate| match gate {
+                LateGate::Grate => strings.grate_is_down.clone(),
+                LateGate::Door => strings.door_is_locked.clone(),
+            }),
             weather: world.current_time.and_then(|_| {
                 world
                     .current_weather
@@ -2099,18 +2104,28 @@ fn hunger_condition(hunger: f64) -> Option<&'static str> {
     }
 }
 
-/// The two gates that have a grate in place of leaves, and how near one is there.
-const GRATED_GATES: [&str; 2] = ["wool_gate", "harne_gate"];
+/// How the watch lets in who comes home late, at the three gates where it does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LateGate {
+    Grate,
+    Door,
+}
+
+const LATE_GATES: [(&str, LateGate); 3] = [
+    ("wool_gate", LateGate::Grate),
+    ("harne_gate", LateGate::Grate),
+    ("reed_postern", LateGate::Door),
+];
 const BY_THE_GATE_M: f64 = 15.0;
 
-fn by_a_grate_at_night(world: &World, position: crate::math::Vec3) -> bool {
-    let night = world.current_time.is_some_and(|time| time.office.gates_are_shut());
-    night
-        && world
-            .area_map
-            .nearest_areas(position, BY_THE_GATE_M, 3)
-            .iter()
-            .any(|near| GRATED_GATES.contains(&near.area.id.as_str()))
+/// At night, for whoever is by one of them.
+fn by_a_shut_gate(world: &World, position: crate::math::Vec3) -> Option<LateGate> {
+    world.current_time.filter(|time| time.office.gates_are_shut())?;
+    let near = world.area_map.nearest_areas(position, BY_THE_GATE_M, 3);
+    near.iter().find_map(|near| {
+        let own = LATE_GATES.iter().find(|(id, _)| *id == near.area.id);
+        own.map(|(_, gate)| *gate)
+    })
 }
 
 /// "m"/"f" are lore-data codes; the model reads words.
@@ -2341,6 +2356,7 @@ mod tests {
             the_hour_label: "The hour:".into(),
             the_day_label: "The day:".into(),
             grate_is_down: "The grate is down.".into(),
+            door_is_locked: "The door is locked.".into(),
             round_note: "your standing day, leg by leg; each begins when its bell rings".into(),
             notices_note: "what the ward is saying; hearsay and descriptions, not proof".into(),
             ward_says_note: "how your ward feels this morning".into(),
@@ -2502,6 +2518,30 @@ same quarter or the same afternoon, you still do not know."#.into(),
             history_section("**recent_history**", &["he waved"], "nothing yet"),
             "**recent_history**:\n- he waved"
         );
+    }
+
+    #[test]
+    fn whoever_is_by_a_shut_gate_at_night_knows_how_the_late_come_in() {
+        let mut world = World::new();
+        world.area_map =
+            crate::areas::AreaMap::from_json_str(include_str!("../../../../assets/world/areas.json"))
+                .expect("the areas of the city");
+        let at = |x: f64, z: f64| crate::math::Vec3::new(x, 1.0, z);
+        // The guard of the postern, in its passage and before its door; the Harne Gate; and the street.
+        let places = [
+            (at(-309.125, -382.875), Some(LateGate::Door)),
+            (at(-318.5, -374.5), Some(LateGate::Door)),
+            (at(-331.0, -373.0), Some(LateGate::Door)),
+            (at(10.5, -462.0), Some(LateGate::Grate)),
+            (at(-24.5, 352.0), Some(LateGate::Grate)),
+            (at(-200.0, 60.0), None),
+        ];
+        for (office, night) in [(crate::Office::Watch, true), (crate::Office::HighWick, false)] {
+            world.current_time = Some(crate::clock::WorldClock::new(3600.0, office, 2, 0.05).at(0.0));
+            for (place, gate) in places {
+                assert_eq!(by_a_shut_gate(&world, place), gate.filter(|_| night), "{place:?}");
+            }
+        }
     }
 
     #[test]

@@ -37,8 +37,9 @@ Ingen ny person läggs till. Den som öppnar på natten syns inte, precis som vi
 
 | Läge | Vad som händer |
 |---|---|
-| Någon står i dörrens väg när den ska stängas: spelaren, en person eller en hund | Den stannar där den är och väntar. När vägen är fri går den vidare |
-| De står kvar | Efter 20 sekunder går den upp igen, och stängs först när ingen har varit i vägen på tre sekunder. Den står aldrig halvvägs för alltid |
+| Någon står i dörrens väg när den ska stängas: spelaren, en person eller en hund | Den börjar inte. Är den redan på väg går den upp igen, direkt. Den stängs när ingen har varit i vägen på tre sekunder |
+| De står kvar | Dörren står öppen så länge. Den står aldrig halvvägs |
+| Någon lutar sig mot dörren inifrån när den ska öppnas, klockan 7 | Vakten säger till en gång: "Step back from the door, or I cannot open it." Dörren öppnas när de har gått undan |
 | Spelaren är utanför på natten | På 22 meters håll säger vakten att det går att knacka. Från 8 meter står det "O: knock for the watch". Nyckelknippan hörs, dörren öppnas, väntar tills spelaren är inne och förbi den, och stängs två sekunder senare. Det kostar inget |
 | Spelaren knackar men går inte in | Dörren är öppen så länge spelaren står kvar, som mest 90 sekunder, och 20 sekunder efter att ingen är nära. Det går alltid att knacka igen |
 | Spelaren är innanför och vill ut på natten | Vakten säger nej: "Nobody goes out before Dayspring." |

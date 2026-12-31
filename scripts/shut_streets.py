@@ -10,7 +10,8 @@
 A full bake makes the streets anew, and then a barrel by one door can change which street the next
 is led to. This takes the streets as they are and lays again only the links that something shuts,
 as near to where they were as there is room. No other link and no number changes, so that people go
-where they went. New nodes come last. A way through ground that has been opened is not looked for:
+where they went. New nodes come last. Where two streets of the level city meet without a link it lays
+one, as the full bake of the terraces does there. A way through ground that has been opened is not looked for:
 that, and a door that has to move, wants the full bakes ("After a change" in
 scripts/terrain/README.md).
 
@@ -18,6 +19,7 @@ All four files are sources as well as made. Take back all of them before another
 """
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -29,7 +31,34 @@ import bake_terrace_navigation as terraces  # noqa: E402
 import door_props  # noqa: E402
 from bake_resident_places import bake_resident_places, segment_exact, without_people  # noqa: E402
 from bake_route_clearance import corridor  # noqa: E402
-from nav_links import ground_of  # noqa: E402
+from nav_links import Links, ground_of  # noqa: E402
+from scipy.spatial import cKDTree  # noqa: E402
+
+# Two streets meet without a link where a node of the one is so near a node of the other, over open ground, and it
+# is farther than so to walk from one to the other.
+NEAR_M, ROUND_M = 12.0, 90.0
+
+
+def close_gaps(graph, surface):
+    """Link the streets where they meet, the nearest first, until nobody is sent round for a few metres."""
+    count = runs = 0
+    while True:
+        now, before = Links(graph.nodes, graph.edges), count
+        on = sorted(now.near)
+        places = [graph.nodes[n] for n in on]
+        near = cKDTree(places).query_pairs(NEAR_M)
+        near = sorted((math.dist(places[i], places[j]), on[min(i, j)], on[max(i, j)]) for i, j in near)
+        for run, a, b in near:
+            ends = graph.nodes[a], graph.nodes[b]
+            if now.between(a, b, ROUND_M) <= ROUND_M or not segment_exact(surface, *ends):
+                continue
+            now.add(a, b, run)
+            graph.lay(a, b, ends)
+            count, runs = count + 1, runs + run
+        # What lies on the new links can be near another street in its turn.
+        if count == before:
+            break
+    level.log(f"places where two streets met without a link: {count}, {runs:.0f} m")
 
 
 def level_city():
@@ -47,6 +76,7 @@ def level_city():
     outside = level.build_walkable(plan, grid, footprints=solid)
     outside = level.Surface(grid, door_props.largest(outside & main))
     graph = terraces.lay_shut(doc, streets, outside)
+    close_gaps(graph, outside)
     terraces.see_rooms(graph)
     for a, b in graph.edges:
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)

@@ -67,9 +67,10 @@ impl Gates {
     }
 }
 
-/// Outside, before the door. In the doorway, leaning on it. In the passage behind it, and far within.
+/// Outside, before the door. In the doorway, leaning on it, and from within. In the passage behind it, and far within.
 const BEFORE: f32 = -14.0;
 const LEANING: f32 = -9.33;
+const LEANING_WITHIN: f32 = -8.25;
 const BEHIND: f32 = -7.5;
 const WITHIN: f32 = 2.0;
 
@@ -179,7 +180,7 @@ fn the_door_never_shuts_on_anybody() {
 #[test]
 fn the_watch_waits_at_sunrise_until_they_step_back() {
     let mut gates = Gates::at(Office::Kindling);
-    gates.come(-8.3, 0.0);
+    gates.come(LEANING_WITHIN, 0.0);
     gates.strike(1, Office::Dayspring);
     gates.after(30.0);
     assert!(gates.is_shut() && gates.heard().is_empty());
@@ -395,14 +396,16 @@ fn the_leaf_fits_its_doorway() {
     };
     let [low, high] = bounds(0.0);
     assert!(low.z < -DOOR_M - 0.03 && low.z > -HALF_M && high.z > DOOR_M + 0.03 && high.z < HALF_M, "{low} {high}");
-    assert!(low.x > SHUT_M && low.x < HINGE.x && high.x < HINGE.x + THICK_M + RING_M, "{low} {high}");
+    assert!(low.x > SHUT_M - 0.02 && low.x < HINGE.x && high.x < HINGE.x + THICK_M + RING_M, "{low} {high}");
+    // Its ring reaches out into the doorway, clear of the stone.
+    assert!(placed(0.0).all(|at| at.x > SHUT_M || at.z.abs() < DOOR_M - 0.05));
     assert!(low.y > 0.045 && low.y < 0.08 && (high.y - HIGH_M).abs() < 0.005, "{low} {high}");
     let [low, high] = bounds(1.0);
     assert!(low.z > HINGE.y - RING_M - 0.005 && high.z < HALF_M, "{low} {high}");
     assert!(low.x > SHUT_M && high.x < HINGE.x + LONG_M + 0.03, "{low} {high}");
     for step in 0..=40 {
         let [low, high] = bounds(step as f32 / 40.0);
-        assert!(low.x > SHUT_M - 0.001 && low.z > -HALF_M && high.z < HALF_M, "{step}: {low} {high}");
+        assert!(low.x > SHUT_M - 0.02 && low.z > -HALF_M && high.z < HALF_M, "{step}: {low} {high}");
         // Under the vault, that is lowest at the walls.
         assert!(high.y < VAULT[1][1], "{high}");
     }
