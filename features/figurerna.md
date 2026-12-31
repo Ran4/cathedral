@@ -1,4 +1,4 @@
-Status: 2026-12-29 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Hållningarna, fotställningarna, skorna, bredden och nackens böjning kom i 52. Nackens skarv och kjolens foder levereras till 54. Det som medvetet lämnas, och det som ser sämst ut, står sist.
+Status: 2026-12-29 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Hållningarna, fotställningarna, skorna, bredden och nackens böjning kom i 52. Nackens skarv och kjolens foder kom i 54 och är i develop. Båda är godkända efter bilder ur spelet, men nacken är inte sedd på nära håll. Körningen för det är `scripts/bild/indata/nacke-nara.tsv`, och den är inte körd än. Det som medvetet lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
