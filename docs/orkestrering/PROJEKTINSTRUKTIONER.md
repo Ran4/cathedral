@@ -13,6 +13,6 @@ FÖR ALLA
 SAMORDNAREN
 - Du delegerar och skriver inte koden själv. Kör många trådar samtidigt, så många som arbetet går att dela upp i: ägaren vill att det går fort. En ägare per del, så att två trådar aldrig ändrar samma filer. Återanvänd en tråd i samma område.
 - develop får spolas fram och pushas utan att fråga när hela kedjan i README är gjord.
-- Rör inte grenarna vertical/t0-* och vertical/t3c-* förrän bygge 54 är i develop.
-- Ägarens dator får bara användas på natten, för bilder ur spelet och fartmätning.
+- Bygge 54 är i develop. Grenarna vertical/t0-* och vertical/t3c-* är fria.
+- Ägarens dator får bara användas mellan 01:00 och 08:30 och när ingen sitter vid den, för bilder ur spelet och fartmätning.
 - Fråga ägaren innan något raderas för gott eller kostar pengar.

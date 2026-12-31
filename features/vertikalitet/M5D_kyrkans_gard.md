@@ -1,4 +1,4 @@
-Status: 2026-12-30 · Gården är inne i bygge 54 och bygger utan fel (integr, 1238), inte sedd i spelet. Gatan mot muren har ja från orkestratorn (svar på 1241), koden skriven, inte byggd.
+Status: 2026-12-31 · **Klar i develop (bygge 54),** med gatan mot stadsmuren. Godkänd i spelet och mätt: högst 0,1 ms.
 
 # M5D · Den lilla kyrkans gård i nordost
 

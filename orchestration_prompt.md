@@ -30,3 +30,18 @@ obs: du ska INTE använda egna subagenter för att skapa/verifiera features! Sty
 i tmux-fönstret efter behov. Däremot får du använda subagenter för att t.ex. undersöka fel eller liknande.
 Vi vill hålla nere din kontext så undvik att göra tunga grejer.
 Du delegerar, du gör inte! På sin höjd flyttar du en md-fil om någon under-session dött.
+
+## Kopplingen till projektet på Claude Cloud (bara på ran-4070)
+
+Arbetet leds från ett projekt på Claude Cloud (`docs/orkestrering/README.md`). Molnet har inget grafikkort, så projektet
+startar trådar på utvecklarens dator för bilder ur spelet och fartmätning. Det går bara medan kopplingen är igång.
+
+Det här gäller bara om du körs direkt i Claude Code på datorn `ran-4070` (kontrollera med `hostname`). Hoppa över det om
+du körs i molnet, eller om du är en tråd som projektet har startat på datorn.
+
+* Starta kopplingen som ett bakgrundsjobb i din egen session, utanför sandlådan, och låt den vara igång:
+  `bash scripts/orkestrering/koppla_datorn.sh`. Då vet utvecklaren att kopplingen finns så länge din session är uppe.
+* Den är uppe när det står `Ready` i utskriften. Är den redan igång säger skriptet det och startar ingen till.
+* Dör den av sig själv: starta om den. Stoppa den bara om utvecklaren ber om det, för då stoppas också trådarna här.
+* Står det att inloggningen inte gäller: be utvecklaren köra `CLAUDE_CONFIG_DIR=~/.claude-gmail claude auth login`. Logga
+  aldrig in själv.

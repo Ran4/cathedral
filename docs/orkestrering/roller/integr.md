@@ -21,10 +21,10 @@ Ingen del av staden. Jag är den enda som slår ihop ägarnas grenar till ett by
 
 | Bygge | Gren | SHA | Läge |
 |---|---|---|---|
-| **develop** | `develop` | `afde54b5` | bygge 52 och ElevenLabs-rösterna. Provspelet är releasen av `85b592e7`, samma spel |
-| **53** | `vertical/t0-53-till-develop-3` | `c2e07412` | stadsportarna, rågen, diset, ärenden. Svit grön (3 666), `prova.sh` grön, bild har sagt ja. **Väntar bara på fartmätningen** i natt |
-| **54** | `vertical/t0-bygge-54` | `59a8464e` | allt planerat är inne utom det i avsnitt 3. Senaste körningen: 3 641 gröna. **Tre prov är väntat röda tills nya gångvägar är bakade:** `the_cut_collides_exactly_the_riser_and_the_bollards`, `everybody_walks_round_what_stands_here` och `what_stands_on_the_street_is_in_nobodys_way`, och det långsamma `no_walkable_cell_is_solid`. Allt annat rött är ett fel. Stadsmuren är grön, gators väggar byggs nu |
-| **55** | `claude/project-thread-lpwqsx` | `0dc20ab1` | skapat från `3e8892b` (54). Murens fot på 32 platser, tolv fronter mitt emot med sina tak, folk vid bodarna i The Cut, gatan innanför västra muren, ljusare dis, nya gångvägar och gatubilder. 3 924 mesh-entiteter, 3 228 386 trianglar från Wickmarket (tak 3 230 000). Riktade prov gröna till `b78eae26`, hela sviten körs. Kvar: natprov, nattens bilder (`scripts/bild/indata/korningar-55.tsv`), `prova.sh` och fartmätning |
+| **develop** | `develop` | `2d6f6d98` | bygge 54 och ElevenLabs-rösterna, sedan 2026-12-31 |
+| **53** | `vertical/t0-53-till-develop-3` | `c2e07412` | i develop |
+| **54** | `vertical/t0-bygge-54` | `3e8892b` | i develop. Mätt: omkring 0,25 ms längre bildruta än 52 |
+| **55** | `claude/project-thread-lpwqsx` | grenens spets | från 54, med develop `2d6f6d98` inslaget. Murens fot på 32 platser, tolv fronter mitt emot med sina tak, folk vid bodarna i The Cut, gatan innanför västra muren, ljusare dis, nya gångvägar och gatubilder. 3 924 mesh-entiteter, 3 228 386 trianglar från Wickmarket (tak 3 230 000). Hela sviten (3 704 prov) och de sex natproven gröna på `1fdfe43d`. Sedan dess skiljer bara dokument, `scripts/orkestrering/` och provets tak för meshar, och sviten körs om på spetsen. Inte sett i spelet. Kvar: nattens bilder (`scripts/bild/indata/korningar-55.tsv`), `prova.sh` och fartmätning. Sparningar från 54 nekas |
 | Mina skript | `vertical/t0-overlamning-integr` | `408afbf5` | ovanpå develop, rör inget i spelet |
 
 Inget är oincheckat hos mig.
@@ -50,7 +50,7 @@ Inget är oincheckat hos mig.
 | `vertical/t10-mittemot-55` | maren, tolv hus |
 
 - **Börja med `indata/55/1160-…md`:** bilds tio värsta platser i ordning, vad som inte får röras och måttet att sikta på. Sedan uppdraget `55.md`, ägarnas planer (`1172`, `1177`), mina anteckningar (`LAS_MIG.md`, delvis äldre SHA:er än grenarna) och de 52 kamerorna (`jobb53-kvarteren.json`). Sökvägar som börjar med `/home/ran` i dem finns inte i molnet.
-- **Taket på 4 000 mesh-entiteter** (`batched_city_keeps_render_entity_count_bounded`): bygge 54 har 3 776, och bygge 55 har 3 924 med murens fot och fronterna mitt emot (provkört 2026-12-30 på `665764f9`, med provpackade former för 16 av de 32 platserna). Varje material på en plats är ett nät, nära och på håll var för sig. På håll läggs lika mörka material ihop till ett (`afar::dyed`, talen ur `scripts/tally/tints.py`). Varje ägare måste skriva hur många hen lägger till.
+- **Taket på 5 000 mesh-entiteter** (`batched_city_keeps_render_entity_count_bounded`): bygge 54 har 3 776, och bygge 55 har 3 924 med murens fot och fronterna mitt emot (provkört 2026-12-30 på `1fdfe43d`). Rasmus höjde det från 4 000 den 2026-12-30, preliminärt tills 55 är mätt. Varje material på en plats är en mesh, nära och på håll var för sig. På håll läggs lika mörka material ihop till ett (`afar::dyed`, talen ur `scripts/tally/tints.py`). Varje ägare måste skriva hur många hen lägger till.
 - **Ny bakning i 54 och i 55 gör att äldre sparningar nekas.** Användaren har godkänt det. Skriv det i anvisningen.
 
 ## 4. Hela kedjan, och var den kan göras
