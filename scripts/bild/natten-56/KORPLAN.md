@@ -6,6 +6,8 @@ En plan i stället för sex. Den ersätter `scripts/bild/natten-tyg/KORPLAN.md`,
 
 **Vad 56 är:** 55 och, ovanpå det, portarna på natten med den nya bakningen, gatan från The Cut till Wickmarket, dimma och regn i Målad kalk och Blyglas, ljus genom tunt tyg och katedralen grövre på håll.
 
+**Räknat och provkört i molnet 2026-12-31, på `464a86e5`:** hela sviten grön (3 696 vardagsprov, 43 långsamma), sex dygn i simulatorn utan fel, gatstenen oförändrad. Inga hinder är ändrade sedan bakningen i `5072a334`. 3 934 meshar (55 har 3 924, taket är 5 000), och 2 841 348 trianglar från Wickmarket (55 har 3 228 386, taket är 3 230 000). **Sparningar från 55 går inte att ladda,** i någon av städerna.
+
 **Provat i molnet:** mätningen, bilderna, tabellen och leveransen med ett låtsasspel och riktiga loggar från 55. **Inte provat:** det riktiga spelet, tjänsten och tiderna, som är räknade. Skripten är de från natten med 55, med rättningarna från 2026-12-31.
 
 ## Gäller hela natten
