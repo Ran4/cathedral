@@ -1030,7 +1030,7 @@ def tipped(k, m, f, wide, high, tone, dice, n, rings, bow, seed, straw=False):
 
 
 def dropped(p, faces):
-    """Where something comes to lie that falls down at `p`, and which way is up there."""
+    """Where something comes to lie that falls down at `p`, and which way is up there. Nothing, where it falls beside them."""
     best, lies = p[1] - 9.0, UP
     for a, b, c in faces:
         m = np.array([[b[0] - a[0], c[0] - a[0]], [b[2] - a[2], c[2] - a[2]]])
@@ -1040,7 +1040,7 @@ def dropped(p, faces):
         if s > -1e-6 and t > -1e-6 and s + t < 1 + 1e-6 and a[1] + s * (b[1] - a[1]) + t * (c[1] - a[1]) > best:
             best, way = a[1] + s * (b[1] - a[1]) + t * (c[1] - a[1]), unit(np.cross(b - a, c - a))
             lies = way if way[1] > 0 else -way
-    return (vec(p[0], best, p[2]), lies) if best > p[1] - 9.0 else (p, UP)
+    return (vec(p[0], best, p[2]), lies) if best > p[1] - 9.0 else None
 
 
 def heap_of_pots(k, foot, u, d, wide, high, r, old):
@@ -1062,7 +1062,7 @@ def heap_of_pots(k, foot, u, d, wide, high, r, old):
             pot(k, g, r.uniform(0.9, 1.2), r, tone, ("jug", "bowl", "jar")[i % 3])
             continue
         # Each lies on the slope that is there, or a third of it would be in the earth.
-        p, lies = dropped(p, faces)
+        p, lies = dropped(p, faces) or (p, UP)
         up = unit(lies + r.normal(size=3) * 0.35)
         x = unit(np.cross(up, r.normal(size=3)))
         z = np.cross(x, up)
@@ -1241,8 +1241,10 @@ def rakers(k, foot, r):
             g = foot.side(u + a, b).frame(0, foot.ground(u + a, b), 0).on(turn=turn)
             lie += tipped(k, m, g, (e, e * dice.uniform(0.62, 0.78)), high * dice.uniform(0.30, 0.42), paint * dice.uniform(0.85, 1.12), dice, 13, 4, bow * 0.85, int(u * 3 + b), what == "dung")
         def spot():
-            a, t = dice.uniform(0, 2 * pi), dice.random() ** 0.5
-            return dropped(f.at(1.75 * t * cos(a), 2.5, 0.55 + 2.35 * t * sin(a)), lie)
+            while True:
+                a, t = dice.uniform(0, 2 * pi), dice.random() ** 0.5
+                if there := dropped(f.at(1.75 * t * cos(a), 2.5, 0.55 + 2.35 * t * sin(a)), lie):
+                    return there
         if what == "dung":
             # Long straw that the forks brought along. It lies on the heap and in it, and a few ends stand out.
             for i in range(230):
