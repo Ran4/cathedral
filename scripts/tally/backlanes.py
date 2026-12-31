@@ -156,8 +156,8 @@ def tun(k, h, clear, r, where=0.0):
         k.lathe(k.dark, f, [(bulge(t / long) + 0.022, t), (bulge((t + wide) / long) + 0.022, t + wide)], n=n)
     # The head is of upright boards, with a hole for the window.
     head, face = bulge(0.0) - 0.085, s.moved(d + long - 0.09)
-    wood, w, t = Carpenter(k, Mason(k)), 0.98, 0.94
-    low = y - 0.30
+    wood, w, t = Carpenter(k, Mason(k)), 0.98, 0.82
+    low = y - 0.24
     edges = np.linspace(-head, head, 11)
     for a, b in zip(edges, edges[1:]):
         chord = lambda x: (max(0.0, head ** 2 - x ** 2)) ** 0.5
@@ -167,11 +167,13 @@ def tun(k, h, clear, r, where=0.0):
         for lower, upper in (((-1, low), (low + t, 1)) if cut else ((-1, 1),)):
             q = [(a + 0.006, y - chord(a) if lower == -1 else lower), (b - 0.006, y - chord(b) if lower == -1 else lower), (b - 0.006, y + chord(b) if upper == 1 else upper), (a + 0.006, y + chord(a) if upper == 1 else upper)]
             k.oak.face([face.at(u + x, v) for x, v in q], s.out, [(v, x) for x, v in q], probes=[face.at(u + x * 0.9, v, 0.25) for x, v in q])
-    k.dark.brush = plain(SOOT)
-    k.dark.quad(*(face.at(u + x, v, -0.03) for x, v in ((-head, y - 0.2), (head, y - 0.2), (head, y + 0.2), (-head, y + 0.2))), normal=s.out)
     # As broad as the boards that are left out for it.
     e = edges[1] - edges[0]
     w = e * sum(1 for a, b in zip(edges, edges[1:]) if a + 0.02 > -0.49 and b - 0.02 < 0.49)
+    # The dark behind the seams, beside the window.
+    k.dark.brush = plain(SOOT)
+    for x0, x1 in ((-head * 0.95, -w / 2 - 0.02), (w / 2 + 0.02, head * 0.95)):
+        k.dark.quad(*(face.at(u + x, v, -0.03) for x, v in ((x0, y - 0.3), (x1, y - 0.3), (x1, y + 0.3), (x0, y + 0.3))), normal=s.out)
     wood.window(face, u, low, w, t, "lattice", p.oak)
     h.panes.append((u, low, w, t, d + long - 0.09 - 0.05, long - 0.2))
     for v in (y + head * 0.80, low - 0.24):
@@ -390,9 +392,9 @@ def bier(k, h, clear, r, where=0.0):
     dark, pale = vec(0.040, 0.036, 0.050), vec(0.330, 0.305, 0.250)
     for i in range(cols):
         for j in range(rows):
-            # A pale border all round and one pale stripe from end to end.
+            # A pale border along three sides.
             edge = i in (1, cols - 2) and j < rows - 1 or j == rows - 2 and 0 < i < cols - 1
-            dye = pale if edge or i in (cols // 2,) and j < rows - 2 else dark
+            dye = pale if edge else dark
             quad = [(i, j + 1), (i + 1, j + 1), (i + 1, j), (i, j)]
             tones = [0.88 + 0.30 * cos(2.15 * a + phase) for a, _ in quad]
             for way in (1, -1):
@@ -768,7 +770,7 @@ def stripes(k, h, clear, r):
                 k.plain(k.oak, s.frame((a + b) / 2, 0, d), (a - (a + b) / 2, b - (a + b) / 2), (hi - 0.05, hi + 0.05), (-0.14, 0.04), p.oak * 1.1, skip="b")
             for e, way in ((p.a, -1), (p.b, 1)):
                 k.plain(k.oak, s.frame(e - way * 0.05, foot, d), (-0.07, 0.07), (0.0, head - foot), (-0.14, 0.03), p.oak * 0.95, skip="b")
-            h.shut = getattr(h, "shut", []) + [((a + b) / 2, b - a, low, high - low, out + 0.05, dye) for a, b, low, high, dye in patches]
+            h.shut = getattr(h, "shut", []) + [((a + b) / 2, b - a, low, high - low, out + 0.05, dye * 0.72) for a, b, low, high, dye in patches]
             h.striped = holes
     return True
 
@@ -982,8 +984,8 @@ def plates(k, h, clear, r):
         way = 1 if turn % 2 else -1
         turn += 1
         # Under the window and out from it, turned up to the sky and a little along the street.
-        g = s.frame(c, f - 0.02, out + 0.62).on(turn=way * 24, pitch=-52)
-        wide, high = 0.31, 0.27
+        g = s.frame(c, f - 0.02, out + 0.66).on(turn=way * 24, pitch=-52)
+        wide, high = 0.40, 0.33
         if g.at(0, -high, 0)[1] - s.o[1] < clear:
             continue
         tin = vec(0.520, 0.545, 0.560) * r.uniform(0.9, 1.05)
@@ -991,14 +993,15 @@ def plates(k, h, clear, r):
         k.dark.brush = plain(tin)
         for x0, x1, tone in ((-wide, -0.08, 0.82), (-0.08, 0.12, 1.12), (0.12, wide, 0.70)):
             k.dark.face([g.at(x, v, 0.008) for x, v in ((x0, -high), (x1, -high), (x1, high), (x0, high))], g.z, [(0, 0)] * 4, tones=[tone * 0.8, tone * 0.9, tone * 1.1, tone])
-        k.dark.brush = plain(tin * 0.35)
+        # From the street one sees them from below.
+        k.dark.brush = plain(tin * 0.92)
         k.dark.face([g.at(x, v, -0.008) for x, v in ring], -g.z, [(0, 0)] * 4)
         for a, b in zip(ring, ring[1:] + ring[:1]):
             k.beam(g.at(*a, 0), g.at(*b, 0), 0.035, 0.035, plain(IRON * 1.6), m=k.dark, chip=0, ends=False, spread=0)
         root = s.at(c + way * 0.05, f - 0.30, out - 0.03)
         k.pole(root, g.at(0, -0.02, -0.02), 0.020, plain(IRON * 1.4), k.dark, 4, 1.0, ends=False, spread=0)
         k.pole(s.at(c + way * 0.05, f - 0.62, out - 0.03), root + (g.o - root) * 0.55, 0.015, plain(IRON * 1.4), k.dark, 4, 1.0, ends=False, spread=0)
-        h.shut.append((c, 2 * wide, f - 0.20, 0.32, out + 0.62, tin * 0.75))
+        h.shut.append((c, 2 * wide, f - 0.22, 0.38, out + 0.66, tin * 0.62))
     return turn > 3
 
 
