@@ -1,6 +1,6 @@
 # En natt för bygge 56, 57 och 58 på Rasmus dator
 
-**Ska inte köras förrän 55 är klart:** dess bilder och mätning först, och 55 i develop. **Ersätter** `natten-56/KORPLAN.md` och `natten-57/KORPLAN.md`, som inte ska köras.
+**Börja inte förrän 55:s egen natt är klar:** varje jobb för 55 slut, och dess bilder och mätning pushade. 55 behöver inte vara i develop. Det kan alltså bli samma natt. **Ersätter** `natten-56/KORPLAN.md` och `natten-57/KORPLAN.md`, som inte ska köras.
 
 **Vad 58 är:** 55 och, ovanpå det:
 
@@ -43,12 +43,17 @@
 
 **Räcker natten inte** stryker jobbet själv nerifrån, och räknar upp det sist (`HANN INTE`). Mätningen lämnar alltid plats för del 1. Blir datorn ledig före 05:55 hinns allt till och med del 1.
 
+**Samma natt som resten av 55:** den är räknad till 04:50. Då är del 1 klar omkring 07:15, och resten tas en annan natt med `skicka.sh b natten`.
+
 ## Steg 0. Hämta och kontrollera
 
-1. Är 55 inne? Raden ska säga `inne`. Annars: stanna och säg till.
+1. Är 55:s natt klar? Raderna ska inte skriva ut något. Skriver de `kvar` väntar ett jobb eller går: vänta tills det är slut, för bygget av 58 skulle störa mätningen, och grenbytet i punkt 3 tar bort skripten som jobben kör. Lämna sedan 55:s bilder och pusha dem innan du går vidare.
    ```sh
    git fetch origin develop claude/project-thread-unfvsd claude/project-thread-8vd5z6 claude/project-thread-1pt3pg
-   git merge-base --is-ancestor 3b9ddc7910e78fe47c2b79a66151dfe13a161233 origin/develop && echo inne
+   H=/home/ran/src/rust/cathedralbevy
+   for j in $H/features/implemented/2026-09-04_*/implementation/plan/evidence/m0_dev/owner/jobs/*n55-*.sh; do
+     n=$(basename "$j" .sh); [ -e "$H/logs/capped_verification/claimed/$n/result.json" ] || echo "kvar: $n"
+   done
    ```
 2. Hämta bilderna och formerna. Bara det som saknas laddas ner, omkring 70 MB:
    ```sh
