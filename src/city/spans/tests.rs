@@ -116,9 +116,9 @@ fn a_gallery_between_two_fronts_has_walls_of_the_same_size() {
         let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
         let galleries = standing(&plan, &ground, &lift);
         let dressed = galleries.iter().filter(|g| fronts::walls_the_way(g.homes));
-        assert_eq!(dressed.count(), 7);
+        assert_eq!(dressed.count(), 8);
         let ways = fronts::ways(view.as_ref());
-        assert_eq!(ways.len(), 7);
+        assert_eq!(ways.len(), 8);
         for (homes, corners) in ways {
             let mut between = galleries.iter();
             let gallery = between.find(|g| g.homes.iter().all(|home| homes.contains(home)));

@@ -162,6 +162,9 @@ Resten av husen är tallys vanliga verktyg: utskjut, bodar, luckor, lyftbommar o
 
 Den enkla formen tar över 92 m från mitten av varje bit på bågen och 95 m på ringgatan. De egna sakerna finns i den också.
 
+**Räknat i provet på det byggda spelet (2026-12-31, i molnet):** 4 100 meshar i staden mot 3 934 i 56, och taket är 5 000. Från Wickmarket syns 2 842 526 trianglar, 1 178 fler än i 56, och från The Cut 1 988 741, 177 färre. Fronterna i norr
+syns alltså knappt från någon av de två platserna där farten mäts. Hindren är orörda. Inget är sett eller mätt i spelet; formerna är dömda på bilder ur Blender, i båda städerna.
+
 ## Ur utkastet från 2026-12-19
 
 | Då | Nu |
