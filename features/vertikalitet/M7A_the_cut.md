@@ -1,4 +1,4 @@
-Status: 2026-12-30 · **Hela gatan är i develop,** ändarna sedan 51. Sedd i spelet i båda städerna och mätt: högst 0,07 ms på grafikkortet.
+Status: 2026-12-31 · **Hela gatan är i develop,** ändarna sedan 51. I 54 rör sig alltid minst två av de extra invånarna på den, i snitt 3,2, mot ingen i 53. Kvar till 55: folk som står vid bodarna i mitten och söder, som är öppna men tomma.
 
 # M7A · The Cut, resten av gatan
 

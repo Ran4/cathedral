@@ -36,7 +36,7 @@ Spelet är en medeltida stad i Rust och Bevy, byggd helt i kod, med omkring 500 
 | Bilder ur spelet, `prova.sh`, natprov | datorn, på natten |
 | Fartmätning | datorn, på natten, när inget annat går där |
 
-**Använd inte datorn förrän den här filen säger att bygge 54 är i develop.** Natten till 2026-12-31 mäts 53 och 54 där av de sessioner som redan finns, och varje annat arbete förstör siffrorna.
+**Bygge 54 är i develop sedan 2026-12-31, så datorn är fri för projektet: bara mellan 01:00 och 08:30, och bara om ingen sitter vid den.** Kontrollera det före varje tungt jobb. Kör en annan session något tungt (till exempel i `gulbrun`): vänta, och rör den aldrig.
 
 En tråd på datorn går genom Remote Control, när användaren har kopplat in den. Den heter `cathedral-datorn` och mappen är `/home/ran/src/rust/cathedralbevy`. Högst en tråd åt gången gör något tungt där. På datorn går alla byggen och körningar genom tjänsten `cathedral-alibi-build` (se `CLAUDE.md`), och tjänstens kö sköts av en enda tråd.
 
@@ -46,11 +46,11 @@ En tråd på datorn går genom Remote Control, när användaren har kopplat in d
 3. Kom inte jobbet igång: säg till, och kör det inte direkt i stället. Det som startas utanför tjänsten hålls på de åtta små kärnorna.
 4. Byt aldrig gren och ändra inga andra filer i huvudmappen. Användaren spelar därifrån.
 
-## Läget 2026-12-30
+## Läget 2026-12-31
 
-- **develop** har bygge 52 och rösterna från ElevenLabs. Allt är grönt.
-- **53** (stadsportarna, ärendena) är klart och grönt. Mäts på datorn natten till 2026-12-31 och går sedan in.
-- **54** (fälten, stadsmuren, kyrkans gård, muren under statyn, molnen, folk går runt tunnor) är **klart, grönt och godkänt i bild** (`vertical/t0-bygge-54`, `3e8892b`, 2026-12-30). Det mäts på datorn natten till 2026-12-31 och går sedan in i develop. **Slå in den i 55:s grenar redan nu.** Skriv inte i grenarna `vertical/t0-*` och `vertical/t3c-*`: det gör sessionerna på datorn tills 54 är i develop.
+- **develop** har bygge 54 och rösterna från ElevenLabs. Allt är grönt, sett i spelet och mätt. Bildrutan blev omkring 0,25 ms längre än i 52, av 7,3.
+- **Undantag:** Stone Gate kostar 0,34 ms inne i valvet, och gränsen per port är 0,2. Den släpptes in ändå. Gör den lättare i 55 om det ryms.
+- **Grenarna `vertical/t0-*` och `vertical/t3c-*` är fria.** Sessionerna på datorn är klara med dem.
 - **55** (platserna vid murens fot, tolv fronter mitt emot dem) **är ditt från nu.** Planerna är godkända. Se rollfilerna för bellstand (norr och öster), wickmarket (söder och väster) och maren (fronterna). 55 ska till slut ligga ovanpå 54.
 
 **Grenar på GitHub:** `vertical/t10-murfot-55` (bellstand), `vertical/t10-murfot-soder-55` (wickmarket), `vertical/t10-mittemot-55` (maren), `vertical/t10-vastergatan-55` (gator, gatans nya linje i väster), `vertical/t0-bild-overlamning` (granskarens måttstock) och `vertical/t0-bygge-54`. Integratörens skript, som rollfilen lägger på en egen gren, finns redan i develop under `scripts/integr`.
@@ -63,7 +63,7 @@ En tråd på datorn går genom Remote Control, när användaren har kopplat in d
 2. **Byggtråden.** Starta en ny tråd som bygger och provar, och behåll den, så att bara det som har ändrats byggs om. Installera `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`, Rust 1.96.0 och kör ett helt `git lfs pull`. (Provet nedan gjordes i en session utanför projektet, som inte flyttades in.) Alla prov går där. **Uppmätt där 2026-12-30** (4 kärnor, 15 GB, `db9ae97`): bygget från noll 21 min 43 s, varav spelet självt knappt 8, vardagsproven 7,0 min med tre trådar och minst 7,8 GB ledigt, de långsamma 4,5 min med fyra. Proven gav samma resultat som på användarens dator. En svit med kompilerade paket tar alltså omkring 20 minuter.
 3. **Blender i en tråd,** en timme: installera 5.3.1 (från download.blender.org, som användaren kan behöva tillåta i projektets molnmiljö), packa en form som redan finns och jämför filen med den i repot. Går det inte: säg till, då ritas det på datorn på natten.
 4. **Dela upp 55 på många trådar.** Börja med en per rollfil (bellstand, wickmarket, maren och folk för The Cut), och dela sedan vidare per plats. Användaren 2026-12-30: "det är ok med MYCKET mer" än fyra åt gången. Det som sätter gränsen är att två trådar inte får ändra samma filer: `scripts/tally/streets.py`, `wallfoot.py`, `src/city/fronts.rs` och dess `tests.rs` delas av flera, så låt en tråd äga dem och slå ihop. Gärna två eller tre byggtrådar, men var och en hämtar 0,95 GB av de 10 GiB per månad.
-5. När 54 är i develop: slå in den i 55:s grenar, låt en tråd baka gångvägarna, kör sviten, och beställ bilder och mätning på datorn till natten.
+5. 54 är i develop: slå in develop i 55:s grenar, låt en tråd baka gångvägarna, kör sviten, och beställ bilder och mätning på datorn till natten.
 
 ## Vägen till develop
 

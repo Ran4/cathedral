@@ -1,4 +1,4 @@
-Status: 2026-12-30 · Spelet öppnar i staden som klättrar, och den platta finns kvar som val. Bygge 52 är i develop, och alla namngivna platser är byggda. **Kvar: bostadskvarteren och gatan innanför stadsmuren,** där användarens första klagomål fortfarande stämmer. Se [bostadskvarteren.md](bostadskvarteren.md).
+Status: 2026-12-31 · Spelet öppnar i staden som klättrar, och den platta finns kvar som val. Bygge 54 är i develop, med stadsportarna, stadsmuren, kyrkans gård och fälten i väster. **Kvar: gatan innanför stadsmuren och husen mitt emot (bygge 55).** Se [bostadskvarteren.md](bostadskvarteren.md).
 
 The current game doesn't exactly look anything like the
 inspirational images at lore/inspiration_images - there's

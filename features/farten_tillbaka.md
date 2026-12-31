@@ -1,4 +1,4 @@
-Status: 2026-12-30 · **Målet är nått på en ledig dator, i bygge 47.** 52 är lika snabb som 50 i median över elva platser. Från start till spel tar det 7,7 s första gången och 6,7 därefter (mätt natten till 2026-12-30, leverans 1197). Kvar: taken från 51 kostar ungefär 0,5 ms på två av fem platser, (−38; 108) och (2; 173), och gränsen är 0,3. Det ligger i hur många delar de har.
+Status: 2026-12-31 · **Målet är nått på en ledig dator, i bygge 47.** Från start till spel tar det 7,1 s första gången och 6,3 därefter i bygge 53. Taken från 51 håller gränsen: 0,0 vid TK05 och 0,2 ± 0,14 ms vid TK07, gränsen är 0,3. Bygge 54 ritar omkring 0,25 ms långsammare än 52, av 7,3 (leverans 1266, justerat för att huvudtråden ibland låg på de små kärnorna). Kvar: Stone Gate kostar 0,34 ± 0,10 ms inne i valvet, och gränsen per port är 0,2.
 
 # Farten tillbaka: 43 ritar omkring 2 ms långsammare än 38
 
