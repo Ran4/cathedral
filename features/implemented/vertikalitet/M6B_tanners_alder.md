@@ -134,7 +134,8 @@ städerna, dag och kväll. **Godkänd 2026-12-26.** I spelet är den `src/city/t
 * **Kollision:** räknad mot båda städernas nät efter bakningen i 48. Inget fast under 2,5 m står i vägen.
 * **Muren över gården** har en 1,3 m hög bröstning i den klättrande staden. `W1` och `W2` står på muren, med bröstningen inne i bottenvåningen.
   I den platta staden går folk där muren skulle ha stått, så där står de 1,15 m längre in.
-* **Kvällen:** sju lyktor utan skugga, vid arbetsrummet, skjulet, brandmurarna, hudramarna i kröken och utbyggnaden.
+* **Kvällen:** sju lyktor utan skugga, vid arbetsrummet, skjulet, brandmurarna, hudramarna i kröken och utbyggnaden. De släcks klockan 21 som de andra gatlyktorna
+  (användaren, 2026-12-31). Fönstren som lyser gör det till morgonen.
 * **Inga hål:** packaren behåller varje yta som syns från gränden, och en strålsökare letar efter baksidor.
 * Fönstren på `omb_f0165` och `omb_f0166` bakom utbyggnaderna är igenmurade, som vid Alder.
 
