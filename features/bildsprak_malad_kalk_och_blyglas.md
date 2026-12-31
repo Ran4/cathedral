@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Finns i spelet sedan 2026-12-20** (`df0dfb0`, `src/art_style.rs`): Ö växlar mellan Original, Målad kalk och Blyglas. Kvar: checklistan sist i filen är inte avprickad. Texten nedan är förslaget som det såg ut före inkopplingen.
+Status: 2026-12-31 · **Finns i spelet sedan 2026-12-20** (`df0dfb0`, `src/art_style.rs`): Ö växlar mellan Original, Målad kalk och Blyglas. Checklistan sist i filen är prövad på 55 (`3b9ddc79`) så långt det går utan spelet: fem av nio punkter är klara. Kvar är en natt på datorn (`scripts/bild/bildsprak.py`) och ett ja eller nej till förslaget om dimma och regn. Texten nedan är förslaget som det såg ut före inkopplingen.
 
 # Ö växlar mellan Original, Målad kalk och Blyglas
 
@@ -1060,15 +1060,36 @@ Exakta positioner för varje filmruta finns i `/home/ran/tmp/ombreval-bevy-stila
 
 ### Klar för speltest
 
-- [ ] En ren start och en omstart efter Blyglas visar Original. Kontrollera ACES, spelarens exponering och avsaknad av passet `city_paint`. Jämför samma stillastående vy med basversionen. Bortse från ändrad hjälprad och förflyttningar i simuleringen.
-- [ ] Tryck Ö minst fyra hela varv, håll kvar tangenten, byt mitt i gång och flygning. Kontrollera att kamera, position, ljus, väder och simulering fortsätter obrutet. Prova Ä och Å separat.
-- [ ] Öppna chatten och skriv `öl Örebro`. Kontrollera texten, stäng utan att skicka och kontrollera stilen. Upprepa ett stiltryck i inställningar, helskärmskarta, inventarium och journal. Inget av dessa tryck ska växla stil.
-- [ ] Kontrollera de sex vyerna, en interiör utan synlig himmel samt ett samtal intill en NPC. Händer, ansikte och små föremål ska gå att läsa. Följ en vägg när spelaren går förbi. Stråk och blyfogar ska sitta kvar på väggen.
-- [ ] Jämför i regn och dimma. Masken gäller bakgrundspixlar med noll i förpassdjupet. Genomskinliga objekt som saknar eget djup kan ärva bakgrundens behandling. Kontrollera särskilt dis, regn framför himlen och tunna detaljer mot ljus bakgrund.
-- [ ] Prova två upplösningar samt ett storleksbyte. Kontrollera HUD, text, kanter och eventuell fördröjning första gången ett läge visas. Inspektera loggen efter misslyckad materialinläsning, WGSL-fel och valideringsfel.
-- [ ] Verifiera att ett försenat eller saknat underlag inte byter bort scenbilden. Med en inaktiv färgpipeline i ett valt stiliserat läge kan bilden tillfälligt vara enbart Reinhard-tonmappad. När underlaget är redo ska passet börja rita utan ett nytt tangenttryck.
-- [ ] Mät på samma vy och upplösning efter uppvärmning. Anteckna bildtid för Original, kalk och glas och, om tillgängligt, GPU-tiden för `city_paint`. Rapportera uppstarts- och växlingsproblem separat. Inspelningsfilmens 30 bilder/s är ett uppspelningsformat.
-- [ ] Vid framtida leverans ska ändringen omfatta spelkopplingen, hjälpen, modulen, shadern, generatorn och den genererade texturen. Kontrollera att den nya resursen checkas ut som en läsbar KTX2-fil från Git LFS. Håll gallerier, provfilmer, kamerariggar och tillfälliga körfiler utanför speländringen.
+Prövat i molnet 2026-12-31 på bygge 55 (`3b9ddc79`). *Provfönstret* är spelets egen `src/art_style.rs` och shader med spelkamerans inställningar på en enkel gata av lådor, ritad av processorn. Det är inte spelet. Inget nedan är sett i spelet.
+
+- [x] En ren start och en omstart efter Blyglas visar Original, med ACES, spelarens exponering och utan passet `city_paint`. *Provfönstret:* start i Original och `AcesFitted`, passet ritas inte, och bilden är lika på bildpunkten med samma scen utan modulen. Stilen sparas ingenstans, så en omstart börjar om.
+- [x] Fyra hela varv, hållen tangent, byte i gång och flygning, Ä och Å. *Provfönstret:* varje stil är lika på bildpunkten i alla fyra varven, och Original är detsamma efteråt. En tangent som hålls i tjugo bildrutor ger ett byte. *Koden:* bytet skriver bara stilen och ljuskurvan på kameran, så läge, ljus, väder och simulering rörs inte. *Prov:* Ä och Å byter inte stil.
+- [x] Chatten med `öl Örebro`, inställningar, helskärmskarta, inventarium och journal. *Prov med spelets egna fönster:* `no_overlay_and_no_word_in_the_chat_changes_the_style`. Texten kommer fram hel, inget av trycken byter stil, och Ö fungerar igen när allt är stängt. Körningen `tangenter` visar samma sak i spelet.
+- [ ] De sex vyerna, en interiör utan synlig himmel och en människa på nära håll. **Väntar på spelet:** körningarna `dag`, `kvall` och `natt`. Händer, ansikte och små föremål ska gå att läsa. *Redan prövat i provfönstret:* stråk och blyfogar sitter kvar på väggen när kameran går förbi (två bilder från olika platser, omräknade till väggen, är lika till 0,99 i kalk och 0,97 i glas; på samma plats på skärmen till 0,02 och 0,00), och ett ansikte och två händer av kulor får inga fogar.
+- [ ] Regn och dimma. **Två fel funna i provfönstret, se förslaget nedan. Väntar på ett ja och på spelet:** körningarna `regn` och `dimma`. Regnet framför himlen är ljust i båda stilarna, och månen och natthimlen saknar rutnät.
+- [ ] Två upplösningar, HUD, kanter och loggen. **Väntar på spelet:** körningarna `storlek-1280x720` och `storlek-2560x1440`. *Redan prövat i provfönstret:* fyra storlekar i rad utan en tom bild, tillbaka till samma ljus. Hjälpraden är lika på bildpunkten i alla tre stilarna. Loggarna saknar shaderfel och valideringsfel. **Rättat:** första gången en stil valdes syntes en eller flera för ljusa bildrutor utan ljuskurva, för att grafikkortets program för Reinhard byggdes först då. Nu byggs det bakom öppningsbilden.
+- [x] Ett försenat eller saknat underlag byter inte bort scenbilden. *Provfönstret:* utan texturen, och sedan utan shadern, stannar scenen kvar med enbart Reinhard. När filen släpps fram börjar passet rita av sig självt inom fem bildrutor, utan nytt tryck.
+- [ ] Bildtid för Original, kalk och glas, och grafikkortets tid för `city_paint`. **Väntar på spelet:** de fyra körningarna `fart-…`, sex platser i två upplösningar, två varv.
+- [x] Leveransen. `df0dfb0` har spelkopplingen, hjälpen, modulen, shadern, generatorn och texturen, och inga gallerier, filmer eller riggar. Texturen kommer ur Git LFS som en läsbar KTX2 (1024 × 1024, elva nivåer) med samma innehåll som referensen.
+
+### Natten på datorn
+
+`uv run scripts/bild/bildsprak.py` skriver `scripts/bild/indata/korningar-bildsprak.tsv`: tolv körningar, 113 bilder och fyra mätningar, i den klättrande staden. Kolumnerna är som i `korningar-55.tsv`. Räknat tar bilderna 8 minuter och mätningarna 19, plus tolv starter. **Inte provkört.** Kamerorna är räknade mot hindren i 55, och ingen står i ett hus.
+
+- Varje kamera tas i Original (`-o`), kalk (`-k`) och glas (`-g`) direkt efter varandra.
+- `vagg-0` till `vagg-5` är sex halva steg längs gränden. Mönstret ska ligga still på stenen från bild till bild.
+- `uv run scripts/bild/bildsprak.py --logg SESSION…` läser loggarna: `tangenter` ska ge exakt Målad kalk, Blyglas, Original, och ingen körning får ha shaderfel.
+- `scripts/perf_places.py --passes SESSION…` ger bildtiden före och efter varje Ö på samma plats, och `city_paint` för sig.
+- Ett byte medan man går går inte att skriva i ett körskript, för nästa tangent väntar tills den förra är uppe. Prova det för hand någon gång.
+
+### Förslag: låt dimman och regnet synas i stilarna
+
+Funnet i provfönstret 2026-12-31, med spelets egen sikt i `weather fog` (48 m) och `weather rain 0.7` (144 m). **Inte byggt, för det ändrar utseendet.** Bilder före och efter: `bildsprak/dimma-och-regn.jpg` i projektets filer, med koden som patch bredvid.
+
+- **Dimman försvinner.** I Original ser man knappt 50 m. I kalk och glas lyfts dimmans grå fram som sten, så att hela gatan syns till slutet, och marken får en hård kant mot himlen.
+- **Regnet blir svart i Blyglas.** Dropparna har inget djup, så deras ljusa färg mot väggen räknas som en kant och fylls med bly.
+
+Förslaget låter shadern läsa samma dimma som staden ritas med. När sikten är under 255 m tonar målningen, konturerna och fogarna över i luftens färg lika mycket som dimman täcker, och färgkanter utan djup får ingen kontur. I torrt väder är sikten minst 260 m, och där är bilderna lika på bildpunkten med dagens. Det kostar en bindning till i passet och ingen ny textur. Tiden är inte mätt.
 
 ## Underlag kontrollerat 2026-12-19
 
