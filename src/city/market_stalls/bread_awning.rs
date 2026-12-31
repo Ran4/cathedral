@@ -201,7 +201,7 @@ pub(in crate::city) fn spawn(
     spawn_mesh_named(
         commands,
         &meshes.add(canopy([0.92, 0.98, 1.20], WIDER).into_mesh()),
-        &materials.canvas,
+        &materials.sheer,
         cloth,
         "Stall awning",
     );

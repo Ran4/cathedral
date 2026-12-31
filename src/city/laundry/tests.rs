@@ -268,6 +268,9 @@ fn the_real_city_shares_one_pose_buffer_only_among_washing_tiles() {
         assert_eq!(washing.0.id(), id);
         assert!(world.get::<VisibilityRange>(entity).is_some());
         assert!(world.get::<NoAutoAabb>(entity).is_some());
+        // Light goes through it, but not where a house stands before the sun.
+        assert!(material.base.diffuse_transmission > 0.0);
+        assert!(world.get::<TransmittedShadowReceiver>(entity).is_some());
         let mesh = world.resource::<Assets<Mesh>>().get(&handle.0).unwrap();
         let Some(VertexAttributeValues::Float32x2(indices)) = mesh.attribute(Mesh::ATTRIBUTE_UV_1)
         else {

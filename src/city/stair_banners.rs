@@ -121,7 +121,7 @@ pub(super) fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, city: &C
                 phase: k as f32 * 2.4,
             },
             Mesh3d(made[cloth].clone()),
-            MeshMaterial3d(city.canvas.clone()),
+            MeshMaterial3d(city.sheer.clone()),
             Transform::from_translation(pole.transform_point(BAR)).with_rotation(pole.rotation),
             Visibility::Hidden,
         ));

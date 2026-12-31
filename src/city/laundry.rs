@@ -6,6 +6,7 @@ use std::f32::consts::TAU;
 use bevy::{
     camera::{primitives::MeshAabb, visibility::NoAutoAabb},
     ecs::system::SystemParam,
+    light::TransmittedShadowReceiver,
     pbr::{ExtendedMaterial, MaterialExtension},
     prelude::*,
     render::{
@@ -15,7 +16,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::{CityPlan, MeshData, spawn_batch};
+use super::{CityPlan, MeshData, sheer, spawn_batch};
 use crate::weather::SmoothedWeather;
 
 #[cfg(test)]
@@ -151,7 +152,7 @@ impl Washing {
             ..default()
         };
         let buffer = assets.buffers.add(ShaderBuffer::from(&motion));
-        let mut base = palette.get(linen).unwrap().clone();
+        let mut base = sheer::thin(palette.get(linen).unwrap().clone());
         // Bevy 0.19 omits the material bind group for opaque depth-only
         // draws. A zero cutoff keeps all texels and binds the moving pose
         // for the shadow maps too. Vertex alpha is restored in the shader.
@@ -182,7 +183,10 @@ fn allow_for_swing(
         let mut bounds = meshes.get(&tile.0).unwrap().compute_aabb().unwrap();
         // Longest drop 1.35 m plus the lean and the travelling fold.
         bounds.half_extents += Vec3A::splat(1.6);
-        commands.entity(entity).insert((bounds, NoAutoAabb));
+        // The sun does not come through where a house stands before it.
+        commands
+            .entity(entity)
+            .insert((bounds, NoAutoAabb, TransmittedShadowReceiver));
     }
 }
 

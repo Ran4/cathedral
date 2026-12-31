@@ -352,7 +352,7 @@ impl BuiltItem<'_, '_> {
     }
 }
 
-fn stand_in(
+pub(super) fn stand_in(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     materials: Res<Assets<StandardMaterial>>,

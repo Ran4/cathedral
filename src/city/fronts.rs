@@ -1335,7 +1335,7 @@ pub(super) fn spawn(
                 "oak" => (&stuff.oak, "oak", !simple || free),
                 "plaster" => (&city.plaster, "plaster", true),
                 "tile" => (&stuff.tile, "tiles", true),
-                "cloth" => (&city.canvas, "awnings", true),
+                "cloth" => (&city.sheer, "awnings", true),
                 "sack" => (&stuff.sacking, "loads", true),
                 "cut" => (&stuff.cut, "stones", free),
                 "dark" => (&stuff.dark, "dark", false),

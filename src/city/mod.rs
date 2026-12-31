@@ -59,6 +59,7 @@ pub(crate) mod roofs;
 mod route_boards;
 mod rye;
 mod scold;
+mod sheer;
 mod shop_signs;
 mod shutters;
 pub(crate) mod skinners;
@@ -242,6 +243,7 @@ impl Plugin for CityPlugin {
         post_mill::install(app);
         puppet_booth::install(app);
         scold::install(app);
+        sheer::install(app);
         sluice::install(app);
         tally::install(app);
         tangents::install(app);
@@ -337,6 +339,8 @@ struct CityMaterials {
     linen: Handle<StandardMaterial>,
     /// Awning cloth: coarse patched hemp, dyed per sheet by vertex brush.
     canvas: Handle<StandardMaterial>,
+    /// The same cloth where it hangs in one layer, and light goes through it.
+    sheer: Handle<StandardMaterial>,
     stall_goods: Handle<StandardMaterial>,
     water: Handle<StandardMaterial>,
     /// The Serle where it has a bed and piles to hide. The ink and the shade in corners
@@ -1105,6 +1109,7 @@ fn reactive_materials(
             (city.timber.clone(), WetResponse::TIMBER),
             (city.door_timber.clone(), WetResponse::TIMBER),
             (city.canvas.clone(), WetResponse::CANVAS),
+            (city.sheer.clone(), WetResponse::CANVAS),
         ]
         .into_iter()
         .chain(masonry.wet())
@@ -1175,6 +1180,17 @@ fn create_materials(
         fade: Vec4::new(12.0, 22.0, 0.6, 1.0),
         candles: default(), // Bound once the last pane has its index.
     };
+    let canvas = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.92, 0.90, 0.86),
+        base_color_texture: Some(load_repeating_texture(
+            asset_server,
+            "textures/ombreval_canvas.png",
+        )),
+        perceptual_roughness: 0.96,
+        double_sided: true,
+        cull_mode: None,
+        ..default()
+    });
     CityMaterials {
         // Dry earth and cobbles. A third darker, they were black in every shade of the day.
         ground: textured(
@@ -1341,17 +1357,8 @@ fn create_materials(
             cull_mode: None,
             ..default()
         }),
-        canvas: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.92, 0.90, 0.86),
-            base_color_texture: Some(load_repeating_texture(
-                asset_server,
-                "textures/ombreval_canvas.png",
-            )),
-            perceptual_roughness: 0.96,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        }),
+        sheer: sheer::of(&canvas, materials),
+        canvas,
         stall_goods: materials.add(StandardMaterial {
             perceptual_roughness: 0.62,
             ..default()
@@ -6984,7 +6991,7 @@ fn build_shopfront_awnings(
     spawn_batch(
         commands,
         meshes,
-        &materials.canvas,
+        &materials.sheer,
         canvas,
         "Shopfront awnings",
     );

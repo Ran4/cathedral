@@ -433,7 +433,7 @@ pub(super) fn spawn(
             "stone" => (&stuff.stone, "Wickmarket dressed stones", true, true),
             "rubble" => (&stuff.rubble, "Wickmarket walls", true, true),
             "tile" => (&stuff.tile, "Wickmarket tiles", true, true),
-            "cloth" => (&city.canvas, "Wickmarket awnings", true, true),
+            "cloth" => (&city.sheer, "Wickmarket awnings", true, true),
             "wicker" => (&stuff.wicker, "Wickmarket baskets", false, false),
             "wax" => (&stuff.wax, "Wickmarket candles", false, false),
             "rope" => (&city.linen, "Wickmarket ropes", false, false),
