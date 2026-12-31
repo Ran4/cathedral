@@ -9,7 +9,7 @@
 //! * Without a clock it is up.
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use super::{ClockSample, GateKind, GatePosition, GateRuntime, GateSchedule, Motion, works};
 use crate::{
@@ -114,7 +114,7 @@ const BEHIND_SECONDS: f32 = 2.0;
 const ASIDE_M: f32 = 4.0;
 const ALOFT_M: f32 = 4.0;
 /// The watch waits for a wagon that is so near.
-const WAGON_M: f32 = 60.0;
+pub(super) const WAGON_M: f32 = 60.0;
 /// So long after a load the city it came from still reaches us.
 const SETTLE_SECONDS: f32 = 0.5;
 
@@ -633,7 +633,8 @@ fn tell_of_the_leaves(
             GateKind::Stone => at.x - x,
             GateKind::River => x - at.x,
         };
-        if !(low..high).contains(&at.z) || out.abs() > 6.0 {
+        // While they wait for somebody the way is open.
+        if !(low..high).contains(&at.z) || out.abs() > 6.0 || !runtime.are_shut(gate) {
             continue;
         }
         watch.hint = if out > 0.0 {

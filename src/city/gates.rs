@@ -7,7 +7,8 @@
 //! in real seconds so the generated mechanical recordings and the geometry
 //! cannot drift apart when the simulation clock is accelerated.
 //!
-//! The two narrow gates have grates that go up and down (`grates.rs`).
+//! The leaves wait for whoever is in their way (`leaves.rs`). The two narrow gates have grates that go up and
+//! down (`grates.rs`).
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -17,6 +18,7 @@ use cathedral_sim::Office;
 use crate::{controller::DynamicBarrier, smart_actors::WorldClockState, soundscape::SoundscapeCue};
 
 pub(super) mod grates;
+pub(super) mod leaves;
 pub(super) mod trial;
 pub(super) mod works;
 
@@ -262,6 +264,8 @@ pub(super) struct GateRuntime {
     stone_leaves: Motion,
     river_leaves: Motion,
     river_bar: Motion,
+    /// By [`GateKind`].
+    waits: [leaves::Waits; 2],
 }
 
 impl Default for GateRuntime {
@@ -275,6 +279,7 @@ impl Default for GateRuntime {
             stone_leaves: Motion::at(1.0),
             river_leaves: Motion::at(1.0),
             river_bar: Motion::at(1.0),
+            waits: default(),
         }
     }
 }
@@ -295,11 +300,10 @@ impl GateRuntime {
             ScheduleAction::Transition(GatePosition::Closed) => {
                 self.initialized = true;
                 self.position = GatePosition::Closed;
-                self.stone_leaves.start(0.0, LEAF_SWING_SECONDS);
-                self.river_leaves.start(0.0, LEAF_SWING_SECONDS);
-                // Leave the River beam safely overhead until its leaves meet.
+                // The leaves set off when nothing is in their way (`advance`). Leave the River beam safely overhead
+                // until its leaves meet.
                 self.river_bar.start(1.0, RIVER_BAR_LIFT_SECONDS);
-                Some(GateCue::StoneClosing)
+                None
             }
             ScheduleAction::Transition(GatePosition::Open) => {
                 self.initialized = true;
@@ -313,10 +317,22 @@ impl GateRuntime {
         }
     }
 
-    fn advance(&mut self, seconds: f32) {
-        let _ = self.stone_leaves.advance(seconds);
+    /// Whether the leaves have met.
+    fn are_shut(&self, gate: GateKind) -> bool {
+        let leaves = match gate {
+            GateKind::Stone => &self.stone_leaves,
+            GateKind::River => &self.river_leaves,
+        };
+        leaves.is_at(0.0)
+    }
+
+    /// Move everything on, and tell what sets off in the evening.
+    fn advance(&mut self, seconds: f32) -> Option<GateCue> {
+        let [stone, river] = self.waits;
+        let mut cue = None;
         match self.position {
             GatePosition::Open => {
+                let _ = self.stone_leaves.advance(seconds);
                 let after_bar = self.river_bar.advance(seconds);
                 if self.river_bar.is_at(1.0) {
                     if self.river_leaves.target != 1.0 {
@@ -326,6 +342,24 @@ impl GateRuntime {
                 }
             }
             GatePosition::Closed => {
+                if stone.for_a_wagon {
+                    if self.stone_leaves.target != 1.0 {
+                        self.stone_leaves.start(1.0, LEAF_SWING_SECONDS);
+                    }
+                    let _ = self.stone_leaves.advance(seconds);
+                } else if !stone.for_a_body {
+                    if self.stone_leaves.target != 0.0 {
+                        self.stone_leaves.start(0.0, LEAF_SWING_SECONDS);
+                        cue = Some(GateCue::StoneClosing);
+                    }
+                    let _ = self.stone_leaves.advance(seconds);
+                }
+                if river.for_a_body && !self.are_shut(GateKind::River) {
+                    return cue;
+                }
+                if self.river_leaves.target != 0.0 {
+                    self.river_leaves.start(0.0, LEAF_SWING_SECONDS);
+                }
                 let after_leaves = self.river_leaves.advance(seconds);
                 if self.river_leaves.is_at(0.0) {
                     if self.river_bar.target != 0.0 {
@@ -335,6 +369,7 @@ impl GateRuntime {
                 }
             }
         }
+        cue
     }
 }
 
@@ -355,19 +390,15 @@ pub(super) fn animate_gate_mechanisms(
             office: clock.office,
         })
     });
-    if let Some(action) = runtime.schedule.observe(sample) {
-        match runtime.apply(action) {
-            Some(GateCue::StoneClosing) => {
-                cues.write(SoundscapeCue::StoneGateClosing);
-            }
-            Some(GateCue::RiverBarLift) => {
-                cues.write(SoundscapeCue::RiverGateBarLift);
-            }
-            None => {}
-        }
+    let action = runtime.schedule.observe(sample);
+    let struck = action.and_then(|action| runtime.apply(action));
+    let sets_off = runtime.advance(real_time.delta_secs());
+    for cue in struck.into_iter().chain(sets_off) {
+        cues.write(match cue {
+            GateCue::StoneClosing => SoundscapeCue::StoneGateClosing,
+            GateCue::RiverBarLift => SoundscapeCue::RiverGateBarLift,
+        });
     }
-
-    runtime.advance(real_time.delta_secs());
 
     for (leaf, mut transform) in &mut leaves {
         let openness = match leaf.gate {
@@ -408,7 +439,9 @@ pub(super) fn animate_gate_mechanisms(
         };
         let should_block = runtime.initialized
             && runtime.position == GatePosition::Closed
-            && openness <= CLOSED_BARRIER_THRESHOLD;
+            && openness <= CLOSED_BARRIER_THRESHOLD
+            // The player steps out of the wood first.
+            && (barrier.active || !runtime.waits[marker.0 as usize].in_the_wood);
         if barrier.active != should_block {
             barrier.active = should_block;
         }
@@ -727,14 +760,18 @@ mod tests {
             runtime.apply(ScheduleAction::Transition(GatePosition::Open)),
             None
         );
-        assert_eq!(
-            runtime.apply(ScheduleAction::Transition(GatePosition::Closed)),
-            Some(GateCue::StoneClosing)
-        );
+        assert_eq!(runtime.advance(60.0), None);
+        // The leaves of the Stone Gate are heard when they set off, in the same frame.
         assert_eq!(
             runtime.apply(ScheduleAction::Transition(GatePosition::Closed)),
             None
         );
+        assert_eq!(runtime.advance(0.02), Some(GateCue::StoneClosing));
+        assert_eq!(
+            runtime.apply(ScheduleAction::Transition(GatePosition::Closed)),
+            None
+        );
+        assert_eq!(runtime.advance(0.02), None);
     }
 
     #[test]

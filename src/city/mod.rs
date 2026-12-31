@@ -231,6 +231,7 @@ impl Plugin for CityPlugin {
         fronts::install(app);
         gator::install(app);
         gates::grates::install(app);
+        gates::leaves::install(app);
         gaunt::install(app);
         hung_lanterns::install(app);
         hungry_ox::install(app);

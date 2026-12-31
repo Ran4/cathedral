@@ -509,45 +509,47 @@ fn anybody_else_who_is_outside_is_let_in_too() {
     }
 }
 
+/// A city that has a wagon of this party, with its leader there.
+pub(in crate::city::gates) fn a_wagon(party: &str, at: Vec3) -> WorldMirror {
+    let mut mirror = WorldMirror::default();
+    let actor = |name: &str, control| ActorSnapshot {
+        id: ActorId(name.into()),
+        name_for_player: name.into(),
+        control,
+        position_m: Position::new(at.x, at.y, at.z).unwrap(),
+        facing_yaw: 0.0,
+        appearance: default(),
+        resident: None,
+        holds: vec![],
+        active_gesture: None,
+        statuses: vec![],
+        pockets: vec![],
+    };
+    let snapshot = WorldSnapshot {
+        world_revision: 1,
+        player_id: ActorId("player".into()),
+        actors: vec![
+            actor("rbred", ActorControl::Llm),
+            actor("player", ActorControl::Player),
+        ],
+        items: vec![],
+        offers: vec![],
+        road_carts: vec![RoadCartSnapshot {
+            party_id: party.into(),
+            leader_id: ActorId("rbred".into()),
+            load: vec![],
+            walk: vec![],
+        }],
+        marks: vec![],
+        doors: vec![],
+    };
+    mirror.replace_snapshot(snapshot).unwrap();
+    mirror
+}
+
 /// The wagon that goes home to Brede late: the grate is up as long as it is on its way through, until midnight comes.
 #[test]
 fn the_grate_waits_for_a_late_wagon() {
-    let city = |party: &str, at: Vec3| {
-        let mut mirror = WorldMirror::default();
-        let actor = |name: &str, control| ActorSnapshot {
-            id: ActorId(name.into()),
-            name_for_player: name.into(),
-            control,
-            position_m: Position::new(at.x, at.y, at.z).unwrap(),
-            facing_yaw: 0.0,
-            appearance: default(),
-            resident: None,
-            holds: vec![],
-            active_gesture: None,
-            statuses: vec![],
-            pockets: vec![],
-        };
-        let snapshot = WorldSnapshot {
-            world_revision: 1,
-            player_id: ActorId("player".into()),
-            actors: vec![
-                actor("rbred", ActorControl::Llm),
-                actor("player", ActorControl::Player),
-            ],
-            items: vec![],
-            offers: vec![],
-            road_carts: vec![RoadCartSnapshot {
-                party_id: party.into(),
-                leader_id: ActorId("rbred".into()),
-                load: vec![],
-                walk: vec![],
-            }],
-            marks: vec![],
-            doors: vec![],
-        };
-        mirror.replace_snapshot(snapshot).unwrap();
-        mirror
-    };
     let within = Vec3::new(-24.0, 0.905, 320.0);
     let far = Vec3::new(-24.0, 0.905, 250.0);
     for (party, at, office, up) in [
@@ -557,7 +559,7 @@ fn the_grate_waits_for_a_late_wagon() {
         ("lantern_road", within, Office::Snuffing, false),
     ] {
         let mut gates = Gates::at(office);
-        gates.app.insert_resource(city(party, at));
+        gates.app.insert_resource(a_wagon(party, at));
         gates.after(RAISE_SECONDS + 0.5);
         assert_eq!(gates.is_up(0), up, "{party} {at} {office:?}");
         assert_eq!(gates.is_down(0), !up, "{party} {at} {office:?}");
