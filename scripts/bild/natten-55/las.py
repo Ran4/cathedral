@@ -22,8 +22,8 @@ places = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(places)
 
 OTHERS, FEWEST, LIMIT, LIMIT_ERRANDS = 2.0, 3, 0.2, 0.3
-# Meshar i staden, ur provet batched_city_keeps_render_entity_count_bounded. Det som är None räknas ur loggens [fronts]-rader.
-MESHES = {"55": 3924, "54": 3776, "utan-fronter": None, "utan-mer": None}
+# Meshar i staden, ur provet batched_city_keeps_render_entity_count_bounded. Byggtrådens tal på 3b9ddc79, 2026-12-31.
+MESHES = {"55": 3924, "54": 3776, "utan-fronter": 3108, "utan-mer": 2940}
 GATE = "331 0.95 95 -90 -14"
 FRONTS = re.compile(r"\[fronts\] (\w+): (\d+) meshes with (\d+) triangles, and far away (\d+) with (\d+)")
 

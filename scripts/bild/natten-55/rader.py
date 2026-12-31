@@ -34,8 +34,8 @@ STAY, STAY_ERRANDS = 14, 20
 
 # Bilderna, de viktigaste först. Bryts natten är det de sista som fattas.
 ORDER = """platser-dag-klattrande ringen-dag-1000 kvall-klattrande natt-klattrande regn-klattrande tak-och-mark-klattrande platser-dag-platt
-byte-pa-hall hall-gator-klattrande hall-muren-klattrande dis-dag-platt dis-dag-125-platt dis-dag-forut-platt dis-dag-klattrande dis-dag-125-klattrande
-dis-dag-forut-klattrande natt-platt kvall-platt regn-platt tak-och-mark-platt cut-1000 alltid-dag-klattrande alltid-dag-platt hall-platt
+byte-pa-hall hall-gator-klattrande hall-muren-klattrande cut-1000 dis-dag-platt dis-dag-125-platt dis-dag-forut-platt dis-dag-klattrande dis-dag-125-klattrande
+dis-dag-forut-klattrande natt-platt kvall-platt regn-platt tak-och-mark-platt alltid-dag-klattrande alltid-dag-platt hall-platt
 hall-muren-fin-klattrande dis-kvall-klattrande dis-kvall-forut-klattrande dis-morgon-klattrande dis-morgon-forut-klattrande dis-eftermiddag-klattrande
 dis-eftermiddag-forut-klattrande dis-kvall-platt dis-kvall-forut-platt""".split()
 

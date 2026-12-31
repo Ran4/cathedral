@@ -11,7 +11,7 @@
 
 Alla utom `vila` körs i byggtjänsten. Varje jobb väntar tills ingen sitter vid datorn och inget tungt går, och vaktar sedan
 hela tiden. Kommer någon stängs det som går genast. Det som är färdigt görs aldrig om: skickas samma steg igen under ett nytt namn
-fortsätter det där det slutade. Allt skrivs under `/home/ran/tmp/cathedralbevy/natt55`, inget i huvudmappen.
+fortsätter det där det slutade. En fil som heter STOPP bredvid det här skriptet stänger det som går och allt som väntar. Allt skrivs under `/home/ran/tmp/cathedralbevy/natt55`, inget i huvudmappen.
 """
 import csv
 import ctypes
@@ -34,9 +34,9 @@ OUT = NIGHT / "ut"
 UNIT = Path(os.environ.get("NATT_TJANST", "/sys/fs/cgroup/system.slice/cathedral-alibi-build.service"))
 SERVICE = UNIT.name
 FROM, UNTIL = (int(t[:2]) * 60 + int(t[2:]) for t in os.environ.get("NATT_TIDER", "0100-0825").split("-"))
-LAST_LAP = int(os.environ.get("NATT_SISTA_VARV", "0500")[:2]) * 60  # efter det börjar inget nytt varv av 55:s mätning
+LAST_LAP = (lambda t: int(t[:2]) * 60 + int(t[2:]))(os.environ.get("NATT_SISTA_VARV", "0545"))  # senare börjar inget varv av 55:s mätning, för bilderna ska hinnas
 STILL_MIN = float(os.environ.get("NATT_STILLA_MIN", "10"))  # så länge ska ingen ha rört datorn
-WAIT_MIN = float(os.environ.get("NATT_VANTA_MIN", "30"))  # så länge väntar ett jobb på att datorn blir ledig
+WAIT_MIN = float(os.environ.get("NATT_VANTA_MIN", "240"))  # så länge väntar ett jobb på att datorn blir ledig
 EVERY_S = float(os.environ.get("NATT_VAKT_S", "10"))
 SCREEN = {"DISPLAY": os.environ.get("NATT_DISPLAY", ":0"), "XAUTHORITY": os.environ.get("XAUTHORITY", "/home/ran/.Xauthority")}
 BUSY = 75
@@ -195,6 +195,10 @@ def minute():
     return now.tm_hour * 60 + now.tm_min
 
 
+def stopped():
+    return (HERE / "STOPP").exists()
+
+
 def left_s():
     """Sekunder kvar av natten. Kvällen före räknas som noll gången tid, dagen som ingen tid alls."""
     return 0 if UNTIL <= minute() < max(UNTIL, 20 * 60) else (UNTIL - minute()) % (24 * 60) * 60
@@ -233,6 +237,8 @@ class Watch:
         """Tills natten har börjat och datorn är ledig."""
         until = None
         while True:
+            if stopped():
+                raise Stop("det ligger en fil som heter STOPP i skriptets mapp")
             if not left_s():
                 raise Stop("natten är slut")
             if minute() < FROM or minute() >= 20 * 60:
@@ -246,7 +252,7 @@ class Watch:
             say("VÄNTAR:", "; ".join(found))
             if time.monotonic() > until:
                 raise Stop(f"datorn blev inte ledig på {WAIT_MIN:.0f} minuter")
-            time.sleep(min(60, WAIT_MIN * 20))
+            time.sleep(min(60, WAIT_MIN * 10))
 
     def calm(self):
         """Före en mätning: under två kärnor hos andra i en halv minut, högst en kvart."""
@@ -267,7 +273,7 @@ class Watch:
                 continue
             checked = time.monotonic()
             low = low + 1 if memory_gb() < 2 else 0
-            why = ("någon kom till datorn" if self.person.is_back() else "någon började spela" if playing() else "natten är slut" if not left_s()
+            why = ("någon kom till datorn" if self.person.is_back() else "någon började spela" if playing() else "STOPP" if stopped() else "natten är slut" if not left_s()
                    else "minnet är slut" if low >= 3 else "disken är nästan full" if free_gb() < 29 else None)
             if why:
                 close(child)
@@ -360,14 +366,13 @@ def build_one(watch, number, sha, told):
 
 
 def program(number):
-    """Väntar på bygget om det går, högst en timme."""
-    told, done = NIGHT / f"program-{number}.json", NIGHT / "bygget-slut"
-    for _ in range(1800):
-        if done.exists():
-            break
+    """Väntar tills byggjobbet är slut. Ett märke från ett tidigare försök får en minut på sig att försvinna."""
+    told, done, without = NIGHT / f"program-{number}.json", NIGHT / "bygget-slut", 0
+    while not (done.exists() and told.exists()):
+        without = without + 1 if done.exists() else 0
+        if without > 30 or stopped() or not left_s():
+            raise Stop(f"det finns inget bygge av {number}")
         time.sleep(2)
-    if not told.exists():
-        raise Stop(f"det finns inget bygge av {number}")
     return json.loads(told.read_text())
 
 
@@ -414,6 +419,12 @@ def game(watch, made, out, city, office, day, env, drive, seconds):
     return code
 
 
+def frame_ms(out):
+    """Medianen av bildrutans tid i en mätning, bara för att se direkt om något är galet."""
+    found = [sum(json.loads(line).get("stages", {}).values()) for path in out.glob("logs/session_*/perf_stages.jsonl") for line in path.open()]
+    return sorted(found)[len(found) // 2] if found else 0.0
+
+
 def finished(out):
     return (out / "KLAR").exists() and (out / "KLAR").read_text() == "0"
 
@@ -447,7 +458,12 @@ def pictures(part):
 def timing(name, laps, where, office, day, last=None):
     """Alla körningar i ett varv, och vartannat varv baklänges. Ett varv som bryts görs om från början."""
     runs, watch, fell = table(name), Watch(), 0
-    made = {number: program(number) for number in sorted({run["bygge"] for run in runs}, reverse=True)}
+    made = {"55": program("55")}
+    if (NIGHT / "program-54.json").exists():
+        made["54"] = program("54")
+    elif any(run["bygge"] == "54" for run in runs):
+        say("DET FINNS INGET BYGGE AV 54: jämförelsen med 54 stryks, resten mäts")
+    runs = [run for run in runs if run["bygge"] in made]
     for lap in range(1, laps + 1):
         outs = {run["namn"]: OUT / where / f"spel-{run['namn']}-{lap}" for run in runs}
         if (OUT / where / f"varv-{lap}").exists():
@@ -468,8 +484,10 @@ def timing(name, laps, where, office, day, last=None):
                 if code is None:
                     whole = False
                     break
-                say(f"{'KLAR' if not code else f'FÖLL ({code})'} varv {lap} {run['namn']}: {time.monotonic() - began:.0f} s, andra {watch.others.cores[-1]:.1f} kärnor")
+                say(f"{'KLAR' if not code else f'FÖLL ({code})'} varv {lap} {run['namn']}: {time.monotonic() - began:.0f} s, bildruta {frame_ms(outs[run['namn']]):.1f} ms, andra {watch.others.cores[-1]:.1f} kärnor")
                 fell += bool(code)
+                if frame_ms(outs[run["namn"]]) > 100:
+                    raise Stop("bildrutan tar över 100 ms. Är skärmen släckt går den på en i sekunden, och då är mätningen värdelös")
         (OUT / where / f"varv-{lap}").touch()
         read(where)
     return 1 if fell else 0
@@ -477,7 +495,11 @@ def timing(name, laps, where, office, day, last=None):
 
 def read(where):
     done = subprocess.run([sys.executable, "-I", "-B", str(HERE / "las.py"), where, str(OUT)], capture_output=True, text=True)
-    print(done.stdout or done.stderr, flush=True)
+    if done.returncode:
+        return say("LAS.PY FÖLL, mätningen går vidare:", done.stderr[-600:])
+    few = done.stdout.count("för få lugna fönster")
+    say(f"SKREV {OUT}/siffror-{where}.md. {few} rader med för få lugna fönster")
+    print(*[line for line in done.stdout.splitlines() if line.endswith(("| över |", "| osäkert |")) or line.startswith("Median av")], sep="\n", flush=True)
 
 
 def main():
