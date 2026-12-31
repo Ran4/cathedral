@@ -17,7 +17,14 @@ uv run --with numpy --with pillow --with zstandard scripts/afar/look.py ut.png /
 # 4. Lägg en saks två former bredvid varandra där de byter plats, och räkna skillnaden
 uv run --with numpy --with pillow --with zstandard scripts/afar/swap.py par.png /tmp/afar/ny 12.6 "Saint Maren's blocks"
 
-# 5. Vad en mesh har som aldrig syns från en plats
+# 5. Lägg två städer bredvid varandra från samma öga, till exempel före och efter en ändring. `church` vänder sig mot katedralen
+mkdir -p /tmp/afar/par
+uv run --with numpy --with pillow --with zstandard scripts/afar/pair.py /tmp/afar/par /tmp/afar/bas /tmp/afar/ny vaster:-247.2,47.6,1.65,church,8:12.6
+
+# 6. Räkna två städer från mätplanens kameror, till tabellen i MATPLAN.md
+uv run --with numpy scripts/afar/table.py /tmp/afar/ny /tmp/afar/spak
+
+# 7. Vad en mesh har som aldrig syns från en plats
 uv run --with numpy scripts/afar/pixels.py /tmp/afar/ny wickmarket
 ```
 
@@ -28,5 +35,7 @@ Platserna är `wickmarket` och `the_cut`, där gränserna gäller, `TK05` och `T
   över tiden. Fel i formen syns därför bättre här än i spelet. Flimmer när man går syns inte alls här.
 * **Det räknade är lite lägre än provets tal** (3 224 933 mot 3 228 386 i bygge 55). Lådorna runt sakerna räknas på olika sätt.
 * **Rummet i Hungry Ox räknas med,** omkring 83 000 trianglar från Wickmarket, både här och i provet. I spelet göms det för den som inte ser in.
+
+Mätplanen för en natt på datorn är [MATPLAN.md](MATPLAN.md), med raderna i `matning.tsv`, `matkameror.tsv` och `bilder.tsv`.
 
 Rosens glesare teckning för långt håll görs av `scripts/trace_rose_tracery.py`, som skriver båda i samma fil.

@@ -4,10 +4,9 @@
 //! simpler by itself, along its own axes, so that a board that leans is still a board. Corners
 //! that stand close together become one of them, which stays where it is. A stone that lies in a
 //! wall and stands out by a finger's breadth is no more than its face, as wide as the stone. Then
-//! the faces that are
-//! too narrow to be seen are left out, unless many of them side by side make up something that is
-//! not. What is broad both ways, a wall or a roof, keeps every corner, for its neighbours go on
-//! where it ends and a gap would be seen.
+//! the faces that are too narrow to be seen are left out, unless many of them side by side make up
+//! something that is not. What is broad both ways, a wall or a roof, keeps every corner, for its
+//! neighbours go on where it ends and a gap would be seen.
 
 use bevy::{
     platform::collections::{HashMap, HashSet},
