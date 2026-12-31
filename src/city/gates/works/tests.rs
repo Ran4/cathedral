@@ -61,9 +61,40 @@ const RULES: [Rules; 4] = [
     },
 ];
 
-/// The wicket of the Stone Gate is the only door that the city does not hang: where it is along the third side
-/// of this tower, and half its width.
-const WICKET: (&str, usize, f32, f32) = ("gate_stone_1", 2, 7.25, 0.56);
+/// A way through a wall that the city hangs no door in.
+#[derive(Clone, Copy)]
+pub(in crate::city) struct Doorway {
+    pub(in crate::city) house: &'static str,
+    /// The side of the house, where it is along that, and half its width.
+    pub(in crate::city) side: usize,
+    pub(in crate::city) middle: f32,
+    pub(in crate::city) half: f32,
+    /// How high its arch springs, and how much that rises.
+    pub(in crate::city) high: f32,
+    pub(in crate::city) rise: f32,
+}
+
+impl Doorway {
+    /// The stones of the arch are laid before the wall, that ends behind them.
+    fn takes(&self, u: f32, y: f32) -> bool {
+        let far = (u - self.middle).abs();
+        if y < self.high {
+            return far < self.half + 0.02;
+        }
+        let r = (self.half.powi(2) + self.rise.powi(2)) / (2.0 * self.rise.max(0.001));
+        self.rise > 0.0 && Vec2::new(far, y - (self.high + self.rise - r)).length() < r + 0.26
+    }
+}
+
+/// The wicket of the Stone Gate.
+const WICKET: Doorway = Doorway {
+    house: "gate_stone_1",
+    side: 2,
+    middle: 7.25,
+    half: 0.56,
+    high: 2.12,
+    rise: 0.0,
+};
 
 fn part(key: &str, what: &str) -> Hall {
     let own = parts(true)
@@ -534,7 +565,7 @@ pub(in crate::city) fn pierced(
     tower: &Building,
     view: Option<&View>,
     name: &str,
-    wicket: bool,
+    ways: &[Doorway],
 ) -> usize {
     let mut seen = 0;
     let ring: Vec<Vec2> = tower.polygon.iter().map(|&at| Vec2::from(at)).collect();
@@ -563,9 +594,14 @@ pub(in crate::city) fn pierced(
             }
             seen += 1;
         }
-        let (whose, side, middle, half) = WICKET;
-        let wicket = wicket && tower.id == whose && edge == side;
-        assert!(!wicket || !at(middle, 1.0), "the wicket is walled up");
+        let ways = ways.iter();
+        let ways: Vec<_> = ways.filter(|way| tower.id == way.house && edge == way.side).collect();
+        for way in &ways {
+            for (u, y) in [(0.0, 1.0), (0.9, 0.1), (-0.9, 0.1), (0.9, 0.95), (-0.9, 0.95)] {
+                let [u, y] = [way.middle + u * way.half, y * way.high];
+                assert!(!at(u, y), "{name}: the way at {u}, {y} is walled up");
+            }
+        }
         // The slits at the top are the only other holes.
         for i in 1..(long * 2.0) as usize {
             for j in 1..30 {
@@ -574,7 +610,7 @@ pub(in crate::city) fn pierced(
                     (hole.along - u).abs() < hole.width * 0.5 + 0.02
                         && (hole.center_y - y).abs() < hole.height * 0.5 + 0.02
                 });
-                let open = open || wicket && (u - middle).abs() < half + 0.02 && y < 2.12;
+                let open = open || ways.iter().any(|way| way.takes(u, y));
                 assert!(open || at(u, y), "{name}: no wall at {u}, {y}");
             }
         }
@@ -611,7 +647,8 @@ fn the_towers_have_a_hole_for_every_window_and_no_other() {
                 assert!(carves(&tower.id));
                 let name = format!("{city:?}, afar: {afar}");
                 // From afar nobody sees that it is open.
-                seen += pierced(&walls, tower, view.as_ref(), &name, !afar);
+                let ways = [WICKET];
+                seen += pierced(&walls, tower, view.as_ref(), &name, if afar { &[] } else { &ways });
             }
             // One or two doors, and up to sixteen windows on each of eight sides.
             println!("{city:?}: {seen} windows and doors at the {}", site.title);

@@ -9,6 +9,7 @@ use super::{Profile, Terrain, View, land::Land};
 use crate::city::{
     self, CUT_STEP_M, CityMaterials,
     foundations::{FLOORS, LANDINGS, TERRACED, column, places, terraced_ground},
+    gates::postern::{self, on_its_floor},
     plan,
     street_ground::{self, StreetGround},
     wall_ground::stand::{River, river},
@@ -164,8 +165,8 @@ impl View {
     }
 
     /// What a foot stands on: the street with its landings and level places, the bank
-    /// of the Cut with its kerb and its ramps, the treads of the stairs, and the floor
-    /// of the church. `None` in every other house, in a wall and beyond the plan.
+    /// of the Cut with its kerb and its ramps, the treads of the stairs, the floor
+    /// of the church and the way through the Reed Postern. `None` in every other house, in a wall and beyond the plan.
     #[cfg(test)]
     pub(crate) fn height(&self, at: Vec2) -> Option<f32> {
         let stone = match self.profile {
@@ -178,6 +179,7 @@ impl View {
     /// The same without the stairs, for whoever has no view at hand.
     fn stands(&self) -> impl Fn(Vec2) -> Option<f32> + Send + Sync + use<> {
         let (land, field, church) = (self.land(), self.heights.field, self.church());
+        let postern = self.town_lift(postern::TOWER);
         let streets = streets(self.profile);
         move |at| {
             let p = at.to_array().map(f64::from);
@@ -187,7 +189,8 @@ impl View {
             if let Some(stone) = streets.stone_y(p) {
                 return Some(sample(field, at)[0] + stone as f32);
             }
-            in_the_church(at).then_some(church)
+            let postern = || on_its_floor(at).then_some(postern);
+            in_the_church(at).then_some(church).or_else(postern)
         }
     }
 

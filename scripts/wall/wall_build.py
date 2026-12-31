@@ -17,6 +17,7 @@ import wall_parts as w  # noqa: E402  (it knows the way to scripts/gates)
 import afar  # noqa: E402
 import gatehouse  # noqa: E402
 import wall_plan  # noqa: E402
+import wall_postern  # noqa: E402
 import wall_traits  # noqa: E402
 from wall_parts import CUT, OAK, WALL, Side, parts, soiled, stains, vec  # noqa: E402
 from wall_plan import REACH, THICK, WALK  # noqa: E402
@@ -202,8 +203,8 @@ def packed(a):
 
 
 class Postern:
-    """The tower beside the Reed Postern is a house of the plan. The city hangs its windows and its door and lays its roof, and it has
-    the stone of the wall that it stands in and nothing of its own. Its heights are over its floor."""
+    """The tower at the Reed Postern is a house of the plan. The city hangs its windows and its door and lays its roof, and it has
+    the stone of the wall that it stands in. The way out to the river goes through it (`wall_postern.py`). Its heights are over its floor."""
 
     name, house, eave = "postern 01", "gate_reed_1", 17.0
     ring = [vec(x, 0, z) for x, z in gatehouse.HOUSES[house]["polygon"]]
@@ -226,6 +227,7 @@ def postern(t):
     k, top = parts.Works(t.seed), t.eave
     for e, s, long, row, rise in t.sides():
         holes, seed = [(u - wide / 2, u + wide / 2, y - high / 2, y + high / 2) for u, y, wide, high, _ in row], t.seed + 1 + e
+        holes += wall_postern.holes(e, long)
         w.coursed(k, s, (0, long), (-0.05, top), t.base, holes, 2.0, seed, top, 0.0, seams=seed, wash=wall_traits.silt, marks=(0.4, 0.8, 1.2, 1.6, 2.1))
         for u, y, wide, high, kind in row:
             # Dressed stones on both sides, as at the gates.
@@ -239,13 +241,15 @@ def postern(t):
         if rise:
             # In an even number of parts, or there is no corner where the point of the gable is.
             w.coursed(k, s, (0, long), (top - 0.22, top + rise), t.base, step=long / 8, seed=seed + 5, top=top + rise + 0.5, high=lambda u, long=long, rise=rise: top + rise * (1 - abs(2 * u / long - 1)), d=0.02)
+    wall_postern.passage(k, t)
     return k
 
 
 def far_postern(t):
     k, top = parts.Works(1), t.eave
     for e, s, long, row, rise in t.sides():
-        afar.holed(k, s, long, (-0.05, 0.2, 2.0, 14.0, top), [o[:4] for o in row], lambda y: (k.wall, t.base * 0.96), t.seed + 1 + e, top, wash=wall_traits.silt)
+        way = [(long / 2, high / 2, 2 * half, high) for half, _, (y, up) in [wall_postern.ROUND[e]] for high in [y + up]] if e in wall_postern.ROUND else []
+        afar.holed(k, s, long, (-0.05, 0.2, 2.0, 14.0, top), [o[:4] for o in row] + way, lambda y: (k.wall, t.base * 0.96), t.seed + 1 + e, top, wash=wall_traits.silt)
         k.plain(k.cut, s.frame(), (0, long), (top - 0.8, top - 0.22), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
         if rise:
             q = [(0, top - 0.2), (long, top - 0.2), (long / 2, top + rise)]
@@ -254,6 +258,7 @@ def far_postern(t):
         for x in ((0, 0.7), (long - 0.7, long)):
             k.cut.brush, k.cut.shift = CUT * 0.76, np.zeros(2)
             k.cut.quad(*(s.at(u, y, 0.02) for u, y in ((x[0], 0.0), (x[1], 0.0), (x[1], top - 0.8), (x[0], top - 0.8))), normal=s.out)
+    wall_postern.far_passage(k, t)
     return k
 
 

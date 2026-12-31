@@ -1,5 +1,5 @@
 //! The grates of the Wool Gate and the Harne Gate. They go down when the leaves of the two others shut, and up when
-//! those open, and the watch in the tower lifts them for whoever comes home late.
+//! those open, and the watch in the tower lifts them for whoever comes home late. The door of the Reed Postern is in `postern.rs`.
 //!
 //! The simulation knows nothing of this. Nobody in the city has a place beyond a grate (`tests.rs` walks the whole net),
 //! so nobody else than the player can be shut out. The rules hold for everybody all the same:
@@ -9,9 +9,13 @@
 //! * Without a clock it is up.
 
 #[cfg(test)]
-pub(super) mod tests;
+pub(in crate::city) mod tests;
 
-use super::{ClockSample, GateKind, GatePosition, GateRuntime, GateSchedule, Motion, works};
+use super::{
+    ClockSample, GateKind, GatePosition, GateRuntime, GateSchedule, Motion,
+    postern::{self, PosternRuntime},
+    works,
+};
 use crate::{
     city::terrain_trial::View,
     controller::{DynamicBarrier, PlayerController, SeeThrough},
@@ -120,13 +124,13 @@ const SETTLE_SECONDS: f32 = 0.5;
 
 const HAIL: &str = "The watch, from the tower: \"Late, are you? Call up, and the grate comes up. It costs you nothing.\"";
 const LETS_IN: &str = "The watch: \"Mind the points, and come in quickly.\"";
-const LETS_NOBODY_OUT: &str = "The watch: \"Nobody goes out before Dayspring.\"";
+pub(super) const LETS_NOBODY_OUT: &str = "The watch: \"Nobody goes out before Dayspring.\"";
 const CALL_HINT: &str = "O: call the watch to lift the grate";
 const LIFTING_HINT: &str = "The watch is lifting the grate";
 const INSIDE_HINT: &str = "The grate is down until Dayspring";
 const LEAVES_HINT: &str = "The gate is shut until Dayspring";
 const LEAVES_OUTSIDE_HINT: &str =
-    "The gate is shut until Dayspring  ·  The watch lets the late in at the Wool Gate and the Harne Gate";
+    "The gate is shut until Dayspring  ·  The watch lets the late in at the Wool Gate, the Harne Gate and the Reed Postern";
 
 /// What moves, and what stops a body: the middle of the grate, over the foot of its gate.
 #[derive(Component)]
@@ -244,10 +248,17 @@ struct Around {
     wagon: bool,
 }
 
+/// Somebody has asked to come in: for how long more the watch waits for them, and how long they have.
 #[derive(Clone, Copy, Debug, Default)]
-struct Call {
-    left: f32,
-    past: f32,
+pub(super) struct Call {
+    pub(super) left: f32,
+    pub(super) past: f32,
+}
+
+impl Call {
+    pub(super) fn new(left: f32) -> Self {
+        Self { left, past: 0.0 }
+    }
 }
 
 #[derive(Debug)]
@@ -420,18 +431,24 @@ impl GrateRuntime {
 
 pub(in crate::city) fn install(app: &mut App) {
     app.init_resource::<GrateRuntime>()
+        .init_resource::<PosternRuntime>()
         .init_resource::<GateWatch>()
         .add_message::<WorldLoaded>()
         .add_systems(
             Update,
-            (forget_replaced_world, move_grates, tell_of_the_leaves)
+            (
+                forget_replaced_world,
+                move_grates,
+                tell_of_the_leaves,
+                postern::move_the_leaf,
+            )
                 .chain()
                 .before(super::animate_gate_mechanisms)
                 .in_set(SoundscapeSet::EmitCues),
         );
 }
 
-/// A loaded city is another timeline. Its clock is not one that has gone on, so all four gates stand at once
+/// A loaded city is another timeline. Its clock is not one that has gone on, so all five gates stand at once
 /// as they shall at that hour.
 fn forget_replaced_world(
     time: Res<Time<Real>>,
@@ -439,6 +456,7 @@ fn forget_replaced_world(
     mut settling: Local<f32>,
     mut leaves: ResMut<GateRuntime>,
     mut grates: ResMut<GrateRuntime>,
+    mut door: ResMut<PosternRuntime>,
     mut watch: ResMut<GateWatch>,
 ) {
     if loads.read().count() > 0 {
@@ -449,13 +467,14 @@ fn forget_replaced_world(
     if *settling > 0.0 {
         leaves.schedule = default();
         grates.schedule = default();
+        door.forget();
         *watch = default();
     }
 }
 
 /// Whether O is pressed, and not in a menu or into the chat box. That the actors have no engine to talk to is no
 /// matter here: nobody is to be left outside for that.
-fn calls(
+pub(super) fn calls(
     keyboard: Option<&ButtonInput<KeyCode>>,
     cursor: &Query<&CursorOptions, With<PrimaryWindow>>,
     chat: Option<&ChatInputState>,
@@ -592,10 +611,7 @@ fn attend(windlass: &mut Windlass, player: &Stand, called: bool, watch: &mut Gat
         } else {
             watch.hint = CALL_HINT;
             if called {
-                windlass.called = Some(Call {
-                    left: CALLED_SECONDS,
-                    past: 0.0,
-                });
+                windlass.called = Some(Call::new(CALLED_SECONDS));
                 watch.said.push(LETS_IN);
             }
         }

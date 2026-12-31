@@ -1,5 +1,5 @@
 use super::*;
-use crate::city::{coswald::tests::cities, gates::works::tests::pierced, plan, wall_ground::Rect};
+use crate::city::{coswald::tests::cities, gates::{postern::tests::WAYS, works::tests::pierced}, plan, wall_ground::Rect};
 use std::{collections::BTreeSet, f32::consts::SQRT_2};
 
 fn faces(part: &Hall, afar: bool) -> usize {
@@ -36,6 +36,13 @@ fn ring(view: Option<&View>) -> Vec<Masonry> {
     stand::ring(&plan::load(), &ground, &lift).unwrap().masonry
 }
 
+/// The corners of the leaf in the Reed Postern, from its hinge, as it hangs when it is shut.
+pub(in crate::city) fn leaf() -> Vec<Vec3> {
+    let mut parts = parts(true).into_iter();
+    let (_, leaf) = parts.find(|(of, _)| *of == Of::Leaf).expect("the leaf");
+    [false, true].into_iter().flat_map(|afar| corners(&leaf, afar).collect::<Vec<_>>()).collect()
+}
+
 /// The old boxes are not drawn any more, so a bay without its stone would be a hole in the wall.
 #[test]
 fn every_bay_and_every_tower_has_its_stone() {
@@ -68,7 +75,7 @@ fn every_bay_and_every_tower_has_its_stone() {
         }
         let towers = parts.iter().filter_map(|(of, _)| match of {
             Of::Tower(number) => Some(*number),
-            Of::Side(_) | Of::Postern => None,
+            Of::Side(_) | Of::Postern | Of::Leaf => None,
         });
         let own: BTreeSet<_> = towers.collect();
         assert!(own.iter().eq(line.towers.keys()), "{which:?}: {own:?}");
@@ -141,7 +148,8 @@ fn the_wall_is_shut_where_it_stops_at_a_gate() {
     assert!((6..=12).contains(&seen), "{seen}");
 }
 
-/// It is a house, and stands where the plan has it: on its floor, open where the city hangs its windows.
+/// It is a house, and stands where the plan has it: on its floor, open where the city hangs its windows and where one
+/// goes out to the river. From far off too, for one sees through it.
 #[test]
 fn the_tower_at_the_postern_has_the_stone_of_the_wall_and_the_windows_of_the_city() {
     assert!(carves(POSTERN) && !carves("gate_wool_1"));
@@ -164,7 +172,7 @@ fn the_tower_at_the_postern_has_the_stone_of_the_wall_and_the_windows_of_the_cit
         for afar in [false, true] {
             let walls: Vec<_> = triangles(part, afar).collect();
             let name = format!("{which:?}, afar: {afar}");
-            let seen = pierced(&walls, house, view.as_ref(), &name, false);
+            let seen = pierced(&walls, house, view.as_ref(), &name, &WAYS);
             assert!((45..=65).contains(&seen), "{seen}");
         }
     }
@@ -207,7 +215,8 @@ fn the_stone_is_as_high_as_the_walk_on_it() {
 fn nobody_walks_into_the_stone() {
     let masonry = ring(None);
     let mut asked = 0;
-    for (_, part) in &parts(true) {
+    // The leaf hangs on its hinge, and has a test of its own in `gates/postern`.
+    for (_, part) in parts(true).iter().filter(|(of, _)| *of != Of::Leaf) {
         let near: Vec<_> = masonry
             .iter()
             .filter(|body| {
@@ -254,6 +263,7 @@ fn from_afar_it_is_the_same_wall_in_few_faces() {
             Of::Side(_) => 400,
             Of::Tower(_) => 130,
             Of::Postern => 500,
+            Of::Leaf => 10,
         };
         assert!(faces(part, true) <= most, "{}", part.house);
         assert!(faces(part, false) < 12_000, "{}", part.house);
@@ -261,7 +271,12 @@ fn from_afar_it_is_the_same_wall_in_few_faces() {
         plain += faces(part, true);
         // It goes into the ground also where that falls away, and is as high and as broad in both forms.
         // Under the postern the ground is level.
-        let deep = if *of == Of::Postern { -0.03 } else { -1.1 };
+        let deep = match of {
+            Of::Postern => -0.03,
+            // It clears the flags, that are 4 cm thick, by a finger's breadth.
+            Of::Leaf => 0.07,
+            _ => -1.1,
+        };
         assert!(fine[0].y < deep && simple[0].y < deep, "{}", part.house);
         for (a, b) in [(fine[0], simple[0]), (fine[1], simple[1])] {
             let apart = (a - b).abs();

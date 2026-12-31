@@ -7,8 +7,8 @@ use std::f32::consts::SQRT_2;
 use bevy::prelude::Vec2;
 
 use super::super::{
-    WALL_OPENINGS, WALL_THICKNESS, bays_in_a_gate, gate_arches, segment_distance_squared,
-    stable_hash, wall_ranges_around_gates,
+    WALL_OPENINGS, WALL_THICKNESS, bays_in_a_gate, gate_arches, gates::postern::beside_the_way,
+    segment_distance_squared, stable_hash, wall_ranges_around_gates,
 };
 use super::{Face, GatePlan, Part, Rect, SolidId, WallFault, Xz};
 
@@ -161,9 +161,10 @@ pub(super) fn layout(polygon: &[[f32; 2]]) -> Result<Layout, WallFault> {
                     [u - h, v - h, v + h, u + h].map(xz)
                 };
                 let pad = Vec2::splat(0.65 * WALL_THICKNESS);
+                let [min, max] = beside_the_way([u.min(v) - pad, u.max(v) + pad]);
                 let bounds = Rect {
-                    min: xz(u.min(v) - pad),
-                    max: xz(u.max(v) + pad),
+                    min: xz(min),
+                    max: xz(max),
                 };
                 bays.push(Bay {
                     part: Part::Curtain {

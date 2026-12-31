@@ -18,11 +18,11 @@ use bevy::{
 };
 use std::time::Duration;
 
-const TICK: f32 = 0.1;
+pub(in crate::city::gates) const TICK: f32 = 0.1;
 /// The middle of a player who stands on the ground.
-const STANDING_M: f32 = 0.905;
+pub(in crate::city::gates) const STANDING_M: f32 = 0.905;
 
-fn clock(day: i64, office: Office) -> WorldClockState {
+pub(in crate::city::gates) fn clock(day: i64, office: Office) -> WorldClockState {
     WorldClockState {
         present: true,
         day,
@@ -33,15 +33,17 @@ fn clock(day: i64, office: Office) -> WorldClockState {
 }
 
 /// The gates alone, with bodies that the tests put where they want.
-struct Gates {
-    app: App,
-    player: Entity,
+pub(in crate::city::gates) struct Gates {
+    pub(in crate::city::gates) app: App,
+    pub(in crate::city::gates) player: Entity,
     heard: Vec<Vec3>,
+    /// The keys and the door of the Reed Postern, as they were heard.
+    pub(in crate::city::gates) door: Vec<&'static str>,
 }
 
 impl Gates {
     /// As they are when the game starts in this office.
-    fn at(office: Office) -> Self {
+    pub(in crate::city::gates) fn at(office: Office) -> Self {
         let mut app = App::new();
         app.init_resource::<Time<Real>>()
             .init_resource::<GateRuntime>()
@@ -49,7 +51,10 @@ impl Gates {
             .init_resource::<ChatInputState>()
             .add_message::<SoundscapeCue>()
             .insert_resource(clock(1, office))
-            .add_systems(Startup, |mut commands: Commands| spawn(&mut commands, None))
+            .add_systems(Startup, |mut commands: Commands| {
+                spawn(&mut commands, None);
+                postern::spawn(&mut commands, 0.0);
+            })
             .add_systems(Update, super::super::animate_gate_mechanisms);
         install(&mut app);
         app.world_mut().spawn((
@@ -62,8 +67,12 @@ impl Gates {
         let away = GlobalTransform::from_xyz(0.0, STANDING_M, 0.0);
         let player = app.world_mut().spawn((PlayerController::default(), away));
         let player = player.id();
-        let heard = Vec::new();
-        let mut gates = Self { app, player, heard };
+        let mut gates = Self {
+            app,
+            player,
+            heard: Vec::new(),
+            door: Vec::new(),
+        };
         gates.after(TICK);
         gates
     }
@@ -89,26 +98,30 @@ impl Gates {
         self.app.world_mut().spawn((ActorView, there)).id()
     }
 
-    fn strike(&mut self, day: i64, office: Office) {
+    pub(in crate::city::gates) fn strike(&mut self, day: i64, office: Office) {
         self.app.insert_resource(clock(day, office));
     }
 
-    fn after(&mut self, seconds: f32) {
+    pub(in crate::city::gates) fn after(&mut self, seconds: f32) {
         for _ in 0..(seconds / TICK).round().max(1.0) as usize {
             let mut time = self.app.world_mut().resource_mut::<Time<Real>>();
             time.advance_by(Duration::from_secs_f32(TICK));
             self.app.update();
             let mut cues = self.app.world_mut().resource_mut::<Messages<SoundscapeCue>>();
-            self.heard.extend(cues.drain().filter_map(|cue| match cue {
-                SoundscapeCue::GrateWindlass { position } => Some(position),
-                _ => None,
-            }));
+            for cue in cues.drain() {
+                match cue {
+                    SoundscapeCue::GrateWindlass { position } => self.heard.push(position),
+                    SoundscapeCue::CustodyKeys { .. } => self.door.push("key"),
+                    SoundscapeCue::GaolDoor { .. } => self.door.push("door"),
+                    _ => {}
+                }
+            }
             let mut keys = self.app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
             keys.reset_all();
         }
     }
 
-    fn call(&mut self) {
+    pub(in crate::city::gates) fn call(&mut self) {
         let mut keys = self.app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
         keys.press(KeyCode::KeyO);
         self.after(TICK);
@@ -140,11 +153,11 @@ impl Gates {
         (self.points(site) - WAIT_M).abs() < 0.26
     }
 
-    fn hint(&self) -> &'static str {
+    pub(in crate::city::gates) fn hint(&self) -> &'static str {
         self.app.world().resource::<GateWatch>().hint
     }
 
-    fn said(&mut self) -> Vec<&'static str> {
+    pub(in crate::city::gates) fn said(&mut self) -> Vec<&'static str> {
         let mut watch = self.app.world_mut().resource_mut::<GateWatch>();
         std::mem::take(&mut watch.said)
     }
@@ -214,7 +227,10 @@ fn the_grates_follow_a_clock_that_leaps_and_need_none() {
     app.init_resource::<Time<Real>>()
         .init_resource::<GateRuntime>()
         .add_message::<SoundscapeCue>()
-        .add_systems(Startup, |mut commands: Commands| spawn(&mut commands, None));
+        .add_systems(Startup, |mut commands: Commands| {
+                spawn(&mut commands, None);
+                postern::spawn(&mut commands, 0.0);
+            });
     install(&mut app);
     for _ in 0..3 {
         app.update();
@@ -647,7 +663,7 @@ fn nobody_has_a_way_beyond_a_grate() {
 }
 
 /// The real body, city, keys and ground.
-fn walk(city: City) -> App {
+pub(in crate::city::gates) fn walk(city: City) -> App {
     let mut app = App::new();
     // The gates read where the player is in the picture, as the rest of the game does.
     app.add_plugins((MinimalPlugins, TransformPlugin, AssetPlugin::default(), ControllerPlugin))

@@ -7,12 +7,13 @@
 //! the wall follows, so one file does for both.
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use super::{
     CityMaterials, MeshData,
     afar::{dyed, near_and_far},
     drapers::pack::{Batch, Hall, Rest},
+    gates::postern::{self, TOWER as POSTERN},
     plan::CityPlan,
     tally,
     terrain_trial::View,
@@ -38,19 +39,17 @@ pub(super) fn old() -> bool {
 }
 
 /// What a part of the file is: a few bays of one side of the wall, by the number of that side in the plan, a tower
-/// by its number, or the tower beside the Reed Postern.
+/// by its number, the tower at the Reed Postern, or the leaf in it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Of {
     Side(u32),
     Tower(u32),
     Postern,
+    Leaf,
 }
 
-/// The tower beside the Reed Postern. It is a house of the plan: the city hangs its windows and its door in the holes
-/// of this stone, and lays its roof.
-const POSTERN: &str = "gate_reed_1";
-
-/// Whether the walls of this house are drawn here.
+/// Whether the walls of this house are drawn here. The tower at the Reed Postern is a house of the plan: the city hangs its
+/// windows and its door in the holes of this stone, and lays its roof.
 pub(super) fn carves(house: &str) -> bool {
     !old() && house == POSTERN
 }
@@ -67,6 +66,7 @@ fn parts(meshes: bool) -> Vec<(Of, Hall)> {
                 (Some("wall"), Some(side)) => Of::Side(side),
                 (Some("tower"), Some(number)) => Of::Tower(number),
                 (Some("postern"), Some(1)) => Of::Postern,
+                (Some("postern"), Some(2)) => Of::Leaf,
                 _ => panic!("no part of the wall is called {}", part.house),
             };
             (of, part)
@@ -83,7 +83,7 @@ struct Line {
     /// By the side in the plan: both ends of each bay.
     bays: BTreeMap<u32, Vec<[(Vec2, f32); 2]>>,
     towers: BTreeMap<u32, f32>,
-    /// The floor of the tower beside the postern.
+    /// The floor of the tower at the postern.
     postern: f32,
 }
 
@@ -130,6 +130,8 @@ impl Line {
             Of::Side(side) => self.along(side, place),
             Of::Tower(number) => self.towers.get(&number).copied().unwrap_or(0.0),
             Of::Postern => self.postern,
+            // From the hinge, that is there already.
+            Of::Leaf => 0.0,
         }
     }
 }
@@ -158,10 +160,11 @@ pub(super) fn spawn(
         return;
     }
     let line = line(plan, trial);
+    let hinge = postern::spawn(commands, line.postern);
     for (of, part) in parts(true) {
         let reach = match of {
             Of::Side(_) => REACH_M,
-            Of::Tower(_) | Of::Postern => 0.0,
+            Of::Tower(_) | Of::Postern | Of::Leaf => 0.0,
         };
         let [near, afar] = near_and_far(NEAR_M + reach, f32::INFINITY);
         let [small, _] = near_and_far(SMALL_M + reach, SMALL_M + reach);
@@ -194,6 +197,8 @@ pub(super) fn spawn(
                 "plaster" => (&city.plaster, "lime and leaves", false),
                 "oak" => (&stuff.oak, "oak", true),
                 "cut" => (&stuff.cut, "cut stones", false),
+                // The rain makes them dark, and the cut stones it leaves as they are.
+                "paving" => (&stuff.flags, "flags", false),
                 "iron" => (&city.iron, "ironwork", false),
                 "dark" => (&stuff.dark, "dark", false),
                 other => panic!("no material for {other}"),
@@ -210,6 +215,9 @@ pub(super) fn spawn(
             ));
             if !shadow {
                 stone.insert(NotShadowCaster);
+            }
+            if of == Of::Leaf {
+                stone.insert(ChildOf(hinge));
             }
         }
     }
@@ -260,10 +268,10 @@ fn in_one_stone(batches: Vec<Batch>) -> Vec<Batch> {
 
 /// The stone of a tower that one sees close by is the tower, as its box was.
 fn named(of: Of, part: &str, kind: &str, title: &str, far: bool) -> String {
-    let part = if of == Of::Postern {
-        "Reed Postern tower"
-    } else {
-        part
+    let part = match of {
+        Of::Postern => "Reed Postern tower",
+        Of::Leaf => "Reed Postern leaf",
+        _ => part,
     };
     match of {
         Of::Tower(number) if !far && kind == "wall" => format!("Wall tower {number:02}"),

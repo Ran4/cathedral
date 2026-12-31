@@ -17,7 +17,7 @@ shade = _of("tally_pack", ROOT / "scripts/tally/pack.py").shade
 lit = _of("gates_packer", ROOT / "scripts/gates/packer.py").lit
 import wall_pack as wk  # noqa: E402
 city["slate"] = material("slate", linear((0.72, 0.75, 0.78)), T / "ombreval_slate.png", both=True)
-STUFF = dict(wall=city["limestone"], cut=own["cut"], stone=city["fieldstone"], slate=city["slate"], oak=own["oak"], iron=own["iron"], dark=own["dark"], rope=own["rope"], sack=own["sack"], tile=own["tile"], plaster=city["plaster"])
+STUFF = dict(wall=city["limestone"], cut=own["cut"], stone=city["fieldstone"], slate=city["slate"], oak=own["oak"], iron=own["iron"], dark=own["dark"], rope=own["rope"], sack=own["sack"], tile=own["tile"], plaster=city["plaster"], paving=city["paving"])
 RAYS, CROWN, FAR, OLD = int(os.environ.get("RAYS", "14")), os.environ.get("CROWN", "yes") == "yes", os.environ.get("FAR") == "yes", os.environ.get("OLD") == "yes"
 AT_ = np.array(MID)
 
@@ -31,14 +31,16 @@ def lift_of(piece):
     return lambda p: np.interp((p[:, 0] - a[0]) * d[0] + (p[:, 2] - a[1]) * d[1], us, ys)
 
 
-def put(name, near, far, over, lift):
+def put(name, near, far, over, lift, after=lambda made, before: None):
     made = wb.made(near)
+    before = {m: a["c"][:, :3].copy() for m, a in made.items()}
     if FAR:
         plain = wb.made(far)
         lit(made, plain, RAYS, shade, [over])
         made = plain
     elif RAYS:
         shade(made, RAYS, near=[over])
+        after(made, before)
     for m, a in made.items():
         if m == "wall":
             a["c"][:, :3] *= wp.parts.LIMESTONE.astype(a["c"].dtype)
@@ -91,8 +93,22 @@ for t in wb.TOWERS:
 
 # Tornet vid Reed Postern, med stadens fönster och tak.
 if np.hypot(*(wb.Postern.middle - AT_)) < 140 and not OLD:
+    import wall_postern as po
     t = wb.Postern(); y = float(LIFTS[t.house]) - BASE
-    put(t.name, wb.postern(t), wb.far_postern(t) if FAR else None, (np.zeros((3, 3)), np.array([(0, 1, 2)])), lambda p, y=y: np.full(len(p), y))
+    put(t.name, wb.postern(t), wb.far_postern(t) if FAR else None, (np.zeros((3, 3)), np.array([(0, 1, 2)])), lambda p, y=y: np.full(len(p), y), lambda made, before: po.used_to_the_dark(t, made, before))
+    # Dess dörr: LEAF=yes står öppen, som på dagen, och LEAF=no är stängd.
+    own_, turned = po.Leaf(t), os.environ.get("LEAF", "yes") == "yes"
+    made = wb.made((po.far_leaf if FAR else po.leaf)(t))
+    for a in made.values():
+        for key in "pn":
+            a[key] = (own_.opened(a[key]) if turned else a[key]) + (own_.hinge() if key == "p" else 0)
+    over_ = [(a["p"], a["i"]) for a in wb.made(wb.postern(t)).values()]
+    before = {m: a["c"][:, :3].copy() for m, a in made.items()}
+    shade(made, RAYS, near=over_)
+    po.used_to_the_dark(t, made, before)
+    for m, a in made.items():
+        wb.packed(a)
+        mesh(f"leaf {m}", a["p"].astype(float) + (-PLACE[0], y, -PLACE[1]), a["n"].astype(float), a["uv"].astype(float), a["c"][:, :3].astype(float), a["i"].astype(int), STUFF[m])
     lay = lambda name, q, uv, tone, m: mesh(name, np.array([(c[0] - PLACE[0], c[1] + y, c[2] - PLACE[1]) for c in q]), None, np.array(uv), np.full((4, 3), tone), np.array([(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)]), m)
     for e, s, long, row, rise in t.sides():
         for u, v, wide, high, kind in row:

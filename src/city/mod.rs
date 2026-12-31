@@ -1870,6 +1870,7 @@ fn build_buildings(
                 && !hungry_ox::add_solids(collision_world, building, [bottom, top], climbs)
                 && !fronts::add_solids(collision_world, building, [bottom, top], trial)
                 && !green::add_solids(collision_world, building, [bottom, top], trial)
+                && !gates::postern::add_solids(collision_world, building, [bottom, top])
             {
                 add_footprint_colliders(collision_world, &building.polygon, bottom, top);
             }
@@ -8578,8 +8579,8 @@ fn spawn_wall_segment(
     for chunk in left_out..chunks {
         let a = start.lerp(end, chunk as f32 / chunks as f32);
         let b = start.lerp(end, (chunk + 1) as f32 / chunks as f32);
-        let min = a.min(b) - Vec2::splat(WALL_THICKNESS * 0.65);
-        let max = a.max(b) + Vec2::splat(WALL_THICKNESS * 0.65);
+        let pad = Vec2::splat(WALL_THICKNESS * 0.65);
+        let [min, max] = gates::postern::beside_the_way([a.min(b) - pad, a.max(b) + pad]);
         collision_world.add_box(
             Vec3::new(min.x, 0.0, min.y),
             Vec3::new(max.x, WALL_HEIGHT + 0.5, max.y),

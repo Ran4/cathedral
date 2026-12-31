@@ -359,15 +359,16 @@ fn dress_the_leaves(world: &mut World, holders: &mut Vec<Holder>) {
 /// `CATHEDRAL_RIVER_GATE=0.5` holds the leaves of the River Gate half open, for a picture: 1 is open and 0 is shut,
 /// with the bar down. `CATHEDRAL_STONE_GATE` does the same at the Stone Gate. The clock, the sounds and what stops
 /// a body do not ask. `CATHEDRAL_WOOL_GATE` and `CATHEDRAL_HARNE_GATE` hold the grates of those, and what stops a body with
-/// them.
+/// them, and so does `CATHEDRAL_REED_POSTERN`.
 pub(super) fn held(lever: &str) -> Option<f32> {
-    const LEVERS: [&str; 4] = [
+    const LEVERS: [&str; 5] = [
         "CATHEDRAL_RIVER_GATE",
         "CATHEDRAL_STONE_GATE",
         "CATHEDRAL_WOOL_GATE",
         "CATHEDRAL_HARNE_GATE",
+        "CATHEDRAL_REED_POSTERN",
     ];
-    static HELD: OnceLock<[Option<f32>; 4]> = OnceLock::new();
+    static HELD: OnceLock<[Option<f32>; 5]> = OnceLock::new();
     let held = HELD.get_or_init(|| LEVERS.map(asked));
     let which = LEVERS.iter().position(|own| *own == lever);
     which.and_then(|which| held[which])
