@@ -201,13 +201,14 @@ står. Hus som inte nämns har vanliga fronter med last, bod eller svalgång eft
 | | `omb_f0341` | Rohese Crake, 17, lyktändare | Lyktor under första våningen |
 
 **Hus utan egen form, med avsikt:** Corin Copp (`omb_f0442`) misstänks i fallet som följer med spelet, så huset antyder ingenting. Noll Mott (`omb_i0028`)
-slaktar i smyg och har ingen skylt. Averil Quern (`omb_f0346`), Jos Skep (`omb_f0336`) och Jonet Galt (`omb_i0181`) har vanliga hus.
+slaktar i smyg och har ingen skylt. Averil Quern (`omb_f0346`) och Jos Skep (`omb_f0336`) har vanliga hus.
+Hos Jonet Galt (`omb_i0181`) går stadens egen gårdstrappa upp till en dörr i andra våningen. Fronten börjar därför först över den, med en svalgång där det hänger lin.
 **Utan front:** `omb_f0338` och `omb_f0343` på `west_cut_link`. De har en våning, och golvet ligger nästan en meter under gatan i den klättrande staden, så
 en front skulle hänga i huvudhöjd.
 
 * **Inga nya hinder.** Allt som sticker ut hänger minst 2,6 m över gatan eller ligger inom 16 cm från väggen. Näten behöver inte bakas om.
 * **Inget nytt material, ingen ny textur, inget högre hus, ingen ny person.**
-* **Stadens egna tvättlinor, skyltar, tunnor och en lyftbom** sitter kvar där de satt. Fönster och knän är flyttade undan (`kept` och `taken`).
+* **Stadens egna tvättlinor, skyltar, tunnor, en gårdstrappa och en lyftbom** sitter kvar där de satt. Fönster och knän är flyttade undan (`kept` och `taken`).
 * **Nytt fält i verktyget:** `tight` i `fronts.py` gör ett tak smalare där två sneda hus möts. Det är tomt på alla andra gator, och de 75 andra är oförändrade
   (`prov/samma.py`).
 * **Spak:** `CATHEDRAL_NO_FRONTS=reed_cross,river_east_lane,eelback,cut_south_mid,river_ward_cross,cut_south_west,west_cut_link`.
@@ -217,7 +218,7 @@ en front skulle hänga i huvudhöjd.
 | `reed_cross` | 8 487 | 448 |
 | `river_east_lane` | 14 340 | 655 |
 | `eelback` | 6 457 | 354 |
-| `cut_south_mid` | 11 229 | 493 |
+| `cut_south_mid` | 10 869 | 469 |
 | `river_ward_cross` | 18 083 | 1 028 |
 | `cut_south_west` | 31 888 | 1 172 |
 | `west_cut_link` | 20 372 | 1 158 |
