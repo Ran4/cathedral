@@ -11022,11 +11022,13 @@ mod tests {
             "Built city: {count} mesh entities, {triangles} unique mesh triangles, {solids} solids"
         );
         // Each material batch is split into ~128 m ground tiles so culling
-        // works (2026-07 perf work): ~2,600 tiles today. The ceiling guards
-        // against regressing to per-feature entities (tens of thousands), not
-        // against tiles.
+        // works (2026-07 perf work): ~2,600 tiles then, 3,924 with the
+        // fifty-fifth build. The ceiling guards against regressing to
+        // per-feature entities (tens of thousands), not against tiles. Rasmus
+        // raised it from 4,000 on 2026-12-30, for the time being: it is
+        // settled once the frame time of the fifty-fifth build is measured.
         assert!(
-            count < 4_000,
+            count < 5_000,
             "cadastral geometry should stay batched into tiles, got {count}"
         );
     }

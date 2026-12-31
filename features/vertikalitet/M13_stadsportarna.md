@@ -1,4 +1,4 @@
-Status: 2026-12-30 · **River Gate, Stone Gate, Wool Gate och Harne Gate är i bygge 53** och godkända i spelet (1157). Till 54: hällarna, slaglisten över springan och fönstren på håll. Reed Postern vilar, men dess torn har murens sten (M14).
+Status: 2026-12-31 · **River Gate, Stone Gate, Wool Gate och Harne Gate är i develop (53),** och hällarna och slaglisten i 54. Mätt per port: 0,0, +0,3, +0,1 och 0,0 ms. **Stone Gate är över gränsen 0,2 inne i valvet** (0,34 ± 0,10) och släpptes in som undantag. Att göra den lättare är kvar. Reed Postern vilar, men dess torn har murens sten (M14).
 
 # M13 · Stadsportarna, River Gate först
 

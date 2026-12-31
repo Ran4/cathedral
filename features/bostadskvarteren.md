@@ -1,4 +1,4 @@
-Status: 2026-12-30 · Förslagen är godkända och koden skrivs. Del 1 går i bygge 54, del 2 i bygge 55.
+Status: 2026-12-31 · **Del 1 är i develop (bygge 54),** godkänd i spelet och mätt: högst 0,2 ms per plats. Del 2 är bygge 55 och görs av projektet på Claude Cloud.
 
 # Bostadskvarteren och gatan innanför stadsmuren
 

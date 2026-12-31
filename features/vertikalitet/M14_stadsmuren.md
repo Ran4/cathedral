@@ -1,4 +1,4 @@
-Status: 2026-12-30 · **godkänd av orkestratorn (1214) och skriven till bygge 54.** Packad och prövad på filen. Inte kompilerad, inte sedd i spelet och inte mätt.
+Status: 2026-12-31 · **Klar i develop (bygge 54).** Godkänd i spelet i båda städerna, och 0,2 ms snabbare vid muren än de gamla lådorna.
 
 # M14 · Stadsmuren och dess torn
 
