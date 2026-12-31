@@ -191,6 +191,7 @@ def tun(k, h, clear, r, where=0.0):
         k.beam(s.at(x, foot + 0.12, d - 0.15), s.at(x, foot + 0.12, d + long + 0.02), 0.20, 0.24, p.oak * 0.95, chip=0)
         k.beam(s.at(x, foot + 0.24, d + long - 0.28), s.at(x - way * 0.16, foot + 0.42, d + long - 0.28), 0.16, 0.20, p.oak * 0.8, chip=0)
     seen(h, (u - big * 0.88, u + big * 0.88), (y - big * 0.88, y + big * 0.88), (d, d + long), vec(0.130, 0.090, 0.055))
+    h.shut.append((u, w, low, t, d + long + 0.05, vec(0.020, 0.024, 0.032)))
     return True
 
 
@@ -312,8 +313,9 @@ def pulpit(k, h, clear, r, where=0.0):
     k.lathe(k.dark, s.frame(u, y + 0.46, d + 0.18), [(0.05, 0.0), (0.09, 0.09), (0.0, 0.26)], n=6)
     for way in (-1, 1):
         k.pole(s.at(u + way * 0.95, y + 0.12, d + 0.60), s.at(u + way * 1.0, y + 0.72, d + 0.03), 0.018, plain(IRON * 1.2), k.dark, 4, 1.0, ends=False, spread=0)
-    seen(h, (u - 0.85, u + 0.85), (foot - 0.2, top), (d, d + deep), WOAD * 0.95)
-    seen(h, (u - 1.05, u + 1.05), (y, y + 0.32), (d, d + 1.05), WOAD * 0.75)
+    seen(h, (u - 0.85, u + 0.85), (foot - 0.2, top), (d, d + deep), WOAD * 0.55)
+    seen(h, (u - 1.05, u + 1.05), (y, y + 0.32), (d, d + 1.05), OCHRE * 0.75)
+    h.shut += [(u + x, 0.62, foot + 0.08, 0.72, d + deep + 0.05, OCHRE * 0.9) for x in (-0.38, 0.38)]
     return True
 
 
@@ -1005,7 +1007,25 @@ def plates(k, h, clear, r):
     return turn > 3
 
 
+def gallery(k, h, clear, r, storey, linen=False):
+    """The open storey of `airy` as one sees it from far away: dark within, the rail, and the linen if there is any. Near by it is there already."""
+    h.shut = getattr(h, "shut", [])
+    for p in h.parts:
+        if storey not in p.feet:
+            continue
+        foot, head, d = p.feet[storey] + 0.24, p.feet.get(storey + 1, h.eave), p.outs[storey]
+        h.shut += [
+            (p.mid, p.wide - 0.45, foot + 0.95, head - foot - 1.20, d + 0.05, vec(0.040, 0.030, 0.022)),
+            (p.mid, p.wide - 0.30, foot + 0.10, 0.80, d + 0.05, OLD * 0.45),
+        ]
+        for i in range(5 if linen else 0):
+            wide, deep = p.wide * r.uniform(0.10, 0.14), (head - foot - 1.0) * r.uniform(0.6, 0.9)
+            h.shut.append((p.a + p.wide * (0.12 + 0.19 * i), wide, head - 0.36 - deep, deep, d + 0.10, vec(0.330, 0.325, 0.300)))
+    return True
+
+
 MADE = dict(
+    gallery=gallery,
     arches=arches, tun=tun, steps=steps, mugs=mugs, pulpit=pulpit, reeds=reeds, bier=bier, pots=pots, ribs=ribs, horns=horns, henhouse=henhouse, scales=scales, chute=chute,
     birds=birds, stripes=stripes, shells=shells, chest=chest, vat=vat, flue=flue, plates=plates,
 )

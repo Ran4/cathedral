@@ -922,7 +922,7 @@ BACK = (
         # The beam of the city's own hoist, and the sign of the shop.
         kept={"omb_f0366": [(-1.25, 1.25, 4.2, 6.6)], "omb_f0364": [(-1.5, 1.5, 4.0, 9.6)], "omb_i0380": [(-1.32, -0.12, 6.9, 8.4)], "omb_f0365": [(-0.1, 0.1, 2.4, 3.42)]},
         taken={"omb_i0380": (1.85, 3.15), "omb_f0367": (-2.8, -1.55)},
-        across={"omb_f0366": ("reeds", 0.0), "omb_f0367": ("pulpit", 0.0), "omb_f0364": ("bier", 0.0)},
+        across={"omb_f0366": ("reeds", 0.0), "omb_f0367": ("pulpit", 0.0), "omb_f0364": ("bier", 0.0), "omb_f0368": ("gallery", 2, True)},
         arms={"omb_f0365": (-0.25, "coils")}, pents={"omb_i0380"}, bays={"omb_f0365"}, airy={"omb_f0368": (2, "linen")},
     ),
     # The narrowest of them, from Maren's Slip to the Cut, past the back of the Hungry Ox. No cart comes here.
@@ -939,7 +939,7 @@ BACK = (
         kept={"omb_i0476": [(-2.9, -1.2, 2.2, 3.62)]}, taken={"omb_i0476": (-9.0, -1.0), "omb_i0276": (-9.0, 9.0)},
         # The two stand askew, and their roofs would meet.
         tight={"omb_i0276": (0.42, 0.32), "omb_i0476": (0.32, 0.42)},
-        across={"omb_i0276": ("horns",), "omb_i0476": ("henhouse", -5.05, -2.30)},
+        across={"omb_i0276": ("horns",), "omb_i0476": ("henhouse", -5.05, -2.30), "omb_i0181": ("gallery", 2, True)},
         arms={"omb_i0368": (0.0, "bale")}, airy={"omb_i0181": (2, "linen")},
     ),
     # Down from the Tallage over the Cut to the River Ward. One who makes balances, and two with a bird of clay in the pocket.
@@ -958,7 +958,7 @@ BACK = (
             "omb_f0359": [(-1.2, 1.2, 6.8, 9.6)],
             "omb_f0448": [(-1.79, -1.55, 3.8, 4.4), (0.14, 0.38, 4.8, 5.4)], "omb_f0447": [(1.52, 1.76, 4.1, 4.7), (-0.40, -0.16, 4.9, 5.5)],
         },
-        across={"omb_f0449": ("stripes",), "omb_f0359": ("chest", 0.0), "omb_f0447": ("shells",)},
+        across={"omb_f0449": ("stripes",), "omb_f0359": ("chest", 0.0), "omb_f0447": ("shells",), "omb_f0448": ("gallery", 2)},
         arms={"omb_i0472": (0.0, "salt"), "omb_f0360": (0.25, "bale"), "omb_f0448": (-0.25, "basket")}, pents={"omb_f0358"}, airy={"omb_f0448": (2, "goods")},
     ),
     # From Fabric Way behind the Wickmarket to the Cut, by the works of the Sparrs and the church of the West Cut: a brewer and the baker she fell out
