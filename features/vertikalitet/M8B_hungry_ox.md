@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Klar i develop: gästrummet (46), och gästerna, som går in, sitter vid borden och lyses av rummets ljus (48). Sedd i spelet i båda städerna. Kvar till 49: elden utan omräkning varje bildruta och händerna vid borden.
+Status: 2026-12-31 · Klar i develop: gästrummet (46), gästerna, som går in, sitter vid borden och lyses av rummets ljus (48), och händerna på bordet (49). Sedd i spelet i båda städerna. **Kvar: att någon hör sorlet i spelet.** Det når hela rummet sedan 2026-12-31, byggt ovanpå 56.
 
 # M8B · The Hungry Ox, gästrummet
 
@@ -70,8 +70,8 @@ In och ut genom alla tre vägarna i båda städerna, aldrig genom en vägg. Golv
 
 ## Vad som inte går, och vad som är osäkert
 
-* **Ingen kan sitta vid borden.** Nätet är fryst, så rummet självt är tomt. Folket syns genom facken, 0,2–3 m utanför. Hur de kommer in när näten bakas om står i `features/gangvagarna_bakas_om.md`.
-* **Rummet är nästan tyst.** Sorlet spelas från oxdörren och når 22 m. Två tredjedelar av golvet hör inget. Det behövs en källa till, vid facken. `src/soundscape/hungry_ox.rs` har en annan ägare.
+* Gästerna sitter vid borden sedan 48. Hur de kom in när näten bakades om står i `features/implemented/gangvagarna_bakas_om.md`.
+* **Rummet var nästan tyst,** för sorlet spelades från oxdörren och nådde bara en tredjedel av golvet. Rättat 2026-12-31: sorlet kommer från den närmaste öppningen för den som är ute, och från borden för den som är inne (`heard_from` i `src/city/hungry_ox.rs`). Prövat i kod, inte hört i spelet.
 * Elden sitter 17 m från husets skorsten. En egen pipa på taket mot The Cut är möjlig.
 * #099, där krogen tystnar, utlöses utanför oxdörren som i dag och inte inifrån.
 * Tiden per bildruta är inte mätt.

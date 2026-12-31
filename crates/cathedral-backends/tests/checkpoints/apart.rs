@@ -1,4 +1,4 @@
-//! Nobody stands in anybody else, at any hour of the day (`features/ingen_star_i_nagon.md`).
+//! Nobody stands in anybody else, at any hour of the day (`features/implemented/ingen_star_i_nagon.md`).
 use super::ox_room::cities;
 use super::*;
 use cathedral_sim::{

@@ -3,15 +3,15 @@ use super::{
     arcades::square_arcades,
     bridges::{doorstep, piers},
     footing,
-    galleries::{GallerySpan, HEADROOM, Part, Piece, junctions, plan_galleries, standing},
+    galleries::{GallerySpan, HEADROOM, Part, Piece, Walls, junctions, plan_galleries, standing},
     hoists::plan_gantries,
     ropewalk,
     yard_stairs::{Flight, POSTS, POSTS_OUT, RISE, STRINGER, plan_yard_stairs},
 };
 use crate::city::{
-    FacadeOpening, OpeningKind, building_verticals, door_edges, fronts, home_doors::tests::NAV,
-    maren, plan, plan_facade_openings, point_in_polygon, polygon_center, segment_distance_squared,
-    sluice, stable_hash, terrain_trial::View,
+    FacadeOpening, OpeningKind, building_verticals, door_edges, fronts, gator::Look,
+    home_doors::tests::NAV, maren, plan, plan_facade_openings, point_in_polygon, polygon_center,
+    segment_distance_squared, sluice, stable_hash, terrain_trial::View,
 };
 use bevy::prelude::*;
 use cathedral_sim::terrain::{Profile, walls};
@@ -164,6 +164,68 @@ fn a_gallery_between_two_fronts_has_walls_of_the_same_size() {
                 );
             }
         }
+    }
+}
+
+/// The walls of a gallery used to be a box with one picture of half-timber drawn out over it, as
+/// long as it was. They are framed now, within the same box but for the posts that carry the hood,
+/// and no picture on them is drawn out.
+#[test]
+fn a_gallery_has_framed_walls_and_no_picture_drawn_out_over_them() {
+    let plan = plan::load();
+    for grade in [LEVEL, HILLS[0]] {
+        let hill = Hill::new(grade);
+        let ground = |at: Vec2| hill.ground(at);
+        let lift = |id: &str| hill.lift(id);
+        let (mut all, mut framed) = (0, 0);
+        for gallery in standing(&plan, &ground, &lift) {
+            let near = plan.buildings.iter().find(|b| b.id == gallery.homes[1]);
+            let look = Look::of(near.unwrap());
+            for wall in gallery.deck(&lift).pieces() {
+                if wall.part != Part::Parapet {
+                    continue;
+                }
+                let mut walls = Walls::default();
+                walls.frame(&gallery, &wall, &look);
+                framed += 1;
+                for (mesh, over) in [(&walls.plaster, 0.0), (&walls.oak, 0.295)] {
+                    all += mesh.triangles();
+                    let places: Vec<_> = mesh.positions.iter().copied().map(Vec3::from).collect();
+                    for at in &places {
+                        let from = at.xz() - gallery.shifted;
+                        let along = from.dot(gallery.across);
+                        let share = (along - wall.along[0]) / (wall.along[1] - wall.along[0]);
+                        let y = at.y - wall.climb * share;
+                        let out = from.dot(gallery.street_dir) - wall.out;
+                        assert!((-0.02..1.02).contains(&share), "{along}");
+                        assert!(out.abs() < wall.depth * 0.5 + 0.001, "{out}");
+                        assert!(
+                            (wall.y[0] - 0.001..wall.y[1] + over + 0.001).contains(&y),
+                            "{y} {:?}",
+                            wall.y
+                        );
+                    }
+                    // As much of the picture to a metre in every direction.
+                    for corner in mesh.indices.chunks_exact(3) {
+                        let [a, b, c] = [0, 1, 2].map(|k| corner[k] as usize);
+                        for (one, other) in [(a, b), (b, c), (c, a)] {
+                            let metres = places[one].distance(places[other]);
+                            let picture = [one, other].map(|k| Vec2::from(mesh.uvs[k]));
+                            let picture = picture[0].distance(picture[1]) * 3.5;
+                            assert!(
+                                (picture - metres).abs() < metres * 0.01 + 0.002,
+                                "{picture} on {metres} m"
+                            );
+                        }
+                        let [a, b, c] = [a, b, c].map(|k| places[k]);
+                        let normal = Vec3::from(mesh.normals[corner[0] as usize]);
+                        assert!((b - a).cross(c - a).dot(normal) >= 0.0);
+                    }
+                }
+            }
+        }
+        println!("TODO_GALLERIES walls={framed} triangles={all}");
+        assert!(framed > 30 && all < 10_000, "{framed} {all}");
     }
 }
 

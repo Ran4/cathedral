@@ -210,6 +210,9 @@ class Street:
         # So much of the street has one mesh of each material. And where a simpler form takes over, from
         # the middle of such a piece, or 0 for a street that has none.
         self.stretch, self.far = 60.0, 0.0
+        # Do any of the houses stand so near when they change to their simple form that this needs the shores of the
+        # beams with loads, and the dark in the hatches?
+        self.nearer = False
         # How often a storey has boards and no plaster, and how often each of the limes comes.
         self.boarded, self.limes = 0.17, (0.27, 0.25, 0.2, 0.14, 0.14)
         # A bridge of timber: its houses, a place on the map that it goes over, and its deck over the floor
@@ -263,6 +266,8 @@ class House:
         # And what the rain meets, as (u0, u1, ridge, d0, d1, top, slope): how it falls on both sides of
         # the ridge, over the floor of the house.
         self.covered, self.panes, self.tents, self.holes = [], [], [], []
+        # The hatches that stand open upstairs, for the simple form: the middle, the foot, the breadth, the height and how far out.
+        self.lofts, self.shored = [], []
         self.gap = [street.past] * 2
         # Is there no house as high as this one beside each end of its wall?
         self.bare = [True, True]
@@ -779,6 +784,7 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
     out = float((face.o - h.side.o) @ h.side.out)
     # The timbers of the wall of the house stand out from it.
     h.panes += [(u, f, w, t, out - 0.065, out - 0.065 - 0.15) for u, f, w, t, kind in windows if kind not in ("open", "shut")]
+    h.lofts += [(u, f, w, t, out) for u, f, w, t, kind in windows if kind == "open"]
     holes = [(c_ - w / 2, c_ + w / 2, f, f + t) for c_, f, w, t, _ in windows]
     if boarded:
         wood.boards(face, (p.a, p.b), (foot - 0.12, head), holes, p.oak * r.uniform(0.75, 0.95))
@@ -1264,9 +1270,10 @@ def arm(k, h, where, what, r):
     tip = root + up
     tone = OAK * 0.42
     k.beam(s.at(u, root - 0.1, out - 0.5), s.at(u, tip, reach), 0.24, 0.30, tone, chip=0.025, cut=1.5)
-    for y, far in ((1.75, 0.66), (0.85, 0.30)):
-        t = far
-        k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
+    shores = [(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t)) for y, t in ((1.75, 0.66), (0.85, 0.30))]
+    for a, b in shores:
+        k.beam(a, b, 0.16, 0.19, tone * 0.95, chip=0.014)
+    h.shored += shores if h.street.nearer else []
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
     size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24), beef=(0.40, 2.00, 0.62), panes=(1.10, 0.36, 0.60), buckets=(1.05, 1.62, 1.05), sacks=(0.95, 0.88, 0.55), bark=(0.95, 0.88, 0.55))[what]

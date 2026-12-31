@@ -338,3 +338,47 @@ fn the_kerb_covers_the_edge_of_the_street() {
         }
     }
 }
+
+/// The short stair that goes up beside the great one ends at the side of its treads. It is
+/// level there, on the height of one of them, and does not lean as they rise.
+#[test]
+fn a_stair_that_ends_beside_another_does_not_lean() {
+    let (field, _, mesh) = town();
+    let street = |at: Vec2| drawn(&field, &mesh, at);
+    let mut joined = 0;
+    for stair in stairs().iter().filter(|stair| stair.steps > 0) {
+        let long = stair.length();
+        for (along, share) in [(-BESIDE_M, 0.0), (long + BESIDE_M, 1.0)] {
+            let [middle] = across(stair, share, [0.5]);
+            if !joins(stair, stair.place(along, middle)) {
+                continue;
+            }
+            joined += 1;
+            let flight = Flight::new(stair, &street);
+            let step = if share == 0.0 { 0 } else { stair.steps };
+            let tops =
+                across(stair, share, [0.0, 0.3, 0.7, 1.0]).map(|side| flight.top(step, side));
+            assert!(
+                tops.iter().all(|top| (top - tops[0]).abs() < 1e-3),
+                "{tops:?}"
+            );
+            // Whoever comes up it steps on to the other at some place, and has no more than a
+            // tread to go up or down.
+            let beside = across(stair, share, [0.3, 0.5, 0.7, 0.9]);
+            for side in beside {
+                let at = stair.place(along, side);
+                let other = stairs().iter().filter(|other| !std::ptr::eq(*other, stair));
+                let other = other.filter(|other| other.holds(at)).last().unwrap();
+                let climb = other.tread(at) - tops[0];
+                assert!(climb.abs() < 0.20, "{climb} at {at:?}");
+            }
+            // The ground under the other is not level there.
+            let slope = across(stair, share, [0.0, 1.0]).map(|side| {
+                let at = stair.place(along, side).map(|v| v as f32);
+                street(Vec2::from_array(at))
+            });
+            assert!((slope[0] - slope[1]).abs() > 0.1, "{slope:?}");
+        }
+    }
+    assert_eq!(joined, 1);
+}

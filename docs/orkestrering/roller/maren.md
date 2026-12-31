@@ -15,7 +15,7 @@ Jag bygger platser och husfronter i staden. **Kvar till 55: tolv husfronter mitt
 | `src/city/ilvane/` | Ilvanes kapell med mur och väg |
 | `PARISH` och `WALLSIDE` | är tallys, inte mina |
 
-Specar: `features/vertikalitet/M16_vaster_falt.md` (54). För 55 finns ingen än, den ska heta `M15C_mitt_emot_muren.md`.
+Specar: `features/implemented/vertikalitet/M16_vaster_falt.md` (54). För 55 finns ingen än, den ska heta `M15C_mitt_emot_muren.md`.
 
 ## 2. Läget
 

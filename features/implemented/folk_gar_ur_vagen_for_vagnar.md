@@ -1,8 +1,7 @@
 # Folk går ur vägen för vagnar
 
-Status: klar i develop sedan 2026-12-24 (steg 1 i 40, steg 2 i 41, köpmännens inköp i 43). Över sex dagar har 219 möten mellan
-folk och vagnar blivit 7, räknat i cathedral-headless på 43. Att vagnen stannar för spelaren (steg 3) är skrivet till 44, inte
-byggt. Kvar: att bygga och se det, och fartmätning.
+Status: 2026-12-31 · **Klar i develop.** Steg 1 i 40, steg 2 i 41, köpmännens inköp i 43, och att vagnen stannar för spelaren (steg 3) i 44. Över sex
+dagar hade folk och vagnar 219 möten före, 7 på 43 och **inget på 56**, räknat i `cathedral-headless`.
 
 ## Vad som hände
 
@@ -35,9 +34,9 @@ och hem över Draper's Reach mellan 16 och 18, och hela dagen vid The Tallage. K
 vagnen körde. Det löste steg 2. Den sista kolumnen är räknad på 43, där köpmännen inte heller går på egna inköp med vagnen
 (se nedan).
 
-**Kvar är sju möten.** Sex av dem är Rohese Nett, som har ståndet vid The Tallage. Hen går tre gånger på en Lowmarket längs den
-parkerade vagnen och 28 cm in i den, likadant i båda städerna. Det går att gå runt där, så gatan är inte för trång. Orsaken är
-inte utredd. Det sjunde är en snudd vid Draper's Reach när vagnen börjar köra.
+**Inget är kvar.** På 43 var det sju möten, och på 56 inget, räknat om 2026-12-31 på samma tre dagar i båda städerna, från klockan 02 till 22.
+Sedan dess har alla fått en egen plats och gångvägarna är bakade om. De sju: sex av dem var Rohese Nett, som har ståndet vid The Tallage. Hen gick tre gånger på en Lowmarket längs den
+parkerade vagnen och 28 cm in i den, likadant i båda städerna. Det sjunde var en snudd vid Draper's Reach när vagnen börjar köra.
 
 **Modellen före räkningen** såg bara dem som står på sin plats.
 
@@ -80,7 +79,7 @@ Räknat i modell, med alla regler som gäller i rundan:
 Näten och sparningarnas fingeravtryck är oförändrade. Den som står i spåret i en gammal sparning går därifrån nästa gång
 hen strosar, ofta inom en minut.
 
-**2. Den som går rundar en vagn som står, och släpper förbi en som kör. Skrivet.** `round/wagon.rs`. Simuleringen har
+**2. Den som går rundar en vagn som står, och släpper förbi en som kör. Klart.** `round/wagon.rs`. Simuleringen har
 nu köpmannens spår och därmed var hästen och vagnen är, med spelets mått. Den som går inom 14 m från köpmannen frågar i
 varje steg:
 
@@ -96,7 +95,7 @@ ingen av 3 241 med den (`08-jamna-rutor/kurvor.mjs`). I staden finns väggar, s�
 
 Den som står stilla flyttas inte av steg 2. Det rör sju möten på sex dagar, och två av dem är annat än en snudd.
 
-**3. Vagnen stannar för spelaren. Skrivet.** Folket behöver det inte: efter steg 2 går ingen längre in i en vagn som kör. Men
+**3. Vagnen stannar för spelaren. Klart.** Folket behöver det inte: efter steg 2 går ingen längre in i en vagn som kör. Men
 spelaren styr sina egna fötter, och vagnen har ingen kropp, så den körde rakt igenom den som stod i vägen. Nu stannar
 köpmannen och medhjälparna när spelaren är inom 1,5 m från köpmannen eller hästen, fram till där vagnen börjar. De går vidare
 så snart spelaren har gått undan, och efter 10 s även om hen står kvar, så att en vagn aldrig blir stängd inne. Står spelaren
@@ -134,7 +133,7 @@ Räknat med `--trace-carts` på en Second, en Highmarket och en Lowmarket i båd
 
 * Efter steg 1 kör vagnen inte genom någon som står på sin plats. **Uppfyllt.**
 * Efter steg 2 går ingen genom en vagn som står, utom den som ska till den eller redan var i den när den stannade.
-  **Uppfyllt för alla utom en,** Rohese Nett, tre gånger på en Lowmarket.
+  **Uppfyllt** på 56. På 43 var det en kvar, Rohese Nett.
 * Efter steg 2 går högst några få om dagen in i en vagn som kör, där gatan är för trång för att väja. **Uppfyllt, ingen gör det.**
 * `--trace-food` visar lika många köp som förut, på någon procent när. **Uppfyllt,** 1 344 mot 1 343.
 * `[work]` visar inga fler tilldelningar i ett steg utan vagn, och staden är densamma en dag när ingen vagn är ute.

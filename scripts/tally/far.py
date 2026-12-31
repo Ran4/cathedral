@@ -138,6 +138,9 @@ def front(h):
             tall = [q for q in studs if q[2] - q[1] > 1.1 and not any(a < q[0] < b for a, b, *_ in frames)]
             for u, low, high in tall or [(u, foot + 0.3, head - 0.1) for u in (p.a + 0.1, p.b - 0.1)]:
                 # One sees their sides as well, for they stand out from the plaster.
+                if h.street.nearer:
+                    k.plain(k.oak, s.frame(u, low, out - 0.01), (-0.10, 0.10), (0, high - low), (-0.09, 0.0), p.oak, skip="udb", spread=0)
+                    continue
                 flat(k.oak, s, (u - 0.13, u + 0.13), (low, high), out - 0.01, p.oak)
             for u0, y0, u1, y1 in braces:
                 lean = 0.12 * np.hypot(u1 - u0, y1 - y0) / abs(y1 - y0)
@@ -185,6 +188,18 @@ def front(h):
         f = s.frame(u, low, reach - 0.25)
         k.plain(k.dark, f, (-size[0] / 2, size[0] / 2), (0, size[1]), (-size[2] / 2, size[2] / 2), load, spread=0)
         k.plain(k.dark, f, (-0.02, 0.02), (size[1], tip - low - 0.2), (-0.02, 0.02), vec(0.6, 0.45, 0.3), skip="ud", spread=0)
+    for a, b in h.shored:
+        k.beam(a, b, 0.16, 0.19, vec(0.42, 0.42, 0.42) * h.parts[0].oak, chip=0, ends=False)
+    for u, f, w, t, out in h.lofts if h.street.nearer else ():
+        # A hatch that stands open, with its frame and its two leaves.
+        k.oak.brush, k.oak.shift = h.parts[0].oak * 0.85, np.zeros(2)
+        for way in (-1, 1):
+            hinge = u + way * w / 2
+            ring = [s.at(hinge + way * 0.24 * w * a, y, out + 0.09 + 0.42 * w * a) for a, y in ((0, f), (1, f), (1, f + t), (0, f + t))]
+            for turn in (-1, 1):
+                k.oak.quad(*ring, normal=s.way(0.42 * turn, 0, -0.24 * way * turn))
+        flat(k.oak, s, (u - w / 2 - 0.18, u + w / 2 + 0.18), (f - 0.20, f + t + 0.16), out - 0.08, h.parts[0].oak * 0.8)
+        flat(k.dark, s, (u - w / 2, u + w / 2), (f, f + t), out - 0.06, vec(0.05, 0.05, 0.052))
     for u, arm_y, out, near, wide, high, middle, tone in h.boards:
         k.beam(s.at(u, arm_y, out - 0.1), s.at(u, arm_y + 0.06, near + wide + 0.22), 0.13, 0.16, tone, chip=0, ends=False)
         k.plain(k.dark, s.frame(u, middle, 0), (-0.035, 0.035), (-high / 2, high / 2), (near, near + wide), vec(0.75, 0.34, 0.26), skip="ud", spread=0)

@@ -420,7 +420,7 @@ fn whoever_stands_at_the_gate_sees_all_of_it() {
 }
 
 /// Where the gravedigger and the sexton are to stand ("Vem som går in i rummen" in
-/// `features/gangvagarna_bakas_om.md`), and where they come from.
+/// `features/implemented/gangvagarna_bakas_om.md`), and where they come from.
 const AT_THE_GRAVE: [Vec2; 2] = [vec2(-150.125, -286.625), vec2(-151.875, -287.375)];
 const FROM: Vec2 = vec2(-154.875, -285.125);
 

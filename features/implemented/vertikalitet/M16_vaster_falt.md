@@ -1,4 +1,4 @@
-Status: 2026-12-30 · På `vertical/t10-vasterfalt-54`, för bygge 54. Formen är godkänd av orkestratorn och bild (1174, 1175). Spelkoden är levererad men inte byggd, inget är sett i spelet och farten är inte mätt.
+Status: 2026-12-31 · **Klar i develop** sedan 54, sedd i spelet, godkänd och mätt: högst 0,2 ms.
 
 # M16 · De öppna fälten innanför västra muren
 

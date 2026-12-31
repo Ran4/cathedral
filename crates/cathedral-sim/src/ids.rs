@@ -63,7 +63,7 @@ macro_rules! id_newtype {
         /// It is a text, and hashes, orders, prints and is saved as one. The maps of the world
         /// are looked up by it hundreds of thousands of times a second, and most of a tick went
         /// to comparing such texts, each in a place of its own in the memory
-        /// (`features/jamnare_bildrutor.md`). So it carries its beginning as a number, and
+        /// (`features/implemented/jamnare_bildrutor.md`). So it carries its beginning as a number, and
         /// nearly every id is no longer than that.
         #[derive(Clone)]
         pub struct $name {

@@ -1,7 +1,7 @@
 # Tally Bridge och Tallage
 
 Formen till bron, tullens torn, magasinets lofter, vågen med sin bod, varorna och oket. Specen är
-`features/vertikalitet/M7A_tallage_tally_cut.md`.
+`features/implemented/vertikalitet/M7A_tallage_tally_cut.md`.
 
 | Fil | Vad |
 |---|---|

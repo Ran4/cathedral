@@ -55,7 +55,7 @@ Personer som passerar per timme, klockan 9 till 12, i Python med riktiga gångti
 
 * Bygge, prov och tre dygn i båda städerna, med köpen och alibigåtan jämförda mot bygget före.
 * **I 52 (1064):** buden från Grey Press går ända ner till Wickmarket, för stora trappan var den tommaste vägen av alla. Räknat blir det 12 passager mitt i trappan
-  mellan 08:24 och 11:30. De extra får 43 platser (45 i den platta staden) i grupper om två och tre vid trappan och längs Fabric Way (`features/gangvagarna_bakas_om.md`, den andra bakningen).
+  mellan 08:24 och 11:30. De extra får 43 platser (45 i den platta staden) i grupper om två och tre vid trappan och längs Fabric Way (`features/implemented/gangvagarna_bakas_om.md`, den andra bakningen).
 * **I 53: korta ärenden för 80 av de extra** (`round/residents/visits.rs`), 08:00–11:30 och 12:30–15:30, inte på Bellday och inte i regn. De går till en ledig plats vid en dörr på andra
   sidan en tom gata, står där 20–60 sekunder och går hem. Högst 36 är ute samtidigt. Platsen är en av de bakade, så ingen kan stå i någon. Gatorna är de som var tomma på bilds promenad genom
   52 (1117).

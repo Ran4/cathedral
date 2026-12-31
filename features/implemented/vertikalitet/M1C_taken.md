@@ -1,4 +1,4 @@
-Status: Spelkoden är skriven till bygge 51 på `vertical/t10-taken` (bellstand), efter ja från orkestratorn och bild 2026-12-29. Inte byggd än · del 2 av [M1A](M1A_husformer.md)
+Status: 2026-12-31 · **Klar i develop sedan 51,** del 2 av [M1A](M1A_husformer.md). Sedda i spelet och mätta: 0,0 ms vid TK05 och 0,2 vid TK07, och gränsen är 0,3.
 
 # M1C · Taken
 

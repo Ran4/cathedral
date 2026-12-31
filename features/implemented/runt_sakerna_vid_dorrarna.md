@@ -1,4 +1,4 @@
-Status: 2026-12-30 · skrivet till bygge 54. Provbakat på spelets egen lista och kört tre gånger: först var 13 prov röda, sedan 5, sedan inget (1231). Den riktiga bakningen görs 2026-12-30 efter 22:00.
+Status: 2026-12-31 · **Klar i develop** sedan 54, bakad i båda städerna 2026-12-30. Till 55 och 56 är gångvägarna bakade igen med samma regler.
 
 # Folk går runt sakerna vid dörrarna
 

@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Klar och i develop sedan bygge 36, med rättelser i 37. De två sista småfelen, strecken i taket och grindens kedja, är rättade på `vertical/t10-gaunt` till bygge 39 och ännu inte sedda i spelet. Farten är inte mätt. Den äldre lösningen på `vertical/m3a-gaunt` är överspelad.
+Status: 2026-12-31 · **Klar i develop** sedan bygge 36. Grindens kedja är rättad i 39 och strecken i taket i 52. Den äldre lösningen på `vertical/m3a-gaunt` är överspelad.
 
 # M3A · Gå genom salthusets mörka mitt
 

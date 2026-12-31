@@ -1,6 +1,6 @@
 """What is on the Tallage: the great balance and its house, the goods that wait for it, and the yoke of two oxen.
 
-All of it stands where no street goes (`features/vertikalitet/M7A_tallage_tally_cut.md`). What moves
+All of it stands where no street goes (`features/implemented/vertikalitet/M7A_tallage_tally_cut.md`). What moves
 of the balance is made by itself, round its pivot, and src/city/tally.rs hangs it up.
 """
 from math import cos, pi, sin

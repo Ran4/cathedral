@@ -307,6 +307,58 @@ pub(crate) fn within(at: Vec3) -> bool {
     at.y < 4.8 && [ROOM, PASSAGE].iter().any(|part| part.contains(plan))
 }
 
+/// Where somebody here hears the company in the room from, at the height of the heads of those who
+/// sit: out of doors from the nearest hole in the walls, and within from the middle of the room. The
+/// sound glides from the one to the other. The height of the listener is over the floors.
+pub(crate) fn heard_from(at: Vec3) -> Vec3 {
+    const HEADS: f32 = 1.35;
+    /// So far within a door it comes from the middle of the room alone.
+    const DEEP: f32 = 3.0;
+    let plan = own(at.xz());
+    let of = |hole: &Hole, along: f32| match hole.edge {
+        0 => vec2(along, 0.0),
+        1 => vec2(SIZE.x, along),
+        _ => vec2(SIZE.x - along, SIZE.y),
+    };
+    let middle = |hole: &Hole| of(hole, (hole.along[0] + hole.along[1]) * 0.5);
+    let open = || HOLES.iter().filter(|hole| !hole.has_glass());
+    let far = |hole: &Hole| middle(hole).distance(plan);
+    let near = open().map(far).fold(f32::MAX, f32::min);
+    // Halfway between two of them it comes from both, and a metre and a half on from one alone.
+    let (mut from, mut all) = (Vec2::ZERO, 0.0);
+    for hole in open() {
+        let share = (-3.0 * (far(hole) - near)).exp();
+        from += middle(hole) * share;
+        all += share;
+    }
+    let hole = from / all;
+    let room = ROOM.center();
+    let low = at.y < 4.8;
+    let from = if low && ROOM.contains(plan) {
+        let [face, back] = [0, 1].map(|end| move |hole: &Hole| of(hole, hole.along[end]));
+        let gap = |hole: &Hole| {
+            let sill = plan.clamp(face(hole).min(back(hole)), face(hole).max(back(hole)));
+            sill.distance(plan) - WALL
+        };
+        let deep = open().map(gap).fold(DEEP, f32::min);
+        hole.lerp(room, (deep / DEEP).max(0.0))
+    } else if low
+        && plan.y > 0.0
+        && plan.y < ROOM.min.y
+        && (plan.x - middle(&HOLES[0]).x).abs() < 1.0
+    {
+        // Ahead in the passage, and at its end round the corner.
+        let door = middle(&HOLES[0]);
+        let way = plan.y / ROOM.min.y;
+        vec2(door.x.lerp(room.x, way.powi(3)), way * room.y)
+    } else {
+        hole
+    };
+    (CORNER + ALONG * from.x + INTO * from.y)
+        .extend(HEADS)
+        .xzy()
+}
+
 /// For measuring only: with `CATHEDRAL_SKY_WITHIN=1` those in the room keep all the light of the sky,
 /// as before, and it has no lamps for them.
 pub(crate) fn sky_goes_within() -> bool {

@@ -1,7 +1,4 @@
-Status: 2026-12-30 · I develop sedan 39. Vecket i gatstenen, trappans fogar och skarven vid Saint Maren är rättade i 51 och 52. Sett i spelet i båda städerna.
-Terrassernas sten, den ljusare marken i skugga, stenarna som griper in i varandra vid gatans kant och de
-starkare färgerna på vart femte hus finns i develop sedan 42 och är sedda i spelet.
-Farten mäts natten till 2026-12-25.
+Status: 2026-12-31 · **Klar i develop.** Stenen, den ljusare marken i skugga, kanterna och färgerna på vart femte hus (39 och 42), och vecket i gatstenen, trappans fogar och skarven vid Saint Maren (51 och 52). Sett i spelet i båda städerna och mätt, se [farten_tillbaka.md](../../farten_tillbaka.md).
 
 # M12 · Gator och puts
 

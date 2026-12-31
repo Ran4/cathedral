@@ -65,7 +65,7 @@ spridningen, men gränserna döms först när en mätning gjorts utan den.
    ritaren i stället för att kopieras (`CATHEDRAL_KEEP_PICTURES=1` ger det gamla). `[start]` har tre nya tider: `handed over`, när
    ritaren tar över, `pictures up` och `meshes up`, när bilderna och näten är skickade, var för sig. En rad
    `[opening] to the graphics card in one frame` säger hur många MB det var av varje.
-6. Simuleringens toppar över 12 ms står i [jamnare_bildrutor.md](jamnare_bildrutor.md).
+6. Simuleringens toppar över 12 ms står i [jamnare_bildrutor.md](implemented/jamnare_bildrutor.md).
 
 **Tills orsaken är känd: inga nya materialsorter.** En ny plats använder dem som finns.
 

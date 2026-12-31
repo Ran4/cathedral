@@ -10,6 +10,10 @@ const COUGH: SoundscapeSound = SoundscapeSound::WorkshopCough;
 const NEAR: Vec3 = Vec3::new(-238.93, 0.91, -355.12);
 const LANE: Vec3 = Vec3::new(-258.70833, 0.91, -353.29166); // street node 5297
 const POT: Vec3 = Vec3::new(-231.875, 0.91, -324.875);
+/// Out of earshot of every door and bay of the house.
+const AWAY: Vec3 = Vec3::new(-290.0, 0.91, -353.29);
+/// The middle of the room.
+const ROOM: Vec3 = Vec3::new(-232.53, 0.91, -330.1);
 
 fn clock(hour: f64) -> WorldClockState {
     let time = cathedral_sim::WorldClock::new(86400.0, Office::Dayspring, 2, 0.05)
@@ -174,7 +178,7 @@ fn bed(app: &mut App) -> Option<Entity> {
 
 #[test]
 fn turning_round_leaving_earshot_and_reentering_cannot_hold_the_room_down() {
-    let (mut app, p) = scene(POT);
+    let (mut app, p) = scene(AWAY);
     tick(&mut app, 0.1);
     assert_eq!(bed(&mut app), None);
     move_to(&mut app, p, LANE);
@@ -200,7 +204,7 @@ fn turning_round_leaving_earshot_and_reentering_cannot_hold_the_room_down() {
     move_to(&mut app, p, NEAR);
     assert_eq!(tick(&mut app, 0.2), Some(start));
     assert_eq!(bed(&mut app), Some(a));
-    move_to(&mut app, p, POT);
+    move_to(&mut app, p, AWAY);
     tick(&mut app, 0.8);
     assert_eq!(bed(&mut app), None);
     tick(&mut app, 5.0);
@@ -220,6 +224,36 @@ fn turning_round_leaving_earshot_and_reentering_cannot_hold_the_room_down() {
     app.insert_resource(clock(29.5));
     tick(&mut app, 1.0);
     assert_eq!(bed(&mut app), None);
+}
+
+/// The murmur is heard in the room itself, at the bays and at the door to the Cut, and each time from
+/// there. It is the same recording that goes on, so that nothing starts again on the way in.
+#[test]
+fn the_room_hears_itself_and_so_do_the_lane_and_the_cut() {
+    let (mut app, p) = scene(LANE);
+    tick(&mut app, 0.1);
+    let playing = bed(&mut app).unwrap();
+    for (at, from) in [
+        (ROOM, ROOM),
+        (POT, Vec3::new(-232.18, 0.91, -325.01)),
+        (
+            Vec3::new(-224.0, 0.91, -331.4),
+            Vec3::new(-226.82, 0.91, -331.25),
+        ),
+    ] {
+        move_to(&mut app, p, at);
+        tick(&mut app, 3.0);
+        assert_eq!(bed(&mut app), Some(playing));
+        let w = app.world();
+        let source = w.get::<Transform>(playing).unwrap().translation;
+        assert!(source.xz().distance(from.xz()) < 0.1, "{source} at {at}");
+        assert!((source.y - 1.35).abs() < 0.001);
+        let gain = w
+            .get::<PlayingSoundscapeLoop>(playing)
+            .unwrap()
+            .current_gain;
+        assert!((gain / (MURMUR.descriptor().gain * 0.84) - 1.0).abs() < 0.01);
+    }
 }
 
 #[derive(Default)]
@@ -279,7 +313,7 @@ fn record(at: Vec3, enter: bool, speech: bool, count: usize) -> Vec<Level> {
                 continue;
             };
             starts.push((part, block));
-            assert_eq!(origin.translation, source());
+            assert!(origin.translation.distance(source()) < 0.001);
             assert!(settings.spatial && !settings.muted && !settings.paused);
             assert_eq!(settings.speed, 1.0);
             let scale = settings.spatial_scale.unwrap().0;

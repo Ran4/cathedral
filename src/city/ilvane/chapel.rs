@@ -505,12 +505,36 @@ fn flank(b: &mut Works, w: &Wall, piers: &[f32]) {
     );
 }
 
+/// How far the ridges of the nave and of the aisles have sunk at their middle.
+const SAG: [f32; 2] = [0.34, 0.16];
+/// How far the slates go in from the west front, and from the east.
+const VERGE: f32 = 0.8;
+
+/// How high the slates are over a place, along the west front and out of it.
+pub(super) fn over([u, out]: [f32; 2]) -> Option<f32> {
+    let along = (-out - VERGE) / (LONG - 2. * VERGE);
+    let half = WIDE / 2.;
+    let nave = half - AISLE;
+    let side = (u - half).abs();
+    let (sag, foot, head) = if side <= nave + 0.4 {
+        let steep = (RIDGE - EAVES) / nave;
+        (SAG[0], [nave + 0.4, EAVES - 0.4 * steep], [0., RIDGE])
+    } else {
+        let lean = (LEAN - LOW_EAVES) / AISLE;
+        let foot = [half + 0.12, LOW_EAVES + 0.16 - 0.12 * lean];
+        (SAG[1], foot, [nave, LEAN])
+    };
+    let up = (foot[0] - side) / (foot[0] - head[0]);
+    let on = (0. ..=1.).contains(&along) && up >= 0.;
+    on.then(|| Slope::height([foot[1], head[1]], sag, along, up))
+}
+
 /// The nave and the aisles under slates that have slipped, sunk and been mended with
 /// whatever was at hand.
 fn roofs(b: &mut Works, west: &Wall) {
     let half = WIDE / 2.;
-    let back = -LONG + 0.8;
-    let front = -0.8;
+    let back = -LONG + VERGE;
+    let front = -VERGE;
     for side in [-1., 1.] {
         let at = |s: f32, y: f32, d: f32| west.at(half + side * s, y, d);
         let nave = half - AISLE;
@@ -519,7 +543,7 @@ fn roofs(b: &mut Works, west: &Wall) {
         let high = Slope {
             eaves: ends.map(|d| at(nave + 0.4, EAVES - 0.4 * steep, d)),
             ridge: ends.map(|d| at(0., RIDGE, d)),
-            sag: 0.34,
+            sag: SAG[0],
             seed: 3,
         };
         b.slate.brush(SLATES);
@@ -529,7 +553,7 @@ fn roofs(b: &mut Works, west: &Wall) {
         let low = Slope {
             eaves: ends.map(|d| at(half + 0.12, LOW_EAVES + 0.16 - 0.12 * lean, d)),
             ridge: ends.map(|d| at(nave, LEAN, d)),
-            sag: 0.16,
+            sag: SAG[1],
             seed: 8,
         };
         b.slate.brush([1.02, 0.97, 0.86]);

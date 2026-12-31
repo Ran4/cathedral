@@ -36,7 +36,7 @@ pub(crate) mod green;
 pub(crate) mod home_doors;
 mod hung_lanterns;
 pub(crate) mod hungry_ox;
-mod ilvane;
+pub(crate) mod ilvane;
 mod laundry;
 mod maren;
 mod market_stalls;

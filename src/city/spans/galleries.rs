@@ -4,9 +4,11 @@
 
 use super::{Ground, Lift};
 use crate::city::{
-    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, fronts, maren,
+    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, fronts,
+    gator::Look,
+    maren,
     plan::{self, Building, CityPlan},
-    point_in_polygon, sluice, spawn_mesh_named, spawn_rotated_box_named, stable_hash,
+    point_in_polygon, sluice, spawn_batch, spawn_mesh_named, spawn_rotated_box_named, stable_hash,
 };
 use crate::controller::CollisionWorld;
 use bevy::prelude::*;
@@ -379,12 +381,10 @@ impl Junction<'_> {
 /// middle, Y up from the world's zero and Z against `street_dir`.
 fn climbing(piece: &Piece) -> MeshData {
     // The metres that one picture covers along the gallery and across it. The
-    // half-timber keeps the squares it has on a level gallery, and the planks
-    // of the floor, which run up their picture, are laid along it.
+    // planks of the floor, which run up their picture, are laid along it.
     let (scale, planks) = match piece.part {
         Part::Floor | Part::Step => (Vec2::splat(2.5), true),
-        Part::Parapet => (Vec2::new(2.8, 1.85), false),
-        Part::Roof | Part::Ridge => (Vec2::splat(3.5), false),
+        Part::Parapet | Part::Roof | Part::Ridge => (Vec2::splat(3.5), false),
     };
     let [near, far] = piece.along;
     let [low, high] = piece.y;
@@ -463,6 +463,118 @@ fn climbing(piece: &Piece) -> MeshData {
     mesh
 }
 
+/// The walls of the galleries in one mesh of plaster and one of oak. Each has the colours of the
+/// house at its near end.
+#[derive(Default)]
+pub(super) struct Walls {
+    pub plaster: MeshData,
+    pub oak: MeshData,
+}
+
+impl Walls {
+    /// How far the plaster lies behind the faces of its timbers.
+    const BEHIND: f32 = 0.045;
+    /// The metres that one picture covers.
+    const PICTURE: f32 = 3.5;
+
+    /// A wall as it is framed: a sill, a rail and a plate from house to house, posts between them that
+    /// go on up to the hood and carry it, and a brace here and there. One sees all of it from either
+    /// side.
+    pub fn frame(&mut self, gallery: &GallerySpan, wall: &Piece, look: &Look) {
+        let [from, to] = wall.along;
+        let [foot, head] = wall.y;
+        // A place in the wall: along the gallery, how high where that starts, and how far to the street.
+        let at = |along: f32, y: f32, out: f32| {
+            let plan =
+                gallery.shifted + gallery.across * along + gallery.street_dir * (wall.out + out);
+            let climb = wall.climb * (along - from) / (to - from);
+            Vec3::new(plan.x, y + climb, plan.y)
+        };
+        let half = wall.depth * 0.5;
+        let street = Vec3::new(gallery.street_dir.x, 0.0, gallery.street_dir.y);
+
+        self.plaster.set_brush(look.wash);
+        // No two galleries show the same stain.
+        let stain = Vec2::new(gallery.hash as f32 % 7.0, gallery.hash as f32 % 11.0) / 11.0;
+        for side in [-1.0, 1.0] {
+            let out = side * (half - Self::BEHIND);
+            let corners = [[from, foot], [to, foot], [to, head], [from, head]];
+            self.plaster.facing_quad(
+                corners.map(|[along, y]| at(along, y, out)),
+                street * side,
+                corners.map(|[along, y]| {
+                    stain + Vec2::new(along, -at(along, y, out).y) / Self::PICTURE
+                }),
+            );
+        }
+
+        self.oak.set_brush(look.oak);
+        // A timber through the wall between two of its ends, each with its two corners.
+        let mut timber = |[start, end]: [[[f32; 2]; 2]; 2], into: f32| {
+            let origin = at(start[0][0], start[0][1], 0.0);
+            let lengthwise = (at(end[0][0], end[0][1], 0.0) - origin).normalize();
+            // The grain runs along the timber, whichever way that goes.
+            let grain = |place: Vec3, across: Vec3| {
+                let from = place - origin;
+                Vec2::new(from.dot(across), from.dot(lengthwise)) / Self::PICTURE
+            };
+            let deep = half - into;
+            let corners = [start[0], start[1], end[1], end[0]];
+            for side in [-1.0, 1.0] {
+                let face = corners.map(|[along, y]| at(along, y, side * deep));
+                let across = lengthwise.cross(street);
+                self.oak
+                    .facing_quad(face, street * side, face.map(|at| grain(at, across)));
+            }
+            let middle = corners.map(|[along, y]| at(along, y, 0.0));
+            let middle = middle.into_iter().sum::<Vec3>() / 4.0;
+            for k in 0..2 {
+                let [a, b] =
+                    [start[k], end[k]].map(|[along, y]| [-deep, deep].map(|out| at(along, y, out)));
+                let face = (b[0] - a[0]).cross(a[1] - a[0]).normalize();
+                let away = face * (a[0] - middle).dot(face).signum();
+                let edge = [a[0], a[1], b[1], b[0]];
+                self.oak
+                    .facing_quad(edge, away, edge.map(|at| grain(at, street)));
+            }
+        };
+        let rail = foot + (head - foot) * 0.46;
+        for [low, high, into] in [
+            [foot, foot + 0.24, 0.0],
+            [rail, rail + 0.13, 0.012],
+            [head - 0.18, head, 0.0],
+        ] {
+            timber([from, to].map(|along| [[along, low], [along, high]]), into);
+        }
+        // The posts carry the hood, whose underside is so far over the wall.
+        let hood = head + ROOF_Y - ROOF_THICK * 0.5 - PARAPET[1];
+        let panels = ((to - from) / 1.15).round().max(3.0) as usize;
+        let post = |k: usize| from + (to - from) * k as f32 / panels as f32;
+        for k in 0..=panels {
+            let sides = [post(k) - 0.075, post(k) + 0.075];
+            timber([foot, hood].map(|y| sides.map(|along| [along, y])), 0.006);
+        }
+        for k in (0..panels).filter(|k| (gallery.hash >> k) % 3 == 0) {
+            // From the foot of the one post up to the rail at the other.
+            let (mut low, mut high) = (post(k) + 0.075, post(k + 1) - 0.075);
+            if (gallery.hash >> (k + 5)) & 1 == 0 {
+                std::mem::swap(&mut low, &mut high);
+            }
+            let wide = 0.14 * (high - low).signum();
+            timber(
+                [
+                    [[low, foot + 0.24], [low + wide, foot + 0.24]],
+                    [[high - wide, rail], [high, rail]],
+                ],
+                0.02,
+            );
+        }
+        for mesh in [&mut self.plaster, &mut self.oak] {
+            mesh.reset_brush();
+        }
+    }
+}
+
 /// Timber galleries spanning the narrower streets at first-floor height — the
 /// bridges full of onlookers in `the_bellstand_001.png`.
 #[allow(clippy::too_many_arguments)]
@@ -477,7 +589,10 @@ pub(in crate::city) fn build_street_galleries(
     lift: Lift,
 ) {
     let galleries = standing(plan, ground, lift);
+    let mut walls = Walls::default();
     for gallery in &galleries {
+        let near = plan.buildings.iter().find(|b| b.id == gallery.homes[1]);
+        let look = Look::of(near.expect("a house at each end"));
         let yaw = (-gallery.across.y).atan2(gallery.across.x);
         let mut pieces = gallery.deck(lift).pieces();
         // Between two fronts the walls are made with those, of the same size.
@@ -491,7 +606,10 @@ pub(in crate::city) fn build_street_galleries(
                     format!("Street gallery over {}", gallery.road),
                 ),
                 Part::Step => (&materials.timber, "Street gallery step".into()),
-                Part::Parapet => (&materials.half_timber, "Street gallery parapet".into()),
+                Part::Parapet => {
+                    walls.frame(gallery, &piece, &look);
+                    continue;
+                }
                 Part::Roof => (&materials.slate, "Street gallery roof".into()),
                 Part::Ridge => (&materials.slate, "Street gallery roof ridge".into()),
             };
@@ -517,5 +635,20 @@ pub(in crate::city) fn build_street_galleries(
             }
         }
     }
+    let Walls { plaster, oak } = walls;
+    spawn_batch(
+        commands,
+        assets,
+        &materials.plaster,
+        plaster,
+        "Street gallery walls",
+    );
+    spawn_batch(
+        commands,
+        assets,
+        &materials.timber,
+        oak,
+        "Street gallery timbers",
+    );
     info!("spanned {} street galleries", galleries.len());
 }

@@ -795,7 +795,7 @@ impl World {
     /// change nothing but what the `parties` to it carry or have in the making, and what
     /// it announces, for only that is set aside. A copy of the whole world would do for any
     /// deal, but it takes everybody along: two for every loaf sold made a long frame of each
-    /// (`features/jamnare_bildrutor.md`).
+    /// (`features/implemented/jamnare_bildrutor.md`).
     pub(crate) fn all_or_nothing<T, E>(
         &mut self,
         parties: &[&ActorId],
@@ -1607,7 +1607,7 @@ impl World {
 
     /// The same for what `parties` carry and offer, after something that can have changed
     /// nothing else. The whole city takes ten milliseconds, and somebody buys a loaf every
-    /// few seconds all day long (`features/jamnare_bildrutor.md`). The unit tests look at
+    /// few seconds all day long (`features/implemented/jamnare_bildrutor.md`). The unit tests look at
     /// all of it here too.
     pub(crate) fn assert_carried(&self, parties: &[&ActorId]) {
         if let Err(message) = self.check_carried(parties) {

@@ -451,7 +451,7 @@ CHAIN = Street(
     first=(0.95, 1.2), last=(1.1, 1.4), step=(0.36, 0.54), most=2.1, brow_most=2.4,
     rise=lambda h: (1.1 if h.levels == 2 else 0.55, 1.7),
     dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.3, stretch=120.0, far=100.0, boarded=0.10, washed=True,
-    high={"omb_f0030"},
+    high={"omb_f0030"}, nearer=True,
     bays={"omb_f0029"},
     arms={"omb_f0030": (0.0, "bale"), "omb_f0029": (0.25, "basket"), "omb_i0326": (-0.24, "cask")},
     signs={"omb_f0029": [(-0.3, -1.0, (1, 3))], "omb_f0028": [(0.3, 0.9, (0, 1))]},

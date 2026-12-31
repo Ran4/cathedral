@@ -1,4 +1,4 @@
-Status: 2026-12-30 · **I develop sedan 51:** fronter runt Gradine och varierade tak, sedda i spelet i båda städerna. Taken kostar lite för mycket på två platser, se farten_tillbaka.md.
+Status: 2026-12-31 · **Klar i develop sedan 51:** fronter runt Gradine och varierade tak, sedda i spelet i båda städerna. Taken kostar 0,0 ms vid TK05 och 0,2 vid TK07, och gränsen är 0,3 (mätt om 2026-12-31).
 
 # M1A · Hus som bildar olika gaturum
 
