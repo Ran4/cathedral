@@ -54,19 +54,57 @@ def say(*words):
 # ---- Är datorn ledig? ----------------------------------------------------------------------------------------------------
 
 def rest_ms():
-    """X egen räknare, i en egen process: dör skärmen får inte jobbet dö med den."""
-    class Info(ctypes.Structure):
-        _fields_ = [("window", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int),
-                    ("since", ctypes.c_ulong), ("idle", ctypes.c_ulong), ("mask", ctypes.c_ulong)]
-    x, saver = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXss.so.1")
+    """Skärmens egna räknare, en per enhet, i en egen process: dör skärmen får inte jobbet dö med den.
+
+    En tangent som ligger nedtryckt under något upprepas av skärmen omkring 70 gånger i sekunden och nollställer räknaren för evigt
+    (2026-12-31). Ett tangentbord som bara upprepar räknas därför inte: ingen skriver så att det aldrig går 60 ms. Släpps tangenten,
+    eller trycks en annan, syns det. Vilken tangent det är läses aldrig. Muspekarens läge är en kontroll till.
+    """
+    class Value(ctypes.Structure):
+        _fields_ = [("high", ctypes.c_int), ("low", ctypes.c_uint)]
+
+    class Counter(ctypes.Structure):
+        _fields_ = [("name", ctypes.c_char_p), ("id", ctypes.c_ulong), ("step", Value)]
+    x, sync = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXext.so.6")
     x.XOpenDisplay.restype, x.XDefaultRootWindow.restype = ctypes.c_void_p, ctypes.c_ulong
     x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
-    saver.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(Info)]
-    screen = x.XOpenDisplay(None)
-    info = Info()
-    if not screen or not saver.XScreenSaverQueryInfo(screen, x.XDefaultRootWindow(screen), ctypes.byref(info)):
+    x.XQueryPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.c_void_p] * 7
+    sync.XSyncInitialize.argtypes = [ctypes.c_void_p] * 3
+    sync.XSyncListSystemCounters.argtypes, sync.XSyncListSystemCounters.restype = [ctypes.c_void_p] * 2, ctypes.POINTER(Counter)
+    sync.XSyncQueryCounter.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
+    screen, many, spare = x.XOpenDisplay(None), ctypes.c_int(), ctypes.c_int()
+    if not screen or not sync.XSyncInitialize(screen, ctypes.byref(many), ctypes.byref(spare)):
         raise SystemExit("skärmen svarar inte")
-    return info.idle
+    found = sync.XSyncListSystemCounters(screen, ctypes.byref(many))
+    # 2 och 3 är summan av de andra. Utan räknare per enhet gäller den gemensamma.
+    ids = {found[i].name.decode(): found[i].id for i in range(many.value) if b"IDLETIME" in found[i].name}
+    each = {name: own for name, own in ids.items() if name.startswith("DEVICE") and name.split()[-1] not in ("2", "3")}
+
+    def still(own):
+        value = Value()
+        if not sync.XSyncQueryCounter(screen, own, ctypes.byref(value)):
+            raise SystemExit("skärmens räknare svarar inte")
+        return (value.high << 32) + value.low
+
+    def repeats(own):
+        for _ in range(8):
+            if still(own) >= 60:
+                return False
+            time.sleep(0.07)
+        return True
+    if not ids:
+        raise SystemExit("skärmen har ingen räknare")
+    rest = [still(own) for own in (each or ids).values() if not (each and repeats(own))]
+    where, spares = [ctypes.c_int() for _ in range(2)], [ctypes.c_ulong() for _ in range(5)]
+    x.XQueryPointer(screen, x.XDefaultRootWindow(screen), *map(ctypes.byref, (spares[0], spares[1], where[0], where[1], spares[2], spares[3], spares[4])))
+    place, note = f"{where[0].value} {where[1].value}", NIGHT / "muspekaren"
+    NIGHT.mkdir(parents=True, exist_ok=True)
+    new = not note.exists()
+    if new or note.read_text() != place:
+        note.write_text(place)
+    if new:
+        os.utime(note, (0, 0))  # det går inte att veta när den flyttades förut
+    return min([*rest, round((time.time() - note.stat().st_mtime) * 1000)])
 
 
 class Person:
