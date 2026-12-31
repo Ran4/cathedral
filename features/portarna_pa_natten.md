@@ -111,7 +111,8 @@ ingen ut före Dayspring. Raden kostar inget mellan 7 och 21.
 
 ## Det som inte ändras
 
-Gångnäten, sparningarnas format, personerna, husens höjd, River Gates och Stone Gates blad och tider. 55 har 3 924 meshar, och med gallren blir det sju till.
+Gångnäten, sparningarnas format, personerna, husens höjd, River Gates och Stone Gates blad och tider. 55 har 3 924 meshar, och med gallren blir det 3 931.
+Trianglarna i vyn från Wickmarket går från 3 228 386 till 3 228 482, av högst 3 230 000.
 
 ## Prov
 
@@ -124,7 +125,13 @@ Gångnäten, sparningarnas format, personerna, husens höjd, River Gates och Sto
 * Raderna i prompten.
 * En slump av kroppar som hoppar in och ut under gallret i tjugo minuter: det är aldrig mer än en halv minut mellan uppe och nere.
 
-Kvar till datorn, en natt: bilder av båda portarna öppna, stängda och halvvägs, i båda städerna, och en gång genom med spelaren.
+Kvar till datorn, en natt: bilder av båda portarna öppna, stängda och halvvägs, i båda städerna, och en gång genom med spelaren. Granskaren sa ja till
+formerna 2026-12-31 och vill se det här i spelet:
+
+* Syns gallret mot natthimlen, från gatan och utifrån?
+* Flimrar de dubbla stängerna i Harne Gates spets på dagen när man går?
+* Bytet till den enkla formen på 120 meter, med gallret nere och uppe.
+* Går stadens fönsterkarm vid gluggen i Harne Gate fri när gallret rör sig?
 
 ## Fel i dag som hittades på vägen
 
