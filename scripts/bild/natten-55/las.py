@@ -122,9 +122,10 @@ def timing(night):
             out.append(f"| `{file}` | {camera} | {told(night.differ('55', whose[file], at), LIMIT)} |")
     out.append(f"\nInte mätta var för sig: {', '.join(sorted(set(whose) - set(seen)))}. Små sträckor mellan platserna. De stängs av i samma grupper.")
     out += [f"\n## Ärendena, ms per bildruta klockan 13:30 (gränsen är {LIMIT_ERRANDS:.1f})\n".replace("0.3", "0,3"), "| Kamera | Med minus utan | ± | Varven | Mot gränsen |", "|---|---:|---:|---|---|"]
+    # Bara mot en körning med samma manus: se `rader.py`.
     for camera, at, _ in cameras():
         if camera in ("kv2-V-05", "cut-syd", "cut-mitt"):
-            out.append(f"| {camera} | {told(night.differ('55', 'utan-arenden', at), LIMIT_ERRANDS)} |")
+            out.append(f"| {camera} | {told(night.differ('med-arenden', 'utan-arenden', at), LIMIT_ERRANDS)} |")
     out += ["\n## Hela bildrutan, 55 mot 54\n", "| Kamera | 54, ms | 55, ms | Skillnad | ± | Varven | | Grafikkortet |", "|---|---:|---:|---:|---:|---|---|---:|"]
     every = []
     for camera, at, _ in cameras():

@@ -1,7 +1,7 @@
 # Granskning av formerna i bygge 55
 
 Status 2026-12-30, 19:10. **Allt är godkänt till formen, nära och på håll:** alla platser, alla tio sträckor emellan och alla tolv fronter. Rättelserna i tabellerna är
-gjorda och packade: norr och öster i `b8066883`, söder och väster i `0b48a31d`, fronterna i `946072a1`. Allt är hopslaget i `0dc20ab1` på `claude/project-thread-lpwqsx`, och nattens bilder tas på den eller en senare. **Sista ordet sägs i spelet**, för inget här är sett där.
+gjorda och packade: norr och öster i `b8066883`, söder och väster i `0b48a31d`, fronterna i `946072a1`. Allt är hopslaget i `0dc20ab1` på `claude/project-thread-lpwqsx`, och nattens bilder tas på den eller en senare. **Sista ordet sägs i spelet**: se nästa avsnitt. Resten av dokumentet är skrivet innan något var sett där.
 
 **Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Hela norr och öster och flera av sträckorna
 också i den platta staden, med samma dom; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg. De slutliga formerna i norr och öster och
@@ -12,6 +12,53 @@ fronternas har jag ritat om nära och på håll med nattens kameror i `fort.py`;
 
 Orden: **ja till formen** = får packas slutligt efter det som står under Ändra. **Ja, preliminärt** = formen håller, visa den igen efter
 rättelserna. **Nej** = ändra det som står och visa igen.
+
+## Sett i spelet
+
+Status 2026-12-31, eftermiddag. **De första 135 bilderna: inget i dem hindrar att 55 går in i develop.** De visar den klättrande staden på dagen: alla platser vid murens
+fot och fronterna mitt emot (83 bilder, utan extra folk) och ringen runt staden (52 bilder, 1 000 extra invånare). Bygget är `3b9ddc79`, bilderna ligger på `claude/natten-55-bilder`
+i `scripts/bild/natten-55/ut/bilder/`.
+
+**Inte sett än**, tas natten till 2027-01-01: kväll, natt, regn, hela den platta staden, den enkla formen på håll, diset, folket i The Cut, taken på nära håll och de tre bilderna av gatan runt tornen i väster.
+
+Jag har letat efter hål, svävande delar, tak som går in i fronter, sten som går in i torn och ytor utan bild, och inte hittat något. De tolv fronternas nya tak sitter rätt i alla bilder där de
+syns, och grannarnas tegelfärg tar inte över. Där gatan runt tornen syns (`kv-V-02`, `kv-V-10`, `kv2-V-04`, `-06`, `-08`) följer den svängen.
+
+| Bäst i spelet | Bilder |
+|---|---|
+| Det gamla Stone House och kärran bakom gallret | `SM01`, `SM02` |
+| Säckarna över gatan | `SM05`, `SM06` |
+| Klockformarna med det spegelvända mottot | `mf-moulds-*`, `kv-O-03` |
+| Sadlarna med tavlan, båten, barkkvarnen | `SM15`, `SM16`, `SM13`, `SM14`, `SM09` |
+| Blått lin och spaljéer, murarna, slussluckorna, ugnen | `SM07`, `mf-masons-*`, `mf-river_gates-*`, `mf-kiln-*` |
+| Fronterna: barkdammet, de främmande luckorna, murgrönan, lakanen, vedgalleriet | `mitt-bark-bn`, `mitt-moulds-f1`, `mitt-river_gates-t1`, `mitt-river_gates-t3`, `kv-N-08` |
+
+### Små fel, inget av dem stoppar 55
+
+| Plats | Vad som syns | Bild |
+|---|---|---|
+| `wall_rakers` | Svagast på nära håll: aska och dynga är släta kupoler med pålimmade flagor | `mf-rakers-facken` |
+| `wall_bakers` | Knippenas ändar är svarta månghörningar, och från sidan ser riset ut som brädor | `mf-bakers-riset`, `emellan-byre` |
+| `wall_muster` | Pålarna i grönt, rött och blått är fortfarande för mättade och liknar plast | `mf-muster-planen` |
+| Markiserna på fronterna | Mörka rektanglar med skarp kant, som luckor i duken. **Orsaken är inte hittad.** På `across_sacks` är duken hel åt båda hållen, bilden på duken har inga sådana lappar, och husets egen skugga ger dem inte (räknat med ungefärlig sol). Duken byggs som i 54, så felet är troligen äldre än 55. Finns de kvar i regnet är de inte skugga: titta på `mitt-kiln-k2` i natt | `mitt-bark-bn`, `mitt-sacks-sn4`, `kv-N-03`, `kv-N-08` |
+| `wall_river` | Kopparpannan har synliga kanter när man står intill | `SM02` |
+| `wall_masons` | En liten svart trekant nere till vänster vid lagningen i muren | `mf-masons-brackan` |
+| Stödmurarna, troligen från före 55 | Strävpelarnas ljusa hattar ser ut som lösa skivor i solen | `kv-S-12`, `kv-S-07`, `kv-S-09` |
+
+### Kamerorna
+
+- `mf-low_leases-nasslorna`: en främling stod för linsen, så nässlorna är **inte dömda**. Två nya kameror tas i natt i `tak-och-mark-klattrande`: `…-nasslorna-igen` och `…-nasslorna-nara`.
+- `kv-S-06` fylls av portbladet, som i 53, och `kv2-V-04` har en stolpe i högra kanten. De får stå.
+
+### Farten, två varv av fyra
+
+- **Hela bildrutan, 55 mot 54:** +0,06 ms i mitten, +0,23 som mest (`mf-bakers-kvO06`, +0,30 och +0,17). Inget fönster ströks.
+- **Varje plats för sig:** alla under gränsen 0,2 ms. Närmast är `wall_slips` med +0,13 (varven +0,06 och +0,20).
+- **Meshar:** högst 0,02 ms per 100 mot bygget utan fronter och utan de andra platserna. Räknat, inte mätt, blir bildrutan omkring 0,1 ms längre med 5 000 än med 3 924.
+- **Ärendena är inte mätta.** Tabellen säger att spelet går 0,4 till 0,7 ms *snabbare* med dem, och det är fel i mätningen, inte en vinst. Den långa rundan jämfördes med en kort körning som i båda varven
+  väntade 0,6 ms längre på renderaren vid samma kameror, med nästan lika mycket att rita. Varför vet jag inte. Rättat: `med-arenden` och `utan-arenden` har nu samma manus och mäts i varv 3 och 4. Tills dess: 55 med ärenden är 0,05 till 0,13 ms långsammare än 54 vid
+  samma tre kameror, och gränsen för ärendena är 0,3.
+- **Stone Gate, den gamla mätningen av 53:** grafikkortet tar lika lång tid med och utan de nya portarna (omkring 3,5 ms), och två körningar av samma port skiljer lika mycket som 0,34. Talet är alltså inte visat vara portens. Mäts om i natt.
 
 ## Norr och öster
 
