@@ -2132,7 +2132,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        // Three of them have their eaves to the street, and only a roof over the wall.
+        // Four of them have their eaves to the street, and only a roof over the wall.
         let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
         for &[from, to, _, _, far, ..] in out {
             gables += 1;
@@ -2145,7 +2145,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 32);
+    assert_eq!(gables, 36);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each

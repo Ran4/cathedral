@@ -985,25 +985,24 @@ def plates(k, h, clear, r):
         last[round(f, 1)] = c
         way = 1 if turn % 2 else -1
         turn += 1
-        # Under the window and out from it, turned up to the sky and a little along the street.
-        g = s.frame(c, f - 0.02, out + 0.66).on(turn=way * 24, pitch=-52)
+        # Out from the foot of the window and leaning away from it, so that it looks up at the sky and in at the window. The street sees its back.
+        g = s.frame(c, f - 0.16, out + 0.62).on(turn=way * 16, pitch=-128)
         wide, high = 0.40, 0.33
-        if g.at(0, -high, 0)[1] - s.o[1] < clear:
+        if min(g.at(0, v, 0)[1] for v in (-high, high)) - s.o[1] < clear:
             continue
         tin = vec(0.520, 0.545, 0.560) * r.uniform(0.9, 1.05)
         ring = [(-wide, -high), (wide, -high), (wide, high), (-wide, high)]
         k.dark.brush = plain(tin)
         for x0, x1, tone in ((-wide, -0.08, 0.82), (-0.08, 0.12, 1.12), (0.12, wide, 0.70)):
             k.dark.face([g.at(x, v, 0.008) for x, v in ((x0, -high), (x1, -high), (x1, high), (x0, high))], g.z, [(0, 0)] * 4, tones=[tone * 0.8, tone * 0.9, tone * 1.1, tone])
-        # From the street one sees them from below.
-        k.dark.brush = plain(tin * 0.92)
+        k.dark.brush = plain(tin * 0.80)
         k.dark.face([g.at(x, v, -0.008) for x, v in ring], -g.z, [(0, 0)] * 4)
         for a, b in zip(ring, ring[1:] + ring[:1]):
             k.beam(g.at(*a, 0), g.at(*b, 0), 0.035, 0.035, plain(IRON * 1.6), m=k.dark, chip=0, ends=False, spread=0)
         root = s.at(c + way * 0.05, f - 0.30, out - 0.03)
         k.pole(root, g.at(0, -0.02, -0.02), 0.020, plain(IRON * 1.4), k.dark, 4, 1.0, ends=False, spread=0)
         k.pole(s.at(c + way * 0.05, f - 0.62, out - 0.03), root + (g.o - root) * 0.55, 0.015, plain(IRON * 1.4), k.dark, 4, 1.0, ends=False, spread=0)
-        h.shut.append((c, 2 * wide, f - 0.18, 0.30, out + 0.66, tin * 0.34))
+        h.shut.append((c, 2 * wide, f - 0.36, 0.41, out + 0.62, tin * 0.42))
     return turn > 3
 
 

@@ -214,12 +214,12 @@ en front skulle hänga i huvudhöjd.
 
 | Fil | Trianglar nära | På håll, från 90 m |
 |---|---:|---:|
-| `reed_cross` | 8 487 | 446 |
-| `river_east_lane` | 14 784 | 629 |
+| `reed_cross` | 8 487 | 448 |
+| `river_east_lane` | 14 784 | 647 |
 | `eelback` | 6 457 | 354 |
-| `cut_south_mid` | 11 229 | 479 |
+| `cut_south_mid` | 11 229 | 493 |
 | `river_ward_cross` | 18 083 | 1 028 |
-| `cut_south_west` | 31 888 | 1 164 |
+| `cut_south_west` | 31 888 | 1 172 |
 | `west_cut_link` | 20 372 | 1 158 |
 
 **Räknat ur spelets former i molnet:** 4 069 meshar (bygge 56: 3 934). Med de enkla formerna ritas 2 836 532 trianglar från Wickmarket (56: 2 841 348) och
