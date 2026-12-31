@@ -1,6 +1,7 @@
 // The colour attachment is still linear after Bevy's tone mapping. Work in a
 // perceptual space for the paint mixtures, then return to linear before SMAA.
 #import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput
+#import bevy_pbr::mesh_view_types::Fog
 #import bevy_render::view::{View, uv_to_ndc, position_ndc_to_world}
 
 @group(0) @binding(0) var scene: texture_2d<f32>;
@@ -9,6 +10,7 @@
 @group(0) @binding(3) var<uniform> view: View;
 @group(0) @binding(4) var sheet: texture_2d<f32>;
 @group(0) @binding(5) var repeat_sampler: sampler;
+@group(0) @binding(6) var<uniform> fog: Fog;
 
 fn value(c: vec3f) -> f32 {
     return dot(c, vec3f(0.269, 0.588, 0.143));
@@ -27,6 +29,16 @@ struct Surface {
     sky: bool,
     tile: vec2f,
     contour: f32,
+    // How much of the paint is seen through the fog or the rain: 1 in dry air.
+    clear: f32,
+    // The height of the line of sight, for the colour of the air there.
+    height: f32,
+}
+
+// The sight in metres that the game's fog was made from. Dry air has 260 m or
+// more, and nothing changes there. Fog has 48 m, and heavy rain 82 m.
+fn thickness(density: f32) -> f32 {
+    return 1.0 - smoothstep(180.0, 255.0, 1.7308 / max(density, 1e-6));
 }
 
 // Project onto the dominant plane of a wall, roof or paving stone in metres.
@@ -87,12 +99,17 @@ fn surface(frag: FullscreenVertexOutput) -> Surface {
     let ridge = 2.0 * depth - neighbours.xz - neighbours.yw;
     let silhouette = smoothstep(0.005, 0.042, max(ridge.x, ridge.y) / max(depth, 1e-7));
     let fold = smoothstep(0.19, 0.83, crease);
-    let detail = smoothstep(0.17, 0.51, contrast);
+    // Drops of rain have no depth. Their colour alone would be inked black.
+    let thick = thickness(fog.be.x);
+    let detail = smoothstep(0.17, 0.51, contrast) * (1.0 - thick);
+    let through = metres * fog.be.x;
+    let clear = mix(1.0, exp(-through * through), thick);
     let near = 1.0 - smoothstep(6.0, 48.0, metres);
     let line = max(silhouette, max(0.58 * fold, 0.44 * detail) * (0.61 + 0.39 * near));
     let ink = line * mix(0.64, 1.0, near) * (1.0 - 0.60 * smoothstep(60.0, 240.0, metres));
     return Surface(total / weights, centre.a, n, metres, sky, coordinates(world, n, sky),
-                   select(ink, 0.0, sky));
+                   select(ink * clear, 0.0, sky), clear,
+                   (world.y - view.world_position.y) / metres);
 }
 
 // The colour film is more sensitive in shadow, especially in the narrow
@@ -117,6 +134,10 @@ fn sky_light(c: vec3f) -> f32 {
     return smoothstep(0.36, 0.65, value(c));
 }
 
+fn limed_air(c: vec3f, wash: f32) -> vec3f {
+    return c * vec3f(0.96, 0.98, 1.0) + sky_light(c) * (vec3f(0.070, 0.057, 0.055) + 0.053 * wash);
+}
+
 @fragment
 fn limewash(frag: FullscreenVertexOutput) -> @location(0) vec4f {
     let s = surface(frag);
@@ -135,7 +156,9 @@ fn limewash(frag: FullscreenVertexOutput) -> @location(0) vec4f {
     col += light * (vec3f(0.115, 0.098, 0.079) * (wash + brush) + 0.102 * dry);
     col = mix(col, vec3f(0.23, 0.142, 0.156) * light, 0.21 * s.contour);
     if s.sky {
-        col = c * vec3f(0.96, 0.98, 1.0) + sky_light(c) * (vec3f(0.070, 0.057, 0.055) + 0.053 * wash);
+        col = limed_air(c, wash);
+    } else if s.clear < 1.0 {
+        col = mix(limed_air(c, 0.0), col, s.clear);
     }
     return paint(col, s.alpha);
 }
@@ -167,6 +190,18 @@ fn pane_coverage(px: vec2i, s: Surface) -> f32 {
     return mix(smoothstep(1.75, 5.85, same), 1.0, smoothstep(5.5, 10.0, s.metres));
 }
 
+fn glass_air(c: vec3f, height: f32, wet: f32, wash: f32) -> vec3f {
+    let sun = sky_light(c);
+    let y_sky = value(c);
+    let air = vec3f(y_sky) + (c - y_sky) * 1.1 + vec3f(0.018, 0.021, 0.015) * sun;
+    let horizon = 1.0 - smoothstep(0.02, 0.56, height + 0.095 * wet);
+    let tint = mix(vec3f(0.907, 0.978, 1.021), vec3f(1.16, 1.055, 0.935), horizon);
+    let paper = air * mix(vec3f(1.0), tint, 0.90 * sun)
+                + sun * vec3f(0.051, 0.028, -0.011);
+    let brush = (wet * 0.085 + wash * 0.054) * (0.25 + 0.75 * sun);
+    return paper + brush;
+}
+
 @fragment
 fn stained_glass(frag: FullscreenVertexOutput) -> @location(0) vec4f {
     let s = surface(frag);
@@ -186,15 +221,7 @@ fn stained_glass(frag: FullscreenVertexOutput) -> @location(0) vec4f {
         // Invert the stereographic projection to recover the ray's height.
         let dir = s.tile / 2.35;
         let height = saturate((1.0 - dot(dir, dir)) / (1.0 + dot(dir, dir)));
-        let sun = sky_light(c);
-        let y_sky = value(c);
-        let air = vec3f(y_sky) + (c - y_sky) * 1.1 + vec3f(0.018, 0.021, 0.015) * sun;
-        let horizon = 1.0 - smoothstep(0.02, 0.56, height + 0.095 * wet);
-        let tint = mix(vec3f(0.907, 0.978, 1.021), vec3f(1.16, 1.055, 0.935), horizon);
-        let paper = air * mix(vec3f(1.0), tint, 0.90 * sun)
-                    + sun * vec3f(0.051, 0.028, -0.011);
-        let brush = (wet * 0.085 + wash * 0.054) * (0.25 + 0.75 * sun);
-        return paint(paper + brush, s.alpha);
+        return paint(glass_air(c, height, wet, wash), s.alpha);
     }
 
     let coverage = pane_coverage(vec2i(frag.position.xy), s);
@@ -213,6 +240,10 @@ fn stained_glass(frag: FullscreenVertexOutput) -> @location(0) vec4f {
     col += vec3f(1.0, 0.795, 0.39) * 0.37 * glint;
     col += vec3f(0.07, 0.15, 0.24) * abs(glass.g - 0.5) * light * coverage;
     let lead = vec3f(0.045, 0.024, 0.053) + vec3f(0.10, 0.08, 0.12) * glint;
-    let outline = max(saturate(glass.r * 1.17) * coverage, saturate(1.72 * s.contour));
-    return paint(mix(col, lead, 0.98 * outline), s.alpha);
+    let outline = max(saturate(glass.r * 1.17) * coverage * s.clear, saturate(1.72 * s.contour));
+    col = mix(col, lead, 0.98 * outline);
+    if s.clear < 1.0 {
+        col = mix(glass_air(c, saturate(s.height), 0.0, 0.0), col, s.clear);
+    }
+    return paint(col, s.alpha);
 }
