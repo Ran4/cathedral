@@ -81,18 +81,20 @@ fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
     assert!(pairs > 60 && high > 10, "{pairs} pairs, {high} high fronts");
 }
 
-/// A house of four storeys with two windows on each of them to the street and to the yard.
+/// A house of four storeys with two windows on each of them to the street and to the yard. All of
+/// them are in the middle of the house, so that none is that of a front.
 fn tall_glass(house: &Building, storeys: i32) -> MeshData {
     let mut glass = MeshData::default();
-    let [x, z] = house.polygon[0];
+    let corners = house.polygon.iter().map(|&at| Vec2::from_array(at));
+    let [x, z] = (corners.sum::<Vec2>() / house.polygon.len() as f32).to_array();
     for (storey, out, along) in (0..storeys)
         .flat_map(|storey| [1.0, -1.0].map(|out| (storey, out)))
-        .flat_map(|(storey, out)| [0.0, 3.0].map(|along| (storey, out, along)))
+        .flat_map(|(storey, out)| [-1.95, 1.05].map(|along| (storey, out, along)))
     {
         let slot = glass.positions.len() as f32 / 4.0 + 1.0;
         let foot = storey as f32 * BUILDING_FLOOR_HEIGHT + 1.0;
         for [right, up] in [[0.0, 0.0], [0.9, 0.0], [0.9, 1.2], [0.0, 1.2]] {
-            let at = [x + along + right, foot + up, z + 4.0 * out];
+            let at = [x + along + right, foot + up, z + 0.5 * out];
             glass.positions.push(at);
             glass.normals.push([0.0, 0.0, out]);
             glass.uvs_b.push([slot, 0.0]);
@@ -152,9 +154,8 @@ fn the_storeys_over_the_second_have_their_own_hours() {
 #[test]
 fn a_tavern_is_lit_where_nobody_lives() {
     let plan = crate::city::plan::load();
-    let plain = |house: &&Building| !fronts::fronted(&house.id);
     let (mut lit, mut dark) = (0, 0);
-    for house in plan.buildings.iter().filter(plain) {
+    for house in &plan.buildings {
         let mut layout = Layout::default();
         layout.record(house, 0.0, 0.0, &tall_glass(house, 2));
         let open = ["tavern", "lodging"].contains(&house.use_name.as_str());
@@ -187,7 +188,7 @@ fn a_tavern_is_lit_where_nobody_lives() {
         );
         assert_eq!(storeys(evening.snuff + 6.0), [(false, false); 2]);
     }
-    assert!(lit > 10 && dark > 600, "{lit} taverns, {dark} others");
+    assert!(lit > 10 && dark > 700, "{lit} taverns, {dark} others");
 }
 
 // Use the local host with its ordinary clock, cast, case, movement slices
