@@ -4,7 +4,7 @@
 features/farten_tillbaka.md ⟨solo⟩ [målet nått i 47. Starten 7,1 s kall och 6,3 varm i 53, taken håller gränsen (mätt 2026-12-31). Väntar på en natts mätning av 55 och 56, och på Stone Gate: 0,34 ms inne i valvet, gränsen är 0,2]
 features/katedralen.md [K1–K4 klara i develop, långhuset är snabbare än före ombyggnaden. Väntar på bilder av K5 i bygge 56: enklare sten från 250 m håll]
 features/figurerna.md [F1–F4 i develop, nackens skarv och kjolens foder i 54. Väntar på tolv bilder av nacken på nära håll: scripts/bild/indata/nacke-nara.tsv]
-features/bostadskvarteren.md ⟨solo⟩ [del 1 i develop (54). Del 2, gatan vid murens fot, är inne i 55 och väntar på resten av bilderna och mätningen. Del 3, gatorna där husen ännu är släta, är inte byggd]
+features/bostadskvarteren.md ⟨solo⟩ [del 1 i develop (54). Del 2, gatan vid murens fot, är inne i 55 och väntar på resten av bilderna och mätningen. Del 3, sexton gator till med fronter, är inne i 57 och väntar på bilder och mätning, se scripts/bild/natten-57/KORPLAN.md]
 features/genomlyst_tyg.md ⟨solo⟩ [ljuset går genom tunt tyg, som markiser och tvätt. Byggt i 56, går in efter 55. Väntar på bilder och mätning, se scripts/bild/natten-56/KORPLAN.md]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, 53 och 54 i develop. Väntar på 55 och 56, se features/bostadskvarteren.md]
 features/vertikalitet/M3B_ilvane.md ⟨par 30⟩ [klar i develop, med husen på vägen dit (51). Regnet slutar på det nya taket sedan 2026-12-31, byggt ovanpå 56, väntar på en bild i regn]
