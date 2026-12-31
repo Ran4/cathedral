@@ -197,7 +197,7 @@ fn they_wait_for_whoever_is_in_their_way() {
         for who in ["player", "person", "dog"] {
             for late in [0.0_f32, 2.5] {
                 let mut gates = Gates::at(Office::Lamplight);
-                let there = Gates::place(gate, far, -far.min(8.0), 0.5);
+                let there = Gates::place(gate, far, -far, 0.5);
                 let world = gates.app.world_mut();
                 let body = match who {
                     "player" => gates.player,
