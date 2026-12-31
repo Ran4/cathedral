@@ -713,7 +713,7 @@ const RULES: [Rules; 43] = [
         broad: 1,
         over: [OVER_CARTS_M, OVER_BANKS_M],
         panes: 25,
-        joists: 6,
+        joists: 5,
         near: 2,
         tiles: 1_100,
         least: 10_000,
