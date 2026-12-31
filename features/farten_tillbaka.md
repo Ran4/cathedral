@@ -99,6 +99,34 @@ Regeln för hus på långt håll står för 0,57 av det. Hörnen där gick från
 * **Skuggpassen mäts inte för sig än.** Gator bygger det, så att två varv räcker.
 * **Inte mätt:** samma sak på dagen med en webbläsare, som delar grafikkortet. Där låg 46 2,3 ms över 38 på Wickmarket.
 
+## Trianglarna från Wickmarket, 2026-12-31, räknat och inte mätt
+
+Gränsen från Wickmarket är 3 230 000 trianglar i sikte, och bygge 55 hade 3 228 386. Den är inte höjd. I stället är staden billigare att rita på håll:
+
+| Vad | Förut | Nu | Från |
+|---|---:|---:|---|
+| Katedralens sten, spröjs och figurer | 528 683 | 235 722 | 250 m |
+| Stenarna i Saint Maren's väggar | 84 844 | 18 252 | 120 m och mer |
+| Ställningen runt norra tornet | 25 184 | 4 946 | 120 m och mer |
+| **Allt i sikte från Wickmarket, provets tal** | **3 228 386** | **2 841 090** | |
+| **Allt i sikte från The Cut, gränsen är 2 320 000** | **2 301 862** | **1 988 870** | |
+
+* **Så gjordes det.** Katedralen huggs en gång till med samma verktyg, och det som skiljer mindre än 6 cm huggs inte. En sten som sticker ut mindre än
+  6 cm ur en vägg blir bara sin framsida. Ställningen var undantagen för att namnet börjar på Lanthorn, och får nu samma regel som allt annat.
+* **Jämfört i bild** i en egen enkel ritare, från sex platser strax bortom bytet, tre av dem också i lågt ljus: i snitt skiljer det högst 0,2 steg av 255, och
+  0,2 % av bilden skiljer mer än 30. Rosen från Wickmarket, dubbelt förstorad, skiljer 0,9 i snitt. Inte sett i spelet.
+* **Väntat i tid:** omkring 0,27 ms kortare bildruta på Wickmarket. **Det mesta är plats åt nya saker:** 389 000 trianglar till gränsen. Mätplanen är `scripts/afar/MATPLAN.md`, spaken `CATHEDRAL_FINE_EVERYWHERE=3`.
+* **Provkört i molnet** ovanpå `3b9ddc79`: 3 663 vardagsprov och 43 långsamma gröna, 0 röda. Provet på Wickmarket har kvar sin gräns.
+* **Priset:** kyrkans andra huggning är tre meshar och omkring 26 MB till på grafikkortet, och den görs på en egen tråd i starten. Staden har 3 927 meshar.
+* **Räkna själv:** `scripts/afar/README.md`. Där syns vad varje sak kostar från en plats, så börja där när gränsen är nära igen.
+* **Prövat och bortvalt:** en grövre regel för allt från 240 m. Den tog bort korsvirket på husen vid Maren's Green, och det syntes. Så försiktig att den
+  inte syntes gav den bara 42 000 trianglar.
+* **Rummet i Hungry Ox** räknas med i gränsen, omkring 83 000 trianglar, fast spelet gömmer det för den som inte ser in. Provet är strängare än spelet där.
+
+**Taken vid Gradine och (−38; 108) behöver ingen rättning.** Fyra varv sa 0,5 ms, åtta varv sa 0,2 ± 0,14 och 0,0. Räknat ur formerna är de nya taken
+29 439 och 19 703 trianglar fler i sikte och 174 499 och 114 076 fler i skuggkartorna, vilket är omkring 0,07 och 0,05 ms. Det stämmer med åtta varv och
+inte med fyra.
+
 ## Möjligt senare: bilderna packade på grafikkortet (BC7)
 
 Status: inte påbörjat. Beslutas när `pictures up` och `meshes up` är mätta i 52. **Är det bilderna som tar uppladdningens tid är det här

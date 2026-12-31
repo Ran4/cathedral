@@ -47,6 +47,17 @@ def stone(picture):
     return ndi.gaussian_filter(slender.astype(float), 3), centre, radius
 
 
+def cut(rings):
+    """The outlines one after the other, and flat triangles between them."""
+    points = np.concatenate(rings)
+    ends = np.cumsum([len(ring) for ring in rings]).astype(np.uint32)
+    return {
+        "points": [[round(float(x), 4), round(float(y), 4)] for x, y in points],
+        "outlines": [int(e) for e in ends],
+        "faces": [int(i) for i in earcut.triangulate_float64(points, ends)],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("picture", type=Path)
@@ -66,19 +77,19 @@ def main():
     rim = rings[0]
     if np.sum(rim[:, 0] * np.roll(rim[:, 1], -1) - np.roll(rim[:, 0], -1) * rim[:, 1]) < 0:
         rings = [ring[::-1] for ring in rings]
-    points = np.concatenate(rings)
-    ends = np.cumsum([len(ring) for ring in rings]).astype(np.uint32)
-    faces = earcut.triangulate_float64(points, ends)
+    # What is seen from more than a hundred and fifty metres away: 6 cm on the Great Rose.
+    simple = [approximate_polygon(np.concatenate([ring, ring[:1]]), 0.009)[:-1] for ring in rings]
+    far = cut([ring for ring in simple if len(ring) > 2])
     doc = {
         "note": "made by scripts/trace_rose_tracery.py",
         "picture_radius": round(picture.shape[0] / 2 / radius, 5),
         "picture_centre": [round((picture.shape[0] / 2 - centre[0]) / radius, 5), round((centre[1] - picture.shape[0] / 2) / radius, 5)],
-        "points": [[round(float(x), 4), round(float(y), 4)] for x, y in points],
-        "outlines": [int(e) for e in ends],
-        "faces": [int(i) for i in faces],
+        **cut(rings),
+        "far": {key: told for key, told in far.items() if key != "outlines"},
     }
     args.out.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
-    print(len(points), "points", len(rings), "outlines", len(faces) // 3, "triangles, radius", radius, "px")
+    print(len(doc["points"]), "points", len(rings), "outlines", len(doc["faces"]) // 3, "triangles, from afar",
+          len(far["faces"]) // 3, "triangles, radius", radius, "px")
 
 
 if __name__ == "__main__":

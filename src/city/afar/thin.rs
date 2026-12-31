@@ -87,7 +87,11 @@ pub(super) fn form(told: &[Told], triangles: &[[u32; 3]]) -> Form {
             })
         })
         .collect();
-    Form { corners, triangles }
+    Form {
+        corners,
+        moved: Vec::new(),
+        triangles,
+    }
 }
 
 struct Ground<'a> {

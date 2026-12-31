@@ -77,7 +77,7 @@ Inget är oincheckat hos mig.
 - **Kör alltid `--workspace`,** aldrig `-p` för ett ensamt paket: då byggs allt om. **Kör aldrig `--include-ignored`** eller `--ignored` utan namn: några skriver över filer, och ett anropar en betaltjänst.
 - **Rött prov:** `failures.py LOGG` ger hela listan, `panik.py LOGG 900` felen (den missar prov som skriver egen text). Båda i `scripts/integr/avlasning/` på min gren. Kör de fallna en gång till med en tråd. Ägaren rättar, inte den som bygger. Sänk aldrig ett krav.
 
-**Mätningens gränser:** 0,2 ms per ändring och plats, 0,3 för ärendena. Räkna bara de fönster där andra program tar under 2 kärnor, för användaren kör ofta annat på samma dator. Taken från 52 fick gå in fast de låg över gränsen på två platser, `TK05` och `TK07`. Det är samordnarens medvetna undantag, och de mäts om i natt.
+**Mätningens gränser:** 0,2 ms per ändring och plats, 0,3 för ärendena. Räkna bara de fönster där andra program tar under 2 kärnor, för användaren kör ofta annat på samma dator. Taken från 52 fick gå in fast fyra varv sa att de låg över gränsen vid `TK05` och `TK07`. Åtta varv sa 0,0 och 0,2 ± 0,14 ms: mät små skillnader med åtta.
 
 ## 5. Fällor
 

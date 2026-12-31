@@ -34,7 +34,11 @@ fn formed(mesh: &Mesh) -> Vec<[Vec3; 3]> {
     let normals: Vec<Vec3> = normals.iter().copied().map(Vec3::from).collect();
     let triangles: Vec<_> = triangles.iter().map(|t| t.map(|k| k as u32)).collect();
     let form = form::simple(&points, &normals, &triangles);
-    let place = |corner: u32| points[form.corners[corner as usize][1] as usize];
+    let mut places: Vec<Vec3> = form.corners.iter().map(|k| points[k[1] as usize]).collect();
+    for (corner, at) in form.moved {
+        places[corner as usize] = at;
+    }
+    let place = |corner: u32| places[corner as usize];
     let triangles = form.triangles.iter();
     triangles.map(|t| t.map(place)).collect()
 }
@@ -67,6 +71,48 @@ fn a_board_keeps_its_two_sides_and_a_rod_is_gone() {
     }
     assert!(formed(&block(Vec3::new(4.0, 0.08, 0.08))).is_empty());
     assert!(formed(&block(Vec3::splat(0.1))).is_empty());
+}
+
+/// A stone in a wall is a face with worn edges round it and nothing behind. From far away it is as
+/// wide as it was, and as far out.
+#[test]
+fn a_stone_in_a_wall_is_its_face() {
+    let foot = [[0.0, 0.0], [0.7, 0.0], [0.7, 0.4], [0.0, 0.4]];
+    let stone = |out: f32| {
+        let mut mesh = MeshData::default();
+        let front = foot.map(|[x, y]| {
+            let inward =
+                |at: f32, wide: f32| if at > 0.0 { at - 0.05 } else { at + 0.05 }.min(wide);
+            [inward(x, 0.7), inward(y, 0.4), out]
+        });
+        let mut quad = |corners: [[f32; 3]; 4], normal: Vec3| {
+            let first = mesh.positions.len() as u32;
+            for corner in corners {
+                mesh.vertex(Vec3::from(corner), normal, Vec2::ZERO);
+            }
+            let told = [0, 1, 2, 0, 2, 3].map(|k| first + k);
+            mesh.indices.extend_from_slice(&told);
+        };
+        quad(front, Vec3::Z);
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            let [a, b] = [i, j].map(|k: usize| [foot[k][0], foot[k][1], 0.0]);
+            let side = Vec3::new(b[1] - a[1], a[0] - b[0], 0.0).normalize();
+            quad([a, b, front[j], front[i]], (side + Vec3::Z).normalize());
+        }
+        mesh.into_mesh()
+    };
+    for turn in [Quat::IDENTITY, Quat::from_rotation_y(0.7)] {
+        let faces = formed(&stone(0.03).rotated_by(turn));
+        assert_eq!(faces.len(), 2, "{turn}");
+        assert!((area(&faces) - 0.28).abs() < 1e-3, "{}", area(&faces));
+        for corner in faces.iter().flatten() {
+            let out = corner.dot(turn * Vec3::Z);
+            assert!((out - 0.03).abs() < 1e-4, "{out}");
+        }
+    }
+    // One that stands out by a hand is a block.
+    assert!(formed(&stone(0.12)).len() > 2);
 }
 
 /// The posts of the timber framing are 11 cm wide and deeper than that.
@@ -206,6 +252,7 @@ fn the_lever_takes_back_all_or_what_came_last() {
     assert_eq!(Fine::of(None), Fine::Nothing);
     assert_eq!(Fine::of(Some("1")), Fine::Everything);
     assert_eq!(Fine::of(Some("2")), Fine::GroundAndHouses);
+    assert_eq!(Fine::of(Some("3")), Fine::Church);
 }
 
 #[test]

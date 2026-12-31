@@ -33,7 +33,7 @@ Rollen har även hetat coswald, skinners och taken. **Kvar att göra: bygge 55, 
 7. **Mät farten:** högst 0,2 ms per plats. Spak: `CATHEDRAL_NO_FRONTS=wall_moulds,wall_kiln,…`, med och utan i samma körning, aldrig mot en annan körning. Kräver grafikkort.
 8. **Senare:** sidan OM (sydöst, `kv-OM-02`) väntade på bilden av 54, för den ser in över tallys kyrkogård.
 
-**Taken, öppen fråga:** i mätningen av 52 låg de på två platser (TK05, TK07) över gränsen 0,3 ms, godkänt som undantag. **De ger inte fler ting:** 43 653 både med och utan, så att slå ihop delar hjälper inte. Mät först med åtta varv och `CATHEDRAL_PERF=systems`, med och utan `CATHEDRAL_PLAIN_ROOFS=1`, och ändra sedan.
+**Taken är klara:** mätta om med åtta varv natten till 2026-12-31. De kostar 0,0 ms vid TK05 och 0,2 ± 0,14 vid TK07, gränsen är 0,3. Formerna förklarar omkring 0,05 och 0,07. Räkningen står i `features/farten_tillbaka.md`.
 
 ## Regler för platserna (uppdraget till 55)
 

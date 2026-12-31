@@ -46,6 +46,12 @@ Förlaga: `lore/inspiration_images/places/the_lanthorn/the_lanthorn_001.png` (ut
   - Rummet ritas bara där det syns.
   - Golvet i mittskeppet är fritt för församlingen, x ±11,5 och z 35–71. Ett prov vaktar det.
 
+- **K5 Utsidan på långt håll:** byggd 2026-12-31, inte sedd i spelet. Från 250 m, mätt till kyrkans mitt, ritas stenen ur en andra huggning med
+  samma verktyg men färre hörn: det som skiljer mindre än 6 cm huggs inte alls. `carved_for_afar` i `src/city/cathedral/mod.rs`, `coarse` i `carve.rs`.
+  - Ändras något på utsidan följer den andra huggningen med av sig själv. Ett nytt verktyg med många små ytor ska titta på `is_coarse`.
+  - Rosen har en egen glesare teckning, `far` i `rose_tracery.json`. `scripts/trace_rose_tracery.py` skriver båda.
+  - `CATHEDRAL_FINE_EVERYWHERE=3` visar den fina huggningen på alla håll. Räkningen och bilderna: `scripts/afar/README.md`.
+
 ## Budget
 
 | Trianglar, provloggen i bygge 34 och sista omgångens skillnad | Antal | Tak i proven |
