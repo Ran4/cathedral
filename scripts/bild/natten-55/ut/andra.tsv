@@ -683,3 +683,139 @@
 2026-12-31 13:44:14	0.58	chrome(503269) 0.3, chrome(3187310) 0.1
 2026-12-31 13:44:24	0.66	chrome(503269) 0.3, chrome(3187310) 0.1
 2026-12-31 13:44:36	1.19	chrome(503269) 0.5, chrome(3187310) 0.3
+2026-12-31 13:44:46	1.36	chrome(503269) 0.5, chrome(3187310) 0.3
+2026-12-31 13:44:56	1.19	chrome(503269) 0.5, chrome(3187310) 0.3
+2026-12-31 13:45:06	0.52	chrome(503269) 0.2, chrome(3187310) 0.1
+2026-12-31 13:45:17	0.77	chrome(503269) 0.3, chrome(3187310) 0.2
+2026-12-31 13:45:27	0.83	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:45:37	0.87	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:45:47	0.90	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:45:57	0.87	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:46:07	0.92	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:46:17	0.95	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:46:27	0.87	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:46:37	0.85	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:46:47	1.00	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:46:57	1.12	chrome(503269) 0.4, chrome(3187310) 0.3, chrome(552640) 0.1
+2026-12-31 13:47:07	0.95	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:47:17	0.92	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:47:27	0.94	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:47:37	1.16	chrome(503269) 0.6, chrome(3187310) 0.3
+2026-12-31 13:47:48	1.17	chrome(503269) 0.5, chrome(3187310) 0.3
+2026-12-31 13:47:58	0.96	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:48:08	0.92	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:48:18	1.00	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:48:28	0.96	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:48:38	0.88	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:48:48	1.00	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:48:58	0.98	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:49:08	0.96	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:49:18	0.91	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:49:28	0.90	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:49:38	0.91	chrome(503269) 0.5, chrome(3187310) 0.2
+2026-12-31 13:49:48	1.04	chrome(503269) 0.5, chrome(3187310) 0.2
+2026-12-31 13:49:58	1.14	chrome(503269) 0.5, chrome(3187310) 0.3, chrome(552640) 0.1
+2026-12-31 13:50:08	1.13	chrome(503269) 0.5, chrome(3187310) 0.3
+2026-12-31 13:50:18	1.18	chrome(503269) 0.5, chrome(3187310) 0.3
+2026-12-31 13:50:29	1.06	chrome(503269) 0.5, chrome(3187310) 0.3
+2026-12-31 13:50:39	1.00	chrome(503269) 0.4, chrome(3187310) 0.3
+2026-12-31 13:50:49	0.94	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:50:59	0.86	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:51:09	0.87	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:51:19	0.88	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:51:29	0.85	chrome(503269) 0.4, chrome(3187310) 0.2
+2026-12-31 13:51:39	1.23	chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.1, Isolated Web Co(3072633) 0.1
+2026-12-31 13:51:49	1.65	chrome(503269) 0.4, RDD Process(276619) 0.3, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(3072633) 0.1
+2026-12-31 13:51:59	2.39	RDD Process(276619) 0.7, firefox(276086) 0.4, chrome(503269) 0.3, Isolated Web Co(1293654) 0.3, Isolated Web Co(15585) 0.2
+2026-12-31 13:52:09	2.32	RDD Process(276619) 0.7, chrome(503269) 0.4, Isolated Web Co(1293654) 0.3, firefox(276086) 0.3, chrome(3187310) 0.2
+2026-12-31 13:52:19	2.08	RDD Process(276619) 0.6, chrome(503269) 0.5, firefox(276086) 0.3, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:52:29	1.85	RDD Process(276619) 0.6, chrome(503269) 0.4, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:52:39	1.65	RDD Process(276619) 0.6, chrome(503269) 0.3, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:52:49	1.95	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:53:00	2.02	RDD Process(276619) 0.6, chrome(503269) 0.5, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:53:10	1.92	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:53:20	1.96	RDD Process(276619) 0.6, chrome(503269) 0.4, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:53:30	2.04	RDD Process(276619) 0.6, chrome(503269) 0.5, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:53:40	1.80	RDD Process(276619) 0.6, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2
+2026-12-31 13:53:50	2.04	RDD Process(276619) 0.6, chrome(503269) 0.5, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:54:00	1.90	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:54:10	1.85	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:54:20	2.32	RDD Process(276619) 0.5, Isolated Web Co(1293654) 0.4, chrome(503269) 0.4, firefox(276086) 0.4, chrome(3187310) 0.2
+2026-12-31 13:54:30	2.01	RDD Process(276619) 0.5, chrome(503269) 0.5, Isolated Web Co(1293654) 0.3, chrome(3187310) 0.2, firefox(276086) 0.2
+2026-12-31 13:54:40	2.00	RDD Process(276619) 0.6, chrome(503269) 0.5, Isolated Web Co(1293654) 0.2, firefox(276086) 0.2, chrome(3187310) 0.2
+2026-12-31 13:54:50	2.01	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2, firefox(276086) 0.2
+2026-12-31 13:55:00	1.80	RDD Process(276619) 0.6, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:55:10	2.06	RDD Process(276619) 0.6, chrome(503269) 0.5, Isolated Web Co(1293654) 0.3, firefox(276086) 0.3, chrome(3187310) 0.2
+2026-12-31 13:55:20	1.92	RDD Process(276619) 0.6, chrome(503269) 0.5, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:55:30	1.91	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:55:41	1.92	RDD Process(276619) 0.6, chrome(503269) 0.5, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:55:51	1.86	RDD Process(276619) 0.6, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:56:01	1.92	RDD Process(276619) 0.6, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:56:11	1.84	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:56:21	1.94	RDD Process(276619) 0.5, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:56:31	1.98	RDD Process(276619) 0.5, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:56:41	1.70	RDD Process(276619) 0.6, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:56:51	1.80	RDD Process(276619) 0.6, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:57:01	1.90	RDD Process(276619) 0.5, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:57:11	1.74	RDD Process(276619) 0.6, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:57:21	1.98	RDD Process(276619) 0.6, chrome(503269) 0.4, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:57:31	1.74	RDD Process(276619) 0.6, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:57:41	1.74	RDD Process(276619) 0.6, chrome(503269) 0.3, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:57:51	2.06	RDD Process(276619) 0.6, chrome(503269) 0.4, Isolated Web Co(1293654) 0.3, firefox(276086) 0.2, chrome(3187310) 0.2
+2026-12-31 13:58:01	1.97	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:58:12	1.86	RDD Process(276619) 0.6, chrome(503269) 0.4, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:58:22	1.97	RDD Process(276619) 0.6, chrome(503269) 0.4, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:58:32	1.95	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:58:42	1.96	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:58:52	1.94	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:59:02	1.92	RDD Process(276619) 0.6, chrome(503269) 0.5, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 13:59:12	1.93	RDD Process(276619) 0.6, chrome(503269) 0.5, firefox(276086) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 13:59:22	2.49	RDD Process(276619) 0.7, Isolated Web Co(1293654) 0.4, chrome(503269) 0.4, firefox(276086) 0.4, chrome(3187310) 0.2
+2026-12-31 13:59:32	2.44	chrome(503269) 0.5, firefox(276086) 0.5, Isolated Web Co(1293654) 0.5, RDD Process(276619) 0.4, chrome(3187310) 0.2
+2026-12-31 13:59:42	2.31	Isolated Web Co(1293654) 0.6, chrome(503269) 0.5, firefox(276086) 0.4, chrome(3187310) 0.2, RDD Process(276619) 0.2
+2026-12-31 13:59:52	2.76	Isolated Web Co(1293654) 0.6, RDD Process(276619) 0.6, chrome(503269) 0.5, firefox(276086) 0.4, chrome(3187310) 0.2
+2026-12-31 14:00:02	1.65	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2, firefox(276086) 0.1
+2026-12-31 14:00:12	1.82	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 14:00:22	2.04	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 14:00:32	1.98	chrome(503269) 0.7, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 14:00:43	2.00	chrome(503269) 0.7, chrome(3187310) 0.3, RDD Process(276619) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 14:00:53	2.15	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 14:01:03	1.96	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, Isolated Web Co(1293654) 0.2, firefox(276086) 0.2
+2026-12-31 14:01:13	1.92	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 14:01:23	2.04	chrome(503269) 0.6, RDD Process(276619) 0.4, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:01:33	1.99	chrome(503269) 0.6, RDD Process(276619) 0.4, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:01:43	2.00	chrome(503269) 0.6, RDD Process(276619) 0.4, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:01:53	1.99	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:02:03	2.04	chrome(503269) 0.6, RDD Process(276619) 0.4, chrome(3187310) 0.3, Isolated Web Co(1293654) 0.2, firefox(276086) 0.2
+2026-12-31 14:02:13	1.87	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:02:23	2.04	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, Isolated Web Co(1293654) 0.3, firefox(276086) 0.2
+2026-12-31 14:02:33	1.93	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:02:43	1.82	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.1, Isolated Web Co(1293654) 0.1
+2026-12-31 14:02:53	1.76	chrome(503269) 0.5, chrome(3187310) 0.3, RDD Process(276619) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:03:03	1.70	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.1, Isolated Web Co(1293654) 0.1
+2026-12-31 14:03:13	1.74	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.3, Isolated Web Co(1293654) 0.2, firefox(276086) 0.1
+2026-12-31 14:03:23	1.78	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:03:34	1.77	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.3, Isolated Web Co(1293654) 0.2, firefox(276086) 0.2
+2026-12-31 14:03:44	1.81	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 14:03:54	1.78	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:04:04	1.60	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.1, Isolated Web Co(1293654) 0.1
+2026-12-31 14:04:14	1.89	chrome(503269) 0.5, RDD Process(276619) 0.3, Isolated Web Co(1293654) 0.3, chrome(3187310) 0.2, firefox(276086) 0.2
+2026-12-31 14:04:24	2.33	chrome(503269) 0.5, RDD Process(276619) 0.3, firefox(276086) 0.3, Isolated Web Co(3012299) 0.3, chrome(3187310) 0.3
+2026-12-31 14:04:34	1.82	chrome(503269) 0.5, RDD Process(276619) 0.3, firefox(276086) 0.3, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 14:04:44	1.70	chrome(503269) 0.5, RDD Process(276619) 0.3, Isolated Web Co(1293654) 0.2, chrome(3187310) 0.2, firefox(276086) 0.2
+2026-12-31 14:04:54	1.89	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:05:04	1.72	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.2
+2026-12-31 14:05:14	1.59	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2, firefox(276086) 0.1
+2026-12-31 14:05:24	1.68	chrome(503269) 0.5, RDD Process(276619) 0.2, chrome(3187310) 0.2, Isolated Web Co(1293654) 0.2, WebExtensions(277095) 0.1
+2026-12-31 14:05:34	1.99	chrome(503269) 0.5, Isolated Web Co(1293654) 0.4, firefox(276086) 0.3, RDD Process(276619) 0.3, chrome(3187310) 0.2
+2026-12-31 14:05:44	1.70	chrome(503269) 0.5, RDD Process(276619) 0.3, chrome(3187310) 0.2, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:05:54	2.03	chrome(503269) 0.6, RDD Process(276619) 0.4, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:06:04	2.39	chrome(503269) 0.6, Isolated Web Co(1293654) 0.4, firefox(276086) 0.4, RDD Process(276619) 0.3, chrome(3187310) 0.3
+2026-12-31 14:06:15	2.14	chrome(503269) 0.6, Isolated Web Co(1293654) 0.3, chrome(3187310) 0.3, RDD Process(276619) 0.3, firefox(276086) 0.3
+2026-12-31 14:06:25	2.32	chrome(503269) 0.6, firefox(276086) 0.4, RDD Process(276619) 0.4, chrome(3187310) 0.3, Isolated Web Co(1293654) 0.3
+2026-12-31 14:06:35	1.92	chrome(503269) 0.6, RDD Process(276619) 0.3, chrome(3187310) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:06:45	1.80	chrome(503269) 0.6, chrome(3187310) 0.3, RDD Process(276619) 0.3, firefox(276086) 0.2, Isolated Web Co(1293654) 0.1
+2026-12-31 14:06:55	2.45	chrome(503269) 0.6, RDD Process(276619) 0.4, firefox(276086) 0.4, Isolated Web Co(15585) 0.3, chrome(3187310) 0.3
+2026-12-31 14:07:05	2.18	chrome(503269) 0.6, firefox(276086) 0.3, Isolated Web Co(3012299) 0.3, chrome(3187310) 0.3, Isolated Web Co(15585) 0.2
+2026-12-31 14:07:15	2.45	RDD Process(276619) 0.6, chrome(503269) 0.5, Isolated Web Co(3012299) 0.3, firefox(276086) 0.3, chrome(3187310) 0.2
+2026-12-31 14:07:25	3.31	RDD Process(276619) 0.7, firefox(276086) 0.6, chrome(503269) 0.5, Isolated Web Co(3012299) 0.3, chrome(3187310) 0.2
