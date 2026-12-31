@@ -1,5 +1,7 @@
 # Natten med bygge 57 på Rasmus dator
 
+**Ska inte köras: ersatt av [../natten-58/KORPLAN.md](../natten-58/KORPLAN.md),** som tar 56, 57 och 58 på samma natt. Tabellerna under "Vad som ska synas" gäller fortfarande.
+
 **Ska inte köras förrän både 55 och 56 är i develop,** med sina egna bilder och mätningar (`scripts/bild/natten-55` och `natten-56`). Fäller 56 på något ska det rättas först, för 57 ligger ovanpå.
 
 **Vad 57 är:** 56 och, ovanpå det:
