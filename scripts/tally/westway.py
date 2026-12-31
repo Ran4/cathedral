@@ -23,6 +23,8 @@ CHALK = vec(0.42, 0.41, 0.38)
 IRON = (0.030, 0.029, 0.028)
 COPPER = (0.150, 0.070, 0.040)
 BRONZE = vec(0.165, 0.112, 0.045)
+# Boards with lime on them, that the grain shows through.
+LIMED = vec(2.30, 2.46, 2.62)
 
 
 def dull(albedo):
@@ -183,40 +185,40 @@ def tray(k, f, r):
     k.beam(f.at(0.28, 0.36, 0.105), f.at(0.80, 0.36, 0.105), 0.035, 0.04, OLD * 0.5, chip=0)
 
 
-def flat(k, f, points, z, colour):
+def flat(k, f, points, z, colour, tones=None):
     """A piece of paint on the wall. Its shade is measured before it, for the wall would make it black."""
     at = read(points)
     k.dark.brush = dull(colour)
-    k.dark.face([f.at(x, y, z) for x, y in at], f.z, [(0, 0)] * len(at), probes=[f.at(x, y, z + 0.10) for x, y in at])
+    k.dark.face([f.at(x, y, z) for x, y in at], f.z, [(0, 0)] * len(at), tones=tones, probes=[f.at(x, y, z + 0.10) for x, y in at])
 
 
-def key_shape(k, f, x, y, long, z, colour, bow, teeth):
-    """A key that lies along the wall with its bow at `x`, as flat faces: the ring, the shank and the bit under its end. `bow`
-    has the corners of the ring, and `teeth` where the bit begins and ends along the last fifth, and how deep it goes."""
-    big, n = long * 0.155, bow
-    ring = [(cos(2 * pi * (i + 0.5) / n), sin(2 * pi * (i + 0.5) / n)) for i in range(n + 1)]
-    for (c0, s0), (c1, s1) in zip(ring, ring[1:]):
-        flat(k, f, [(x + big * (e * c + 1), y + big * e * s) for e, c, s in ((1.0, c0, s0), (1.0, c1, s1), (0.55, c1, s1), (0.55, c0, s0))], z, colour)
-    thick = long * 0.030
-    flat(k, f, [(x + a, y + b) for a, b in ((big * 1.93, -thick), (long, -thick), (long, thick), (big * 1.93, thick))], z, colour)
+def key_shape(k, f, x, y, long, z, colour, n, teeth, r, thick=0.032):
+    """A key that lies along the wall with its bow at `x`, as flat faces: the ring with `n` corners, the shank and the bit under its
+    end. `teeth` is where the bit begins and ends along the last fifth, and how deep it goes."""
+    big, worn = long * 0.155, lambda count: r.uniform(0.72, 1.12, count)
+    ring = [(cos(2 * pi * i / n) * e, sin(2 * pi * i / n) * e) for i, e in enumerate(r.uniform(0.94, 1.06, n))]
+    for (c0, s0), (c1, s1) in zip(ring, ring[1:] + ring[:1]):
+        flat(k, f, [(x + big * (e * c + 1), y + big * e * s) for e, c, s in ((1.0, c0, s0), (1.0, c1, s1), (0.55, c1, s1), (0.55, c0, s0))], z, colour, worn(4))
+    half = long * thick
+    flat(k, f, [(x + a, y + b) for a, b in ((big * 1.9, -half * 1.15), (long, -half * 0.9), (long * 0.99, half * 0.85), (big * 1.9, half))], z, colour, worn(4))
     for a, b, deep in teeth:
-        flat(k, f, [(x + long * e, y + d) for e, d in ((0.78 + 0.2 * a, -thick), (0.78 + 0.2 * b, -thick), (0.78 + 0.2 * b, -long * deep), (0.78 + 0.2 * a, -long * deep))], z, colour)
+        flat(k, f, [(x + long * e, y + d) for e, d in ((0.78 + 0.2 * a, -half * 0.9), (0.78 + 0.2 * b, -half * 0.9), (0.785 + 0.2 * b, -long * deep), (0.775 + 0.2 * a, -long * deep * 0.94))], z, colour, worn(4))
 
 
 def lost_key(k, f, r):
-    """What Petronel Clove asks of all who come by: the key to a chest that she shares with others. She has had it painted on lime as
-    she remembers it, as long as an arm, and on the ledge under it lie the keys that people have brought. None is like it."""
-    edge = [(-0.74, 1.30), (-0.30, 1.265), (0.22, 1.285), (0.70, 1.27), (0.765, 1.56), (0.73, 1.86), (0.24, 1.895), (-0.28, 1.875), (-0.72, 1.90), (-0.775, 1.60)]
-    flat(k, f, edge, 0.012, CHALK * 0.95)
-    key_shape(k, f, -0.56, 1.66, 1.10, 0.016, vec(0.200, 0.045, 0.026), 8, ((0.0, 0.42, 0.20), (0.42, 0.66, 0.11), (0.66, 1.0, 0.20)))
-    k.plain(k.oak, f, (-0.66, 0.66), (1.17, 1.215), (0.0, 0.085), OLD * 0.60, skip="b")
-    kinds = (((0.0, 1.0, 0.17),), ((0.0, 0.35, 0.22), (0.65, 1.0, 0.22)), ((0.3, 1.0, 0.13),), ((0.0, 1.0, 0.26),), ((0.5, 1.0, 0.20),))
+    """What Petronel Clove asks of all who come by: the key to a chest that she shares with others. She has had it painted on
+    limed boards as she remembers it, as long as an arm, and from the ledge under it hang the keys that people have brought.
+    None is like it."""
+    for (x0, x1), (y0, y1) in (((-0.84, 0.80), (1.255, 1.465)), ((-0.79, 0.85), (1.475, 1.690)), ((-0.86, 0.78), (1.700, 1.900))):
+        k.plain(k.oak, f, (x0, x1), (y0, y1), (0.0, 0.026), LIMED * r.uniform(0.86, 1.06), skip="b", grain=0, spread=0.05)
+    key_shape(k, f, -0.55, 1.63, 1.10, 0.030, vec(0.150, 0.040, 0.026), 11, ((0.0, 0.40, 0.20), (0.40, 0.66, 0.11), (0.66, 1.0, 0.19)), r)
+    k.plain(k.oak, f, (-0.70, 0.70), (1.15, 1.20), (0.0, 0.085), OLD * 0.60, skip="b")
+    kinds = (((0.0, 1.0, 0.19),), ((0.0, 0.35, 0.24), (0.65, 1.0, 0.24)), ((0.3, 1.0, 0.16),), ((0.0, 1.0, 0.28),), ((0.5, 1.0, 0.22),))
     for i, teeth in enumerate(kinds):
-        # They hang from nails in the edge of the ledge, with the bit down.
-        tone = vec(*IRON) * r.uniform(1.0, 2.2) if i != 3 else vec(*COPPER) * 0.9
-        g, long = f.on(-0.50 + 0.25 * i + r.uniform(-0.03, 0.03), 1.185, 0.088, roll=r.uniform(-5, 5)), r.uniform(0.16, 0.25)
-        turned = g.on(roll=90)
-        key_shape(k, turned, 0.0, 0.0, long, 0.0, tone, 6, teeth)
+        # Each hangs by its bow from a nail in the edge of the ledge.
+        tone = vec(*IRON) * r.uniform(1.0, 2.0) if i != 3 else vec(*COPPER) * 0.9
+        g, long = f.on(-0.54 + 0.27 * i + r.uniform(-0.04, 0.04), 1.185, 0.088, roll=90 + r.uniform(-6, 6)), r.uniform(0.24, 0.36)
+        key_shape(k, g, 0.0, 0.0, long, 0.0, tone, 7, teeth, r, thick=0.042)
 
 
 def lamp_ladder(k, f, r):

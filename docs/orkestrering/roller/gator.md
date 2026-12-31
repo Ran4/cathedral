@@ -101,3 +101,5 @@ blender --background --threads 3 --python scripts/tally/look.py -- /tmp/ut mitt=
 8. **Inga nya materialsorter.** En egen sort kostade 1 ms. Använd `Over<E>` i `src/materials.rs`.
 9. **Fältstenen är gulare i spelet än i Blender,** enligt bild. Döm sten i spelet.
 10. **Jämför aldrig två mätjobb.** Mät med och utan spak i samma jobb.
+11. **En väggs X (`u`, `along`) går åt vänster för den som står framför den.** Bokstäver och annat med en rätt sida blir spegelvända om de ritas rakt av. Använd `read` i `westway.py`, och rita alltid text i Blender.
+12. **`scripts/roofs/plan.py` läser alla `assets/places/*.bin`.** Är de bara pekare skriver den en annan `roofs.tsv` utan att säga till. Hämta filerna först, eller återställ med `git checkout`.

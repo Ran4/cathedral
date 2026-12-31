@@ -20,7 +20,7 @@ features/vertikalitet/M4B_coswald.md ⟨par 31⟩ [klar i develop, trampad jord 
 features/vertikalitet/M11_wickmarket.md [klar i develop, med enklare former på håll (47)]
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩ [klar i develop: sex gator (46 och 49), lyktor och yrken (50)]
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩ [klar i develop: gränden på muren, Maren's Slip, River Cartway och gården bakom tullmagasinet (50–52)]
-features/vertikalitet/M5C_cut_till_wickmarket.md ⟨par 32⟩ [ur bilds promenad 954, formerna skrivna, inte mätt eller ritat]
+features/vertikalitet/M5C_cut_till_wickmarket.md ⟨par 32⟩ [klar i develop (54). Kvar: tre små ändringar ovanpå 55, packade och ritade, inte provkörda: griffeltavlan rättvänd, Petronels nyckel, ugnsjärnen]
 features/vertikalitet/M5D_kyrkans_gard.md ⟨par 32⟩ [klar i develop (54), med gatan mot stadsmuren]
 features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-12-20, kvar: checklistan sist i filen]
 features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩ [klar i develop (47), småfelen rättade i 49, med smedja och folk vid härdarna]
