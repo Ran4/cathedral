@@ -116,6 +116,8 @@ Gränsen från Wickmarket är 3 230 000 trianglar i sikte, och bygge 55 hade 3 2
 * **Jämfört i bild** i en egen enkel ritare, från sex platser strax bortom bytet, tre av dem också i lågt ljus: i snitt skiljer det högst 0,2 steg av 255, och
   0,2 % av bilden skiljer mer än 30. Rosen från Wickmarket, dubbelt förstorad, skiljer 0,9 i snitt. Inte sett i spelet.
 * **Väntat i tid:** omkring 0,27 ms kortare bildruta på Wickmarket. **Det mesta är plats åt nya saker:** 389 000 trianglar till gränsen. Mätplanen är `scripts/afar/MATPLAN.md`, spaken `CATHEDRAL_FINE_EVERYWHERE=3`.
+* **Provkört i molnet** ovanpå `3b9ddc79`: 3 663 vardagsprov och 43 långsamma gröna, 0 röda. Provet på Wickmarket har kvar sin gräns.
+* **Priset:** kyrkans andra huggning är tre meshar och omkring 26 MB till på grafikkortet, och den görs på en egen tråd i starten. Staden har 3 927 meshar.
 * **Räkna själv:** `scripts/afar/README.md`. Där syns vad varje sak kostar från en plats, så börja där när gränsen är nära igen.
 * **Prövat och bortvalt:** en grövre regel för allt från 240 m. Den tog bort korsvirket på husen vid Maren's Green, och det syntes. Så försiktig att den
   inte syntes gav den bara 42 000 trianglar.
