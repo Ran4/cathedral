@@ -588,11 +588,16 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     // there are three: two on one side, and one across from them. On the way from the Cut to the
     // Wickmarket there are four, and on that from the small church to the eastern wall three. Across from the
     // places by the wall of the city there are two by the kiln, two by the river gates, and one each by the
-    // loads, the sacks and the bark mill.
+    // loads, the sacks and the bark mill. On the way from the western wall to the Wickmarket there are seven, and
+    // one each on the way south from it and in the lofts of the draper.
     let first = 11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 3 + 2;
     let then = 5 + 1 + 2 + 4 + 1 + 4 + 2 + 2 + 5 + 1;
     let across = 2 + 2 + 1 + 1 + 1;
-    assert_eq!(nobody, first + then + 1 + 1 + 1 + 4 + 3 + 4 + 3 + across);
+    let west = 7 + 1 + 1;
+    assert_eq!(
+        nobody,
+        first + then + 1 + 1 + 1 + 4 + 3 + 4 + 3 + across + west
+    );
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()

@@ -692,3 +692,6 @@ def afar(k, h):
             b = k.batches[name]
             for p in {p for face in b.i if max(b.p[q][1] for q in face) < h.eave + 0.25 for p in face}:
                 b.c[p] = np.asarray(b.c[p], float)[:3] * (1 - share) + BARK / mean * share
+    # What the houses inside the western wall have (`westside.py`).
+    for form in getattr(h, "simple", ()):
+        form(k)

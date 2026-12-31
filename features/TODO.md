@@ -12,6 +12,7 @@ features/vertikalitet/M5C_cut_till_wickmarket.md ⟨par 32⟩ [klar i develop (5
 features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-12-20, checklistan prövad på 55: fem av nio klara, dimma och regn rättade i bygge 56. Väntar på en natts bilder på datorn]
 features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [hela gatan i develop med ändarna (51), folk i rörelse norr om Tally Bridge (54). Folket vid bodarna i mitten och söder är inne i 55 och väntar på bilder]
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [klar i develop med gästerna (48) och händerna på bordet (49). Sorlet hörs i hela rummet sedan 2026-12-31, byggt ovanpå 56, väntar på att någon lyssnar i spelet]
+features/vertikalitet/M10C_vastra_gatorna.md [i bygge 57: fronter på de tre andra gatorna i väster, med stenugn, vekar på tork och kopparkittel. Går in efter 56. Väntar på bilder och mätning, se scripts/bild/natten-57/KORPLAN.md]
 features/vertikalitet/M13_stadsportarna.md [fyra portar i develop (53), hällar och slaglist i 54. Stone Gate är 0,1 ms över gränsen och släpptes in som undantag. Väntar på bilder inne i valvet. Reed Postern vilar: att öppna den kräver en ny bakning]
 features/vertikalitet/M15_vid_murens_fot.md [inne i 55: gatan innanför muren i norr och öster, tretton platser. Askan, dyngan, riset, pålarna och strävan vid flodportarna rättade ovanpå 56. Väntar på bilder och mätning]
 features/vertikalitet/M15B_murens_fot_soder.md [inne i 55: samma gata i söder, väster och nordväst, nitton platser. Linets färg dämpad ovanpå 56. Väntar på bilder och mätning]
