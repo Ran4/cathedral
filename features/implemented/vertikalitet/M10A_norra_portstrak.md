@@ -1,4 +1,5 @@
 Status: 2026-12-30 · **Klar i develop:** portvägen innanför Stone Gate (50) och murarmästarens gata (51), sedda i spelet i båda städerna och mätta.
+**Byggt ovanpå 56, inte sett i spelet (2026-12-31):** bågen `north_east_arc` och ringgatan innanför muren, `north_inner_wall` och `east_inner_wall`. Se "Bågen och ringgatan" nedan.
 Utkastet från 2026-12-19 ligger på `vertical/m10a-norrport` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 # M10A · Portvägen, från Stone Gate ner till Coswalds gård
@@ -111,12 +112,65 @@ Förut var det en lång låg mur utan något på. **Kranens ögonblick är orör
 
 **Kvar:** bygge, bilder i spelet och mätning.
 
+## Bågen och ringgatan, `north_east_arc`, `north_inner_wall` och `east_inner_wall`
+
+80 fronter på 79 hus, i sex filer. Bågen är delad på mitten, för en fil får ha högst 60 000 trianglar, och ringgatans två sträckor lika så, för en fil får ha högst 45 meshar. Ringgatan har redan platserna vid murens fot (M15) och tolv
+fronter mitt emot dem (M15C); här är resten av husen längs den.
+
+**Bågen klär en människa från topp till tå.** Längs den bor, i den ordning man går från Fabric Way, två mössmakare, en strumpmakare, en skräddarlärling, en saxsmed och två skomakare. Det är
+**läst** (`assets/world/homes.json`, `lore/characters`). Sakerna är **påhittade** där inget annat står.
+
+| Fil | Hus och vägg | Vem | Vad |
+|---|---|---|---|
+| `north_east_arc` | `omb_f0255`, 2 | Sible Rusk, 33, mössmakare | **En rad trähuvuden på bjälken,** med näsa men utan ansikte, i nya mössor: luvor med hängande spets, platta, huvor med lång svans. De bara huvudena är sålda |
+| `north_east_arc` | `omb_i0551`, 2 | Clemence Mere, 34, mössmakare | **Hennes hyrda pall hissad i en bom,** med fler knutar än det behövs. Att pallen är hyrd står i texten om henne |
+| `north_east_arc` | `omb_f0258`, 0 | Sibbe Thorn, 68, strumpmakare | **Ett ben stort som en karl** på en stång, rött från ena hållet och vitt från det andra |
+| `north_east_arc` | `omb_f0263`, 2 | Aubin Quern, 12, skräddarlärling | **Ett lapptäcke av spillbitar,** två gånger tre meter, på en stång från fjärde våningen. Tyget är det nya som släpper igenom ljus |
+| `north_arc_upper` | `omb_f0274`, 0 | Ewart Ashe, 81, skomakare | **Skor som ingen har hämtat,** par vid par på spikar längs bjälken. De äldsta har fått dammets färg |
+| `north_arc_upper` | `omb_f0268`, `omb_f0275`, `omb_f0279` | Hamel Rud, saxsmed; Hamel Fitch, ljusmakare; Segwin Fenn, skomakare | knivar, ljus och hudar under utskjuten |
+| `north_inner_wall` | `omb_i0404`, 3 och 0 | Rohese Varn, 49, lappar kläder | **Huset lagat som en rock:** där putsen har fallit har hon sytt på fyrkanter av gammalt tyg med tråd tjock som ett finger |
+| `north_inner_wall` | `omb_i0246`, 3, mitt emot Stone Gate | Idonea Nett, 22, strumpmakare | **Nio par strumpor på en stång som ser ut att gå,** alla på väg mot porten |
+| `north_inner_wall` | `omb_i0421`, 3 | Averil Toll, sju år, springflicka | **Fynden på snören** under gaveln: skal, en hästsko, en sked, glas. Muggen som de större tog hänger högst upp, där hon inte når |
+| `north_inner_wall` | `omb_i0342`, 2 | Gile Wren, 13, skomakarlärling | skor under utskjuten |
+| `east_inner_wall` | `omb_i0506`, 2 | Clemence Quern, 70, osthandlare | **Halva våningen är en osthylla** mot gatan, med hela ostar på högkant bakom ribbor. Några är sålda |
+| `east_inner_wall` | `omb_i0207`, 0 | Ede Clove, 22, vaktar Stone House | **Järngaller för alla fönster,** de enda på gatan, och taxan i bild för den som inte kan läsa: ett bröd, en filt, ett ljus och den öppna dörren, och hur många pennies. Att hon anslår fasta avgifter och driver in skulder är läst |
+| `east_inner_wall` | `omb_i0271`, 0 | Gile Rud, 74, milisman | **Vassrör i gaveln, som en orgel** på båda sidor om luckan. Att han har en vasspipa i ärmen är läst |
+| `east_inner_wall` | `omb_i0126`, 0 | Jonet Skell, 41, sagoberättare | **En duk med sex bilder** rakt ut över gatan, målad på båda sidor: solen, tornet, skeppet, vargen, kronan och den som sover |
+| `east_ring_lower` | `omb_i0573`, 3 | Sible Ashe, 19, slaktare | en halv oxe i bommen |
+| `east_inner_wall` | `omb_i0210`, `omb_i0458`, `omb_i0445` | Rohese Marle, rotemästare; Renn Fitch, Grigor Rook | sköld, örter, pannor |
+| `east_ring_lower` | `omb_i0315`, `omb_i0166`, `omb_i0469` | Jonet Bram, Aldith Pell, Tobin Skell | kvastar, kakor, hudar |
+
+Resten av husen är tallys vanliga verktyg: utskjut, bodar, luckor, lyftbommar och skyltar. Där ingen bor lovar huset inget yrke.
+
+* **Trappan, galleriet och tvättlinorna i utkastet fanns redan.** Trappan mellan `omb_f0261` och `omb_i0551` är stadens gårdstrappa på vägg 3 på `omb_f0261`, galleriet vid (230,5; −10) kommer ur
+  `galleries.rs`, och de tre linorna (`f0269`–`f0273`, `f0270`–`f0274`, `f0275`–`f0276`) ur `build_laundry_lines`. De följer marken i båda städerna, och tvätten har redan det genomlysta tyget. Fronterna lämnar plats
+  för dem (`kept` i `streets.py`).
+* **Inga nya hinder.** Allt hänger minst 2,6 m över gatan, 3,5 m där laster går under, eller ligger plant mot väggen. Näten behöver inte bakas om.
+* **Inga nya materialsorter, inga nya bilder, inga högre hus, inga nya personer.**
+* **Formerna** ligger i `scripts/tally/northside.py`, husen i `NORTHSIDE` i `streets.py`, och marken i `scripts/tally/ground/`. `opposite.py` och `fronts.py` har fått fem rader som låter en modul lägga till egna våningar och en egen
+  enkel form.
+* **Spak:** `CATHEDRAL_NO_FRONTS=north_east_arc,north_arc_upper,north_inner_wall,north_ring_lower,east_inner_wall,east_ring_lower`.
+
+| Fil | Fronter | Trianglar nära | På håll | Med markens del |
+|---|---:|---:|---:|---:|
+| `north_east_arc` | 16 | 31 733 | 1 913 | 36 481 |
+| `north_arc_upper` | 15 | 40 080 | 2 471 | 44 344 |
+| `north_inner_wall`, norra halvan i öster | 10 | 19 864 | 1 021 | 22 118 |
+| `north_ring_lower`, södra halvan i öster | 12 | 21 920 | 1 202 | 26 346 |
+| `east_inner_wall`, östra halvan i norr | 14 | 23 108 | 1 220 | 26 606 |
+| `east_ring_lower`, västra halvan i norr | 13 | 21 734 | 1 101 | 23 964 |
+
+Den enkla formen tar över 92 m från mitten av varje bit på bågen och 95 m på ringgatan. De egna sakerna finns i den också.
+
+**Räknat i provet på det byggda spelet (2026-12-31, i molnet):** 4 100 meshar i staden mot 3 934 i 56, och taket är 5 000. Från Wickmarket syns 2 842 526 trianglar, 1 178 fler än i 56, och från The Cut 1 988 741, 177 färre. Fronterna i norr
+syns alltså knappt från någon av de två platserna där farten mäts. Hindren är orörda. Inget är sett eller mätt i spelet; formerna är dömda på bilder ur Blender, i båda städerna.
+
 ## Ur utkastet från 2026-12-19
 
 | Då | Nu |
 |---|---|
 | Kartblad över X06, X07, X08 och ansatsen från Stone Gate | **Ersatt** av räkningen ovan, på båda städernas nät |
-| Trappa mellan `omb_f0261` och `omb_i0551`, galleri vid (230,5; −10), tre tvättlinor mellan `f0269` och `f0276` | **Väntar.** Måtten gäller den platta staden före terrasserna och måste göras om när `north_east_arc` byggs |
+| Trappa mellan `omb_f0261` och `omb_i0551`, galleri vid (230,5; −10), tre tvättlinor mellan `f0269` och `f0276` | **Fanns redan** i staden, i båda städerna, när bågen byggdes 2026-12-31. Se "Bågen och ringgatan" |
 | Bevara Coswalds polygon, kran, skydd och angöring | **Gäller** |
 | Lämna X09:s fond och alla sju Seven Lofts fasta | **Gäller** |
 | Beskriv när ett lyft eller en sidogata först går att läsa från ögonhöjd | **Gäller som mått på bilderna:** linsen syns från porten, stenblocket och ruinens takstolar från Coswalds gård |

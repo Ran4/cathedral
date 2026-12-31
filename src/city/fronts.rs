@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 46] = [
+static STREETS: [Street; 52] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -329,6 +329,42 @@ static STREETS: [Street; 46] = [
         name: "the way from Fabric Way to the Cut",
         file: "west_cut_link",
         pack: include_bytes!("../../assets/places/west_cut_link.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from Fabric Way round to the houses of the hosier and the capper",
+        file: "north_east_arc",
+        pack: include_bytes!("../../assets/places/north_east_arc.bin"),
+        told: "",
+    },
+    Street {
+        name: "the upper end of that way, to the Bellstand",
+        file: "north_arc_upper",
+        pack: include_bytes!("../../assets/places/north_arc_upper.bin"),
+        told: "",
+    },
+    Street {
+        name: "the ring street inside the wall in the east",
+        file: "north_inner_wall",
+        pack: include_bytes!("../../assets/places/north_inner_wall.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lower half of the ring street in the east",
+        file: "north_ring_lower",
+        pack: include_bytes!("../../assets/places/north_ring_lower.bin"),
+        told: "",
+    },
+    Street {
+        name: "the ring street inside the wall in the north",
+        file: "east_inner_wall",
+        pack: include_bytes!("../../assets/places/east_inner_wall.bin"),
+        told: "",
+    },
+    Street {
+        name: "the western half of the ring street in the north",
+        file: "east_ring_lower",
+        pack: include_bytes!("../../assets/places/east_ring_lower.bin"),
         told: "",
     },
 ];

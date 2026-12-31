@@ -33,6 +33,7 @@ import chapter  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
+import northside  # noqa: E402
 import opposite  # noqa: E402
 import parish  # noqa: E402
 import portway  # noqa: E402
@@ -282,6 +283,8 @@ class House:
         # The gables over its bays: the middle, half the breadth, the foot, the top, and how far out their wall, their
         # brow and the end of their ridge are.
         self.heads = []
+        # What else is seen from far away of what only this house has: each draws itself (`opposite.afar`).
+        self.own_far = []
 
     def shape(self, u):
         """The opening of the workshop at this place of the wall."""

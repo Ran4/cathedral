@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 46] = [
+const RULES: [Rules; 52] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -816,14 +816,121 @@ const RULES: [Rules; 46] = [
         least: 18_000,
         most: [23_000, 1_400],
     },
+    // The way that goes round from Fabric Way to the Bellstand, in two files.
+    Rules {
+        file: "north_east_arc",
+        walls: 4.0,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [9, 7],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 95,
+        joists: 28,
+        near: 20,
+        tiles: 2_400,
+        least: 28_000,
+        most: [36_000, 2_600],
+    },
+    // And the upper end of it.
+    Rules {
+        file: "north_arc_upper",
+        walls: 4.0,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [7, 8],
+        broad: 5,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 190,
+        joists: 44,
+        near: 12,
+        tiles: 3_000,
+        least: 36_000,
+        most: [44_000, 3_200],
+    },
+    // Along the ring street the houses stand one by one, and the wall of the city is on the other side. In the
+    // upper half all have their backs to the city.
+    Rules {
+        file: "north_inner_wall",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.3,
+        houses: [10, 0],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 58,
+        joists: 15,
+        near: 0,
+        tiles: 2_500,
+        least: 17_000,
+        most: [24_000, 1_500],
+    },
+    Rules {
+        file: "north_ring_lower",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.3,
+        houses: [6, 6],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 60,
+        joists: 18,
+        near: 0,
+        tiles: 2_500,
+        least: 19_000,
+        most: [26_000, 1_600],
+    },
+    // The same in the north.
+    Rules {
+        file: "east_inner_wall",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.3,
+        houses: [7, 7],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 58,
+        joists: 19,
+        near: 0,
+        tiles: 2_500,
+        least: 20_000,
+        most: [27_000, 1_600],
+    },
+    Rules {
+        file: "east_ring_lower",
+        walls: 7.0,
+        carts: 2.0,
+        banks: 3.2,
+        loads: 4.3,
+        houses: [10, 3],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 75,
+        joists: 20,
+        near: 0,
+        tiles: 2_500,
+        least: 19_000,
+        most: [26_000, 1_500],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
-/// and the yard on either side of it.
-const BETWEEN: [&str; 4] = ["omb_f0137", "omb_f0361", "omb_f0362", "omb_f0363"];
+/// and the yard on either side of it. The last is at the corner of the bellfounders' spur and the ring street.
+const BETWEEN: [&str; 5] = [
+    "omb_f0137",
+    "omb_f0361",
+    "omb_f0362",
+    "omb_f0363",
+    "omb_f0328",
+];
 
 /// These stand across the ring street from the places by the wall of the city, with a front on two walls.
-const ACROSS: [&str; 12] = [
+const ACROSS: [&str; 13] = [
     "omb_f0246",
     "omb_i0007",
     "omb_i0015",
@@ -834,6 +941,7 @@ const ACROSS: [&str; 12] = [
     "omb_i0261",
     "omb_i0263",
     "omb_i0358",
+    "omb_i0404",
     "omb_i0520",
     "omb_i0566",
 ];
@@ -1726,7 +1834,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 11);
+    assert_eq!(under, 13);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
@@ -2096,6 +2204,12 @@ fn a_street_can_be_left_out() {
         "river_ward_cross",
         "cut_south_west",
         "west_cut_link",
+        "north_east_arc",
+        "north_arc_upper",
+        "north_inner_wall",
+        "north_ring_lower",
+        "east_inner_wall",
+        "east_ring_lower",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -2155,12 +2269,14 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0034",
         "omb_f0065",
         "omb_f0070",
+        "omb_f0127",
         "omb_f0128",
         "omb_f0167",
+        "omb_f0168",
         "omb_f0218",
         "omb_f0225",
         "omb_f0233",
-        "omb_f0168",
+        "omb_f0257",
         "omb_f0291",
         "omb_f0292",
         "omb_f0293",
@@ -2179,9 +2295,21 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0442",
         "omb_f0450",
         "omb_f0451",
-        "omb_i0448",
-        "omb_i0562",
         "omb_f0452",
+        "omb_i0084",
+        "omb_i0126",
+        "omb_i0166",
+        "omb_i0234",
+        "omb_i0266",
+        "omb_i0271",
+        "omb_i0313",
+        "omb_i0421",
+        "omb_i0428",
+        "omb_i0437",
+        "omb_i0448",
+        "omb_i0458",
+        "omb_i0469",
+        "omb_i0562",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -2193,7 +2321,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        // Six of them have their eaves to the street, and only a roof over the wall.
+        // Twelve of them have their eaves to the street, and only a roof over the wall.
         let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
         for &[from, to, _, _, far, ..] in out {
             gables += 1;
@@ -2206,7 +2334,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 41);
+    assert_eq!(gables, 52);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
@@ -3306,6 +3434,12 @@ fn a_front_has_the_colour_of_its_house() {
         "river_ward_cross",
         "cut_south_west",
         "west_cut_link",
+        "north_east_arc",
+        "north_arc_upper",
+        "north_inner_wall",
+        "north_ring_lower",
+        "east_inner_wall",
+        "east_ring_lower",
     ];
     // The dust of the bark has dyed the front across from the mill.
     assert!(off_colour(&plan, "across_bark") > 0.2);
