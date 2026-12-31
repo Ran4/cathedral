@@ -114,7 +114,7 @@ Förut var det en lång låg mur utan något på. **Kranens ögonblick är orör
 
 ## Bågen och ringgatan, `north_east_arc`, `north_inner_wall` och `east_inner_wall`
 
-80 fronter på 79 hus, i fyra filer. Bågen är delad på mitten, för en fil får ha högst 60 000 trianglar. Ringgatan har redan platserna vid murens fot (M15) och tolv
+80 fronter på 79 hus, i sex filer. Bågen är delad på mitten, för en fil får ha högst 60 000 trianglar, och ringgatans två sträckor lika så, för en fil får ha högst 45 meshar. Ringgatan har redan platserna vid murens fot (M15) och tolv
 fronter mitt emot dem (M15C); här är resten av husen längs den.
 
 **Bågen klär en människa från topp till tå.** Längs den bor, i den ordning man går från Fabric Way, två mössmakare, en strumpmakare, en skräddarlärling, en saxsmed och två skomakare. Det är
@@ -136,8 +136,9 @@ fronter mitt emot dem (M15C); här är resten av husen längs den.
 | `east_inner_wall` | `omb_i0207`, 0 | Ede Clove, 22, vaktar Stone House | **Järngaller för alla fönster,** de enda på gatan, och taxan i bild för den som inte kan läsa: ett bröd, en filt, ett ljus och den öppna dörren, och hur många pennies. Att hon anslår fasta avgifter och driver in skulder är läst |
 | `east_inner_wall` | `omb_i0271`, 0 | Gile Rud, 74, milisman | **Vassrör i gaveln, som en orgel** på båda sidor om luckan. Att han har en vasspipa i ärmen är läst |
 | `east_inner_wall` | `omb_i0126`, 0 | Jonet Skell, 41, sagoberättare | **En duk med sex bilder** rakt ut över gatan, målad på båda sidor: solen, tornet, skeppet, vargen, kronan och den som sover |
-| `east_inner_wall` | `omb_i0573`, 3 | Sible Ashe, 19, slaktare | en halv oxe i bommen |
-| `east_inner_wall` | `omb_i0210`, `omb_i0458`, `omb_i0445`, `omb_i0315`, `omb_i0166`, `omb_i0469` | Rohese Marle, rotemästare; Renn Fitch, Grigor Rook, Jonet Bram, Aldith Pell, Tobin Skell | sköld, örter, pannor, kvastar, kakor, hudar |
+| `east_ring_lower` | `omb_i0573`, 3 | Sible Ashe, 19, slaktare | en halv oxe i bommen |
+| `east_inner_wall` | `omb_i0210`, `omb_i0458`, `omb_i0445` | Rohese Marle, rotemästare; Renn Fitch, Grigor Rook | sköld, örter, pannor |
+| `east_ring_lower` | `omb_i0315`, `omb_i0166`, `omb_i0469` | Jonet Bram, Aldith Pell, Tobin Skell | kvastar, kakor, hudar |
 
 Resten av husen är tallys vanliga verktyg: utskjut, bodar, luckor, lyftbommar och skyltar. Där ingen bor lovar huset inget yrke.
 
@@ -148,14 +149,16 @@ Resten av husen är tallys vanliga verktyg: utskjut, bodar, luckor, lyftbommar o
 * **Inga nya materialsorter, inga nya bilder, inga högre hus, inga nya personer.**
 * **Formerna** ligger i `scripts/tally/northside.py`, husen i `NORTHSIDE` i `streets.py`, och marken i `scripts/tally/ground/`. `opposite.py` och `fronts.py` har fått fem rader som låter en modul lägga till egna våningar och en egen
   enkel form.
-* **Spak:** `CATHEDRAL_NO_FRONTS=north_east_arc,north_arc_upper,north_inner_wall,east_inner_wall`.
+* **Spak:** `CATHEDRAL_NO_FRONTS=north_east_arc,north_arc_upper,north_inner_wall,north_ring_lower,east_inner_wall,east_ring_lower`.
 
 | Fil | Fronter | Trianglar nära | På håll | Med markens del |
 |---|---:|---:|---:|---:|
 | `north_east_arc` | 16 | 31 733 | 1 913 | 36 481 |
 | `north_arc_upper` | 15 | 40 080 | 2 471 | 44 344 |
-| `north_inner_wall` | 22 | 42 330 | 2 207 | 49 218 |
-| `east_inner_wall` | 27 | 45 857 | 2 379 | 52 519 |
+| `north_inner_wall`, norra halvan i öster | 10 | 19 864 | 1 021 | 22 118 |
+| `north_ring_lower`, södra halvan i öster | 12 | 21 920 | 1 202 | 26 346 |
+| `east_inner_wall`, östra halvan i norr | 14 | 23 108 | 1 220 | 26 606 |
+| `east_ring_lower`, västra halvan i norr | 13 | 21 734 | 1 101 | 23 964 |
 
 Den enkla formen tar över 92 m från mitten av varje bit på bågen och 95 m på ringgatan. De egna sakerna finns i den också.
 

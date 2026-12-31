@@ -504,7 +504,8 @@ def barred(k, h, clear, r, where):
     tone = plain(vec(0.050, 0.047, 0.045))
     for c, f, w, t, d, _ in h.panes:
         a, b, near, off = c - w / 2 - 0.10, c + w / 2 + 0.10, d + 0.10, d + 0.29
-        rods = max(4, round((b - a) / 0.17))
+        # An odd number of gaps, or a rod would stand before the middle of the window.
+        rods = 2 * max(2, round((b - a) / 0.34 - 0.5)) + 1
         for i in range(rods + 1):
             u = a + (b - a) * i / rods
             k.pole(s.at(u, f - 0.08, off), s.at(u, f + t + 0.10, off), 0.015, tone, k.dark, 4, 1.0, ends=False, spread=0.05)

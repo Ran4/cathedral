@@ -933,37 +933,51 @@ ARC_UP = Street(
     taken={"omb_f0269": (-2.4, 1.3), "omb_f0270": (-2.4, 1.3), "omb_f0271": (-9.0, 9.0)},
 )
 
-# The ring street in the east, from the arc down to where the lane to the Bellstand begins. On the other side of it are the places along the city
-# wall, and three of the houses have their front in `across_masons`, `across_kiln` and `across_sacks`.
+# The ring street in the east, inside the wall. On the other side of it are the places along the wall, and three of the houses have their front in
+# `across_masons`, `across_kiln` and `across_sacks`. Each half is a file, since a street has no more than 45 meshes.
 NORTH_RING = across(
-    "north_inner_wall", (320.0, -20.0),
-    {f"omb_{n}": e for n, e in (
-        ("i0510", 3), ("i0290", 2), ("i0421", 3), ("i0246", 3), ("i0404", 3), ("i0404/0", 0), ("i0037", 3), ("i0342", 2), ("i0491", 2), ("i0105", 2), ("i0277", 3),
-        ("i0523", 1), ("i0473", 1), ("i0171", 3), ("i0437", 1), ("i0425", 1), ("i0045", 3), ("i0199", 1), ("i0406", 3), ("i0084", 2), ("i0082", 0), ("i0234", 2),
-    )}, 19660, **_RING, walk=[(318.5, 301.0), (332.5, 154.0), (332.5, 7.0), (315.0, -154.0), (304.5, -339.5)],
-    shops={"omb_i0037", "omb_i0171", "omb_i0045"}, high={"omb_i0082", "omb_i0105"}, hatches={"omb_i0277", "omb_i0473"}, pents={"omb_i0199", "omb_i0084", "omb_i0491"}, bays={"omb_i0037"},
-    arms={"omb_i0510": (0.0, "bale"), "omb_i0277": (0.0, "planks"), "omb_i0473": (0.0, "cask"), "omb_i0082": (0.0, "salt"), "omb_i0425": (0.0, "basket")},
-    trades={"omb_i0342": "shoes"}, signs={"omb_i0171": [(0.28, 0.9, (0, 3))], "omb_i0045": [(-0.25, 0.9, (2, 1))]},
+    "north_inner_wall", (326.0, 90.0),
+    {f"omb_{n}": e for n, e in (("i0510", 3), ("i0290", 2), ("i0421", 3), ("i0246", 3), ("i0404", 3), ("i0404/0", 0), ("i0037", 3), ("i0342", 2), ("i0491", 2), ("i0105", 2))},
+    19667, **_RING, walk=[(318.5, 301.0), (332.5, 154.0), (332.5, 7.0), (322.0, -90.0)],
+    shops={"omb_i0037"}, high={"omb_i0105"}, pents={"omb_i0491"}, bays={"omb_i0037"}, arms={"omb_i0510": (0.0, "bale")}, trades={"omb_i0342": "shoes"},
     across={"omb_i0404": ("patched",), "omb_i0404/0": ("patched",), "omb_i0246": ("walking", 0.0, 9), "omb_i0421": ("finds", 0.0)},
-    taken={"omb_i0510": (-9.0, 9.0), "omb_i0290": (-2.1, 1.3), "omb_i0342": (-2.1, 1.3), "omb_i0523": (-2.2, 1.3), "omb_i0437": (-9.0, 9.0), "omb_i0406": (-9.0, 9.0)},
+    taken={"omb_i0510": (-9.0, 9.0), "omb_i0290": (-2.1, 1.3), "omb_i0342": (-2.1, 1.3)},
 )
-# The ring street in the north, past the Harne Gate and the River Gates. `across_moulds` and `across_river_gates` have three of the houses.
+NORTH_RING_LOW = across(
+    "north_ring_lower", (309.0, -220.0),
+    {f"omb_{n}": e for n, e in (("i0277", 3), ("i0523", 1), ("i0473", 1), ("i0171", 3), ("i0437", 1), ("i0425", 1), ("i0045", 3), ("i0199", 1), ("i0406", 3), ("i0084", 2), ("i0082", 0), ("i0234", 2))},
+    19860, **_RING, walk=[(322.0, -90.0), (315.0, -154.0), (304.5, -339.5)],
+    shops={"omb_i0171", "omb_i0045"}, high={"omb_i0082"}, hatches={"omb_i0277", "omb_i0473"}, pents={"omb_i0199", "omb_i0084"},
+    arms={"omb_i0277": (0.0, "planks"), "omb_i0473": (0.0, "cask"), "omb_i0082": (0.0, "salt"), "omb_i0425": (0.0, "basket")},
+    signs={"omb_i0171": [(0.28, 0.9, (0, 3))], "omb_i0045": [(-0.25, 0.9, (2, 1))]},
+    taken={"omb_i0523": (-2.2, 1.3), "omb_i0437": (-9.0, 9.0), "omb_i0406": (-9.0, 9.0)},
+)
+# The ring street in the north, past the Harne Gate and the River Gates. `across_moulds` and `across_river_gates` have three of the houses. `omb_f0328` has another
+# front on the bellfounders' spur.
 EAST_RING = across(
-    "east_inner_wall", (10.0, -440.0),
+    "east_inner_wall", (165.0, -435.0),
     {f"omb_{n}": e for n, e in (
         ("i0210", 2), ("i0271", 0), ("i0313", 2), ("i0428", 2), ("f0328", 0), ("i0080", 2), ("i0458", 2), ("i0207", 0), ("i0371", 2), ("i0140", 0), ("i0506", 2), ("i0126", 0), ("i0204", 0), ("i0445", 1),
-        ("i0164", 1), ("f0127", 1), ("i0315", 1), ("i0549", 1), ("i0519", 1), ("i0166", 1), ("i0266", 0), ("i0469", 0), ("i0403", 1), ("i0573", 3), ("i0118", 1), ("i0244", 3), ("i0091", 1),
-    )}, 19760, **_RING, walk=[(290.5, -427.0), (154.0, -444.5), (14.0, -448.0), (-133.0, -444.5), (-273.0, -434.0)],
-    shops={"omb_f0328", "omb_i0371", "omb_i0140", "omb_i0403", "omb_i0118"}, high={"omb_i0403"}, hatches={"omb_i0080", "omb_i0244"}, pents={"omb_i0313", "omb_i0266", "omb_i0164"},
-    arms={"omb_i0080": (0.0, "bale"), "omb_i0204": (0.0, "cask"), "omb_i0549": (0.0, "planks"), "omb_i0244": (0.0, "basket"), "omb_i0573": (0.0, "beef")},
-    trades={"omb_i0210": "shield", "omb_i0458": "herbs", "omb_i0445": "pans", "omb_i0315": "brooms", "omb_i0166": "cakes", "omb_i0469": "hides"},
-    signs={"omb_i0140": [(0.0, 0.9, (1, 3))], "omb_i0403": [(-0.25, 0.9, (1, 1))]},
+    )}, 19760, **_RING, walk=[(290.5, -427.0), (154.0, -444.5), (30.0, -447.6)],
+    shops={"omb_f0328", "omb_i0371", "omb_i0140"}, high={"omb_i0140"}, hatches={"omb_i0080"}, pents={"omb_i0313"},
+    arms={"omb_i0080": (0.0, "bale"), "omb_i0204": (0.0, "cask")},
+    trades={"omb_i0210": "shield", "omb_i0458": "herbs", "omb_i0445": "pans"}, signs={"omb_i0140": [(0.0, 0.9, (1, 3))]},
     across={"omb_i0506": ("cheeses",), "omb_i0207": ("barred", 0.3), "omb_i0271": ("pipes", 0.0), "omb_i0126": ("story", 0.0)},
-    # A line over the lane begins on the wall of three of them, and the city has a sign on the fourth.
-    kept={"omb_i0428": [(0.7, 1.5, 3.6, 5.2)], "omb_i0519": [(-0.4, 0.4, 3.6, 5.2)], "omb_i0166": [(-0.4, 0.4, 3.6, 5.2)], "omb_f0127": [(-0.1, 0.1, 2.4, 3.42)]},
-    taken={"omb_i0210": (-1.3, 2.8), "omb_f0127": (-9.0, 9.0), "omb_i0549": (-9.0, 9.0)},
+    # A line over the lane begins on the wall of three of the houses here and in the other half, and the city has a sign on a fourth.
+    kept={"omb_i0428": [(0.7, 1.5, 3.6, 5.2)]}, taken={"omb_i0210": (-1.3, 2.8)},
+)
+EAST_RING_LOW = across(
+    "east_ring_lower", (-120.0, -443.0),
+    {f"omb_{n}": e for n, e in (
+        ("i0164", 1), ("f0127", 1), ("i0315", 1), ("i0549", 1), ("i0519", 1), ("i0166", 1), ("i0266", 0), ("i0469", 0), ("i0403", 1), ("i0573", 3), ("i0118", 1), ("i0244", 3), ("i0091", 1),
+    )}, 19960, **_RING, walk=[(30.0, -447.6), (-133.0, -444.5), (-273.0, -434.0)],
+    shops={"omb_i0403", "omb_i0118"}, hatches={"omb_i0244"}, pents={"omb_i0266", "omb_i0164"},
+    arms={"omb_i0549": (0.0, "planks"), "omb_i0244": (0.0, "basket"), "omb_i0573": (0.0, "beef")},
+    trades={"omb_i0315": "brooms", "omb_i0166": "cakes", "omb_i0469": "hides"}, signs={"omb_i0403": [(-0.25, 0.9, (1, 1))]},
+    kept={"omb_i0519": [(-0.4, 0.4, 3.6, 5.2)], "omb_i0166": [(-0.4, 0.4, 3.6, 5.2)], "omb_f0127": [(-0.1, 0.1, 2.4, 3.42)]},
+    taken={"omb_f0127": (-9.0, 9.0), "omb_i0549": (-9.0, 9.0)},
 )
 
-NORTHSIDE = (ARC, ARC_UP, NORTH_RING, EAST_RING)
+NORTHSIDE = (ARC, ARC_UP, NORTH_RING, NORTH_RING_LOW, EAST_RING, EAST_RING_LOW)
 
 STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS, *NORTHSIDE)}
