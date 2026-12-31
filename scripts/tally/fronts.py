@@ -99,6 +99,8 @@ class Street:
         self.loft = (0.95, 1.2)
         # How far the roof of a gable goes out beside the house, where no neighbour is near.
         self.past = 0.42
+        # And where two that stand askew would meet over the gap between them: the most at either end of these houses.
+        self.tight = {}
         # How much farther out one half of a broad house stands than the other.
         self.halves = (0.55, 0.8)
         # The tip of a beam with a load, how high it starts over the eaves and how much it rises, and the
@@ -377,6 +379,7 @@ def houses(street):
         if street.washed and h.levels == 1 and h.under["reach"] > 0.45:
             # The ground is high here, and the edge of so low a roof must not come down on anybody's head.
             h.gap = [min(0.22, gap) for gap in h.gap]
+        h.gap = [min(pair) for pair in zip(h.gap, street.tight.get(h.id, h.gap))]
     return made
 
 

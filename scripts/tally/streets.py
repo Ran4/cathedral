@@ -938,6 +938,8 @@ BACK = (
         "cut_south_mid", (-262.0, -12.0), {"omb_f0442": 3, "omb_i0368": 0, "omb_i0276": 0, "omb_i0476": 0, "omb_i0181": 0}, 23760, width=20.0,
         last=(0.90, 1.15), first=(0.70, 0.95), step=(0.30, 0.46), most=1.55, brow=(0.22, 0.34), brow_most=1.85, halves=(0.28, 0.42), arm=3.6, carts=(2.0, 3.2),
         kept={"omb_i0476": [(-2.9, -1.2, 2.2, 3.62)]}, taken={"omb_i0476": (-9.0, -1.0), "omb_i0276": (-9.0, 9.0)},
+        # The two stand askew, and their roofs would meet.
+        tight={"omb_i0276": (0.42, 0.32), "omb_i0476": (0.32, 0.42)},
         across={"omb_i0276": ("horns",), "omb_i0476": ("henhouse", -5.05, -2.30)},
         arms={"omb_i0368": (0.0, "bale")}, airy={"omb_i0181": (2, "linen")},
     ),
