@@ -304,7 +304,9 @@ fn the_shipped_round_carries_grain_through_the_mill_to_tomorrows_board() {
             .map(|job| job.progress_work_minutes)
     );
     assert!(sacks > 0, "Averil must buy flour before the counter closes");
-    assert_eq!(world.wallet_sparks(&miller), miller_purse - 9 + 5 * sacks);
+    // The last loaf can have been his dinner. He has spent nothing else.
+    let dinner = miller_purse - 9 + 5 * sacks - world.wallet_sparks(&miller);
+    assert!(dinner == 0 || dinner == 2, "Bertran spent {dinner} sparks");
 
     walk_until(&mut world, &mut round, 24 + 7);
     assert!(

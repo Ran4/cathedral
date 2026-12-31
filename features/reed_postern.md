@@ -1,4 +1,5 @@
-Status: 2026-12-31 · **Skrivs på grenen `claude/project-thread-8vd5z6`,** ovanpå 57. Går in som bygge 58. Inget är sett i spelet.
+Status: 2026-12-31 · **Byggd på grenen `claude/project-thread-8vd5z6`,** ovanpå 57 (`c284e41d`). Går in som bygge 58. Provad i molnet: 3 718 vardagsprov och 43 långsamma gröna,
+och nätterna i båda städerna med 0 och 1 000 extra. Inget är sett eller hört i spelet.
 
 # Reed Postern blir en port som går att öppna
 

@@ -289,6 +289,7 @@ fn encounter(
     }
     let mut approach = None;
     let mut previous = gap(city);
+    let mut nearest = previous;
     let mut cover = None;
     let mut walking = None;
     let mut look = None;
@@ -317,6 +318,7 @@ fn encounter(
         let here = seller.position_m();
         let there = world.characters[ASHE].position_m();
         let d = gap(city);
+        nearest = nearest.min(d);
         let selling = display.is_some_and(|b| b.stage == Stage::Selling);
         let open = selling && !seller.is_walking() && d > COVER_M;
         check(!selling || open, "stationary sale clear of Ashe");
@@ -488,13 +490,18 @@ fn encounter(
     println!(
         "#34 {meeting:?} cover {cover:.2?}, walk {walking:.2?}, look {look:.2?}, turned {turned}, reopened {reopened}"
     );
+    // In the afternoon it is chance whether Ashe strolls her way at all before dusk. If not, she
+    // has no reason to cover her pies.
+    let came = meeting != Meeting::AfternoonPatrol || nearest <= COVER_M;
+    println!("#34 {meeting:?} nearest {nearest:.2} m");
+    let dodged = cover.is_some() && walking.is_some() && look.is_some() && reopened;
     review.check(
         office,
-        cover.is_some() && walking.is_some() && look.is_some() && reopened,
-        if already {
-            "detour at watched stall"
-        } else {
-            "complete encounter"
+        if came { dodged } else { cover.is_none() },
+        match (already, came) {
+            (true, _) => "detour at watched stall",
+            (false, true) => "complete encounter",
+            (false, false) => "no cover without Ashe",
         },
     );
     if already {
@@ -508,7 +515,7 @@ fn encounter(
     review.check(office, !morning || approach.is_some(), "open approach");
     let [before, after] = seen(meeting, &before_sale, &after_sale);
     review.check(office, before, "visible sale before Ashe");
-    review.check(office, after, "visible sale after Ashe");
+    review.check(office, after || !came, "visible sale after Ashe");
 }
 
 /// Whether there is time to see the open pies on either side of the dodge: ten real seconds at

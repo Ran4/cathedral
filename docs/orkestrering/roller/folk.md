@@ -48,6 +48,8 @@ I den klättrande staden lade bakningen själv tre vägar in: till gårdarna vid
 - 91 länkar är lagda där två gator möttes utan en (`close_gaps` i `scripts/shut_streets.py`). Inget nummer och ingen plats är flyttad, och ingen har förlorat sin plats. Folk går i genomsnitt 680 m från dörr till dörr, mot 1 015. Länkarna får ingen gatsten: de står i `unpaved_ways`.
 - Sju ställen är kvar med flit. Två vägar får inte bli kortare (`KEPT`): grisarnas från River Gate till Chain Well, och den genom The Needle till statyn. Med alla 95 länkarna blev bara en gris kvar i ledet och folk från Cinder Row gick runt The Needle. Två prov i spelet såg det (`pigs`, `needle`).
 - Prov som räknade med omvägarna faller. Låt dem räkna ut vägen ur nätet i stället för att byta tal.
+- Två prov hängde på slumpen i vem som går var: mjölnarens middag (`src/city/bread_board/tests.rs`) och pajförsäljerskans eftermiddag (`tests/checkpoints/pie_basket.rs`). De säger nu vad som får hända, inte vad som råkade hända.
+- `LONGER_M` i `crates/cathedral-sim/src/round/city_tests.rs` är 155 i stället för 150: den platta stadens väg att jämföra med blev kortare. Den klättrande stadens vägar är lika långa som förut.
 - **Sparningar från den platta staden går inte att ladda,** men de från den klättrande går.
 
 Utskriften ligger i `scripts/folk/indata/facit-blad.txt`.
