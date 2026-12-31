@@ -118,6 +118,29 @@ kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 f
 * **En öppen Reed Postern.** Då måste tornets kropp delas och nätet dras igenom. Loren vill det: "a working door".
   Orkestratorn låter den vara tills vidare (2026-12-29).
 
+## Vad Stone Gate kostar inne i valvet (räknat 2026-12-31)
+
+Mätningen av 53 gav 0,34 ± 0,10 ms i Stone Gates valv, mot gränsen 0,2. **Formen förklarar det inte, så den är inte ändrad.** Räknat ur
+`gates.bin` och koden, med formen som den är nu (slaglisten och hällarna från 54 är med). Inget är kört i spelet:
+
+| Från platserna som mättes | River, gatan | **Stone, valvet** | Wool, gatan | Harne, gatan |
+|---|---:|---:|---:|---:|
+| Mätt, ms | 0,0 | **0,34** | 0,1 | 0,0 |
+| Hörn i den nära formen | 46 964 | **40 764** | 29 713 | 23 806 |
+| Slag av material | 11 | **9** | 11 | 10 |
+| Extra lager på skärmen mot lådorna | 0,19 | **0,23** | 0 | 0 |
+| Solens skuggkartor mot lådorna, miljoner texlar | −2 | **−7** | −9 | −4 |
+
+* **River Gate har mer av nästan allt och mättes till 0,0.** Bara de extra lagren är en aning fler i Stone Gate, för att bladen står närmare.
+* **Hörnen är värda omkring 0,015 ms** av grafikkortets tid, med priset från 47 (0,57 ms för 5,4 miljoner). Fler satser kan ge högst
+  omkring 0,06 (0,004 per sats).
+* **Bara Stone Gate mättes inne i valvet.** De tre andra mättes från gatan, 32 till 33 m från mitten.
+* **Fyra varv räcker inte.** Med fem portplatser i jobbet visar någon av dem ett så stort tal av en slump ungefär en gång på fem.
+* Det som går att ta bort utan att det syns är de mörka skivorna bakom bladens brädor, 0,14 lager. River Gate har likadana.
+
+**Att göra på datorn:** läs först nattens egna loggar för `tp 331 0.95 95 -90 -14` (raderna `[sets]`, grafikkortets tid, och 52 mot
+`utanportar`, som båda saknar de nya portarna). Räcker det inte: `scripts/integr/indata/portvalven.json`, alla fyra från samma ställe i åtta varv.
+
 ## Ordning
 
 1. River Gate, Stone Gate, Wool Gate och Harne Gate till 53, i en packning (orkestratorn, 2026-12-29).
