@@ -26,6 +26,7 @@ sys.dont_write_bytecode = True
 
 import alley  # noqa: E402
 import approach  # noqa: E402
+import backlanes  # noqa: E402,F401
 import bellside  # noqa: E402
 import cartway  # noqa: E402
 import chapter  # noqa: E402

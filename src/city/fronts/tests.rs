@@ -667,7 +667,7 @@ const RULES: [Rules; 43] = [
         panes: 20,
         joists: 6,
         near: 2,
-        tiles: 1_100,
+        tiles: 800,
         least: 7_500,
         most: [10_000, 600],
     },
@@ -683,7 +683,7 @@ const RULES: [Rules; 43] = [
         panes: 35,
         joists: 7,
         near: 4,
-        tiles: 1_300,
+        tiles: 900,
         least: 13_000,
         most: [17_000, 800],
     },
@@ -699,7 +699,7 @@ const RULES: [Rules; 43] = [
         panes: 18,
         joists: 5,
         near: 2,
-        tiles: 850,
+        tiles: 600,
         least: 5_500,
         most: [8_000, 500],
     },
@@ -715,7 +715,7 @@ const RULES: [Rules; 43] = [
         panes: 25,
         joists: 6,
         near: 2,
-        tiles: 1_500,
+        tiles: 1_100,
         least: 10_000,
         most: [13_000, 600],
     },
@@ -731,7 +731,7 @@ const RULES: [Rules; 43] = [
         panes: 60,
         joists: 13,
         near: 0,
-        tiles: 1_900,
+        tiles: 1_400,
         least: 16_000,
         most: [20_000, 1_200],
     },
@@ -747,7 +747,7 @@ const RULES: [Rules; 43] = [
         panes: 55,
         joists: 16,
         near: 4,
-        tiles: 2_800,
+        tiles: 2_000,
         least: 28_000,
         most: [35_000, 1_400],
     },
@@ -763,7 +763,7 @@ const RULES: [Rules; 43] = [
         panes: 65,
         joists: 14,
         near: 8,
-        tiles: 3_000,
+        tiles: 2_200,
         least: 18_000,
         most: [23_000, 1_400],
     },
@@ -1634,12 +1634,15 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    // Washing hangs in two of them, written leaves in one, the beds of the lodgers in one, the
-    // goods of the merchant in one, the glass of the guild in one and the wood for the kiln in one.
+    // Washing hangs in four of them, written leaves in one, the beds of the lodgers in one, goods
+    // in two, the glass of the guild in one and the wood for the kiln in one.
     let wanted = [
         "omb_f0085",
         "omb_f0361",
         "omb_f0362",
+        "omb_f0368",
+        "omb_f0448",
+        "omb_i0181",
         "omb_i0186",
         "omb_i0240",
         "omb_i0350",
@@ -1670,7 +1673,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 10);
+    assert_eq!(under, 11);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
@@ -2098,6 +2101,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0070",
         "omb_f0128",
         "omb_f0167",
+        "omb_f0168",
         "omb_f0291",
         "omb_f0292",
         "omb_f0293",
@@ -2107,12 +2111,16 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0329",
         "omb_f0330",
         "omb_f0335",
+        "omb_f0344",
         "omb_f0356",
         "omb_f0363",
         "omb_f0373",
         "omb_f0432",
         "omb_f0439",
+        "omb_f0442",
+        "omb_f0450",
         "omb_f0451",
+        "omb_f0452",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;

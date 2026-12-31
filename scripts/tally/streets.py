@@ -4,7 +4,6 @@ A new street is a new table here: its houses with the wall that each has on it, 
 and what hangs on them. Then `ground.py NAME` measures the ground by the walls, `fronts.py NAME` counts
 and tries the rules, and `pack.py -- --fronts NAME` writes assets/places/NAME.bin.
 """
-import backlanes  # noqa: F401  (it adds what the back streets have)
 from fronts import Street
 
 # The west side is the lower one in the city that climbs, so there the beams reach up for the height that

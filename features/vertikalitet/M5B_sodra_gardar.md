@@ -187,12 +187,12 @@ står. Hus som inte nämns har vanliga fronter med last, bod eller svalgång eft
 | | `omb_f0364` | Ewart Fitch, 27, dödgrävare | Församlingens bår på väggen, för den får inte plats i kyrkan, och bårtäcket på tork över den |
 | `eelback` | `omb_f0169` | Tobin Alder, 17, båtfolk som hatar vattnet | En skorsten av nio bottenlösa krus på varandra. Vasstängerna över dörren fanns redan |
 | | `omb_f0168`, `f0169` | Förråd, och Tobin | Tre spant ur en gammal pråm som stöttor mellan husen, högt över gränden |
-| `cut_south_mid` | `omb_i0276` | Bertran Skell, 46, slaktarmästare | Sju par horn på rad under första våningen, och det största med pannan i gaveln |
+| `cut_south_mid` | `omb_i0276` | Bertran Skell, 46, slaktarmästare | Horn av oxar på rad under första våningen, och det största med pannan i gaveln |
 | | `omb_i0476` | Jos Rook, 70, ugnsarbetare som letar efter den som äger en höna | Ett litet hönshus på väggen med stege ner mot gatan. Hönan tittar ut |
 | `river_ward_cross` | `omb_f0443` | Aubin Wren, 60, gör balkar, skålar och vikter | Fem vågar som hänger i varandra från gaveln, och varje är i jämvikt |
 | | `omb_f0444` | Förråd | En slana för säckar från luckan snett ner över hela fronten |
 | | `omb_i0507`, `i0232` | Gile Ashe, 10, och Clemence Husk, 40, båda med en lerfågel i fickan | De andra lerfåglarna i rad på bjälken, en av dem blå. En har flugit till Clemences hus |
-| `cut_south_west` | `omb_f0449` | Ewart Tarn, 58, stadens vägare som ser allt sämre | Fronten i svarta och vita bräder, handsbreda, så att Ewart hittar hem |
+| `cut_south_west` | `omb_f0449` | Ewart Tarn, 58, stadens vägare som ser allt sämre | Fronten i breda svarta och vita bräder, så att Ewart hittar hem |
 | | `omb_f0359` | Dunstan Skell, 50, lånar ut pengar | En kista med tre lås i fyra kedjor över gatan, där hela kvarteret ser att ingen tar ner den |
 | | `omb_f0447` | Ede Sedge, 37, säljer fisk, nötskal på ett snöre om handleden | Resten av nötskalen: en gardin framför hela fronten |
 | `west_cut_link` | `omb_f0337` | Sibbe Hobbe, 41, bryggare | Den nya rökgången i tegel på stenar ut ur våningen, den som bräckte valvet hos bagaren Ansel Quern. Vid dörren tavlan med alla som är skyldiga |
@@ -214,13 +214,17 @@ en front skulle hänga i huvudhöjd.
 
 | Fil | Trianglar nära | På håll, från 90 m |
 |---|---:|---:|
-| `reed_cross` | 8 493 | 446 |
+| `reed_cross` | 8 487 | 446 |
 | `river_east_lane` | 14 784 | 629 |
 | `eelback` | 6 457 | 354 |
 | `cut_south_mid` | 11 229 | 479 |
 | `river_ward_cross` | 18 083 | 1 028 |
 | `cut_south_west` | 31 888 | 1 164 |
 | `west_cut_link` | 20 372 | 1 158 |
+
+**Räknat ur spelets former i molnet:** 4 069 meshar (bygge 56: 3 934). Med de enkla formerna ritas 2 836 532 trianglar från Wickmarket (56: 2 841 348) och
+1 980 738 från The Cut (56: 1 988 918), alltså inga fler än förut från de två mätplatserna. Tretton fönster till lyser på kvällen fast ingen bor i huset.
+Taken i `roofs.tsv` är omräknade med `scripts/roofs/plan.py`: 46 hus har fått en front, och 34 grannar har fått tegel från en annan bränning.
 
 ## Hur mycket det gås på de södra bakgatorna
 

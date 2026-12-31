@@ -1001,7 +1001,7 @@ def plates(k, h, clear, r):
         root = s.at(c + way * 0.05, f - 0.30, out - 0.03)
         k.pole(root, g.at(0, -0.02, -0.02), 0.020, plain(IRON * 1.4), k.dark, 4, 1.0, ends=False, spread=0)
         k.pole(s.at(c + way * 0.05, f - 0.62, out - 0.03), root + (g.o - root) * 0.55, 0.015, plain(IRON * 1.4), k.dark, 4, 1.0, ends=False, spread=0)
-        h.shut.append((c, 2 * wide, f - 0.22, 0.38, out + 0.66, tin * 0.62))
+        h.shut.append((c, 2 * wide, f - 0.18, 0.30, out + 0.66, tin * 0.34))
     return turn > 3
 
 
