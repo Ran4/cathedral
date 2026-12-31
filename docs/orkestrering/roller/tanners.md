@@ -22,17 +22,15 @@ Specar: `features/vertikalitet/M13_stadsportarna.md`, `M14_stadsmuren.md`, `M8A_
 ## 2. Läget
 
 - **Leveransen till 54:** `082c6deabc2bfa0773b699371d41eb4c08b9dce0` på `vertical/t10-murar-54`. Den är inte kompilerad, provkörd, sedd i spelet eller mätt av mig. Integr fortsätter med den på den gamla datorn.
-- **Grenens spets:** `d1bf4ba4f2e3225972ae5f0feeddb3407fe0442a`. Den lägger bara till `scripts/wall/indata/`, som spelet inte läser.
-- `wall.bin` sha256 `0fe39b3e…`, `gates.bin` `d2220f5c…`. Båda svarar mot skripten i grenen.
+- **Grenens spets:** `3b9effacdc2f67395a1a5531826aaa54cf7dcdf9`. Den har tätat taket över vaktgången (bilds 1246, också till 54) och lagt till `scripts/wall/indata/`, som spelet inte läser.
+- `wall.bin` sha256 `f9edff58…`, `gates.bin` `d2220f5c…`. Båda svarar mot skripten i grenen.
 
 ## 3. Kvar
 
 1. **Fel ur sviten eller bilderna av 54.** Osäkrast är `batched_city_keeps_render_entity_count_bounded` (högst 4 000): muren lägger till omkring 460 nät.
-2. **Bild dömer i spelet** efter `scripts/wall/indata/kameror-54-muren.tsv`. Det som fäller: himmel genom muren, kalk eller salt som lyser på natten, ett hopp mellan formerna, en lagning som ser klistrad ut.
-3. **Lagningarnas ton.** Bild ville ha dem en tredjedel ljusare (leverans 1221). Filen rymmer inga färger över 4,0 och gråstenen ligger redan där, så enstaka ljusa stenar är inmurade i stället. Spelet har en annan bild av gråstenen än Blender: döm där först.
-4. **Muren närmast valvet i Stone Gate** var för mörk på håll i 53 (1181). Jag tror att 54 löser det, men har inte sett det.
-5. **Vilar:** porten vid Reed Postern har bara fått murens sten på tornet. Själva porten är inte ombyggd.
-6. **Aldrig besvarat av orkestratorn:** ska lyktorna i Tanners' Slip släckas klockan 21 som de andra? Får huset `omb_f0371` bli Hamel Stotts kalkbod?
+2. **Bild har sagt ja till hela muren, tornet vid Reed Postern och portarna i spelet** (1246, 2026-12-30). Kvar att se i spelet är bara taket över vaktgången (`mur-tak` i `scripts/wall/indata/kameror-54-muren.tsv`).
+3. **Vilar:** porten vid Reed Postern har bara fått murens sten på tornet. Själva porten är inte ombyggd.
+4. **Aldrig besvarat av orkestratorn:** ska lyktorna i Tanners' Slip släckas klockan 21 som de andra? Får huset `omb_f0371` bli Hamel Stotts kalkbod?
 
 **Godkänt av orkestratorn (1214 med svar) och bild (1221), ändra inte utan att fråga:**
 - tre spjutspetsar i muren vid milisens tavlor. De är bara form: inget att ta, ingen regel
@@ -69,7 +67,7 @@ scripts/wall/indata/rita-portar.sh stone prov "stad=323.5,95.5,-90,8,60" 10 --wi
 ```
 
 - **Bilderna** hamnar i `target/forhandsbilder/`. `rita.sh` målar själv de bilder av ek, sten, tegel och säck som behövs, första gången.
-- **Prövat från den nya platsen:** båda prövarna, marken, kamerasökaren och målningen av sten och säck. **Inte prövat:** `rita.sh` och `rita-portar.sh` hela vägen till en bild, eftersom ritningar var stoppade när jag skrev det här.
+- **Prövat från den nya platsen:** prövarna, marken, kamerasökaren och målningen. `prova_tak.py` prövar att inga smala springor släpper in himmel i taket. `rita.sh` är provkörd hela vägen till en bild. **Inte prövat:** `rita-portar.sh`.
 - **`kamera.py SIDA U [ute]`** hittar fria platser att se muren från. Utan den hamnar kameran ofta inne i ett hus.
 - **Sökvägar utanför repot:** inga i murens och portarnas skript. Folket i bilderna blir enkla stolpar, för deras former (33 MB) är inte med.
 - **Drapers, Tanners, Gaunt och statyerna:** skripten ligger i repot, men jag har inte prövat dem utanför den gamla datorn.
@@ -85,4 +83,4 @@ scripts/wall/indata/rita-portar.sh stone prov "stad=323.5,95.5,-90,8,60" 10 --wi
 7. **Höjderna räknas från murens linje,** inte från marken. I den klättrande staden lyfts varje fack för sig.
 8. **`city.paving` tas alltid av gatorna** (`gator.rs`). Använd `tally::Stuff::flags` till egna hällar.
 9. **Ändrar du `parts.py` eller `afar.py` påverkas både portarna och muren.** Packa om båda, eller visa att den ena är oförändrad.
-10. **Sänk aldrig ett prov för att få grönt.** Taken 340 000 trianglar nära och 14 000 på håll är nästan fulla (337 365 och 13 546).
+10. **Sänk aldrig ett prov för att få grönt.** Taken 340 000 trianglar nära och 14 000 på håll är nästan fulla (337 491 och 13 546).

@@ -6,6 +6,7 @@ features/katedralen.md [klar i develop, långhuset är snabbare än före ombygg
 features/figurerna.md [F1–F4 i develop, i 52 med hållningar, skor, kåpor och nackar, kvar till 54: skarven i nacken på nära håll och kjolen i trappan]
 features/forsamlingen_i_katedralen.md [klar i develop, fartmätt: håller gränsen]
 features/bostadskvarteren.md ⟨solo⟩ [NY 2026-12-29: de tomma ytorna mellan husen, i 54 och 55. Förslagen godkända, kod skrivs]
+features/genomlyst_tyg.md ⟨solo⟩ [NY 2026-12-30: ljuset går genom tunt tyg, som markiser och tvätt. Börjar när 55 är i develop]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, 52 i develop, kvar: 53 (stadsportarna), 54 och 55 (bostadskvarteren), se features/bostadskvarteren.md]
 features/vertikalitet/M12_gator_och_puts.md [i develop, vecket, fogarna och skarven vid Saint Maren rättade i 51 och 52]
 features/promenaden.md [alla punkter utom de som går vidare i features/bostadskvarteren.md är klara i 51 och 52]

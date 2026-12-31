@@ -27,12 +27,12 @@ Specar: `features/vertikalitet/M7A_*.md`, `M5A_ostra_husrader.md` (regeln "boend
 
 | Gren | SHA | Vad |
 |---|---|---|
-| `vertical/t10-54-oster` | `8ee19b2` | allt mitt. Ligger på bygge 54 som det var `b221cec` |
+| `vertical/t10-54-oster` | `07b23b5` | allt mitt. Ligger på bygge 54 som det var `066e22f` |
 | `vertical/t10-54-byte` | `379a376` | formbytet. Redan inne i 54 |
 
 **Redan inne i 54:** formbytet i ett steg (1230) och kyrkans gård (1233). Integr har byggt båda utan fel, och bild har sett dem i spelet och sagt ja (1243).
 
-**Klart i koden men inte packat och inte inne i 54 när det här skrevs:**
+**Levererat i dag (1250), men inte byggt eller sett i spelet när det här skrevs:**
 
 - **Gården:** murarna i husens ton (`STONE`, `MOSSY` i `parish.py`), mörkare hällar runt brunnen. Bilds ändring 4 och 5 i 1243. Inga hinder är ändrade.
 - **Fronter på `omb_f0290` till `0295`,** gatan från gården till stadsmuren (`east_wall_road`). Ja från orkestratorn (svar på 1241) och bild (1243). Inga nya hinder, så ingen ny bakning.
