@@ -15,14 +15,25 @@ rättelserna. **Nej** = ändra det som står och visa igen.
 
 ## Sett i spelet
 
-Status 2026-12-31, eftermiddag. **De första 135 bilderna: inget i dem hindrar att 55 går in i develop.** De visar den klättrande staden på dagen: alla platser vid murens
-fot och fronterna mitt emot (83 bilder, utan extra folk) och ringen runt staden (52 bilder, 1 000 extra invånare). Bygget är `3b9ddc79`, bilderna ligger på `claude/natten-55-bilder`
-i `scripts/bild/natten-55/ut/bilder/`.
+Status 2026-12-31 kl. 15:45. **Alla 413 bilder som finns är sedda, och inget i dem hindrar att 55 går in i develop.** Bygget är `3b9ddc79`, bilderna ligger på `claude/natten-55-bilder` (`ebc8bfc6`)
+i `scripts/bild/natten-55/ut/bilder/`. `prova.sh` är grön i båda städerna (`ut/prova.log`).
 
-**Inte sett än**, tas natten till 2027-01-01: kväll, natt, regn, hela den platta staden, den enkla formen på håll, diset, folket i The Cut, taken på nära håll och de tre bilderna av gatan runt tornen i väster.
+**Inte sett än**, tas natten till 2027-01-01: folket i The Cut (rad 11), kväll, regn och den enkla formen på håll i den platta staden (19, 20, 23, 24), muren i riktig form på håll (25), diset kväll, morgon och eftermiddag (26 till 33),
+nässlorna (rad 6 om igen). Dessutom varv 3 och 4 och stadsportarnas valv.
 
-Jag har letat efter hål, svävande delar, tak som går in i fronter, sten som går in i torn och ytor utan bild, och inte hittat något. De tolv fronternas nya tak sitter rätt i alla bilder där de
-syns, och grannarnas tegelfärg tar inte över. Där gatan runt tornen syns (`kv-V-02`, `kv-V-10`, `kv2-V-04`, `-06`, `-08`) följer den svängen.
+Jag har letat efter hål, svävande delar, tak som går in i fronter, sten som går in i torn och ytor utan bild, och inte hittat något.
+
+| Sett | Bilder | Dom |
+|---|---|---|
+| Dag, den klättrande staden | 83 + 52 + 14 | **ja.** Fronternas tolv nya tak sitter rätt, grannarnas tegelfärg tar inte över |
+| Kväll, den klättrande | 41 | **ja.** Fönstren lyser, och platserna känns igen på konturen |
+| Natt, båda städerna | 21 + 14 | **ja.** Fönstren är mörka, folk går med lyktor, Stone Gates blad är stängda |
+| Regn, den klättrande | 23 | **ja.** Bäst är barkkvarnen, båten och torkskjulet |
+| Dag, den platta staden | 29 | **ja.** Samma dom som i den klättrande |
+| Taken och marken nära | 16 + 4 | **ja.** Rännor och gavlar är slutna sedda uppifrån. Gatan följer runt de tre tornen i väster, och ingen sten går in i dem (`mark-torn-1`, `-2`, `-3`) |
+| Bytet till enkel form vid muren | 16 | **ja.** Se nedan |
+| Gatorna och stadsmuren på håll | 12 + 30 | **ja.** Se nedan |
+| Diset på dagen, båda städerna | 58 | **ja, behåll 1,44.** Se nedan |
 
 | Bäst i spelet | Bilder |
 |---|---|
@@ -40,20 +51,45 @@ syns, och grannarnas tegelfärg tar inte över. Där gatan runt tornen syns (`kv
 | `wall_rakers` | Svagast på nära håll: aska och dynga är släta kupoler med pålimmade flagor | `mf-rakers-facken` |
 | `wall_bakers` | Knippenas ändar är svarta månghörningar, och från sidan ser riset ut som brädor | `mf-bakers-riset`, `emellan-byre` |
 | `wall_muster` | Pålarna i grönt, rött och blått är fortfarande för mättade och liknar plast | `mf-muster-planen` |
-| Markiserna på fronterna | Mörka rektanglar med skarp kant, som luckor i duken. **Orsaken är inte hittad.** På `across_sacks` är duken hel åt båda hållen, bilden på duken har inga sådana lappar, och husets egen skugga ger dem inte (räknat med ungefärlig sol). Duken byggs som i 54, så felet är troligen äldre än 55. Finns de kvar i regnet är de inte skugga: titta på `mitt-kiln-k2` i natt | `mitt-bark-bn`, `mitt-sacks-sn4`, `kv-N-03`, `kv-N-08` |
+| Markiserna på fronterna | **Inget fel.** De mörka rektanglarna sitter kvar i skugga, regn, kväll och natt, så de är inte skugga, och uppifrån ser man att de är fält med stickad kant. De läses som lappar på en lagad duk | `mitt-kiln-k2` i regn, `tak-masons-0246`, `tak-sacks-0016` |
 | `wall_river` | Kopparpannan har synliga kanter när man står intill | `SM02` |
 | `wall_masons` | En liten svart trekant nere till vänster vid lagningen i muren | `mf-masons-brackan` |
+| `wall_slips` | Linet är för blått i skymning och natt, nästan självlysande | `kv-N-01` kväll, `SM05` natt |
+| `wall_river_gates` | Tegelsträvan byter från skrovlig med ljusa kanter till slätt grå. Det enda bytet vid muren som syns, och bara om man letar | `byte-river_gates-93`, `-97` |
+| `cut_to_chain_bridge`, från 54 | I den enkla formen är burspråket på stenhuset (`omb_f0030`) en ljus platta i stället för ett mörkt fönster, och kranarnas snedsträvor försvinner. Huset står bara omkring 55 m bort när det händer, så det kan synas som ett hopp | `hall-bron-97`, `-103` |
+| Bron över gränden i Parish Close, från före 55 | Bilden på väggen är utdragen och suddig | `hall-kyrkan-101` |
 | Stödmurarna, troligen från före 55 | Strävpelarnas ljusa hattar ser ut som lösa skivor i solen | `kv-S-12`, `kv-S-07`, `kv-S-09` |
 
 ### Kamerorna
 
 - `mf-low_leases-nasslorna`: en främling stod för linsen, så nässlorna är **inte dömda**. Två nya kameror tas i natt i `tak-och-mark-klattrande`: `…-nasslorna-igen` och `…-nasslorna-nara`.
+- **Ingen annan kamera behöver flyttas före natten.** I `byte-river` skymmer porten själva platsen, så där går bytet inte att se från gatan alls. `SM17-karran` i den platta staden har en person i vänstra tredjedelen, men kärran syns.
 - `kv-S-06` fylls av portbladet, som i 53, och `kv2-V-04` har en stolpe i högra kanten. De får stå.
+
+### På håll
+
+- **Platserna vid muren** (93 mot 97 m): sex av åtta par ser likadana ut före och efter bytet. I ett syns tegelsträvan i tabellen ovan, och i `byte-river` skymmer porten platsen.
+- **Gatorna** (sex par): bara The Cut mot Chain Bridge ändras så att det kan märkas. Den är från 54.
+- **Stadsmuren** (145 mot 175 m, inifrån och utifrån, åt fyra håll): det riktiga stycket har fler lagningar än de enkla bredvid, som i 54. Färgen skiljer högst omkring 20 steg av 255, och ingen skarv syns som en linje.
+- **450 m:** rakarnas gård försvinner utan att det syns, och hörnet i sydost ser inte kalt ut från tornet.
+
+### Diset på dagen: behåll 1,44
+
+Jämfört bild för bild: som det är (1,44), 1,25 och som förut.
+
+- Bandet är inte längre en mörk grå platta ovanför staden. Uppmätt mitt i bandet från tornet: 177, 191, 200 nu, 168, 184, 193 med 1,25 och 153, 171, 181 förut. Räknat var 179, 193, 201, så räkningen stämmer.
+- **Ljusa hus smälter inte ihop med det.** Skillnaden mellan ljust och mörkt bland husen på håll är lika stor som förut (spridningen 17,7 mot 17,1 i den klättrande staden, 8,9 mot 9,2 i den platta). Konturerna är lite mjukare.
+- Molnen har samma färg, från gatan syns nästan ingen skillnad, och i halvklart väder är bilden densamma som förut.
+- I den platta staden är sikten kort från tornen: katedralen och stadsmuren bleknar på 250 m. Så var det förut också.
+- Kväll, morgon och eftermiddag döms efter natten.
 
 ### Farten, två varv av fyra
 
 - **Hela bildrutan, 55 mot 54:** +0,06 ms i mitten, +0,23 som mest (`mf-bakers-kvO06`, +0,30 och +0,17). Inget fönster ströks.
 - **Varje plats för sig:** alla under gränsen 0,2 ms. Närmast är `wall_slips` med +0,13 (varven +0,06 och +0,20).
+- **Varv 2 duger**, fast körningen `55` togs om direkt efter de andra sju. Den skiljer sig från varv 1 lika lite som de andra: i mitten 0,04 ms kortare bildruta, mot 0,03 för 54, och
+  grafikkortet är oförändrat (0,00). Lasten från andra program och temperaturen var som i de andra körningarna. Den behöver inte göras om.
+- **`wall_slips` avgörs av varv 3 och 4.** Två varv räcker inte: +0,13 är under gränsen, men varv 2 för sig ligger på den.
 - **Meshar:** högst 0,02 ms per 100 mot bygget utan fronter och utan de andra platserna. Räknat, inte mätt, blir bildrutan omkring 0,1 ms längre med 5 000 än med 3 924.
 - **Ärendena är inte mätta.** Tabellen säger att spelet går 0,4 till 0,7 ms *snabbare* med dem, och det är fel i mätningen, inte en vinst. Den långa rundan jämfördes med en kort körning som i båda varven
   väntade 0,6 ms längre på renderaren vid samma kameror, med nästan lika mycket att rita. Varför vet jag inte. Rättat: `med-arenden` och `utan-arenden` har nu samma manus och mäts i varv 3 och 4. Tills dess: 55 med ärenden är 0,05 till 0,13 ms långsammare än 54 vid
