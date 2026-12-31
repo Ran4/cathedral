@@ -17,7 +17,7 @@ declare -A gor=([koll]=koll [bygg]=bygg [prova]=prova [fart]=fart [bilder]="bild
 for steg in "$@"; do [[ -v namn[$steg] ]] || { echo "okänt steg: $steg"; exit 2; }; done
 for steg in "$@"; do [[ ! -e $huvud/$agare/jobs/${namn[$steg]}.sh ]] || { echo "${namn[$steg]} finns redan. Välj ett nytt NAMN."; exit 1; }; done
 tider=""
-for t in NATT_TIDER NATT_SISTA_VARV; do [[ -z ${!t:-} ]] || { [[ ${!t} =~ ^[0-9]{4}(-[0-9]{4})?$ ]] || { echo "$t ska se ut som 0100-0825 eller 0545"; exit 2; }; tider+="export $t=${!t}"$'\n'; }; done
+for t in NATT_TIDER NATT_SISTA_VARV NATT_FORTSATT; do [[ -z ${!t:-} ]] || { [[ ${!t} =~ ^[0-9]{4}(-[0-9]{4})?$ ]] || { echo "$t ska se ut som 0100-0825 eller 0545"; exit 2; }; tider+="export $t=${!t}"$'\n'; }; done
 cd "$huvud"
 for steg in "$@"; do
     printf 'cd %q\n%sexport NATT_JOBB=%s\nexec /usr/bin/python3 -I -B %q %s\n' "$har" "$tider" "${namn[$steg]}" "$har/natt.py" "${gor[$steg]}" > "$agare/jobs/${namn[$steg]}.sh"
