@@ -1,0 +1,28 @@
+namn	tp	mater
+himlen	-46 70 72 90 89	
+tornet	-46 55.35 72 90 -10	
+wickmarket	-17.4 0.95 262 0 -4	
+kv-N-03	330.1 0.91 179.7 -5.4 3.0	wall_masons across_masons
+mf-stone_gate-trappan	332.82 0.9 51.01 -38.5 8.2	wall_stone_gate
+mf-wheels-kvN06	329.8 0.9 -7.92 -18.9 -0.8	wall_wheels
+kv-N-07	326.6 0.91 -47.7 6.2 3.0	wall_kiln across_kiln
+mf-muster-kvN09	315.63 0.9 -157.39 -29.1 -0.5	wall_muster
+mf-fire-kvO01	283.73 0.9 -427.14 89.5 1.6	wall_fire
+kv-O-03	161.5 0.91 -443.5 82.7 3.0	wall_moulds across_moulds
+mf-rakers-kvO04	100.82 0.9 -444.38 60.7 -1.1	wall_rakers
+mf-bakers-kvO06	-14.56 0.9 -447.14 54.2 -0.1	wall_bakers
+mf-leases-ovan	-54.55 0.9 -446.37 62.3 -3.9	wall_leases
+kv-O-07	-82.4 0.91 -445.7 91.4 3.0	wall_low_leases across_river_gates
+kv2-V-05	70.3 0.91 333.4 90.0 3	wall_saddles
+cut-syd	-212.9 0.91 97.1 180 3	
+cut-mitt	-212.9 0.91 150 180 3	
+mf-river_gates-kvO08	-142.84 0.9 -445.06 68.1 -0.0	wall_river_gates
+SM13-baten	-322.0 0.9 -300.0 -13.0 4.0	wall_boat
+mitt-bark-b2	-336.0 0.9 -172.0 -35.5 8.0	wall_bark across_bark
+kv-S-07	-336.0 0.91 -58.3 -180.0 3.0	wall_river
+SM04-bommen	-334.0 0.9 -34.0 165.0 4.0	wall_loads
+kv-S-08	-332.7 0.91 -0.8 -160.5 3.0	wall_barrow across_loads
+kv2-V-03	182.4 0.91 333.6 90.0 3	wall_shores
+kv-V-01	293.1 0.91 319.8 99.5 3.0	wall_stair
+SM07-tapporna	319.0 0.9 284.0 -92.0 -6.0	wall_slips
+SM05-sackarna	320.0 0.9 291.0 8.0 5.0	wall_sacks across_sacks

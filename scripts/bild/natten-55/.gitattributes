@@ -1,0 +1,2 @@
+ut/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+ut/*.tar.gz filter=lfs diff=lfs merge=lfs -text

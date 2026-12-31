@@ -1,0 +1,2 @@
+# Bilderna att jämföra med ska inte ligga i historiken
+indata/facit/*.jpg filter=lfs diff=lfs merge=lfs -text

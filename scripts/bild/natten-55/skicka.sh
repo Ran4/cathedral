@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Lägger nattens jobb i byggtjänstens kö. Körs av tråden på datorn, från dess egen kopia av repot.
+#   skicka.sh NAMN STEG...     till exempel: skicka.sh a koll      skicka.sh a bygg prova fart bilder portar bilder2
+# NAMN skiljer försöken åt, för ett jobbnamn går aldrig att använda igen: a första gången, sedan b, c. Stegen läggs i den ordning
+# de skrivs. Tjänsten kör bygget först, prova.sh bredvid och sedan mätningen helt ensam. Bilderna och portarna kommer efter den.
+# Ändrar inget i huvudmappen utom jobbfilerna i jobs/, som git inte ser.
+set -euo pipefail
+huvud=/home/ran/src/rust/cathedralbevy
+agare=features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner
+har=$(dirname "$(realpath -e "${BASH_SOURCE[0]}")")
+[[ $# -ge 2 && $1 =~ ^[a-z0-9]{1,8}$ ]] || { sed -n '2,6p' "${BASH_SOURCE[0]}"; exit 2; }
+forsok=$1; shift
+declare -A namn=([koll]=game-n55-$forsok-0-koll [bygg]=n55-$forsok-1-bygg [prova]=game-n55-$forsok-2-prova [fart]=measure-n55-$forsok-3-fart
+    [bilder]=game-n55-$forsok-4-bilder [portar]=game-n55-$forsok-5-portar [bilder2]=game-n55-$forsok-6-bilder2)
+declare -A gor=([koll]=koll [bygg]=bygg [prova]=prova [fart]=fart [bilder]="bilder 1" [portar]=portar [bilder2]="bilder 2")
+for steg in "$@"; do [[ -v namn[$steg] ]] || { echo "okänt steg: $steg"; exit 2; }; done
+for steg in "$@"; do [[ ! -e $huvud/$agare/jobs/${namn[$steg]}.sh ]] || { echo "${namn[$steg]} finns redan. Välj ett nytt NAMN."; exit 1; }; done
+cd "$huvud"
+for steg in "$@"; do
+    printf 'cd %q\nexport NATT_JOBB=%s\nexec /usr/bin/python3 -I -B %q %s\n' "$har" "${namn[$steg]}" "$har/natt.py" "${gor[$steg]}" > "$agare/jobs/${namn[$steg]}.sh"
+    ${NATT_UV:-uv} --cache-dir /tmp/cathedral-uv-cache run --no-project --offline python -I -B scripts/capped_verification/worker.py submit \
+        --run-name "${namn[$steg]}" --runner "$agare/run_capped.py"
+    echo "skickat: ${namn[$steg]}   utskriften: $huvud/logs/capped_verification/claimed/${namn[$steg]}/output.log"
+done
