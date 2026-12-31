@@ -894,4 +894,39 @@ ACROSS = (
     across("across_bark", (-319.0, -195.0), {"omb_i0007": 0, "omb_i0007/1": 1}, 19360, walk=[(-334.0, -240.0), (-336.0, -154.0), (-336.0, -130.0)], arms={"omb_i0007": (0.0, "bark")}, across={"omb_i0007": ("stained",), "omb_i0007/1": ("stained",)}),
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS)}
+# The streets inside the western wall (`M10C_vastra_gatorna.md`). What six of the houses have of their own is in `westside.py`.
+# The street lies more than a metre over the floor of `omb_f0219`, so the eaves of that house are at arm's length and it keeps its wall.
+_WICK_NORTH = {f"omb_{n}": 0 for n in ("f0218", "f0220", "f0224", "f0225", "f0226", "f0228", "f0229", "i0535")}
+_WICK_SOUTH = {f"omb_{n}": 2 for n in ("i0323", "f0221", "f0222", "i0459", "f0223", "i0562", "f0227")}
+_NARROW = dict(
+    width=8.0, last=(0.75, 1.0), first=(0.6, 0.85), step=(0.22, 0.36), most=1.35, brow=(0.15, 0.24), brow_most=1.55, halves=(0.2, 0.32), loft=(0.7, 0.95),
+    arm=3.1, rise=lambda h: (1.2, 1.3) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.3, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, far=92.0, boarded=0.12, limes=(0.30, 0.26, 0.14, 0.24, 0.06), homes=0.3, few=0.6, washed=True,
+)
+WICK = Street(
+    "wick_north", (84.0, 258.0), _WICK_NORTH | {"omb_i0448": 3, "omb_i0553": 2, "omb_i0553/1": 1} | _WICK_SOUTH, **_NARROW, dice=(19460, 201000, 202000, 19490, 19520), stretch=70.0,
+    walk=[(-14.0, 272.0), (45.0, 278.0), (100.0, 266.0), (140.0, 246.0), (175.0, 214.0)],
+    airy={"omb_f0222": (2, "wicks")}, across={"omb_f0220": ("oven",), "omb_f0222": ("wicks",), "omb_f0228": ("chamber", -0.27)},
+    bays={"omb_f0226"}, pents={"omb_f0221"},
+    arms={"omb_f0227": (0.0, "bale"), "omb_f0229": (0.0, "basket"), "omb_i0459": (0.0, "cask")},
+    trades={"omb_f0220": "bench"},
+    signs={"omb_f0218": [(0.0, 0.9, (1, 0))]},
+    shops={"omb_f0223"},
+    # What the city has set down by the doors.
+    taken={"omb_f0228": (-2.2, 3.15), "omb_i0553": (1.2, 2.9), "omb_i0562": (-2.6, -1.2)},
+)
+RESERVE = Street(
+    "west_residential_1", (106.0, 290.0), {"omb_i0467": 0, "omb_f0235": 3, "omb_f0233": 3, "omb_f0224/3": 3, "omb_i0459/3": 3, "omb_f0222/1": 1}, **_NARROW, dice=(19560, 211000, 212000, 19590, 19620), stretch=80.0,
+    walk=[(101.5, 336.0), (103.5, 281.0), (100.0, 258.0)],
+    airy={"omb_f0222/1": (2, "wicks")}, across={"omb_f0222/1": ("wicks",), "omb_i0467": ("horn", 1)},
+    arms={"omb_f0235": (0.0, "cauldron"), "omb_f0224/3": (0.24, "parcel")},
+    trades={"omb_f0224/3": "bench"},
+    shops={"omb_i0467", "omb_f0233"},
+    taken={"omb_f0235": (-2.3, 2.7), "omb_f0233": (-2.5, -1.2), "omb_f0224/3": (-2.8, 2.9), "omb_i0459/3": (-2.35, -1.2), "omb_f0222/1": (-2.6, 3.1)},
+)
+LOFTS = Street(
+    "west_residential_2", (181.0, 262.0), {"omb_f0241": 1, "omb_f0241/2": 2}, **_NARROW, dice=(19660, 221000, 222000, 19690, 19720), stretch=60.0,
+    walk=[(192.5, 329.0), (188.0, 285.0), (193.0, 258.0)], arms={"omb_f0241": (0.22, "bale")}, shops={"omb_f0241"}, taken={"omb_f0241": (-2.8, 2.4)},
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS, WICK, RESERVE, LOFTS)}
