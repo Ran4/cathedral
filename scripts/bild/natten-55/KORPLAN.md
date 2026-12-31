@@ -22,7 +22,7 @@ Natten till 2027-01-01, från 01:00 till senast 08:25. Planen är skriven för e
 | 01:00 | 0. Hämta, kontrollera | 5 min |
 | 01:05 | 1. Bygg 55 och 54 | 15 min |
 | 01:20 | 2. `prova.sh` | 5 min |
-| 01:25 | 3. Fartmätningen, fyra varv om 48 min | 3 h 20 min |
+| 01:25 | 3. Fartmätningen, fyra varv om 54 min | 3 h 40 min |
 | 04:45 | 4. Bilder, rad 1–27 (531 st) | 1 h 25 min |
 | 06:10 | 5. Stadsportarnas valv, åtta varv | 42 min |
 | 06:50 | 6. Bilder, rad 28–33 (42 st) | 38 min |
@@ -123,7 +123,7 @@ PNG-filerna stannar på datorn. Behövs en i full storlek ber granskaren om den.
 
 ## Vad som mäts
 
-Ett varv är åtta körningar i release, 1920x1080, med 1 000 extra invånare, i den klättrande staden från klockan 12. Vartannat varv går baklänges. Allt går i samma jobb, och inget annat i tjänsten samtidigt. Kamerorna (27) står i `matkameror.tsv`, raderna i `matning.tsv`.
+Ett varv är nio körningar i release, 1920x1080, med 1 000 extra invånare, i den klättrande staden från klockan 12. Vartannat varv går baklänges. Allt går i samma jobb, och inget annat i tjänsten samtidigt. Kamerorna (27) står i `matkameror.tsv`, raderna i `matning.tsv`.
 
 | Körning | Vad den är | Ger |
 |---|---|---|
@@ -131,7 +131,7 @@ Ett varv är åtta körningar i release, 1920x1080, med 1 000 extra invånare, i
 | `54` | develop, `2d6f6d98` | hela bildrutan mot 54 |
 | `utan-a`, `utan-b` | varannan sträcka vid murens fot borta | varje plats, gräns 0,2 ms |
 | `utan-c` | de sju fronterna mitt emot borta | varje front, gräns 0,2 ms |
-| `utan-arenden` | `CATHEDRAL_NO_VISITS=1`, bara tre kameror | ärendena i The Cut, gräns 0,3 ms |
+| `med-arenden`, `utan-arenden` | samma manus med tre kameror, den andra med `CATHEDRAL_NO_VISITS=1` | ärendena i The Cut, gräns 0,3 ms. `med-arenden` kom till efter de två första varven (2026-12-31), så ärendena mäts bara i varv 3 och 4 |
 | `utan-fronter` | alla fronter borta, 816 meshar färre | vad 100 meshar kostar |
 | `utan-mer` | lyktor, Maren's Green, garvarna, skinnarna, loftet och väster också borta, 984 färre | samma, en andra punkt |
 

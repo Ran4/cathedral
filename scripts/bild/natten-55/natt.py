@@ -269,7 +269,11 @@ def trouble(person, others, disk):
         found.append("någon spelar")
     if (cores := others.last()) >= 4:
         found.append(f"andra program tar {cores:.1f} kärnor: {others.top}")
-    if (used := card()) is not None and used >= 30:
+    used = card()
+    if used is not None and used >= 30:
+        time.sleep(5)  # strax efter en egen körning räknas den fortfarande
+        used = card()
+    if used is not None and used >= 30:
         found.append(f"grafikkortet används till {used} procent")
     if waiting := other_jobs(os.environ.get("NATT_JOBB", "")):
         # Ett eget jobb får gå bredvid: prova.sh väntar på bygget.

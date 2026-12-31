@@ -73,7 +73,9 @@ def measuring():
     less = "CATHEDRAL_NO_LANTERNS=all CATHEDRAL_NO_GREEN=1 CATHEDRAL_NO_TANNERS=1 CATHEDRAL_NO_SKINNERS=1 CATHEDRAL_NO_LOFT=1 CATHEDRAL_NO_WEST=1"
     runs = [
         ("55", "55", "", tour), ("54", "54", "", tour), *[(key, "55", off(key), tour) for key in OFF],
-        ("utan-arenden", "55", "CATHEDRAL_NO_VISITS=1", errands),
+        # De två efter varandra och med samma manus. Mot den långa rundan går det inte att jämföra: i de första två varven väntade
+        # spelet 0,6 ms längre på renderaren i den korta körningen, vid samma kameror och med lika mycket att rita.
+        ("med-arenden", "55", "", errands), ("utan-arenden", "55", "CATHEDRAL_NO_VISITS=1", errands),
         ("utan-fronter", "55", "CATHEDRAL_NO_FRONTS=all", short), ("utan-mer", "55", "CATHEDRAL_NO_FRONTS=all " + less, short),
     ]
     write("matning.tsv", ("namn", "bygge", "spak", "sekunder", "CATHEDRAL_DRIVE"), [(n, b, s, round(lasts(d)), d) for n, b, s, d in runs])
