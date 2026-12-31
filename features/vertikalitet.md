@@ -76,8 +76,10 @@ och med bygge 29 är murar, gator och gångnät frysta, så att stadens egna spa
 
 ### Kända brister
 
-- I pantbankens trappa ner mot gården slår man huvudet i taket, i båda städerna.
-- Den korta sidotrappan nära toppen av den övre stora trappan lutar åt sidan upptill och ser vriden ut.
+- Den korta sidotrappan nära toppen av den övre stora trappan lutade åt sidan upptill och såg vriden ut. Rättat 2026-12-31 ovanpå 56: den slutar
+  plant mot ett av den stora trappans steg. Inte sett i spelet.
+- Den platta stadens gångnät har 64 luckor, se "Den platta stadens luckor" i [gangvagarna_bakas_om.md](implemented/gangvagarna_bakas_om.md).
+  Att laga dem kräver en ny bakning.
 - De flesta av simuleringens prov går på den platta stadens gator. För den klättrande finns prov av gångnätet,
   vagnarna, omvägen runt pantbanken, höjderna och sparningarna, och hela berättelsen är spelad i den.
 

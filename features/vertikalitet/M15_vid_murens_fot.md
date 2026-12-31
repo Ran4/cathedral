@@ -1,5 +1,4 @@
-Status: 2026-12-30 · **planen är godkänd (1172). Alla tretton sträckor är skrivna på `vertical/t10-murfot-55`,** ritade i Blender och rättade efter det. Inget är
-kompilerat, provkört, mätt eller sett i spelet.
+Status: 2026-12-31 · **Alla tretton sträckor är inne i bygge 55,** packade, bakade och provkörda i molnet. En del av dem är sedda i spelet, se `scripts/bild/granskning-55.md` på granskarens gren. Askan, dyngan, risets ändar och pålarnas färger är rättade efter det, ovanpå 56. **Kvar: resten av bilderna och mätningen.**
 
 # M15 · Vid murens fot, norr och öster
 

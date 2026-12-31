@@ -65,8 +65,6 @@ Staden börjar klockan 07:00. Tryck **T** en gång för tio gånger fortare tid,
 
 - **Folk har fått nya huvuden, men kropparna är de gamla.** Några av de yngsta har en brun ring runt halsen.
 - **Kyrkan har småfel kvar på nära håll:** rutiga stenblock i valven, och figurerna vid huvudporten saknar ansikten.
-- **Den korta sidotrappan nära toppen av den övre stora trappan** ser lite vriden ut nerifrån. De översta stegen lutar åt sidan för att möta den stora trappan.
-- **I pantbankens trappa ner mot gården slår man huvudet i taket**, så det går ryckigt. Så är det i den platta staden också.
 - **Programmet är ett provbygge**, så det kan gå lite segare än ditt vanliga.
 
 **Sådant vi gärna vill veta:** om du fastnar någonstans, om någon svävar eller sjunker, om någon går genom en mur, och om trapporna känns bra att gå i. En skärmbild med F5 och ungefär var du stod räcker.

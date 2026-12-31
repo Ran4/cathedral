@@ -784,14 +784,14 @@ def faggot(k, a, b, size, r, floor, tone=1.0, bare=True, top=True, back=False):
             k.oak.face([p - way * far_in, q - way * far_in, tip], out + way * 0.3, [(0, 0), (0.12, 0), (0.06, -0.4)], tones=[0.8, 0.8, 1.15], probes=[v + way * 0.3 + out * 0.06 for v in (p, q, tip)])
         # Those of the thicker ones were cut with a hook, and the wood is light there. Between them one looks in where it is dark. They look out
         # to the lane, and the slivers do not.
-        for i in range(10 if much else 5):
-            w, h = 2.4 * i + r.uniform(-0.3, 0.3), size * 0.86 * ((i + 0.5) / (10 if much else 5)) ** 0.5
+        for i in range(9 if much else 5):
+            w, h = 2.4 * i + r.uniform(-0.3, 0.3), size * 0.86 * ((i + 0.5) / (9 if much else 5)) ** 0.5
             hole = i % 2 == 1
             wide, c, v = r.uniform(0.030, 0.055) if hole else r.uniform(0.024, 0.045), e + (x * cos(w) + y * sin(w)) * h + way * (0.0 if hole else r.uniform(0.01, 0.05)), r.uniform(0, 2)
             k.oak.brush, k.oak.shift = base * (r.uniform(0.16, 0.30) if hole else vec(1.10, 1.0, 0.86) * r.uniform(0.75, 1.45)), r.uniform(0, 1, 2)
             k.oak.face([c + (x * cos(v + j * pi / 2) + y * sin(v + j * pi / 2) * 0.8) * wide for j in range(4)], way, [(0, 0), (0.06, 0), (0.06, -0.06), (0, -0.06)], probes=[c + way * 0.3 + UP * 0.1] * 4)
         # And short ends stick out, each a sliver.
-        for i in range(6 if much else 3):
+        for i in range(4 if much else 3):
             w, h = 2.4 * i + r.uniform(-0.4, 0.4), size * 0.92 * ((i + 0.5) / 6) ** 0.5
             p = e + (x * cos(w) + y * sin(w)) * h - way * 0.12
             tip = p + way * r.uniform(0.14, 0.32) + (x * cos(w) + y * sin(w)) * r.uniform(-0.02, 0.09) + x * r.uniform(-0.05, 0.05)

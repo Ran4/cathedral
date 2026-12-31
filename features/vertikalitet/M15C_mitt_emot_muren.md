@@ -1,5 +1,4 @@
-Status: 2026-12-30 · **alla tolv husen är godkända som idéer (1234), formen är skriven och räknad och ritas i Blender.** Inget är packat slutligt,
-kompilerat, provkört, mätt eller sett i spelet.
+Status: 2026-12-31 · **Alla tolv husen är inne i bygge 55,** packade och provkörda i molnet. **Kvar: resten av bilderna och mätningen.**
 
 # M15C · Tolv fronter mitt emot muren
 
