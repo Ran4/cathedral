@@ -36,6 +36,13 @@ Beskrivet i `features/runt_sakerna_vid_dorrarna.md`, `arenden_mellan_klockorna.m
 
 I den klättrande staden lade bakningen själv tre vägar in: till gårdarna vid (157; −467) och (101; −467), och till (341; −91). I den platta behövdes inga. **Sparningar från 54 går inte att ladda i 55.**
 
+**Näten efter 55** är bakade 2026-12-31 från `5a2d6cd7`, i tråden om portarna, och går in tillsammans med dem. Ingen länk, nod eller dörr har flyttats. Två saker är ändrade:
+
+- Ingen har en plats där bladen i Stone Gate och River Gate går, eller utanför dem (`scripts/gate_leaves.py`). Det tog 19 platser i varje stad: 8 854 och 7 124 är kvar.
+- Ett hinder som är tunnare än en ruta och står snett släpper inte längre igenom någon (`between_the_rows` i `scripts/bake_navigation.py`). Tolv rutor stängdes i varje stad, vid stängslen kring (158–190; 304–325).
+
+Utskriften ligger i `scripts/folk/indata/facit-blad.txt`. **Sparningar från 55 går inte att ladda i det bygget,** i någon av städerna.
+
 ## 3. Vad som är kvar
 
 1. **Spelets egna prov på 55:s näten.** Jag har inte kört dem. Ett tal är uträknat och inte provkört: 19 i `src/city/foundations/tests/doors.rs`, för dörren till `omb_f0031` står på den upphöjda kanten i The Cut. Sedan `scripts/gator/mask.py`.
@@ -56,7 +63,7 @@ cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. svit
 
 **SHA är en commit med förra byggets nät,** för nästa bygge alltså en där 55 är inne. `git log -1 --format=%h SHA -- assets/world/navigation.json` ska då ge `52eee105` eller en senare bakning. Checka in de fyra nätfilerna, `collision_footprints.json`, `door_props.json` och `places.json` och `homes.json` om de ändrats, tillsammans med talen i proven.
 
-**Läs utskriften.** `scripts/folk/indata/facit-55.txt` är den från 55. **Pröva gärna i förväg,** innan formerna är packade: skriv deras `thing`-rader i `assets/places/NAMN.tsv` i en egen arbetskopia och kör `baka.sh` där. Så hittades tre startplatser i 55 i tid.
+**Läs utskriften.** `scripts/folk/indata/facit-blad.txt` är den senaste, och `facit-55.txt` den från 55. **Pröva gärna i förväg,** innan formerna är packade: skriv deras `thing`-rader i `assets/places/NAMN.tsv` i en egen arbetskopia och kör `baka.sh` där. Så hittades tre startplatser i 55 i tid.
 
 | Ska stå | Står det något annat |
 |---|---|
@@ -64,18 +71,18 @@ cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. svit
 | ingen rad med `something shuts`, `no way of 150 m` eller `nobody in the streets can come to` | inget är skrivet. Raden säger vilken dörr eller plats det gäller. Ägaren flyttar hindret, sedan börjar man om från steg 1 |
 | `0 taken out`, `lost: 0` | läs raderna under och `omvagar.py`. Blir en väg mer än 30 m längre ska ägaren öppna en passage |
 | ingen rad med `a company by a booth, has no room`, och `rg_cut_112`, `_117`, `_165` och `_169` finns i båda näten | en ny form i The Cut står på bodens plats. Flytta gruppen i `BOOTHS`, högst 3 m i taget, så att den står kvar vid en öppen bod |
-| `houses that have lost their people: none` | hindret tar husets sista platser, och dess dörr går inte att öppna. Flytta hindret |
+| `houses that have lost their people: gate_river_1, gate_river_2, gate_stone_1`, vars dörrar ligger bakom portarnas blad och aldrig går att öppna | hindret tar ett annat hus sista platser, och dess dörr går inte att öppna. Flytta hindret |
 | `nav_numbers.py`: omkring 200 flyttade nummer | normalt. En rad om `shelters.json` eller om en kodrad som verkligen menar en nod måste rättas |
 | `gardar.py`: 0 för nära, i båda städerna | **det vanligaste felet när något nytt ställs ut.** Några centimeter: `python3 gardar.py --flytta` i `scripts/folk/indata`, sedan `uv run --script scripts/shut_streets.py` (**inte** `baka.sh`, som lägger tillbaka de gamla näten), sedan `gardar.py` igen. Avstånd 0: vägen går rakt igenom något, leta felet |
 | `kolla.py`: 0 saker som en väg rör vid, ingen rad med `hjul` | lägg sakens namn i `NOT_THERE` i `scripts/door_props.py` och baka om. Här prövas **bara** sakerna vid dörrarna |
-| `spalter.py`: hindren 3385, 3390, 3391, 3392 och 3418 i båda städerna, med 5 till 9 cm fritt. I den klättrande också 106 och 2592 till 2594, som inte finns där | ett tunt hinder har fallit mellan två rader av rutor, och folk går igenom det. Ägaren gör det minst 26 cm tjockt |
+| `spalter.py`: 0 i den platta staden. I den klättrande bara 106 och 2592 till 2594, som inte finns där | ett tunt hinder har fallit mellan två rader av rutor, trots `between_the_rows`. Leta felet där |
 | `ut.py`: 0 stängda, och bara `amt4p` utan väg | flytta hindret eller gårdens öppning. `amt4p` står i kyrkan, och kopian av vägsökningen saknar kyrkans gångar |
 | `gris_prov.py`: 9 av 9 hemma, 0 fel | `grisvag.py` visar vilken gris som fått en ny väg och vilka saker som stod i den gamla |
 | `bellfoot_prov.py`: `roda: 0` | något står i Bellfoot-gången. Två röda med `git-lfs` i raden: hämta `assets/places/bellstand.bin` (6 MB) |
 
 **Tal i proven som ändras vid varje bakning:**
 - **`avtryck.py` skriver tre tal.** Det första och det tredje är den platta och den klättrande staden i `crates/cathedral-sim/src/nav/navigation_tests.rs`. Det i mitten är `checkpoint.geometry` i `src/smart_actors/local_engine.rs`.
-- **`tal.py`** ger platserna i `src/smart_actors/home_doors/tests.rs` (`count, distant`, nu 6840 och 24), rummen i `ROOMS` i `crates/cathedral-sim/src/street_surface/tests/city.rs`, och 989 och 932 i `src/city/home_doors/tests.rs`. Ändras 989 gäller det också `src/city/footings/tests.rs` och `src/city/foundations/tests/doors.rs`.
+- **`tal.py`** ger platserna i `src/smart_actors/home_doors/tests.rs` (`count, distant`, nu 6824 och 24), rummen i `ROOMS` i `crates/cathedral-sim/src/street_surface/tests/city.rs`, och 989 och 932 i `src/city/home_doors/tests.rs`. Ändras 989 gäller det också `src/city/footings/tests.rs` och `src/city/foundations/tests/doors.rs`.
 - **Skriv aldrig in ett tal bara för att provet ber om det.** Säger `tal.py` något annat än provet är det ett fel att hitta.
 
 ## 5. Fällor

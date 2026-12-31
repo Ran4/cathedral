@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Deserialize;
 
 use crate::{
+    gate_leaves,
     ids::{ActorId, PlaceId},
     math::Vec3,
     nav::NavData,
@@ -79,7 +80,7 @@ pub struct PlaceEntry {
     /// against `places_you_know` happens on the LLM's side of the seam, so this
     /// name is the whole alias mechanism (05_the_llm_seam.md §3).
     pub name: String,
-    /// The walkable point a `go_to` routes to (the place's nav node).
+    /// The walkable point a `go_to` routes to: the place's nav node, or, at a gate with leaves, the post of its watch.
     pub point: Vec3,
     /// The planning ward the place lies in (snake_case) — how "the places of
     /// your own ward" are seeded. `None` for the ward anchors themselves and
@@ -146,10 +147,12 @@ impl PlaceRegistry {
                     ),
                 });
             }
+            // Whoever goes to a gate with leaves, or is held there, is not to stand in them.
+            let point = gate_leaves::post_at(&place.name, nav.node_point(place.node));
             registry.insert(PlaceEntry {
                 id: PlaceId::from_raw(place.id),
                 name: place.name,
-                point: nav.node_point(place.node),
+                point,
                 ward: Some(place.ward),
                 coarse: place.kind == "major",
             })?;

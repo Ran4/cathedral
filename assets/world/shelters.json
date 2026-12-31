@@ -722,7 +722,13 @@
       "route_node": 20,
       "capacity": 14,
       "spread_radius_m": 5.0,
-      "cover": "stone"
+      "cover": "stone",
+      "offices": [
+        "dayspring",
+        "high_wick",
+        "waning",
+        "lamplight"
+      ]
     },
     {
       "id": "harne_gate_vault",
@@ -774,7 +780,13 @@
       "route_node": 28,
       "capacity": 14,
       "spread_radius_m": 5.0,
-      "cover": "stone"
+      "cover": "stone",
+      "offices": [
+        "dayspring",
+        "high_wick",
+        "waning",
+        "lamplight"
+      ]
     },
     {
       "id": "tallage_court_stair",

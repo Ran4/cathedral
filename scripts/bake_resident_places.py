@@ -14,6 +14,8 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
+import gate_leaves
+
 SPACING = 1.6
 DOOR_CLEARANCE = 2.0
 THROUGH_CLEARANCE = 1.3
@@ -215,6 +217,9 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None, before=N
     forbidden = exclusion_mask(plan,surface,doc,root)
     if also is not None:
         forbidden |= also
+    # Nobody may stand before a front where the leaves of a gate go, for they are there at night too. A roof is only
+    # for the rain, and those by the leaves have their hours in shelters.json.
+    leaves = gate_leaves.mask(g)
     # Extra margin for resting bodies and arrival tolerance beyond the mover's
     # already-eroded main component. A point on a walkable bit alone is not a spot.
     safe = surface.main & ~forbidden & (ndimage.distance_transform_edt(surface.main)*.25 >= .5)
@@ -227,14 +232,16 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None, before=N
         for spot in [s for p in rests['patches'] for s in p['spots']] + [s['spot'] for s in rests['shelter_spots']]:
             known[g.cell(*spot['xz'])] = True
         safe &= known
+    fronts = safe & ~leaves
     collision_clear = collision_clearance_test(root)
     graph_tree = cKDTree(doc['nodes'])
-    doors = {d['building']:d for d in doc['doors']}
+    # Nor does anybody go home by a door behind them.
+    doors = {d['building']:d for d in doc['doors'] if not gate_leaves.in_the_way(*doc['nodes'][d['node']])}
     positions = defaultdict(list)
     patches = []
     # They choose first, for they have less room.
     from bake_resident_groups import bake_groups
-    company = bake_groups(plan,surface,doc,root,also,was)
+    company = bake_groups(plan,surface,doc,root,leaves if also is None else leaves | also,was)
     for spot in (spot for patch in company for spot in patch['spots']):
         x,z = spot['xz']
         positions[math.floor(x/SPACING),math.floor(z/SPACING)].append((x,z))
@@ -254,7 +261,7 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None, before=N
                 t = 1.5+slot*2
                 raw = (a[0]+dx*t/length+nx*1.25,a[1]+dz*t/length+nz*1.25)
                 r,c = g.cell(*raw)
-                if not g.in_bounds(r,c) or not safe[r,c]:
+                if not g.in_bounds(r,c) or not fronts[r,c]:
                     continue
                 p = g.world(r,c)
                 if not collision_clear(p):

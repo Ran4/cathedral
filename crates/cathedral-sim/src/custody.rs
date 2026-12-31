@@ -49,6 +49,7 @@ use std::{
 use crate::{
     character::StatusKind,
     clock::Office,
+    gate_leaves,
     ids::{ActorId, PlaceId},
     math::Vec3,
     places::PlaceRegistry,
@@ -1071,7 +1072,9 @@ pub(crate) fn guard_standings(
         let radius = 1.5 * INMATE_SPACING_M;
         center + Vec3::new(angle.cos() * radius, 0.0, angle.sin() * radius)
     };
-    let open = move |stand: &Vec3| nav.segment_walkable_exact(center, *stand);
+    let open = move |stand: &Vec3| {
+        nav.segment_walkable_exact(center, *stand) && gate_leaves::leave_room(*stand)
+    };
     (0..SIDES).map(side).filter(open)
 }
 
@@ -1085,6 +1088,7 @@ pub(crate) fn cell_standings(world: &World, center: Vec3, count: usize) -> Vec<V
             .nav
             .as_ref()
             .is_none_or(|nav| nav.is_walkable(point.x, point.z))
+            && gate_leaves::leave_room(point)
     };
     // Never past half the roam, whatever the room's shape does to the walkable
     // filter: a prisoner seeded outside [`COMMITTED_ROAM_M`] would be judged to

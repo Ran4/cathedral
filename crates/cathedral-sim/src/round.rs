@@ -66,6 +66,7 @@ use crate::{
     character::{Character, EconomicClass, IntentTarget, Movement, RoundEdit, VendorListing},
     clock::{Office, Weekday, WorldClock, WorldTime},
     event::DomainEvent,
+    gate_leaves,
     homes::{HOMES_JSON, HomesDoc},
     ids::{ActorId, ItemId, PartyId, PlaceId},
     inventory::{
@@ -6063,6 +6064,9 @@ fn build_legs(
             && spec.from == Office::Lamplight
         {
             hungry_ox::stand(id).unwrap_or(at)
+        } else if leash_m > 0.0 {
+            // Whoever is pinned stands on the very point, and those are only there while the gates are open.
+            gate_leaves::post_at(&label, at)
         } else {
             at
         };
@@ -6258,6 +6262,15 @@ fn update_weather_shelter_intents(round: &mut Round, world: &mut World, game_day
                         hangman::pillory_post(id, person, time).is_some()
                     }))
         {
+            release.push(id.clone());
+            continue;
+        }
+        // A roof that has shut keeps nobody. Under the vaults of the great gates the leaves come.
+        let shut = world.current_time.is_some_and(|time| {
+            let roof = world.shelters.shelters().get(intent.shelter);
+            roof.is_some_and(|roof| !roof.is_open(time.office))
+        });
+        if shut {
             release.push(id.clone());
             continue;
         }
@@ -6565,6 +6578,13 @@ fn tick_intents(
                 let mut ends = std::iter::once(*point).chain(round.goes_in(&id, *point));
                 if ends.any(|at| position.distance(at) <= PLACE_ARRIVE_RADIUS_M) {
                     ending = Some(format!("You have arrived at {name}."));
+                } else if let Some(gate) = gate_leaves::shutting_out(*point)
+                    && world.current_time.is_some_and(|time| time.office.gates_are_shut())
+                {
+                    let gate = gate.place;
+                    ending = Some(format!(
+                        "{gate} was shut for the night before you got to {name}. It opens at Dayspring."
+                    ));
                 }
             }
             IntentTarget::Person {

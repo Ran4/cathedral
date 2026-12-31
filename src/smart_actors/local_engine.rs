@@ -2318,7 +2318,7 @@ mod tests {
         let engine = harness.engine.engine.as_ref().unwrap();
         let checkpoint = engine.checkpoint(harness.now);
         println!("LIV_LEVEL_GEOMETRY {:#018x}", checkpoint.geometry);
-        assert_eq!(checkpoint.geometry, 0xc719_d68e_950b_20c9);
+        assert_eq!(checkpoint.geometry, 0xc8af_894f_3391_60be);
         let written = serde_json::to_value(&checkpoint).unwrap();
         assert!(written.get("terraced").is_none());
         assert_eq!(written["version"], 8);

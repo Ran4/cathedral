@@ -228,6 +228,30 @@ def whole_houses(plan):
     return [[[float(str(np.float32(v))) for v in point] for point in b["polygon"]] for b in solid]
 
 
+def between_the_rows(footprints, grid):
+    """What is thinner than a cell and stands askew can fall between two rows of them, and then people went
+    through a fence. No step from cell to cell goes over its middle without one that is within half a cell of it."""
+    met = np.zeros((grid.h, grid.w), bool)
+    for poly in footprints:
+        ring = np.array(poly)
+        along = np.roll(ring, -1, 0) - ring
+        long = np.hypot(*along.T)
+        if len(ring) < 3 or not long.min() > 0:
+            continue
+        across = (ring @ np.stack([-along[:, 1], along[:, 0]])) / long
+        if np.ptp(across, 0).min() >= CELL:
+            continue
+        low, high = grid.cell(*(ring.min(0) - CELL)), grid.cell(*(ring.max(0) + CELL))
+        rows, cols = np.mgrid[max(0, low[0]):min(grid.h, high[0] + 1), max(0, low[1]):min(grid.w, high[1] + 1)]
+        at = np.stack([grid.x0 + (cols + .5) * CELL, grid.z0 + (rows + .5) * CELL], -1)
+        near = np.full(rows.shape, np.inf)
+        for corner, side, m in zip(ring, along, long):
+            t = np.clip((at - corner) @ side / m ** 2, 0, 1)
+            near = np.minimum(near, np.hypot(*np.moveaxis(at - corner - t[..., None] * side, -1, 0)))
+        met[rows[near <= CELL / 2], cols[near <= CELL / 2]] = True
+    return met
+
+
 def build_walkable(plan, grid, *, nave=False, footprints=None):
     """inside_wall minus every collider that stops the player at walking height,
     eroded by the agent radius, reduced to the single main component.
@@ -268,6 +292,7 @@ def build_walkable(plan, grid, *, nave=False, footprints=None):
     # least the agent radius away — gentler and more accurate than a disc.
     dist = ndimage.distance_transform_edt(free) * CELL
     walk = dist >= AGENT_RADIUS
+    walk &= ~between_the_rows(footprints, grid)
 
     labels, n = ndimage.label(walk)
     sizes = ndimage.sum(walk, labels, range(1, n + 1))

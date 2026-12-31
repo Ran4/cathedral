@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::custody::{STATION_PLACE_NAMES, guard_standings};
+use crate::gate_leaves;
 use crate::nav::LANTHORN;
 use crate::weather::ShelterCover;
 
@@ -148,7 +149,7 @@ impl Round {
         let post = legs.iter().any(|leg| leg.at == at && !leg.is_home);
         let named = || {
             let mut places = nav.places().iter();
-            places.any(|place| nav.node_point(place.node) == at)
+            gate_leaves::is_post(at) || places.any(|place| nav.node_point(place.node) == at)
         };
         let visits = || LANTHORN_VISITORS.contains(&id.as_str()) && at == LANTHORN;
         post && named() && !visits()
@@ -297,8 +298,8 @@ impl Round {
     }
 
     /// Whether a body at `p` stands clear of the buyers at a stall, of the market's awnings,
-    /// which are for the rain, of what is drawn there, of the wagons, and of the room of the
-    /// Hungry Ox and the places in the open houses, which all belong to somebody.
+    /// which are for the rain, of what is drawn there, of the wagons, of the leaves of the great
+    /// gates, and of the room of the Hungry Ox and the places in the open houses, which all belong to somebody.
     fn leaves_room(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
         let thing = |([x, z], off): &([f64; 2], f64)| p.distance(Vec3::new(*x, p.y, *z)) < *off;
         let mut awnings = world.shelters.shelters().iter();
@@ -309,6 +310,7 @@ impl Round {
             && !awnings.any(|roof| roof.cover == ShelterCover::Canvas && roof.contains(p))
             && !(taken && LANTHORN.distance(p) <= ROUND_ARRIVE_RADIUS_M)
             && cart_road::leaves_room(nav, p)
+            && gate_leaves::leave_room(p)
             && !ox_room::inside(p)
             && !at_work::taken(p)
     }
@@ -544,7 +546,7 @@ impl Round {
     fn guard_place(&self, world: &World, nav: &NavData, id: &ActorId, at: Vec3) -> Option<Vec3> {
         let station = |name: &&str| {
             let place = nav.place(name);
-            place.is_some_and(|place| nav.node_point(place.node) == at)
+            place.is_some_and(|place| gate_leaves::post_at(name, nav.node_point(place.node)) == at)
         };
         let guards = |who: &ActorId| {
             let actor = world.characters.get(who);

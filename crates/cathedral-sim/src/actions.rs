@@ -22,6 +22,7 @@ use crate::{
     },
     error::{ActionError, ActionErrorCode},
     event::DomainEvent,
+    gate_leaves,
     gesture::{GestureKind, GestureSpec, GestureTarget},
     ids::{ActorId, ItemId, PlaceId},
     inventory::{InventoryError, InventoryErrorCode},
@@ -2965,6 +2966,17 @@ fn go_to(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, 
                 ));
             };
             let (name, point) = (entry.name.clone(), entry.point);
+            if world.current_time.is_some_and(|time| time.office.gates_are_shut())
+                && let Some(gate) = gate_leaves::shutting_out(point)
+            {
+                return Err(ActionError::new(
+                    ActionErrorCode::NoRoute,
+                    format!(
+                        "{name} lies outside {}, which is shut until Dayspring",
+                        gate.place
+                    ),
+                ));
+            }
             let budget_seconds = route_budget(
                 world,
                 actor_id,

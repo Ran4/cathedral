@@ -615,7 +615,9 @@ fn the_watch_leave_the_middle_of_a_station_to_whoever_is_kept() {
     for nav in [nav(), NavData::terraced().unwrap()] {
         let mut world = base_world();
         world.nav = Some(std::sync::Arc::new(nav.clone()));
-        let middle = |name: &str| nav.node_point(nav.place(name).expect(name).node);
+        // At a gate with leaves that is not the place itself, which lies in them.
+        let places = PlaceRegistry::from_embedded(&nav).expect("places.json loads");
+        let middle = |name: &str| places.named(name).expect(name).point;
         let clear = |guard: Vec3, name: &str| {
             let middle = middle(name);
             assert!(guard.distance(middle) <= STATION_ARRIVE_RADIUS_M, "{name}");
@@ -668,6 +670,160 @@ fn the_watch_leave_the_middle_of_a_station_to_whoever_is_kept() {
             assert!(a.distance(b) >= 1.0, "{at:?}");
         }
     }
+}
+
+/// The leaves of the Stone Gate and the River Gate are shut from the Snuffing, and swing in over the passage. Nobody
+/// has a place there or outside them, or wanders to it: not the watch, whom all the rain finds under the vault, nor
+/// whoever is held there. Those who keep the gates are at their post within.
+#[test]
+fn nobody_has_their_place_in_the_leaves_of_a_gate() {
+    use crate::{custody, gate_leaves};
+    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+        let (mut world, round) = the_cast(&nav);
+        world.nav = Some(std::sync::Arc::new(nav.clone()));
+        let mut keepers = BTreeSet::new();
+        let mut faults = Vec::new();
+        for (id, person) in &round.people {
+            for leg in &person.legs {
+                let gate = gate_leaves::LEAVES.iter().find(|gate| gate.place == leg.label);
+                let pinned = person.leash_m <= 0.0;
+                if let Some(gate) = gate.filter(|_| !pinned) {
+                    keepers.insert(id.as_str());
+                    assert_eq!(leg.at, gate.post, "{id}");
+                }
+                // Petronel has her swine there by day, and the leaves wait for them in the evening.
+                let evening = leg.from.gates_are_shut();
+                if pinned && !evening && gate.is_some() {
+                    assert_eq!(id.as_str(), "p007x");
+                    continue;
+                }
+                let place = round.stand_at(&world, &nav, id, leg.at).unwrap_or(leg.at);
+                if !gate_leaves::leave_room(place) {
+                    faults.push(format!("{id} at {}: {place:?}", leg.label));
+                }
+                if gate.is_some() && !world.shelters.waiting_cover(place) {
+                    faults.push(format!("{id} at {} has no roof: {place:?}", leg.label));
+                }
+            }
+            let mine = round.own_places.get(id).into_iter().flatten();
+            for [post, place] in mine {
+                if !gate_leaves::leave_room(*place) {
+                    faults.push(format!("{id} has {place:?} at {post:?}"));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{city}: {faults:#?}");
+        assert_eq!(keepers, BTreeSet::from(["p00a7", "p00ad", "p00ae", "p00ag"]), "{city}");
+
+        let guard = ActorId::from_raw("p00ae");
+        for gate in &gate_leaves::LEAVES {
+            // The street node itself lies in them, so there is something to find.
+            let node = nav.node_point(nav.place(gate.place).unwrap().node);
+            assert!(!gate_leaves::leave_room(node) && gate_leaves::leave_room(gate.post));
+            assert!(!round.is_free(&world, &nav, &guard, node));
+            assert!(world.shelters.waiting_cover(gate.post), "{city} {}", gate.place);
+            // Whoever is held there, and whoever walks there, is within.
+            let station = custody::station_named(&world.places, gate.place).expect("a station");
+            assert_eq!(station.point, gate.post);
+            let kept = custody::cell_standings(&world, station.point, custody::CUSTODY_MAX_ARRESTS);
+            assert_eq!(kept.len(), custody::CUSTODY_MAX_ARRESTS, "{city} {}", gate.place);
+            assert!(kept.into_iter().all(gate_leaves::leave_room));
+            // The way there from the street is open.
+            let way = route_path_to_point(&nav, &guard, nav.node_point(464), gate.post);
+            let end = way.expect("a way").last().copied();
+            assert!(end.is_some_and(|end| end.distance(gate.post) < 0.01), "{city}");
+        }
+        // The wagons and the swine still go by the place itself.
+        assert!(gate_leaves::is_post(gate_leaves::LEAVES[0].post));
+    }
+}
+
+/// Under the vaults of those two gates the leaves come at the Snuffing. Whoever waits there for the rain to end
+/// leaves at the bell, and nobody comes before Dayspring. The two gates with a grate keep theirs all night.
+#[test]
+fn the_vaults_with_leaves_shelter_nobody_at_night() {
+    let nav = nav();
+    let shelters = include_str!("../../../../assets/world/shelters.json");
+    let shelters = crate::ShelterMap::from_json_str(shelters).unwrap();
+    let mut world = base_world();
+    world.shelters = std::sync::Arc::new(shelters);
+    world.current_weather = Some(test_weather(WeatherKind::Downpour, 0.88));
+    for (gate, all_night) in [
+        ("stone_gate_vault", false),
+        ("river_gate_vault", false),
+        ("wool_gate_vault", true),
+        ("harne_gate_vault", true),
+    ] {
+        let mut roofs = world.shelters.shelters().iter();
+        let shelter = roofs.position(|roof| roof.id == gate).unwrap();
+        let roof = &world.shelters.shelters()[shelter];
+        for office in Office::ALL {
+            let open = all_night || !office.gates_are_shut();
+            assert_eq!(roof.is_open(office), open, "{gate} {office:?}");
+        }
+        let target = nav.node_point(roof.route_node);
+        let id = ActorId::from_raw("waits");
+        world.add_character(person("waits", target, Some("baker"), Significance::Minor));
+        let mut round = Round::default();
+        round.people.insert(id.clone(), weather_person(target));
+        let claim = WeatherShelterIntent {
+            shelter,
+            target,
+            release_threshold: 0.22,
+            below_since_days: None,
+            release_after_days: 1.0,
+        };
+        round.weather_shelter_intents.insert(id.clone(), claim);
+        for (office, stays) in [(Office::Lamplight, true), (Office::Snuffing, all_night)] {
+            world.current_time = Some(at_office(office, Weekday::Second));
+            update_weather_shelter_intents(&mut round, &mut world, 0.0, 0.0);
+            let there = round.weather_shelter_intents.contains_key(&id);
+            assert_eq!(there, stays, "{gate} {office:?}");
+        }
+        world.characters.remove(&id);
+    }
+}
+
+/// The wharves outside the River Gate can be walked to while it is open. At night there is no way, and a walk that
+/// is late for the leaves ends there.
+#[test]
+fn nobody_sets_out_through_leaves_that_are_shut() {
+    let nav = nav();
+    let id = ActorId::from_raw("walks");
+    let mut world = base_world();
+    world.nav = Some(std::sync::Arc::new(nav.clone()));
+    world.places = PlaceRegistry::from_embedded(&nav).unwrap();
+    let from = nav.node_point(29);
+    world.add_character(person("walks", from, Some("baker"), Significance::Minor));
+    let [wharves, gate] = ["Outer Serle wharves", "The River Gate"].map(|name| {
+        let place = world.places.named(name).unwrap();
+        (place.id.clone(), place.point)
+    });
+    assert!(crate::gate_leaves::shutting_out(wharves.1).is_some());
+    let known = &mut world.characters.get_mut(&id).unwrap().state.places_known;
+    known.extend([wharves.0.clone(), gate.0.clone()]);
+    let go = |world: &mut World, office, place: &PlaceId| {
+        world.current_time = Some(at_office(office, Weekday::Second));
+        let args = serde_json::json!({ "place_id": place.as_str() });
+        crate::apply_action(world, &id, "go_to", &args)
+    };
+    for office in [Office::Snuffing, Office::Watch, Office::Kindling] {
+        let refused = go(&mut world, office, &wharves.0).unwrap_err();
+        assert_eq!(refused.code, crate::ActionErrorCode::NoRoute);
+        assert!(refused.message.contains("shut until Dayspring"), "{refused}");
+        go(&mut world, office, &gate.0).expect("the gate itself is within");
+    }
+    go(&mut world, Office::Lamplight, &wharves.0).expect("by day it is open");
+    let mut round = Round::new();
+    round.people.insert(id.clone(), weather_person(from));
+    let mut nudges = Vec::new();
+    tick_intents(&mut round, &mut world, &nav, 0.0, &BTreeSet::new(), &mut nudges);
+    assert!(world.characters[&id].state.intent.is_some());
+    world.current_time = Some(at_office(Office::Snuffing, Weekday::Second));
+    tick_intents(&mut round, &mut world, &nav, 1.0, &BTreeSet::new(), &mut nudges);
+    assert!(world.characters[&id].state.intent.is_none());
+    let mut heard = world.characters[&id].state.inbox.iter();
+    assert!(heard.any(|line| line.contains("shut for the night")));
 }
 
 /// The keeper of the Stone House is not sent after anybody while she is due there, also when she has
