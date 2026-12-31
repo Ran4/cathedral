@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 fn the_levers_shut_the_light_out_or_let_another_share_through() {
     assert_eq!(asked(false, None), THROUGH);
     assert_eq!(asked(true, None), 0.0);
-    assert_eq!(asked(true, Some("0.4")), 0.0);
-    assert_eq!(asked(false, Some("0.4")), 0.4);
+    assert_eq!(asked(true, Some("0.3")), 0.0);
+    assert_eq!(asked(false, Some("0.3")), 0.3);
     assert_eq!(asked(false, Some("0")), 0.0);
-    assert_eq!(asked(false, Some("7")), 1.0);
+    assert_eq!(asked(false, Some("7")), 0.7);
     assert_eq!(asked(false, Some("much")), THROUGH);
 }
 
@@ -32,8 +32,8 @@ fn a_thin_cloth_keeps_most_of_its_light_on_the_side_of_the_sun() {
     let thin = let_through(cloth.clone(), THROUGH);
     let before = light(&thin) * (1.0 - thin.diffuse_transmission) / light(&cloth);
     let behind = light(&thin) * thin.diffuse_transmission / light(&cloth);
-    assert!((0.8..1.0).contains(&before), "{before}");
-    assert!((0.25..0.5).contains(&behind), "{behind}");
+    assert!((0.75..0.9).contains(&before), "{before}");
+    assert!((0.4..0.7).contains(&behind), "{behind}");
     assert_eq!(thin.base_color.alpha(), 1.0);
     assert!(thin.double_sided && thin.cull_mode.is_none());
     assert_eq!(thin.perceptual_roughness, cloth.perceptual_roughness);
@@ -100,6 +100,8 @@ fn light_goes_through_every_awning_and_through_no_sack() {
             }
         }
         eprintln!("SHEER {city} {found:?}");
-        assert_eq!(found.len(), THIN.len(), "{city}");
+        // The great stair with its banners is only in the city that climbs.
+        let kinds = THIN.len() - usize::from(city == "level");
+        assert_eq!(found.len(), kinds, "{city}");
     }
 }

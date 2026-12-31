@@ -307,7 +307,7 @@ fn change(
 
 /// Something that the city has built.
 #[derive(QueryData)]
-struct Built {
+pub(super) struct Built {
     thing: Entity,
     name: &'static Name,
     mesh: &'static Mesh3d,

@@ -12,11 +12,9 @@ use super::afar;
 use bevy::{light::TransmittedShadowReceiver, prelude::*};
 use std::sync::OnceLock;
 
-/// How much of the light of the cloth comes from behind it.
-const THROUGH: f32 = 0.3;
-/// What goes through is not thrown back, so that an awning would be darker from above than before.
-/// So much lighter is the cloth all in all.
-const LIGHTER: f32 = 1.2;
+/// How much of the light of the cloth comes from behind it. With this an awning in the sun is three
+/// times as light from below as before, and one in the shade of a house a fourth lighter.
+const THROUGH: f32 = 0.4;
 /// So many metres behind a face the shader asks whether the sun is there. The files of
 /// `assets/places` have a cloth as two sheets, one for each side, and the most that lies between
 /// them is 12 mm. Nearer than that, the one would lie in the shadow of the other.
@@ -30,13 +28,11 @@ pub(super) fn install(app: &mut App) {
     // All stands, also the simple shapes for far away.
     app.add_systems(
         PreUpdate,
-        shade_the_other_side
-            .after(afar::stand_in)
-            .run_if(run_once),
+        shade_the_other_side.after(afar::stand_in).run_if(run_once),
     );
 }
 
-/// `CATHEDRAL_NO_SHEER=1` lets no light through, as before, and `CATHEDRAL_SHEER=0.4` so much.
+/// `CATHEDRAL_NO_SHEER=1` lets no light through, as before, and `CATHEDRAL_SHEER=0.3` so much.
 fn through() -> f32 {
     static ASKED: OnceLock<f32> = OnceLock::new();
     *ASKED.get_or_init(|| {
@@ -50,7 +46,7 @@ fn asked(off: bool, share: Option<&str>) -> f32 {
         return 0.0;
     }
     let share = share.and_then(|share| share.parse().ok());
-    share.map_or(THROUGH, |share: f32| share.clamp(0.0, 1.0))
+    share.map_or(THROUGH, |share: f32| share.clamp(0.0, 0.7))
 }
 
 /// The same cloth where it hangs in one layer.
@@ -73,7 +69,9 @@ fn let_through(cloth: StandardMaterial, share: f32) -> StandardMaterial {
     if share == 0.0 {
         return cloth;
     }
-    let lighter = cloth.base_color.to_linear() * LIGHTER;
+    // What goes through is not thrown back. The side of the sun pays half of it, and the rest is
+    // light that the cloth took before.
+    let lighter = cloth.base_color.to_linear() * ((1.0 - share / 2.0) / (1.0 - share));
     StandardMaterial {
         base_color: lighter.with_alpha(1.0).into(),
         diffuse_transmission: share,

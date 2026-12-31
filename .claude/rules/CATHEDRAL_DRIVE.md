@@ -656,6 +656,9 @@ the dusk to 21:00, so a picture of them is taken between 19:30 and 20:55),
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
 `CATHEDRAL_PLAIN_ROOFS=1` (for measuring only, or to lay two pictures side by side: every ordinary house has the plain gable of
 `add_building_roof` in place of its own roof, `src/city/roofs.rs`, and all have the tiles that they had. The rain falls as before, too),
+`CATHEDRAL_NO_SHEER=1` (for measuring, or to lay two pictures side by side: no light goes through the awnings, the washing, the sails and
+the banners, as before) and `CATHEDRAL_SHEER=0.3` (to try another strength than the 0.4 of `src/city/sheer.rs`, from 0 to 0.7. The line
+`[sheer]` in the log says which it is, and how many meshes the light goes through),
 `CATHEDRAL_NO_TANNERS=1` (for measuring only: the houses of Tanners' Slip and their lanterns are not drawn, but still stop
 whoever walks into them. The line `[tanners]` in the log says that it took),
 `CATHEDRAL_NO_LOFT=1` (for measuring only: the tenter loft over the fifth and sixth cloth halls is not drawn, nor the louvres before it.

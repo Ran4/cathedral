@@ -6,7 +6,7 @@ features/katedralen.md [klar i develop, långhuset är snabbare än före ombygg
 features/figurerna.md [F1–F4 i develop, nackens skarv och kjolens foder i 54. Inte sett: nacken på 30 cm håll]
 features/forsamlingen_i_katedralen.md [klar i develop, fartmätt: håller gränsen]
 features/bostadskvarteren.md ⟨solo⟩ [del 1 i develop (54), del 2 är bygge 55 och görs av projektet på Claude Cloud]
-features/genomlyst_tyg.md ⟨solo⟩ [NY 2026-12-30: ljuset går genom tunt tyg, som markiser och tvätt. Börjar när 55 är i develop]
+features/genomlyst_tyg.md ⟨solo⟩ [ljuset går genom tunt tyg, som markiser och tvätt. Byggt 2026-12-31 ovanpå 55, går in efter 55. Inte sett eller mätt i spelet, se scripts/bild/natten-tyg/KORPLAN.md]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, 53 och 54 i develop, kvar: 55 (bostadskvarteren), se features/bostadskvarteren.md]
 features/vertikalitet/M12_gator_och_puts.md [i develop, vecket, fogarna och skarven vid Saint Maren rättade i 51 och 52]
 features/promenaden.md [alla punkter utom de som går vidare i features/bostadskvarteren.md är klara i 51 och 52]
