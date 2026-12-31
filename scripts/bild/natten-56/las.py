@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Läser nattens fartmätning. Kräver inget grafikkort: går att köra om i molnet på filerna som skickades.
 
-    las.py fart UT          UT/siffror-fart.md: hela bildrutan mot 55, det genomlysta tyget och starten
+    las.py fart UT          UT/siffror-fart.md: hela bildrutan mot 55, tyget, katedralen på håll och starten
     las.py portar UT        UT/siffror-portar.md: stadsportarnas valv med och utan CATHEDRAL_OLD_GATES=1
 
 UT har mapparna `fart/spel-NAMN-VARV`. Talet för ett varv är medianen av fönstren på två sekunder där andra program tog under två
@@ -102,14 +102,16 @@ def timing(night):
         out.append(f"| {camera} | {number(night.level('55', at))} | {number(night.level('56', at))} | {told(found, LIMIT)} | {f'{median(on_card):+.2f}' if on_card else '–'} |")
     if every:
         out.append(f"\nMedian av alla platser: {median(every):+.2f} ms. Som mest: {max(every):+.2f} ms.")
-    out += ["\n## Det genomlysta tyget, med minus `CATHEDRAL_NO_SHEER=1` i samma program (gränsen är 0,2 ms)\n",
-            "| Kamera | Skillnad | ± | Varven | Mot gränsen | Grafikkortet |", "|---|---:|---:|---|---|---:|"]
-    for camera, at, what in cameras():
-        if "tyg" in what:
-            on_card = night.differ("56", "utan-tyg", at, card)
-            out.append(f"| {camera} | {told(night.differ('56', 'utan-tyg', at), LIMIT)} | {f'{median(on_card):+.2f}' if on_card else '–'} |")
+    for title, a, b, group, limit in (("Det genomlysta tyget, med minus `CATHEDRAL_NO_SHEER=1` (gränsen är 0,2 ms)", "56", "utan-tyg", "tyg", LIMIT),
+                                      ("Katedralen grövre på håll, med minus `CATHEDRAL_FINE_EVERYWHERE=3` (ska vara noll eller mindre)", "56", "fin-kyrka", "kyrka", 0.0),
+                                      ("Glesare väggar på håll, `CATHEDRAL_FAR_WALLS=1` minus utan (värd att slå på från -0,1 ms)", "glesa-vaggar", "56", "kyrka", None)):
+        out += [f"\n## {title}\n", "| Kamera | Skillnad | ± | Varven | Mot gränsen | Grafikkortet |", "|---|---:|---:|---|---|---:|"]
+        for camera, at, what in cameras():
+            if group in what:
+                on_card = night.differ(a, b, at, card)
+                out.append(f"| {camera} | {told(night.differ(a, b, at), limit)} | {f'{median(on_card):+.2f}' if on_card else '–'} |")
     out += ["\n## Väntan från start tills staden syns, s. Alla starter är kalla, och `scripts/perf_start.py --steps` säger mer\n", "| Körning | Median | Varven |", "|---|---:|---|"]
-    for name in ("55", "56", "utan-tyg"):
+    for name in ("55", "56", "utan-tyg", "fin-kyrka"):
         found = [(row["ts_ms"] - log[0]["ts_ms"]) / 1000 for (run, _), (_, log) in sorted(night.runs.items()) if run == name for row in log if READY in row["message"]]
         out.append(f"| {name} | {number(median(found) if found else None)} | {' '.join(f'{v:.2f}' for v in found)} |")
     return out

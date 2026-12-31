@@ -3,8 +3,8 @@
 
     python3 scripts/bild/natten-56/rader.py
 
-Fyra trådar har skrivit var sin körplan. Deras rader hämtas oförändrade ur `indata/korningar-bildsprak.tsv`, `natten-tyg/bilder.tsv`,
-`indata/nacke-nara.tsv` och `indata/korningar-55.tsv`. Portarna på natten och gatan mot Wickmarket hade bara kameror eller en lista att
+Fem trådar har skrivit var sin körplan. Deras rader hämtas oförändrade ur `indata/korningar-bildsprak.tsv`, `natten-tyg/bilder.tsv`,
+`scripts/afar/bilder.tsv`, `indata/nacke-nara.tsv` och `indata/korningar-55.tsv`. Portarna på natten och gatan mot Wickmarket hade bara kameror eller en lista att
 titta på: de raderna görs här. Allt är redan gjort och incheckat: skriptet behövs bara om något ska ändras.
 """
 import csv
@@ -18,14 +18,14 @@ SIZE = "CATHEDRAL_EXTRA_NPCS=0 CATHEDRAL_DRIVE_RES=1920x1080"
 # ---- Mätningen -----------------------------------------------------------------------------------------------------------
 
 STAY = 14
-# De fem första mäter tyget och tas också i `utan-tyg`, på samma tid av dagen. Sedan portarna och ringen runt staden.
+# De fem första mäter tyget och tas också i `utan-tyg`. De fyra nästa och de fem mäter katedralen på håll, `fin-kyrka`. Alla körningar
+# börjar likadant, så att en plats alltid mäts på samma tid av dagen. Sist portarna och ringen runt staden.
 CLOTH = [("wickmarket", "-17.4 0.95 262 0 -4"), ("cut-bell", "-215.5 0.91 -166 180 7"), ("cut-mitt", "-212.9 0.91 150 180 3"),
          ("under-cut", "-203.2 0.91 -73 80 38"), ("under-wick", "-5.84 0.91 263.5 165 36.7")]
+CHURCH = [("himlen", "-46 70 72 90 89"), ("vaster", "-247.2 0.95 47.6 -79 8"), ("hojden", "0 40 330 0 -4"), ("gradine", "2 0.9 173 180 -10")]
 GATES = [("valv-harne", "11 0.95 -450 0 -14"), ("valv-wool", "-25 0.95 341.5 180 -14"), ("valv-stone", "331 0.95 95 -90 -14"), ("valv-river", "-338 0.95 -95 90 -14")]
-# `vaster`, `hojden` och `gradine` är trianglarnas kameror (`scripts/afar/matning.tsv` på claude/project-thread-1n92yx), så att den
-# jämförelsen bara blir en rad till här. De fyra sista är de ställen där 55 kostade mest i sitt första varv.
-REST = [("himlen", "-46 70 72 90 89"), ("tornet", "-46 55.35 72 90 -10"), ("vaster", "-247.2 0.95 47.6 -79 8"), ("hojden", "0 40 330 0 -4"),
-        ("gradine", "2 0.9 173 180 -10"), ("tavlan", "-135.51 0.91 201.09 166 2"), ("cut-syd", "-212.9 0.91 97.1 180 3"),
+# De fyra sista är de ställen där 55 kostade mest i sitt första varv.
+REST = [("tornet", "-46 55.35 72 90 -10"), ("tavlan", "-135.51 0.91 201.09 166 2"), ("cut-syd", "-212.9 0.91 97.1 180 3"),
         ("bagarna", "-14.56 0.9 -447.14 54.2 -0.1"), ("overlaten", "315.63 0.9 -157.39 -29.1 -0.5"), ("tapporna", "319.0 0.9 284.0 -92.0 -6.0"),
         ("sluttningen", "-82.4 0.91 -445.7 91.4 3.0")]
 
@@ -50,10 +50,12 @@ def write(name, head, made):
 
 def measuring():
     tour = lambda places: "; ".join(["wait-online", "weather clear", "sleep-sim 10", *[f"tp {at}; sleep {STAY}" for _, at in places], "quit"])
-    every = CLOTH + GATES + REST
-    runs = [("56", "56", "", tour(every)), ("55", "55", "", tour(every)), ("utan-tyg", "56", "CATHEDRAL_NO_SHEER=1", tour(CLOTH))]
+    far = CLOTH + CHURCH
+    every = far + GATES + REST
+    runs = [("56", "56", "", tour(every)), ("55", "55", "", tour(every)), ("utan-tyg", "56", "CATHEDRAL_NO_SHEER=1", tour(CLOTH)),
+            ("fin-kyrka", "56", "CATHEDRAL_FINE_EVERYWHERE=3", tour(far)), ("glesa-vaggar", "56", "CATHEDRAL_FAR_WALLS=1", tour(far))]
     write("matning.tsv", ("namn", "bygge", "spak", "sekunder", "CATHEDRAL_DRIVE"), [(n, b, s, round(lasts(d)), d) for n, b, s, d in runs])
-    write("matkameror.tsv", ("namn", "tp", "mater"), [(name, at, "tyg" if (name, at) in CLOTH else "") for name, at in every])
+    write("matkameror.tsv", ("namn", "tp", "mater"), [(name, at, " ".join(what for what, places in (("tyg", CLOTH), ("kyrka", far)) if (name, at) in places)) for name, at in every])
     lap = sum(lasts(d) for *_, d in runs)
     print(f"mätning: {len(every)} kameror, {len(runs)} körningar per varv, {lap / 60:.0f} min per varv, {8 * lap / 60:.0f} min för åtta")
     # Porttrådens rader, `scripts/integr/indata/portvalven.json`: bara om svaret saknas från natten med 55.
@@ -123,12 +125,13 @@ def pictures():
     style = {f"stil-{row['namn']}": row for row in rows(DATA / "korningar-bildsprak.tsv")}
     nape = {row["namn"]: row for row in rows(DATA / "nacke-nara.tsv")}
     always = {row["namn"]: row for row in rows(DATA / "korningar-55.tsv") if row["namn"].startswith("alltid-")}
+    church = {f"kyrkan-{row['namn']}": row for row in rows(HERE.parents[1] / "afar/bilder.tsv")}
     timed = [name for name in style if name.startswith("stil-fart-")]
     first = [name for name in cloth if name.startswith(("tyg-eftermiddag-klattrande", "tyg-middag-klattrande", "tyg-kvall-klattrande"))]
     # De viktigaste först. Efter `part` kommer det som tas sist och först stryks.
-    part = [*own, *first, *[name for name in style if name not in timed], *nape, *always, *timed]
+    part = [*own, *first, *[name for name in style if name not in timed], *church, *nape, *always, *timed]
     order = part + [name for name in cloth if name not in first]
-    every = own | cloth | style | nape | always
+    every = own | cloth | style | church | nape | always
     assert len(order) == len(set(order)) == len(every), set(every) ^ set(order)
     out, clock, many = [], 0, 0
     for nr, name in enumerate(order, 1):

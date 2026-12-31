@@ -1,5 +1,7 @@
 # Mätplan: katedralen grövre på håll
 
+Raderna går i en enda natt med resten av bygge 56: `scripts/bild/natten-56/KORPLAN.md`.
+
 För en natt på Rasmus dator, **efter att bygge 55 är mätt och ligger i develop.** Omkring 75 minuter mätning, 10 minuter bilder och 10 för starten.
 Tiderna är räknade, inget är kört. Den som kör behöver inte välja något: raderna står i `matning.tsv` och `bilder.tsv`.
 

@@ -2,9 +2,9 @@
 
 **Ska inte köras förrän 55 är klart:** dess bilder och mätning först, och 55 i develop. Natten till 2027-01-01 är vikt för resten av 55.
 
-En plan i stället för fem. Den ersätter `scripts/bild/natten-tyg/KORPLAN.md`, körningarna i `korningar-bildsprak.tsv` och `nacke-nara.tsv`, listan "att titta på" i `features/portarna_pa_natten.md` och kamerorna i `M5C_cut_till_wickmarket.md`. Raderna är hämtade därifrån, och vad som ska synas i tygets och stilarnas bilder står kvar i deras egna filer.
+En plan i stället för sex. Den ersätter `scripts/bild/natten-tyg/KORPLAN.md`, `scripts/afar/MATPLAN.md`, körningarna i `korningar-bildsprak.tsv` och `nacke-nara.tsv`, listan "att titta på" i `features/portarna_pa_natten.md` och kamerorna i `M5C_cut_till_wickmarket.md`. Raderna är hämtade därifrån, och vad som ska synas i tygets, stilarnas och katedralens bilder står kvar i deras egna filer.
 
-**Vad 56 är:** 55 och, ovanpå det, portarna på natten med den nya bakningen, gatan från The Cut till Wickmarket, dimma och regn i Målad kalk och Blyglas, ljus genom tunt tyg.
+**Vad 56 är:** 55 och, ovanpå det, portarna på natten med den nya bakningen, gatan från The Cut till Wickmarket, dimma och regn i Målad kalk och Blyglas, ljus genom tunt tyg och katedralen grövre på håll.
 
 **Provat i molnet:** mätningen, bilderna, tabellen och leveransen med ett låtsasspel och riktiga loggar från 55. **Inte provat:** det riktiga spelet, tjänsten och tiderna, som är räknade. Skripten är de från natten med 55, med rättningarna från 2026-12-31.
 
@@ -25,16 +25,15 @@ En plan i stället för fem. Den ersätter `scripts/bild/natten-tyg/KORPLAN.md`,
 | 01:00 | 0. Hämta, kontrollera | 5 min |
 | 01:05 | 1. Bygg 56 och 55 | 15 min |
 | 01:20 | 2. `prova.sh` | 5 min |
-| 01:25 | 3. Fartmätningen, åtta varv om 14 min | 1 h 51 min |
-| 03:20 | 4. Bilder, rad 1–35 (410 st) | 1 h 44 min |
-| 05:05 | 5. Bilder, rad 36–49 (114 st, tyget i regn, mulet och den platta staden) | 37 min |
-| 05:45 | klart, 2 h 40 min till godo | |
+| 01:25 | 3. Fartmätningen, åtta varv om 20 min | 2 h 41 min |
+| 04:10 | 4. Bilder, rad 1–43 (482 st) | 1 h 54 min |
+| 06:05 | 5. Bilder, rad 44–57 (114 st, tyget i regn, mulet och den platta staden) | 37 min |
+| 06:40 | klart, 1 h 45 min till godo | |
 | 08:25 | jobben stänger sig själva | |
 
-**Tiden till godo är till för trianglarna** (`scripts/afar/MATPLAN.md`), om den grenen slås in före natten: då läggs en rad i mätningen och åtta i bilderna, omkring 35 minuter.
 **`portar`** (stadsportarnas valv, 42 min) tas sist, och bara om natten med 55 inte gav ett tydligt svar om Stone Gates 0,34 ms.
 
-**Räcker natten inte** stryker jobben själva, i ordning: `portar`, steg 5, och sedan varv av mätningen. Inget varv börjar efter 06:15, så att steg 4 hinns. Blir datorn ledig före 03:50 hinns allt i steg 1–5.
+**Räcker natten inte** stryker jobben själva, i ordning: `portar`, steg 5, och sedan varv av mätningen. Inget varv börjar efter 06:05, så att steg 4 hinns. Blir datorn ledig före 02:50 hinns allt i steg 1–5.
 
 ## Steg 0. Hämta och kontrollera
 
@@ -66,7 +65,7 @@ bash scripts/bild/natten-56/skicka.sh a bygg prova fart bilder bilder2        # 
 | 15 min | `n56-a-1-bygg` | `KLART 56`, `KLART 55`, `kod=0` | Skicka felet. `pekare till LFS`: gör 0.1 igen, sedan stegen under namnet `b` |
 | 20 min | `game-n56-a-2-prova` | `ROKPROV=grönt` | Skicka utskriften. Låt resten gå |
 | 30 min | `measure-n56-a-3-fart` | `KLAR varv 1 56: … bildruta 5–9 ms` | Över 100 ms stannar jobbet själv: skärmen är troligen släckt. Säg till |
-| 45 min | samma | `SKREV …/siffror-fart.md. 0 rader med för få lugna fönster` | Fler än fem: något annat går på datorn, `ut/andra.tsv` säger vad |
+| 50 min | samma | `SKREV …/siffror-fart.md. 0 rader med för få lugna fönster` | Fler än fem: något annat går på datorn, `ut/andra.tsv` säger vad |
 | sedan varje timme | den som går | `KLAR` | `FÖLL`: skicka raderna under. Jobbet går vidare med nästa körning |
 
 `AVBRUTET: någon kom till datorn` är som det ska när någon sitter där. Slutar ett jobb med kod 75 räckte natten eller datorn inte till: skicka steget igen under namnet `b` om det finns tid.
@@ -84,16 +83,16 @@ Bilderna blir JPEG i `ut/bilder/<körning>/`, med körningens loggar bredvid. Or
 
 ## Vad som mäts
 
-Ett varv är tre körningar i release, 1920x1080, med 1 000 extra invånare, i den klättrande staden från klockan 12. Vartannat varv går baklänges. Åtta varv, för fyra räckte inte för skillnader omkring 0,2 ms (taken i 54).
+Ett varv är fem körningar i release, 1920x1080, med 1 000 extra invånare, i den klättrande staden från klockan 12. Vartannat varv går baklänges. Åtta varv, för fyra räckte inte för skillnader omkring 0,2 ms (taken i 54).
 
 | Körning | Vad den är | Gräns |
 |---|---|---|
 | `56` mot `55` | hela bildrutan på 20 ställen: portarnas valv, Wickmarket, The Cut, tavlan, över staden, och de ställen där 55 kostade mest i sitt första varv | 0,2 ms per ställe |
 | `56` mot `utan-tyg` | `CATHEDRAL_NO_SHEER=1` i samma program, på fem ställen. `under-cut` och `under-wick` är rakt under dukarna och är värst | 0,2 ms |
-| starten | tiden tills staden syns, i alla 24 körningarna. Tyget har egna program på grafikkortet | högst 0,1 s längre |
+| `56` mot `fin-kyrka` | `CATHEDRAL_FINE_EVERYWHERE=3`: katedralen fint huggen på alla håll, som i 55. Väntat 0,24 ms snabbare på Wickmarket, i The Cut, `vaster` och `hojden`, och noll på `himlen` och `gradine` (`scripts/afar/MATPLAN.md`) | aldrig långsammare |
+| `glesa-vaggar` mot `56` | `CATHEDRAL_FAR_WALLS=1`: husens väggar utan rinnmärken bortom 190 m. Är aldrig mätt | slås på om den ger minst 0,1 ms |
+| starten | tiden tills staden syns, i varje körning. Tyget har egna program på grafikkortet, och kyrkan huggs två gånger | högst 0,1 s längre |
 | `stil-fart-*` | de fyra raderna i steg 4: de tre stilarna på sex ställen i två storlekar. Läses med `perf_places.py --passes` | ingen, passet är aldrig mätt |
-
-`vaster`, `hojden` och `gradine` är trianglarnas kameror, så att deras jämförelse bara blir en rad till i `rader.py` (`CATHEDRAL_FINE_EVERYWHERE=3`).
 
 ## Vad som ska synas
 
@@ -108,7 +107,8 @@ Ett varv är tre körningar i release, 1920x1080, med 1 000 extra invånare, i d
 | `gatan-dag-*`, `kvall-nyckeln-*`, `kvall-tavlan` | tavlan går att läsa rättvänd, nyckeln hänger på sin krok, järnen hos ugnen | spegelvänd text |
 | `tyg-*` | tabellen i `scripts/bild/natten-tyg/KORPLAN.md` | samma |
 | `stil-*` | checklistan sist i `features/bildsprak_malad_kalk_och_blyglas.md`. Dimma och regn är samordnarens val (`2cc0897d`) och går att ta bort för sig | samma |
+| `kyrkan-*-grov` mot `-fin` | samma bild. Listan står i `scripts/afar/MATPLAN.md` | att krönen, rosen, blindbågarna eller helgonen skiljer sig |
 | `nacke-nara` | ingen ljus kant eller springa där halsen går ner i kragen | samma |
 | `alltid-dag-*` | de 18 ställena som i 55. Bara tyget ska ha ändrats | allt annat |
 
-**Det här går inte att ta med:** Lantern Road-vagnen som kommer sent till Stone Gate (den blir aldrig sen av sig själv), ett byte av stil medan man går, och ljudet av gallren. Prova dem för hand någon gång.
+**Det här går inte att ta med:** Lantern Road-vagnen som kommer sent till Stone Gate (den blir aldrig sen av sig själv), ett byte av stil medan man går, ljudet av gallren, och om det syns ett ryck när katedralen byter form på vägen upp från Wickmarket. Prova dem för hand någon gång.

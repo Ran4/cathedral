@@ -1,18 +1,18 @@
 namn	tp	mater
-wickmarket	-17.4 0.95 262 0 -4	tyg
-cut-bell	-215.5 0.91 -166 180 7	tyg
-cut-mitt	-212.9 0.91 150 180 3	tyg
-under-cut	-203.2 0.91 -73 80 38	tyg
-under-wick	-5.84 0.91 263.5 165 36.7	tyg
+wickmarket	-17.4 0.95 262 0 -4	tyg kyrka
+cut-bell	-215.5 0.91 -166 180 7	tyg kyrka
+cut-mitt	-212.9 0.91 150 180 3	tyg kyrka
+under-cut	-203.2 0.91 -73 80 38	tyg kyrka
+under-wick	-5.84 0.91 263.5 165 36.7	tyg kyrka
+himlen	-46 70 72 90 89	kyrka
+vaster	-247.2 0.95 47.6 -79 8	kyrka
+hojden	0 40 330 0 -4	kyrka
+gradine	2 0.9 173 180 -10	kyrka
 valv-harne	11 0.95 -450 0 -14	
 valv-wool	-25 0.95 341.5 180 -14	
 valv-stone	331 0.95 95 -90 -14	
 valv-river	-338 0.95 -95 90 -14	
-himlen	-46 70 72 90 89	
 tornet	-46 55.35 72 90 -10	
-vaster	-247.2 0.95 47.6 -79 8	
-hojden	0 40 330 0 -4	
-gradine	2 0.9 173 180 -10	
 tavlan	-135.51 0.91 201.09 166 2	
 cut-syd	-212.9 0.91 97.1 180 3	
 bagarna	-14.56 0.9 -447.14 54.2 -0.1	

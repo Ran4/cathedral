@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# 56 är det bygge som provades i molnet. Slås något mer in (trianglarna) är det bara den raden som byts.
+# 56 är det bygge som provades i molnet. Slås något mer in är det bara den raden som byts.
 SHA = {"56": "0000000000000000000000000000000000000000", "55": "3b9ddc7910e78fe47c2b79a66151dfe13a161233"}
 MAIN = Path(os.environ.get("NATT_HUVUD", "/home/ran/src/rust/cathedralbevy"))
 AREA = Path(os.environ.get("NATT_YTA", "/home/ran/tmp/cathedralbevy"))
@@ -37,13 +37,13 @@ OUT = NIGHT / "ut"
 UNIT = Path(os.environ.get("NATT_TJANST", "/sys/fs/cgroup/system.slice/cathedral-alibi-build.service"))
 SERVICE = UNIT.name
 FROM, UNTIL = (int(t[:2]) * 60 + int(t[2:]) for t in os.environ.get("NATT_TIDER", "0100-0825").split("-"))
-LAST_LAP = (lambda t: int(t[:2]) * 60 + int(t[2:]))(os.environ.get("NATT_SISTA_VARV", "0615"))  # senare börjar inget varv av mätningen, för bilderna ska hinnas
+LAST_LAP = (lambda t: int(t[:2]) * 60 + int(t[2:]))(os.environ.get("NATT_SISTA_VARV", "0605"))  # senare börjar inget varv av mätningen, för bilderna ska hinnas
 STILL_MIN = float(os.environ.get("NATT_STILLA_MIN", "10"))  # så länge ska ingen ha rört datorn
 WAIT_MIN = float(os.environ.get("NATT_VANTA_MIN", "240"))  # så länge väntar ett jobb på att datorn blir ledig
 EVERY_S = float(os.environ.get("NATT_VAKT_S", "10"))
 SCREEN = {"DISPLAY": os.environ.get("NATT_DISPLAY", ":0"), "XAUTHORITY": os.environ.get("XAUTHORITY", "/home/ran/.Xauthority")}
 BUSY = 75
-SPLIT = 35  # den sista raden i `bilder 1`, se rader.py
+SPLIT = 43  # den sista raden i `bilder 1`, se rader.py
 
 
 class Stop(Exception):
