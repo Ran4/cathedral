@@ -1,5 +1,6 @@
-Status: 2026-12-31 · **Byggd på grenen `claude/project-thread-8vd5z6`,** ovanpå 57 (`c284e41d`). Går in som bygge 58. Provad i molnet: 3 718 vardagsprov och 43 långsamma gröna,
-och nätterna i båda städerna med 0 och 1 000 extra. Inget är sett eller hört i spelet.
+Status: 2026-12-31 · **Byggd på grenen `claude/project-thread-8vd5z6`,** ovanpå 57 (`c284e41d`). Går in som bygge 58. Provad i molnet: 3 719 vardagsprov och 43 långsamma gröna,
+och nätterna i båda städerna med 0 och 1 000 extra. Efter att bågarna tätades kördes spelets 1 877 vardagsprov om, inte de långsamma, simuleringens eller nätterna:
+de rör inte formen, och hindren är oförändrade. Inget är sett eller hört i spelet.
 
 # Reed Postern blir en port som går att öppna
 
@@ -79,6 +80,9 @@ Den platta stadens luckor gör det, och de är lagade i samma bygge: `features/i
 * Inget av murens hinder sticker in i gången, och överallt annars är tornet lika tätt som förut.
 * Ingen har sin plats i gången eller framför den.
 * Formen: hål bara där gången går, sten överallt annars, i båda formerna, och inget sticker ut där man går.
+* Ingen ser in i tornets ihåliga inre vid bågarna: varannan centimeter rakt på dem från staden, från floden och inifrån, i båda formerna, och runt om i gången.
+  Bara ytor som är vända mot ögat räknas, för spelet ritar inga baksidor. (I `f794035a` fanns fyra hål under de yttersta bågstenarna, två ovanför dörren, och en
+  sned båge i den enkla formen. Nu ligger en huggen sten under varje bågfot.)
 * Raderna i prompten.
 
 Kvar till datorn, en natt: bilder av porten öppen, stängd och halvvägs, inifrån och utifrån, i båda städerna, och en gång genom med spelaren.
