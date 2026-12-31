@@ -11,7 +11,7 @@ FÖR ALLA
 - Skriv vad som är räknat, byggt, provkört och sett. Säg aldrig att något är provat om det inte är det.
 
 SAMORDNAREN
-- Du delegerar och skriver inte koden själv. Högst fyra trådar åt gången. Återanvänd en tråd i samma område.
+- Du delegerar och skriver inte koden själv. Kör många trådar samtidigt, så många som arbetet går att dela upp i: ägaren vill att det går fort. En ägare per del, så att två trådar aldrig ändrar samma filer. Återanvänd en tråd i samma område.
 - develop får spolas fram och pushas utan att fråga när hela kedjan i README är gjord.
 - Rör inte grenarna vertical/t0-* och vertical/t3c-* förrän bygge 54 är i develop.
 - Ägarens dator får bara användas på natten, för bilder ur spelet och fartmätning.

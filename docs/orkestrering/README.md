@@ -36,23 +36,33 @@ Spelet är en medeltida stad i Rust och Bevy, byggd helt i kod, med omkring 500 
 | Bilder ur spelet, `prova.sh`, natprov | datorn, på natten |
 | Fartmätning | datorn, på natten, när inget annat går där |
 
-En tråd på datorn går genom Remote Control, när användaren har startat `claude remote-control` där. På datorn går alla byggen och körningar genom tjänsten `cathedral-alibi-build` (se `CLAUDE.md`), och tjänstens kö sköts av en enda tråd.
+**Använd inte datorn förrän den här filen säger att bygge 54 är i develop.** Natten till 2026-12-31 mäts 53 och 54 där av de sessioner som redan finns, och varje annat arbete förstör siffrorna.
+
+En tråd på datorn går genom Remote Control, när användaren har kopplat in den. Den heter `cathedral-datorn` och mappen är `/home/ran/src/rust/cathedralbevy`. Högst en tråd åt gången gör något tungt där. På datorn går alla byggen och körningar genom tjänsten `cathedral-alibi-build` (se `CLAUDE.md`), och tjänstens kö sköts av en enda tråd.
+
+**Så når en tråd tjänsten.** Tråden arbetar i en egen kopia (git worktree), men tjänsten läser bara kön i huvudmappen. Kör du `worker.py submit` ur din egen kopia hamnar jobbet i en kö som ingen läser, utan felmeddelande.
+1. Skriv jobbet i huvudmappens `…/m0_dev/owner/jobs/<namn>.sh`. Jobbet startar i huvudmappen, så börja det med `cd` till din egen kopia.
+2. Skicka det med `cd /home/ran/src/rust/cathedralbevy` först, och sedan kommandot i `CLAUDE.md`.
+3. Kom inte jobbet igång: säg till, och kör det inte direkt i stället. Det som startas utanför tjänsten hålls på de åtta små kärnorna.
+4. Byt aldrig gren och ändra inga andra filer i huvudmappen. Användaren spelar därifrån.
 
 ## Läget 2026-12-30
 
 - **develop** har bygge 52 och rösterna från ElevenLabs. Allt är grönt.
 - **53** (stadsportarna, ärendena) är klart och grönt. Mäts på datorn natten till 2026-12-31 och går sedan in.
-- **54** (fälten, stadsmuren, kyrkans gård, muren under statyn, molnen, folk går runt tunnor) slås ihop, bakas och provas på datorn i kväll av de sessioner som redan har det. **Rör inte grenarna `vertical/t0-*` och `vertical/t3c-*` förrän 54 är i develop.** Det syns på att `features/TODO.md` i develop säger det.
+- **54** (fälten, stadsmuren, kyrkans gård, muren under statyn, molnen, folk går runt tunnor) är **klart, grönt och godkänt i bild** (`vertical/t0-bygge-54`, `3e8892b`, 2026-12-30). Det mäts på datorn natten till 2026-12-31 och går sedan in i develop. **Slå in den i 55:s grenar redan nu.** Skriv inte i grenarna `vertical/t0-*` och `vertical/t3c-*`: det gör sessionerna på datorn tills 54 är i develop.
 - **55** (platserna vid murens fot, tolv fronter mitt emot dem) **är ditt från nu.** Planerna är godkända. Se rollfilerna för bellstand (norr och öster), wickmarket (söder och väster) och maren (fronterna). 55 ska till slut ligga ovanpå 54.
 
 **Grenar på GitHub:** `vertical/t10-murfot-55` (bellstand), `vertical/t10-murfot-soder-55` (wickmarket), `vertical/t10-mittemot-55` (maren), `vertical/t10-vastergatan-55` (gator, gatans nya linje i väster), `vertical/t0-bild-overlamning` (granskarens måttstock) och `vertical/t0-bygge-54`. Integratörens skript, som rollfilen lägger på en egen gren, finns redan i develop under `scripts/integr`.
 
+**Också till 55, efter bilderna av 54:** The Cut känns fortfarande gles. Av de tusen extra invånarna rör sig nu alltid minst två på gatan, mot ingen i 53, men de är långt bort, och bodarna i mitten och söder står öppna utan folk. Det som gör norra delen levande är en grupp på fyra till sju som **står** vid väggen. Ställ grupper vid bodarna i mitten och söder (rollfilen folk, `arenden_mellan_klockorna.md`). Diset från tornen i klart väder är för mörkt (rollfilen bild).
+
 ## Börja så här
 
 1. **Berätta för användaren vad du har förstått,** på högst tio rader, och vad du tänker göra först.
-2. **Byggtråden.** Flytta in eller återanvänd "Spelprovsvit körning och mätning". Den har redan de stora filerna och en byggd `target`. Alla prov går där.
+2. **Byggtråden.** Starta en ny tråd som bygger och provar, och behåll den, så att bara det som har ändrats byggs om. Installera `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`, Rust 1.96.0 och kör ett helt `git lfs pull`. (Provet nedan gjordes i en session utanför projektet, som inte flyttades in.) Alla prov går där. **Uppmätt där 2026-12-30** (4 kärnor, 15 GB, `db9ae97`): bygget från noll 21 min 43 s, varav spelet självt knappt 8, vardagsproven 7,0 min med tre trådar och minst 7,8 GB ledigt, de långsamma 4,5 min med fyra. Proven gav samma resultat som på användarens dator. En svit med kompilerade paket tar alltså omkring 20 minuter.
 3. **Blender i en tråd,** en timme: installera 5.3.1 (från download.blender.org, som användaren kan behöva tillåta i projektets molnmiljö), packa en form som redan finns och jämför filen med den i repot. Går det inte: säg till, då ritas det på datorn på natten.
-4. **Tre trådar till 55,** en per rollfil. Högst fyra trådar åt gången till att börja med: de delar kontots gräns.
+4. **Dela upp 55 på många trådar.** Börja med en per rollfil (bellstand, wickmarket, maren och folk för The Cut), och dela sedan vidare per plats. Användaren 2026-12-30: "det är ok med MYCKET mer" än fyra åt gången. Det som sätter gränsen är att två trådar inte får ändra samma filer: `scripts/tally/streets.py`, `wallfoot.py`, `src/city/fronts.rs` och dess `tests.rs` delas av flera, så låt en tråd äga dem och slå ihop. Gärna två eller tre byggtrådar, men var och en hämtar 0,95 GB av de 10 GiB per månad.
 5. När 54 är i develop: slå in den i 55:s grenar, låt en tråd baka gångvägarna, kör sviten, och beställ bilder och mätning på datorn till natten.
 
 ## Vägen till develop

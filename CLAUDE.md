@@ -4,7 +4,7 @@
 
 The work is led from a Claude project; start with [docs/orkestrering/README.md](docs/orkestrering/README.md). A cloud
 machine has no `cathedral-alibi-build` service, so the next section does not apply there: run `cargo` directly, with
-`RUST_TEST_THREADS=2` in 16 GB of memory. It has no graphics card either, so never start the game there. The build needs
+`RUST_TEST_THREADS=3` in 16 GB of memory. It has no graphics card either, so never start the game there. The build needs
 the real LFS files; fetch only what you need unless you build, for the account has 10 GiB of downloads a month.
 
 ## Builds, tests and game runs: capped CPU
@@ -21,6 +21,9 @@ uv --cache-dir /tmp/cathedral-uv-cache run --no-project --offline python -I -B \
   scripts/capped_verification/worker.py submit --run-name <run-name> \
   --runner features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/run_capped.py
 ```
+
+The service reads only the queue of the main checkout, `/home/ran/src/rust/cathedralbevy`. From a git worktree, write
+the job and submit it there, and let the job `cd` to your worktree first.
 
 The worker runs one build or test job at a time. A run name that starts with `game-`
 (a game run) goes beside it, and `measure-` (a timing) runs alone when no build waits.
