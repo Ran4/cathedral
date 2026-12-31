@@ -9,10 +9,11 @@ walkable 31.7 ha; main component 31.6 ha (99.9%), 1128 components
 links: 4082 as they were, 0 places where something is gone round, 0 taken out
 nodes moved off what shuts them: 0
 ways of before that were laid again: 0, with 0 looked for past a crossing that is gone, and lost: 0
+places where two streets met without a link: 95, 417 m
 free (inside wall minus 3558 collider footprints): 33.6 ha
 walkable 31.9 ha; main component 31.8 ha (99.6%), 1134 components
-houses that have lost their people: gate_river_1, gate_river_2, gate_stone_1
-10895 nodes, 10947 edges, 2560 resident patches with 8854 spots
+houses that have lost their people: none
+10956 nodes, 11103 edges, 2560 resident patches with 8854 spots
 free (inside wall minus 3569 collider footprints): 33.5 ha
 walkable 31.8 ha; main component 31.7 ha (99.6%), 1134 components
 free (inside wall minus 3569 collider footprints): 33.6 ha
@@ -25,42 +26,42 @@ nodes moved off what shuts them: 0
 ways of before that were laid again: 0, with 0 looked for past a crossing that is gone, and lost: 0
 nodes added where all the nearest lie past a wall: 0
 open to a body: 31.1 ha, cut off 232 m2
-houses that have lost their people: gate_river_1, gate_river_2, gate_stone_1
+houses that have lost their people: none
 15552 nodes, 16270 edges, 2096 resident patches with 7124 spots, 135 under roofs
 wrote assets/world/places.json
   places: 70, wards: 8, ids: 78
   places per ward: {'bell_and_sluice': 14, 'cinder': 11, 'cloth': 7, 'fabric': 6, 'reed': 13, 'wallwright': 4, 'weigh': 11, 'wick': 4}
-10895 nodes were, 10895 are; 0 numbers have another place
+10895 nodes were, 10956 are; 0 numbers have another place
 0 of 413 homes have another door or another number for it
 === the same once more
 same
 === what came of it
 --- gardar.py
-== platt 554 hinder, 1619 länkar intill | för nära: 0
+== platt 554 hinder, 1667 länkar intill | för nära: 0
 == terraces/ 565 hinder, 2325 länkar intill | för nära: 0
 --- kolla.py
 == platt
 dörrar 1101 1101 andra kanter []
 grupper 21 55 -> 21 55
   borta [] nya []
-boendeplatser 8873 8854 kvar på samma ställe 8854
+boendeplatser 8854 8854 kvar på samma ställe 8854
   nya [] | Stone Gate [('rp_gate_stone_1_e0_c0_s0', (336.125, 59.125)), ('rp_gate_stone_1_e0_c0_s1', (338.125, 59.125)), ('rp_gate_stone_1_e0_c0_s2', (340.125, 59.125)), ('rp_gate_stone_1_e0_c0_s3', (342.125, 59.125)), ('rp_gate_stone_1_e0_c0_s4', (344.125, 59.125)), ('rp_gate_stone_1_e0_c1_s5', (346.125, 59.125)), ('rp_gate_stone_1_e0_c1_s6', (348.125, 59.125))]
   places flyttade []
   sites flyttade []
   saker som en väg rör vid (kroppen 25 cm) före 0 närmast 0.36 m
   saker som en väg rör vid (kroppen 25 cm) efter 0 närmast 0.36 m
-stängt 1 m2, öppnat 0 m2
+stängt 0 m2, öppnat 0 m2
 == klättrande
 dörrar 1101 1101 andra kanter []
 grupper 20 53 -> 20 53
   borta [] nya []
-boendeplatser 7143 7124 kvar på samma ställe 7124
+boendeplatser 7124 7124 kvar på samma ställe 7124
   nya [] | Stone Gate [('rp_gate_stone_1_e0_c0_s0', (336.125, 59.125)), ('rp_gate_stone_1_e0_c0_s1', (338.125, 59.125)), ('rp_gate_stone_1_e0_c0_s2', (340.125, 59.125)), ('rp_gate_stone_1_e0_c0_s3', (342.125, 59.125)), ('rp_gate_stone_1_e0_c0_s4', (344.125, 59.125)), ('rp_gate_stone_1_e0_c1_s5', (346.125, 59.125)), ('rp_gate_stone_1_e0_c1_s6', (348.125, 59.125))]
   places flyttade []
   sites flyttade []
   saker som en väg rör vid (kroppen 25 cm) före 0 närmast 0.36 m
   saker som en väg rör vid (kroppen 25 cm) efter 0 närmast 0.36 m
-stängt 1 m2, öppnat 0 m2
+stängt 0 m2, öppnat 0 m2
 --- spalter.py
 == platt 0 hinder med gångbara rutor närmare än 10 cm
 == terraces/ 4 hinder med gångbara rutor närmare än 10 cm
@@ -70,7 +71,7 @@ stängt 1 m2, öppnat 0 m2
    hinder 2594 rutor 1  närmast 0.075 m vid (-21.875, 275.625)
 --- omvagar.py target/folk/fore/assets/world target/folk/efter/assets/world
 == kedjor vars ena ände är borta
-dörr till dörr och plats: 1171 punkter; par 685035 | längre >10 m: 0 >30: 0 största 0.0 | kortare >10: 0 | medel 1015.25 -> 1015.25
+dörr till dörr och plats: 1171 punkter; par 685035 | längre >10 m: 0 >30: 0 största 0.0 | kortare >10: 571010 | medel 1015.25 -> 675.14
 1420 kedjor i den gamla, 0 med en ände som är borta, 0 mer än 3 m längre nu
 --- omvagar.py target/folk/fore/assets/world/terraces target/folk/efter/assets/world/terraces
 == kedjor vars ena ände är borta
@@ -92,16 +93,16 @@ ordning [('omb_f0082', 18, 19), ('omb_i0520', 18, 143), ('omb_f0085', 63, 44), (
 hemma 9 av 9 | närmast [(0.99, 'omb_f0363', 'omb_f0442')] | fel 0 []
 --- grisvag.py
 == platt
-   Petronel 524 m samma 
+   Petronel 524 m ANNAN inget rör den gamla
    omb_f0082 19 m samma 
-   omb_f0085 136 m samma 
-   omb_i0520 37 m samma 
-   omb_f0363 94 m samma 
-   omb_f0442 17 m samma 
-   omb_f0006 13 m samma 
-   omb_f0443 30 m samma 
-   omb_i0383 108 m samma 
-   omb_i0480 6 m samma 
+   omb_f0085 136 m ANNAN inget rör den gamla
+   omb_i0520 37 m ANNAN [(0.53, 'omb_i0520.0')]
+   omb_f0363 94 m ANNAN inget rör den gamla
+   omb_f0442 17 m ANNAN inget rör den gamla
+   omb_f0006 13 m ANNAN inget rör den gamla
+   omb_f0443 30 m ANNAN inget rör den gamla
+   omb_i0383 108 m ANNAN [(0.55, 'omb_i0383.1')]
+   omb_i0480 6 m ANNAN inget rör den gamla
 == terraces/
    Petronel 410 m samma 
    omb_f0082 19 m samma 
@@ -114,12 +115,7 @@ hemma 9 av 9 | närmast [(0.99, 'omb_f0363', 'omb_f0442')] | fel 0 []
    omb_i0383 101 m samma 
    omb_i0480 16 m samma 
 --- stangda_hus.py
-platt gate_river_1 5 -346.9 -109.9 [-353.375, -110.125]
-platt gate_river_2 8 -343.0 -75.2 [-353.375, -78.875]
-platt gate_stone_1 3 341.1 83.9 [346.625, 83.375]
-klättrande gate_river_1 5 -346.9 -109.9 [-353.375, -110.125]
-klättrande gate_river_2 8 -343.0 -75.2 [-353.375, -78.875]
-klättrande gate_stone_1 3 341.1 83.9 [346.625, 83.375]
+öppna igen: [] | nya stängda: []
 --- tretton.py
 == platt nya platser 0 nya lappar 0
    rp_named_moorings_3_e3_c1 fore ([[-258.875, -268.875], [-258.875, -270.875], [-258.625, -272.875], [-258.625, -274.875], [-258.625, -276.875]], 'nod', [-275.12, -263.38], 'väg', [[-258.88, -268.88], [-275.12, -263.38]], 'hem', [])
@@ -249,9 +245,9 @@ The Hungry Ox pot                  12 platser, närmast 0.70, disk-främst 0.78,
 GRONT bellfoot_nobody_waits_on_the_way_from_the_arch_to_the_gate - narmaste plats 1.10 m (krav 1,05), 1438 egna platser provade (0 s)
 GRONT bellfoot_a_walk_by_the_arch_or_the_gate_is_laid_where_nobody_stands - narmast 0.710 m (krav 0,65), motfall 6 (krav >3) (0 s)
 GRONT bellfoot_whoever_passes_comes_through_while_eighteen_wait - platta: banan 0.69 m och gangarna 0.90 m fran narmaste vantande (krav 0,60), alla framme efter 25.3 s av 40; klattrande: banan 0.69 m och gangarna 0.90 m fran narmaste vantande (krav 0,60), alla framme efter 25.2 s av 40 (0 s)
-GRONT bellfoot_whoever_waits_comes_and_goes_by_all_three_doors - platta: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65); klattrande: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65) (5 s)
+GRONT bellfoot_whoever_waits_comes_and_goes_by_all_three_doors - platta: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65); klattrande: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65) (4 s)
 GRONT bellfoot_detours_cover_both_directions_and_keep_the_public_route - narmast 0.720 m (krav 0,70) (0 s)
-GRONT a_loaded_cart_goes_under_the_arch - platta: 249 vagar, 87 delar over 0,5 m, minsta marginal 0.07 m ((((31.625, -168.125), (34.875, -168.125)), 1.85)); klattrande: 387 vagar, 87 delar over 0,5 m, minsta marginal 0.07 m ((((31.625, -168.125), (34.875, -168.125)), 1.85)) (0 s)
+GRONT a_loaded_cart_goes_under_the_arch - platta: 250 vagar, 87 delar over 0,5 m, minsta marginal 0.07 m ((((31.625, -168.125), (34.875, -168.125)), 1.85)); klattrande: 387 vagar, 87 delar over 0,5 m, minsta marginal 0.07 m ((((31.625, -168.125), (34.875, -168.125)), 1.85)) (0 s)
 GRONT bellfoot_rows_clear_both_turns_the_shaft_and_the_goods_at_full_capacity - minsta avstand mellan tva platser 1.23 m (0 s)
 GRONT bellfoot_final_legs_pass_the_other_seventeen_in_both_directions - narmast 0.710 m (krav 0,70) (0 s)
 GRONT bellfoot_resten_av_rows - sex prov i rows.rs (0 s)
@@ -263,12 +259,12 @@ roda: 0
 == platt
    dörrar som öppnas (988) 989 -> 989
    av dem med extra boende (931) 932 -> 932
-   egna platser (7091, 26) (6840, 24) -> (6824, 24)
+   egna platser (7091, 26) (6824, 24) -> (6824, 24)
    rum {} | i provet {'named_bellstand_tower': 267, 'named_hungry_ox': 1086, 'named_saint_marens': 8074, 'named_moorings_3': 533, 'named_cloth_hall_1': 1312, 'named_cloth_hall_2': 873, 'named_cloth_hall_3': 476, 'named_cloth_hall_4': 809, 'named_cloth_hall_5': 413, 'named_cloth_hall_6': 798, 'omb_f0143': 64, 'omb_f0144': 51, 'omb_f0145': 83} | förr räknat {'named_bellstand_tower': 267, 'named_hungry_ox': 1086, 'named_saint_marens': 8074, 'named_moorings_3': 533, 'named_cloth_hall_1': 1312, 'named_cloth_hall_2': 873, 'named_cloth_hall_3': 476, 'named_cloth_hall_4': 809, 'named_cloth_hall_5': 413, 'named_cloth_hall_6': 798, 'omb_f0143': 64, 'omb_f0144': 51, 'omb_f0145': 83}
 == terraces/
    dörrar som öppnas (988) 945 -> 945
    av dem med extra boende (931) 860 -> 860
-   egna platser (7091, 26) (5301, 26) -> (5285, 26)
+   egna platser (7091, 26) (5285, 26) -> (5285, 26)
    rum {} | i provet {'named_bellstand_tower': 267, 'named_hungry_ox': 1086, 'named_saint_marens': 8074, 'named_moorings_3': 533, 'named_cloth_hall_1': 1312, 'named_cloth_hall_2': 873, 'named_cloth_hall_3': 476, 'named_cloth_hall_4': 809, 'named_cloth_hall_5': 413, 'named_cloth_hall_6': 798, 'omb_f0143': 64, 'omb_f0144': 51, 'omb_f0145': 83} | förr räknat {'named_bellstand_tower': 267, 'named_hungry_ox': 1086, 'named_saint_marens': 8074, 'named_moorings_3': 533, 'named_cloth_hall_1': 1312, 'named_cloth_hall_2': 873, 'named_cloth_hall_3': 476, 'named_cloth_hall_4': 809, 'named_cloth_hall_5': 413, 'named_cloth_hall_6': 798, 'omb_f0143': 64, 'omb_f0144': 51, 'omb_f0145': 83}
 --- avtryck.py .
-. 14460927901770539198 0xc8af894f339160be 17801928807585730973
+. 10849900103813569599 0x969296a8c0481c3f 17801928807585730973

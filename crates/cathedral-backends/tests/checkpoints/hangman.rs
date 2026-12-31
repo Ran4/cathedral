@@ -253,6 +253,9 @@ fn hangman_walks_from_dinner_to_the_lamplight_crowd_then_to_bellfoot() {
     let home = city.engine.world().places.home_of(&id).unwrap().point;
     assert!(start.distance(authored) <= 20.0 && start.distance(pitch) > 300.0);
     assert!(city.engine.world().characters[GILE].needs().hunger < HUNGER_HUNGRY);
+    // From his hearth to the crowd he goes through half the town.
+    let across = nav.connected_route(home, pitch, 0.0).unwrap().length_m;
+    assert!(across > 400.0, "{across}");
     let mut commands = Vec::new();
     let mut dinner = false;
     let mut walked = 0.0;
@@ -303,7 +306,7 @@ fn hangman_walks_from_dinner_to_the_lamplight_crowd_then_to_bellfoot() {
         if let Some(at) = visit(&city) {
             assert_eq!(pos, at);
             assert!(
-                dinner && walked > 950.0,
+                dinner && walked > 0.95 * across,
                 "walked {walked:.1} m, dinner {dinner}"
             );
             assert!(pos.distance(pitch) < 6.1);

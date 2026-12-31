@@ -41,7 +41,15 @@ I den klättrande staden lade bakningen själv tre vägar in: till gårdarna vid
 - Ingen har en plats där bladen i Stone Gate och River Gate går, eller utanför dem (`scripts/gate_leaves.py`). Det tog 19 platser i varje stad: 8 854 och 7 124 är kvar.
 - Ett hinder som är tunnare än en ruta och står snett släpper inte längre igenom någon (`between_the_rows` i `scripts/bake_navigation.py`). Tolv rutor stängdes i varje stad, vid stängslen kring (158–190; 304–325).
 
-Utskriften ligger i `scripts/folk/indata/facit-blad.txt`. **Sparningar från 55 går inte att ladda i det bygget,** i någon av städerna.
+**Sparningar från 55 går inte att ladda i det bygget,** i någon av städerna.
+
+**Näten till 58** är bakade 2026-12-31 från `c284e41d` (57). Bara den platta stadens `navigation.json` är ändrad:
+
+- 95 länkar är lagda där två gator möttes utan en (`close_gaps` i `scripts/shut_streets.py`). Inget nummer och ingen plats är flyttad, och ingen har förlorat sin plats. Folk går i genomsnitt 675 m från dörr till dörr, mot 1 015. Länkarna får ingen gatsten: de står i `unpaved_ways`.
+- Prov som räknade med omvägarna faller. Låt dem räkna ut vägen ur nätet i stället för att byta tal.
+- **Sparningar från den platta staden går inte att ladda,** men de från den klättrande går.
+
+Utskriften ligger i `scripts/folk/indata/facit-blad.txt`.
 
 ## 3. Vad som är kvar
 

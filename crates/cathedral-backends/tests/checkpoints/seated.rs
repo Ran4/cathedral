@@ -96,7 +96,8 @@ fn needlework_chooses_the_walk_back_through_the_west_doors_only_on_her_work_leg(
     let trip = |well| walk(start, well) + walk(well, job.pitch());
     assert!(start.distance(chain) < start.distance(three));
     assert!(job.pitch().distance(ford) < job.pitch().distance(three));
-    assert!(trip(three) + 300. < trip(chain));
+    // Nearer as the crow flies, and more than a hundred metres farther to walk.
+    assert!(trip(three) + 100. < trip(chain));
     assert!(walk(ford, job.pitch()) > 3. * walk(three, job.pitch()));
 
     // The same real opening and the same nine keepers, but with the old

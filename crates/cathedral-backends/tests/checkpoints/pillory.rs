@@ -306,6 +306,10 @@ fn pillory_two_full_market_walks_and_an_ordinary_dinner() {
                 intensity: None,
             });
         }
+        // From his bed to the stocks he goes through half the town.
+        let across = assets().nav.connected_route(city.position_of(GILE), ATTENDANT, 0.0);
+        let across = across.unwrap().length_m;
+        assert!(across > 400.0, "{across}");
         let mut gile_walked = 0.0;
         let mut prisoner_walked = 0.0;
         let mut at_work = 0.0;
@@ -437,7 +441,7 @@ fn pillory_two_full_market_walks_and_an_ordinary_dinner() {
         println!(
             "#71 day {day}, Gile walked {gile_walked:.1} m, served {at_work:.1} s, Aubin walked {prisoner_walked:.1} m"
         );
-        assert!(gile_walked > 950.0 && at_work > 300.0 && shots.contains("served"));
+        assert!(gile_walked > 0.95 * across && at_work > 300.0 && shots.contains("served"));
         if watched {
             assert!(trip_saved && prisoner_walked > 80.0 && shots.contains("cell"));
         }

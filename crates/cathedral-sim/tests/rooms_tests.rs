@@ -317,7 +317,7 @@ fn a_second_stair_is_a_way_up_and_down_and_never_a_way_through() {
     let round = street.route_nodes(front, back).expect("a street route");
     let through = route(at("foot"), back);
     assert!(through.nodes.contains(&at("inner_post")));
-    assert!(through.length_m < 70.0 && round.length_m > 700.0);
+    assert!(through.length_m < 70.0 && round.length_m > 2.0 * through.length_m);
 
     for (from, to) in [(front, back), (back, front)] {
         assert_eq!(nav.route_nodes(from, to), street.route_nodes(from, to));
