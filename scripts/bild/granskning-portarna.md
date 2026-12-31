@@ -1,6 +1,19 @@
 # Granskningen av Harne Gate med gallret nere
 
-Gäller bygget efter 55, grenen `claude/project-thread-8vd5z6` på `d85615d4`. Dömt på åtta bilder ur Blender och egna snabba ritningar.
+**Slutlig dom 2026-12-31, `adc0806a`: ja till formen, nära och på håll, öppen, halvvägs och stängd, i båda städerna.** Alla fyra ändringarna
+nedan är inne. Sett i trådens sex ark ur Blender (`/mnt/project-files/portarna-pa-natten/nya/`) och i snabba ritningar av den packade `gates.bin`.
+
+* Balken på 8 meter: de två balkarna möts och ser ut som en enda, från gatan, utifrån och tätt inpå. Uppe ligger balken bakom gallrets järnspetsar.
+* Gallret går fritt förbi kragstenarna, och skåran slutar vid gluggens karm.
+* Springan över bågen är borta på håll. Samma sak i Wool Gate, som också är sedd stängd, halvvägs och på håll i den snabba ritningen: ja.
+* Kvar är bara det som måste ses i spelet, sist här.
+
+Mina egna ritningar till den första domen (i mappen `domen/gammalt`) visade det rörliga gallret 3 meter för långt in. Måtten i lappen var
+räknade för sig och var rätt, så domen ändras inte.
+
+## Den första domen
+
+Gällde grenen `claude/project-thread-8vd5z6` på `d85615d4`. Dömt på åtta bilder ur Blender och egna snabba ritningar.
 Inget är sett i spelet.
 
 | Fråga | Dom |
@@ -8,7 +21,7 @@ Inget är sett i spelet.
 | Hänger gallret rätt, 1,7 m längre ut? | **Ja.** Det sitter en halv meter innanför valvets yttre kant. På dagen syns bara en tunn balk mellan tinnarna, och bara utifrån på långt håll |
 | 8 meter galler i ett valv på 12,6 | **Ja till gallret, nej till den öppna spetsen.** Överbalken slutar mitt i luften och inget håller den. Det ser ut som ett staket som ställts i valvet |
 
-## Det som ska ändras
+### Det som skulle ändras
 
 1. **Ett fast galler i spetsen**, från 8 meter upp till valvet, i muren 20 cm innanför det rörliga. Samma stänger, och en balk längst ner som det
    rörliga gallret möter. På dagen hänger gallret framför det, så då ser porten ut som i dag. 280 trianglar nära och 68 på håll. På håll blir det en mesh till.
