@@ -168,9 +168,68 @@ Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande stade
 
 **Formerna** ligger i `scripts/tally/cartway.py`. Inga nya materialsorter.
 
-## Kvar av de södra bakgatorna
+# De sju sista bakgatorna
 
-I ordning efter passager i den klättrande staden (näten i bygge 49, de mest gångna 50 metrarna av varje gata):
+**Status 2026-12-31:** formgivna och packade i molnet ovanpå bygge 56. Ritade i Blender, **inte sedda i spelet och inte mätta.** De går in i bygge 57.
+
+Varje gata har en egen rad i `BACK` i `scripts/tally/streets.py` och en egen fil i `assets/places`. Det som bara de som bor där skulle ha ligger i
+`scripts/tally/backlanes.py`. Personerna och deras hus är **lästa** (`assets/world/homes.json`, `lore/characters`). Sakerna är **påhittade** där inget annat
+står. Hus som inte nämns har vanliga fronter med last, bod eller svalgång efter vad huset är till för.
+
+| Gata | Hus | Vem | Vad man ser |
+|---|---|---|---|
+| `reed_cross` | `omb_f0453` | Ansel of Harne, 27, visar pilgrimer runt | Den gamla slussen målad i fem fält mellan stolparna. I ett av valven finns vatten och en hatt, och en gul hand pekar dit. Handen har pekat på ett annat valv förut, och där syns den blekt |
+| | `omb_f0454` | Krog, ingen boende | Gaveln av ett stort fat inbyggd i väggen, med ett fönster i och en tapp under |
+| | `omb_f0455` | Tam Rud, 29, valkare | En gul dörr högst upp som alltid står öppen, och fyra trappsteg från den rakt upp i luften |
+| | `omb_f0456` | Krog, ingen boende | Stamgästernas muggar på krokar under bjälken, en färg var |
+| `river_east_lane` | `omb_f0366` | Ewart Lark, 18, hjulmakarlärling | Fällgar på formen: sex ribbor böjda i ånga runt pinnar, den ena utanför den andra som en regnbåge i trä. Den innersta är svart av ålder, den yttersta nyhuggen. En har slagit upp sig och pekar ut i gatan |
+| | `omb_f0367` | Ansel of the Sluice, 31, utropare | En liten blå och gul predikstol framför fönstret, med ett tak som kastar rösten ner i gatan |
+| | `omb_f0364` | Ewart Fitch, 27, dödgrävare | Församlingens bår på väggen, för den får inte plats i kyrkan, och bårtäcket på tork över den |
+| `eelback` | `omb_f0169` | Tobin Alder, 17, båtfolk som hatar vattnet | En skorsten av nio bottenlösa krus på varandra. Vasstängerna över dörren fanns redan |
+| | `omb_f0168`, `f0169` | Förråd, och Tobin | Tre spant ur en gammal pråm som stöttor mellan husen, högt över gränden |
+| `cut_south_mid` | `omb_i0276` | Bertran Skell, 46, slaktarmästare | Horn av oxar på rad under första våningen, och det största med pannan i gaveln |
+| | `omb_i0476` | Jos Rook, 70, ugnsarbetare som letar efter den som äger en höna | Ett litet hönshus på väggen med stege ner mot gatan. Hönan tittar ut |
+| `river_ward_cross` | `omb_f0443` | Aubin Wren, 60, gör balkar, skålar och vikter | Fem vågar som hänger i varandra från gaveln, och varje är i jämvikt |
+| | `omb_f0444` | Förråd | En slana för säckar från luckan snett ner över hela fronten |
+| | `omb_i0507`, `i0232` | Gile Ashe, 10, och Clemence Husk, 40, båda med en lerfågel i fickan | De andra lerfåglarna i rad på bjälken, en av dem blå. En har flugit till Clemences hus |
+| `cut_south_west` | `omb_f0449` | Ewart Tarn, 58, stadens vägare som ser allt sämre | Fronten i breda svarta och vita bräder, så att Ewart hittar hem |
+| | `omb_f0359` | Dunstan Skell, 50, lånar ut pengar | En kista med tre lås i fyra kedjor över gatan, där hela kvarteret ser att ingen tar ner den |
+| | `omb_f0447` | Ede Sedge, 37, säljer fisk, nötskal på ett snöre om handleden | Resten av nötskalen: en gardin framför hela fronten |
+| `west_cut_link` | `omb_f0337` | Sibbe Hobbe, 41, bryggare | Den nya rökgången i tegel på stenar ut ur våningen, den som bräckte valvet hos bagaren Ansel Quern. Vid dörren tavlan med alla som är skyldiga |
+| | `omb_f0339` | Petronel Crake, 47, ljusstöpare | Karet som skållade maken för fyra vintrar sedan, vänt upp och ner till tak över dörren |
+| | `omb_f0347` | Gile Hobbe, 38, slipar linser | En blank tennplåt på arm vid varje fönster som kastar in ljuset |
+| | `omb_f0341` | Rohese Crake, 17, lyktändare | Lyktor under första våningen |
+
+**Hus utan egen form, med avsikt:** Corin Copp (`omb_f0442`) misstänks i fallet som följer med spelet, så huset antyder ingenting. Noll Mott (`omb_i0028`)
+slaktar i smyg och har ingen skylt. Averil Quern (`omb_f0346`) och Jos Skep (`omb_f0336`) har vanliga hus.
+Hos Jonet Galt (`omb_i0181`) går stadens egen gårdstrappa upp till en dörr i andra våningen. Fronten börjar därför först över den, med en svalgång där det hänger lin.
+**Utan front:** `omb_f0338` och `omb_f0343` på `west_cut_link`. De har en våning, och golvet ligger nästan en meter under gatan i den klättrande staden, så
+en front skulle hänga i huvudhöjd.
+
+* **Inga nya hinder.** Allt som sticker ut hänger minst 2,6 m över gatan eller ligger inom 16 cm från väggen. Näten behöver inte bakas om.
+* **Inget nytt material, ingen ny textur, inget högre hus, ingen ny person.**
+* **Stadens egna tvättlinor, skyltar, tunnor, en gårdstrappa och en lyftbom** sitter kvar där de satt. Fönster och knän är flyttade undan (`kept` och `taken`).
+* **Nytt fält i verktyget:** `tight` i `fronts.py` gör ett tak smalare där två sneda hus möts. Det är tomt på alla andra gator, och de 75 andra är oförändrade
+  (`prov/samma.py`).
+* **Spak:** `CATHEDRAL_NO_FRONTS=reed_cross,river_east_lane,eelback,cut_south_mid,river_ward_cross,cut_south_west,west_cut_link`.
+
+| Fil | Trianglar nära | På håll, från 90 m |
+|---|---:|---:|
+| `reed_cross` | 8 487 | 448 |
+| `river_east_lane` | 14 340 | 655 |
+| `eelback` | 6 457 | 354 |
+| `cut_south_mid` | 10 869 | 469 |
+| `river_ward_cross` | 18 083 | 1 028 |
+| `cut_south_west` | 31 888 | 1 248 |
+| `west_cut_link` | 20 372 | 1 158 |
+
+**Räknat ur spelets former i molnet:** 4 070 meshar (bygge 56: 3 934). Med de enkla formerna ritas 2 839 164 trianglar från Wickmarket (56: 2 841 348) och
+1 984 698 från The Cut (56: 1 988 918), alltså inga fler än förut från de två mätplatserna. Tretton fönster till lyser på kvällen fast ingen bor i huset.
+Taken i `roofs.tsv` är omräknade med `scripts/roofs/plan.py`: 46 hus har fått en front, och 34 grannar har fått tegel från en annan bränning.
+
+## Hur mycket det gås på de södra bakgatorna
+
+`south_inner_wall` och `tanners_slip` byggdes i andra delar, och de andra sju är byggda här ovanför. I ordning efter passager i den klättrande staden (näten i bygge 49, de mest gångna 50 metrarna av varje gata):
 
 | Gata | Klättrande: passager, personer | Platt: passager, personer | |
 |---|---|---|---|
