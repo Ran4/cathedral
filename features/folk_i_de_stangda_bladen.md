@@ -41,6 +41,8 @@ Hindren, formerna och vägarna är oförändrade.
 
 ## Provat
 
+Hela sviten är grön: 3 690 vardagsprov och 43 långsamma. Åtta av dem är nya och gäller bladen i spelet, och tre gäller simuleringen. Gatstenen (`scripts/gator/mask.py --check`) är oförändrad.
+
 En natt i varje stad med simuleringen utan spel, dag 2 med stadens eget väder och dag 5 med skyfall hela natten, från 18 till 8, och en gång med 1 000 extra invånare:
 
 * **Klockan 21 i skyfall** stod 21 och 25 personer i skydd i de två valven, i bladens väg. I Stone Gate var alla ute ur den efter 9 sekunder, i River Gate efter 19 i den som klättrar och 39 i den platta. Så länge väntar bladen.
