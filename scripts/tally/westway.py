@@ -4,8 +4,8 @@ First comes the store of the glaziers' guild, with an open loft: panes on edge i
 from it lodges Ansel of Ostrelle, whom all call Magister though he is none. He has a slate for his pupils, as high as
 they are, and a strap for five books with one in it; the rest are in pawn. One pane of his room under the roof is of
 oiled cloth. Tobin Vell lights the lamps and would rather cast bells. Gile Skell sells pies, and
-where his mother's copper pot should be there is an empty hook. Petronel Clove has the tray that she sells from.
-All of it lies flat on the walls, for the way is narrow and everybody goes close by them.
+where his mother's copper pot should be there is an empty hook. Petronel Clove has the tray that she sells from, and by
+the market she asks everybody for a key that she has lost. All of it lies flat on the walls, for the way is narrow and everybody goes close by them.
 """
 from math import cos, pi, sin
 
@@ -124,6 +124,11 @@ def chalk(k, f, points, z, r, wide=0.017):
         k.dark.face([f.at(*q, z) for q in ((x0 - a, y0 - b), (x1 - a, y1 - b), (x1 + a, y1 + b), (x0 + a, y0 + b))], f.z, [(0, 0)] * 4)
 
 
+def read(points):
+    """What has a right way round, as one who stands before the wall sees it: the X of a wall goes to the left of them."""
+    return [(-x, y) for x, y in points]
+
+
 def letters(k, f, r):
     """The slate of the teacher, as high as a child. His own row is above. Below a pupil has begun on the same one,
     and has turned a letter the wrong way round."""
@@ -133,14 +138,14 @@ def letters(k, f, r):
     k.dark.face([f.at(x, y, 0.048) for x, y in ((-0.66, 0.57), (0.66, 0.57), (0.66, 1.31), (-0.66, 1.31))], f.z, [(0, 0)] * 4)
     for i, name in enumerate("ABCDE"):
         for line in LETTERS[name]:
-            chalk(k, f, [(-0.60 + 0.25 * i + 0.17 * x, 1.01 + 0.23 * y) for x, y in line], 0.050, r)
+            chalk(k, f, read((-0.60 + 0.25 * i + 0.17 * x, 1.01 + 0.23 * y) for x, y in line), 0.050, r)
     for x0, x1 in ((-0.62, 0.62),):
         chalk(k, f, [(x0, 0.955), (0.0, 0.952), (x1, 0.956)], 0.050, r, 0.007)
     for i, name in enumerate("ABC"):
         big, tilt = r.uniform(0.85, 1.2), r.uniform(-0.05, 0.05)
         for line in LETTERS[name]:
             turned = [((1 - x) if name == "C" else x, y) for x, y in line]
-            chalk(k, f, [(-0.57 + 0.29 * i + 0.17 * big * x + tilt * y + r.uniform(-0.008, 0.008), 0.66 + 0.19 * big * y + r.uniform(-0.010, 0.010)) for x, y in turned], 0.050, r, 0.020)
+            chalk(k, f, read((-0.57 + 0.29 * i + 0.17 * big * x + tilt * y + r.uniform(-0.008, 0.008), 0.66 + 0.19 * big * y + r.uniform(-0.010, 0.010)) for x, y in turned), 0.050, r, 0.020)
     # A piece of chalk that is almost used up.
     k.plain(k.dark, f.on(0.42, 0.52, 0.085, turn=30), (-0.024, 0.024), (0.0, 0.014), (-0.007, 0.007), dull(CHALK * 1.1), skip="d")
 
@@ -176,6 +181,42 @@ def tray(k, f, r):
         k.beam(f.at(x + 0.42, 0.0, 0.10), f.at(x + 0.42 + lean, 0.92, 0.045), 0.05, 0.045, OLD * 0.5, chip=0)
     k.beam(f.at(0.24, 0.90, 0.052), f.at(0.86, 0.90, 0.052), 0.05, 0.05, OLD * 0.55, chip=0)
     k.beam(f.at(0.28, 0.36, 0.105), f.at(0.80, 0.36, 0.105), 0.035, 0.04, OLD * 0.5, chip=0)
+
+
+def flat(k, f, points, z, colour):
+    """A piece of paint on the wall. Its shade is measured before it, for the wall would make it black."""
+    at = read(points)
+    k.dark.brush = dull(colour)
+    k.dark.face([f.at(x, y, z) for x, y in at], f.z, [(0, 0)] * len(at), probes=[f.at(x, y, z + 0.10) for x, y in at])
+
+
+def key_shape(k, f, x, y, long, z, colour, bow, teeth):
+    """A key that lies along the wall with its bow at `x`, as flat faces: the ring, the shank and the bit under its end. `bow`
+    has the corners of the ring, and `teeth` where the bit begins and ends along the last fifth, and how deep it goes."""
+    big, n = long * 0.155, bow
+    ring = [(cos(2 * pi * (i + 0.5) / n), sin(2 * pi * (i + 0.5) / n)) for i in range(n + 1)]
+    for (c0, s0), (c1, s1) in zip(ring, ring[1:]):
+        flat(k, f, [(x + big * (e * c + 1), y + big * e * s) for e, c, s in ((1.0, c0, s0), (1.0, c1, s1), (0.55, c1, s1), (0.55, c0, s0))], z, colour)
+    thick = long * 0.030
+    flat(k, f, [(x + a, y + b) for a, b in ((big * 1.93, -thick), (long, -thick), (long, thick), (big * 1.93, thick))], z, colour)
+    for a, b, deep in teeth:
+        flat(k, f, [(x + long * e, y + d) for e, d in ((0.78 + 0.2 * a, -thick), (0.78 + 0.2 * b, -thick), (0.78 + 0.2 * b, -long * deep), (0.78 + 0.2 * a, -long * deep))], z, colour)
+
+
+def lost_key(k, f, r):
+    """What Petronel Clove asks of all who come by: the key to a chest that she shares with others. She has had it painted on lime as
+    she remembers it, as long as an arm, and on the ledge under it lie the keys that people have brought. None is like it."""
+    edge = [(-0.74, 1.30), (-0.30, 1.265), (0.22, 1.285), (0.70, 1.27), (0.765, 1.56), (0.73, 1.86), (0.24, 1.895), (-0.28, 1.875), (-0.72, 1.90), (-0.775, 1.60)]
+    flat(k, f, edge, 0.012, CHALK * 0.95)
+    key_shape(k, f, -0.56, 1.66, 1.10, 0.016, vec(0.200, 0.045, 0.026), 8, ((0.0, 0.42, 0.20), (0.42, 0.66, 0.11), (0.66, 1.0, 0.20)))
+    k.plain(k.oak, f, (-0.66, 0.66), (1.17, 1.215), (0.0, 0.085), OLD * 0.60, skip="b")
+    kinds = (((0.0, 1.0, 0.17),), ((0.0, 0.35, 0.22), (0.65, 1.0, 0.22)), ((0.3, 1.0, 0.13),), ((0.0, 1.0, 0.26),), ((0.5, 1.0, 0.20),))
+    for i, teeth in enumerate(kinds):
+        # They hang from nails in the edge of the ledge, with the bit down.
+        tone = vec(*IRON) * r.uniform(1.0, 2.2) if i != 3 else vec(*COPPER) * 0.9
+        g, long = f.on(-0.50 + 0.25 * i + r.uniform(-0.03, 0.03), 1.185, 0.088, roll=r.uniform(-5, 5)), r.uniform(0.16, 0.25)
+        turned = g.on(roll=90)
+        key_shape(k, turned, 0.0, 0.0, long, 0.0, tone, 6, teeth)
 
 
 def lamp_ladder(k, f, r):
@@ -236,8 +277,8 @@ def pie_board(k, f, r):
 
 
 # These lie as flat on the wall as its timbers.
-FLAT = {"letters", "strap", "tray", "lamp ladder", "lamp row", "pie board"}
-THINGS = {"letters": letters, "strap": strap, "tray": tray, "lamp ladder": lamp_ladder, "lamp row": lamp_row, "pie board": pie_board}
+FLAT = {"letters", "strap", "tray", "lost key", "lamp ladder", "lamp row", "pie board"}
+THINGS = {"letters": letters, "strap": strap, "tray": tray, "lost key": lost_key, "lamp ladder": lamp_ladder, "lamp row": lamp_row, "pie board": pie_board}
 
 
 # What hangs under the joists (`trades.hang`).
