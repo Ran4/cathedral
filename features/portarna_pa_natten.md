@@ -85,7 +85,7 @@ Ett dygn i varje körning av simuleringen i bygge 55, i båda städerna, med Bre
 | Klockan ställs om eller går baklänges | Gallret ställs rätt direkt, utan ljud |
 | Simuleringen har inte startat eller är av | Portarna är öppna, så att ingen låses in |
 | Brede-vagnen är sen | Gallret går inte ner, eller går upp, så länge vagnen är inom 60 meter från Wool Gate mellan klockan 21 och 2. Det går ner när den är borta |
-| Lantern Road-vagnen är sen | Den går genom Stone Gate, och där är det som i dag: den går rakt genom de stängda bladen. Se `folk_i_de_stangda_bladen.md` |
+| Lantern Road-vagnen är sen | Stone Gate väntar på den, och öppnar igen om bladen redan har stängt. Se `folk_i_de_stangda_bladen.md` |
 | Vagnen hinner inte alls | Som i dag: sällskapet stannar i staden över natten, och nästa resa ställs in |
 | Vagnen på morgonen | Kommer klockan 7, när gallret går upp. Hästen är 11 meter innanför gallret, så inget går genom det |
 | Djurskötarna i Harne Gate före klockan 7 | Arbetar innanför gallret, som i dag |
@@ -138,7 +138,7 @@ formerna 2026-12-31 och vill se det här i spelet:
 I 55 syns himlen i en springa ovanför bågen i Harne Gate, Wool Gate och Stone Gate, från landsidan på mer än 120 meters håll. Den fanns bara i den enkla formen
 och är rättad i samma packning här.
 
-Folk står i River Gates och Stone Gates stängda blad. Det rättas nästa gång näten bakas: `folk_i_de_stangda_bladen.md`.
+Folk stod i River Gates och Stone Gates stängda blad. Det är rättat i egna commits ovanpå portarna: `folk_i_de_stangda_bladen.md`.
 
 ## Valen
 

@@ -356,6 +356,14 @@ saves of the two apart, and tells who asks for one of the other's how to start t
 The street dogs are saved whole, but where one belongs is read from `dogs::PACK` again: a
 dog whose place or leash has changed since the save starts at the new place (`dogs::rehome`).
 
+**The city's gates are shut from the Snuffing to Dayspring** (`Office::gates_are_shut`). The leaves
+of the Stone Gate and the River Gate are drawn and moved by the host, but where they go is known
+here (`gate_leaves.rs`): nobody has a place in their way or outside them, and the watch, prisoners
+and whoever has a `go_to` there end at the post under the vault within. The place node itself lies
+in the shut leaves, and only the wagons and the swine use it, by day. The two vaults shelter nobody
+at night (`offices` in `shelters.json`). A new place, stand or shelter by a gate has to pass
+`gate_leaves::leave_room`.
+
 ## Rooms (`rooms.rs`)
 
 `assets/world/rooms.json` is a small authored layer of rooms off the walk

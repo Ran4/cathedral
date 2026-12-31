@@ -28,8 +28,8 @@ dem med bladen som ritas. Bakningen har samma mått i `scripts/gate_leaves.py`, 
 * **De extra invånarna** har inga platser där bladen går eller utanför dem. 19 platser är borta i varje stad: 8 854 av 8 873 är kvar i den platta och 7 124 av 7 143 i den som klättrar.
 * **Ingen ger sig av genom stängda blad.** `Outer Serle wharves` ligger utanför River Gate. På natten får den som vill dit veta att porten är stängd till Dayspring,
   och den som är på väg när det ringer 21 får veta att den kom för sent.
-* **Bladen väntar.** De svänger inte mot någon som står i vägen, inte heller spelaren, och de stänger inte ute någon som står precis utanför. Efter The Watch, klockan 24, väntar de bara på spelaren.
-* **Stone Gate väntar på Lantern Road-vagnen** när den är närmare än 60 meter, och öppnar igen om den redan har stängt. Det gäller till The Watch.
+* **Bladen väntar.** De svänger inte mot någon som står i vägen, inte heller spelaren, och de stänger inte ute någon som står precis utanför. Från The Watch, klockan 2, väntar de bara på spelaren.
+* **Stone Gate väntar på Lantern Road-vagnen** när den är närmare än 60 meter, och öppnar igen om den redan har stängt. Det gäller också till klockan 2.
 * **Hindret** slås inte på så länge spelaren står där det skulle stå.
 * Petronel och grisarna står i River Gate på dagen, som förut.
 
@@ -38,6 +38,16 @@ dem med bladen som ritas. Bakningen har samma mått i `scripts/gate_leaves.py`, 
 Rättade i samma bakning. Fem brädor kring (158–190; 304–325) är 10 centimeter tjocka och står snett. De föll mellan bakningens rutor på 25 centimeter. Genom en av dem,
 hinder 3418, kunde någon verkligen gå. Bakningen stänger nu varje ruta som ett så tunt hinder går genom (`between_the_rows` i `scripts/bake_navigation.py`): tolv rutor i varje stad.
 Hindren, formerna och vägarna är oförändrade.
+
+## Provat
+
+En natt i varje stad med simuleringen utan spel, dag 2 med stadens eget väder och dag 5 med skyfall hela natten, från 18 till 8, och en gång med 1 000 extra invånare:
+
+* **Klockan 21 i skyfall** stod 21 och 25 personer i skydd i de två valven, i bladens väg. I Stone Gate var alla ute ur den efter 9 sekunder, i River Gate efter 19 i den som klättrar och 39 i den platta. Så länge väntar bladen.
+* **Klockan 2, 5 och 7** stod ingen i bladens väg i någon av körningarna. I den platta staden hade fyra stått där hela natten i samma skyfall före ändringen.
+* Soldaterna står på (338,0, 92,3) och (336,9, 92,6). Överraskas de av regn på vägen dit väntar de under närmaste tak, som förut.
+
+Räkneprogrammen är `i_bladen.py` och `ut_ur_bladen.py` i `/mnt/project-files/portarna-pa-natten/rakning/`.
 
 ## Kvar
 
