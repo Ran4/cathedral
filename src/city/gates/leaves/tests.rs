@@ -34,11 +34,22 @@ impl Gates {
                     |mut commands: Commands| {
                         let [cube, cylinder] = [Handle::default(), Handle::default()];
                         let stuff = Handle::default();
-                        spawn_gate_mechanisms(&mut commands, &cube, &cylinder, &stuff, &stuff, &stuff);
+                        spawn_gate_mechanisms(
+                            &mut commands,
+                            &cube,
+                            &cylinder,
+                            &stuff,
+                            &stuff,
+                            &stuff,
+                        );
                     },
                     |mut own: Query<(&GateBarrier, &mut Transform)>| {
                         for (gate, mut at) in &mut own {
-                            at.translation.y += if gate.0 == GateKind::Stone { FOOT_M } else { 0.0 };
+                            at.translation.y += if gate.0 == GateKind::Stone {
+                                FOOT_M
+                            } else {
+                                0.0
+                            };
                         }
                     },
                 )
@@ -47,8 +58,15 @@ impl Gates {
             .add_systems(Update, animate_gate_mechanisms);
         install(&mut app);
         let player = PlayerController::default();
-        let player = app.world_mut().spawn((player, GlobalTransform::default())).id();
-        let mut gates = Self { app, player, heard: 0 };
+        let player = app
+            .world_mut()
+            .spawn((player, GlobalTransform::default()))
+            .id();
+        let mut gates = Self {
+            app,
+            player,
+            heard: 0,
+        };
         gates.strike(1, office);
         gates.after(TICK);
         gates
@@ -87,7 +105,10 @@ impl Gates {
             let mut time = self.app.world_mut().resource_mut::<Time<Real>>();
             time.advance_by(Duration::from_secs_f32(TICK));
             self.app.update();
-            let mut cues = self.app.world_mut().resource_mut::<Messages<SoundscapeCue>>();
+            let mut cues = self
+                .app
+                .world_mut()
+                .resource_mut::<Messages<SoundscapeCue>>();
             let closing = |cue: &SoundscapeCue| matches!(cue, SoundscapeCue::StoneGateClosing);
             self.heard += cues.drain().filter(closing).count();
         }
@@ -101,7 +122,10 @@ impl Gates {
         let open: Vec<f32> = own
             .map(|(leaf, at)| at.rotation.to_euler(EulerRot::YXZ).0 / leaf.open_yaw)
             .collect();
-        assert!(open.len() == 2 && (open[0] - open[1]).abs() < 1e-3, "{open:?}");
+        assert!(
+            open.len() == 2 && (open[0] - open[1]).abs() < 1e-3,
+            "{open:?}"
+        );
         let mut barriers = world.query::<(&GateBarrier, &DynamicBarrier)>();
         let mut own = barriers.iter(world).filter(|(own, _)| own.0 == gate);
         (open[0], own.next().unwrap().1.active)
@@ -131,12 +155,16 @@ fn the_simulation_has_the_measures_of_the_leaves() {
             seen.push(f64::from(at.translation.z));
             // Open, a leaf lies along the wall on the side of the city.
             let along = at.rotation * Vec3::Z * leaf.open_yaw.signum() * own.inward as f32;
-            assert!((along.x - own.inward as f32).abs() < 1e-5, "{gate:?} {along}");
+            assert!(
+                (along.x - own.inward as f32).abs() < 1e-5,
+                "{gate:?} {along}"
+            );
         }
         seen.sort_by(f64::total_cmp);
         assert_eq!(seen, own.hinges_z);
         // The two meet with a gap between them.
-        let long = (own.hinges_z[1] - own.hinges_z[0] - f64::from(crate::city::gates::MEETING_GAP)) * 0.5;
+        let long =
+            (own.hinges_z[1] - own.hinges_z[0] - f64::from(crate::city::gates::MEETING_GAP)) * 0.5;
         assert!((long - own.long_m).abs() < 1e-6, "{gate:?} {long}");
     }
 }
@@ -167,14 +195,16 @@ fn they_wait_for_whoever_is_in_their_way() {
         let other = BOTH[usize::from(gate == BOTH[0])];
         let far = gate.leaves().long_m as f32 - 1.0;
         for who in ["player", "person", "dog"] {
-            for late in [0.0, 2.5] {
+            for late in [0.0_f32, 2.5] {
                 let mut gates = Gates::at(Office::Lamplight);
                 let there = Gates::place(gate, far, -far.min(8.0), 0.5);
                 let world = gates.app.world_mut();
                 let body = match who {
                     "player" => gates.player,
                     "person" => world.spawn((ActorView, GlobalTransform::default())).id(),
-                    _ => world.spawn((StreetDog::default(), GlobalTransform::default())).id(),
+                    _ => world
+                        .spawn((StreetDog::default(), GlobalTransform::default()))
+                        .id(),
                 };
                 if late == 0.0 {
                     *gates.app.world_mut().get_mut(body).unwrap() = there;
@@ -187,7 +217,11 @@ fn they_wait_for_whoever_is_in_their_way() {
                 gates.after(60.0);
                 let (now, stops) = gates.leaves(gate);
                 assert!(now == then && !stops, "{gate:?} {who} {late}: {then} {now}");
-                assert_eq!(now == 1.0, late == 0.0);
+                assert_eq!(
+                    gates.is_open(gate),
+                    late == 0.0,
+                    "{gate:?} {who} {late}: {now}"
+                );
                 assert!(gates.is_shut(other), "the other gate does not wait");
                 *gates.app.world_mut().get_mut(body).unwrap() = GlobalTransform::default();
                 gates.after(LEAF_SWING_SECONDS + 0.2);
@@ -198,7 +232,7 @@ fn they_wait_for_whoever_is_in_their_way() {
     }
 }
 
-/// Between the two arcs, up on the wall and in the street they are in nobody's way, nor is a person at midnight.
+/// Between the two arcs, up on the wall and in the street they are in nobody's way, nor is a person from the Watch on.
 #[test]
 fn they_do_not_wait_for_whoever_is_clear_of_them() {
     for gate in BOTH {
@@ -215,7 +249,10 @@ fn they_do_not_wait_for_whoever_is_clear_of_them() {
         assert!(gates.is_shut(gate), "{gate:?}");
 
         let mut gates = Gates::at(Office::Lamplight);
-        gates.app.world_mut().spawn((ActorView, Gates::place(gate, 3.0, 2.0, 0.0)));
+        gates
+            .app
+            .world_mut()
+            .spawn((ActorView, Gates::place(gate, 3.0, 2.0, 0.0)));
         gates.strike(1, Office::Snuffing);
         gates.after(20.0);
         assert!(gates.is_open(gate), "{gate:?}");
@@ -264,8 +301,11 @@ fn the_stone_gate_opens_again_for_a_late_wagon() {
     gates.app.insert_resource(WorldMirror::default());
     gates.after(LEAF_SWING_SECONDS + 0.2);
     assert!(gates.is_shut(GateKind::Stone) && gates.heard == 2);
-    // Another wagon goes home elsewhere, and after midnight nobody waits for one.
-    for (party, office) in [("brede_wool_gate", Office::Snuffing), (PARTY, Office::Watch)] {
+    // Another wagon goes home elsewhere, and from the Watch on nobody waits for one.
+    for (party, office) in [
+        ("brede_wool_gate", Office::Snuffing),
+        (PARTY, Office::Watch),
+    ] {
         let mut gates = Gates::at(office);
         gates.app.insert_resource(a_wagon(party, near));
         gates.after(LEAF_SWING_SECONDS + 0.2);
@@ -278,7 +318,13 @@ fn the_stone_gate_opens_again_for_a_late_wagon() {
 #[test]
 fn what_stops_a_body_never_comes_into_the_player() {
     for gate in BOTH {
-        for (within, free) in [(0.0, true), (0.5, true), (-0.8, true), (0.872, false), (-0.872, false)] {
+        for (within, free) in [
+            (0.0, true),
+            (0.5, true),
+            (-0.8, true),
+            (0.872, false),
+            (-0.872, false),
+        ] {
             let mut gates = Gates::at(Office::Lamplight);
             gates.go(gate, within, 0.0);
             gates.app.world_mut().resource_mut::<GateRuntime>().schedule = default();
@@ -311,14 +357,22 @@ fn nobody_has_a_place_in_their_way() {
                 assert!(gate_leaves::leave_room(at), "{city:?} {}: {at:?}", spot.id);
             }
             if let Some(door) = patch.home_path.last() {
-                let door = cathedral_sim::vec3(door[0], 0.0, door[1]);
-                assert!(gate_leaves::leave_room(door), "{city:?} {}: {door:?}", patch.id);
+                let door = cathedral_sim::Vec3::new(door[0], 0.0, door[1]);
+                assert!(
+                    gate_leaves::leave_room(door),
+                    "{city:?} {}: {door:?}",
+                    patch.id
+                );
             }
         }
         assert!(fronts > 5_000);
         for leaves in &gate_leaves::LEAVES {
             assert!(gate_leaves::leave_room(leaves.post));
-            assert!(nav.is_walkable(leaves.post.x, leaves.post.z), "{city:?} {}", leaves.place);
+            assert!(
+                nav.is_walkable(leaves.post.x, leaves.post.z),
+                "{city:?} {}",
+                leaves.place
+            );
         }
     }
 }

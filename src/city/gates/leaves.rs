@@ -5,7 +5,7 @@
 //!
 //! * The leaves do not swing against whoever is in their way. They stand still until the way is free.
 //! * The Stone Gate stays open for Lantern Road's wagon when it is near, and opens again if it has shut. Neither gate
-//!   shuts anybody else out who stands right before it. After the Watch only the player has them wait.
+//!   shuts anybody else out who stands right before it. From the Watch on only the player has them wait.
 //! * What stops a body does not come into the player.
 
 #[cfg(test)]
@@ -59,7 +59,10 @@ fn look_out(
     gates: Query<(&GateBarrier, &DynamicBarrier, &Transform)>,
     mut runtime: ResMut<GateRuntime>,
 ) {
-    let office = clock.as_deref().filter(|clock| clock.present).map(|clock| clock.office);
+    let office = clock
+        .as_deref()
+        .filter(|clock| clock.present)
+        .map(|clock| clock.office);
     let night = office.is_some_and(Office::gates_are_shut);
     let evening = office == Some(Office::Snuffing);
     let player = players.single().ok().map(GlobalTransform::translation);
@@ -69,8 +72,11 @@ fn look_out(
         let foot = at.translation.y - barrier.half_size.y;
         let there = |p: Vec3| HIGH_M.contains(&(p.y - foot));
         let in_their_way = |p: Vec3| {
-            let on_the_plan = cathedral_sim::vec3(f64::from(p.x), 0.0, f64::from(p.z));
-            (leaves.sweep(on_the_plan, gate_leaves::ROOM_M), leaves.shut_out(on_the_plan))
+            let on_the_plan = cathedral_sim::Vec3::new(f64::from(p.x), 0.0, f64::from(p.z));
+            (
+                leaves.sweep(on_the_plan, gate_leaves::ROOM_M),
+                leaves.shut_out(on_the_plan),
+            )
         };
         if night && let Some(player) = player.filter(|player| there(*player)) {
             waits.for_a_body = in_their_way(player).0;
