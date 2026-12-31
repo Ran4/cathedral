@@ -8,13 +8,13 @@ use bevy::{
         Core3dSystems, FullscreenShader,
         prepass::ViewPrepassTextures,
         schedule::Core3d,
-        tonemapping::{Tonemapping, tonemapping},
+        tonemapping::{Tonemapping, prepare_view_tonemapping_pipelines, tonemapping},
     },
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     input::{InputSystems, keyboard::KeyboardInput},
     prelude::*,
     render::{
-        RenderApp, RenderStartup,
+        Render, RenderApp, RenderStartup, RenderSystems,
         diagnostic::RecordDiagnostics,
         extract_component::{ExtractComponent, ExtractComponentPlugin},
         render_asset::RenderAssets,
@@ -87,6 +87,12 @@ impl Plugin for ArtStylePlugin {
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
                 .add_systems(RenderStartup, init_pipelines)
+                .add_systems(
+                    Render,
+                    build_the_painted_curve
+                        .in_set(RenderSystems::Prepare)
+                        .before(prepare_view_tonemapping_pipelines),
+                )
                 .add_systems(
                     Core3d,
                     paint_city
@@ -222,6 +228,23 @@ fn init_pipelines(
         layout,
         material,
     });
+}
+
+/// Asks for the program of the painted views' tone curve in the first frame, behind the
+/// opening picture. Bevy builds one only when a camera wants it, and shows the city with no
+/// curve at all until it is there: a glaring frame or more at the first Ö. The next frame
+/// has the curve of the style again.
+fn build_the_painted_curve(
+    mut asked: Local<bool>,
+    mut views: Query<&mut Tonemapping, (With<ArtStyle>, With<ViewTarget>)>,
+) {
+    if *asked {
+        return;
+    }
+    for mut curve in &mut views {
+        *curve = ArtStyle::Limewash.tonemapping();
+        *asked = true;
+    }
 }
 
 fn paint_city(

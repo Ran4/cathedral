@@ -7235,6 +7235,89 @@ mod tests {
         }
     }
 
+    /// The key that changes the picture's style (`crate::art_style`) belongs to whichever
+    /// overlay is open, and to the chat box, which takes ö and Ö as letters. A press that an
+    /// overlay had is not made up for when it closes.
+    #[test]
+    fn no_overlay_and_no_word_in_the_chat_changes_the_style() {
+        use crate::art_style::{ArtStyle, ArtStylePlugin};
+        use bevy::{
+            core_pipeline::tonemapping::Tonemapping,
+            input::keyboard::{Key, KeyboardInput},
+        };
+
+        fn style(app: &mut App) -> (ArtStyle, Tonemapping) {
+            let world = app.world_mut();
+            let mut cameras = world.query::<(&ArtStyle, &Tonemapping)>();
+            let (style, tone) = cameras.single(world).unwrap();
+            (*style, *tone)
+        }
+        let original = (ArtStyle::Original, Tonemapping::AcesFitted);
+
+        let mut app = ready_fake_plugin_app();
+        crate::map::add_overlay_input_for_tests(&mut app);
+        app.add_message::<KeyboardInput>()
+            .add_plugins(ArtStylePlugin);
+        let world = app.world_mut();
+        let camera = world
+            .query_filtered::<Entity, With<crate::controller::PlayerCamera>>()
+            .single(world)
+            .unwrap();
+        world.entity_mut(camera).insert(original);
+        app.update();
+
+        for (name, open, close) in [
+            ("journal", journal_key(), journal_key()),
+            ("chat", KeyCode::Enter, KeyCode::Escape),
+            ("inventory", KeyCode::KeyI, KeyCode::KeyI),
+            ("map", KeyCode::KeyM, KeyCode::KeyM),
+            ("settings", KeyCode::Escape, KeyCode::Escape),
+        ] {
+            tap_overlay_key(&mut app, open);
+            tap_overlay_key(&mut app, KeyCode::Semicolon);
+            assert_eq!(style(&mut app), original, "Ö under the {name}");
+            tap_overlay_key(&mut app, close);
+            app.update();
+            assert_eq!(style(&mut app), original, "Ö after the {name}");
+        }
+
+        let window = {
+            let world = app.world_mut();
+            let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
+            windows.single(world).unwrap()
+        };
+        tap_overlay_key(&mut app, KeyCode::Enter);
+        for letter in "öl Örebro".chars() {
+            let key_code = match letter {
+                'ö' | 'Ö' => KeyCode::Semicolon,
+                _ => KeyCode::KeyL,
+            };
+            app.world_mut().write_message(KeyboardInput {
+                key_code,
+                logical_key: Key::Character(letter.to_string().into()),
+                state: bevy::input::ButtonState::Pressed,
+                text: Some(letter.to_string().into()),
+                repeat: false,
+                window,
+            });
+            tap_overlay_key(&mut app, key_code);
+        }
+        let typed = {
+            let world = app.world_mut();
+            let mut lines = world.query_filtered::<&TextSpan, With<chat::ChatBeforeCursorSpan>>();
+            lines.single(world).unwrap().0.clone()
+        };
+        assert_eq!(typed, "öl Örebro");
+        assert_eq!(style(&mut app), original);
+        tap_overlay_key(&mut app, KeyCode::Escape);
+        assert!(!app.world().resource::<chat::ChatInputState>().open);
+        assert_eq!(style(&mut app), original);
+
+        // And with everything shut it is the player's again, one step for a press.
+        tap_overlay_key(&mut app, KeyCode::Semicolon);
+        assert_eq!(style(&mut app), (ArtStyle::Limewash, Tonemapping::Reinhard));
+    }
+
     #[test]
     fn a_word_the_player_started_puts_the_stake_line_on_the_hud() {
         let mut app = ready_fake_plugin_app();
