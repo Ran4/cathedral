@@ -16,6 +16,8 @@
 //! Lanthorn is left too, which one looks at from everywhere, and what glows, for that is small and
 //! seen at night from far away. A shutter that opens for an arrest is seen to do so only near by.
 
+#[cfg(test)]
+mod dump;
 mod form;
 #[cfg(test)]
 mod tests;
