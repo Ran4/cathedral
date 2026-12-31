@@ -30,7 +30,7 @@ Specar: `features/vertikalitet/M13_stadsportarna.md`, och i `features/implemente
 1. **Fel ur sviten eller bilderna av 54.** Osäkrast är `batched_city_keeps_render_entity_count_bounded` (högst 4 000): muren lägger till omkring 460 nät.
 2. **Bild har sagt ja till hela muren, tornet vid Reed Postern och portarna i spelet** (1246, 2026-12-30). Kvar att se i spelet är bara taket över vaktgången (`mur-tak` i `scripts/wall/indata/kameror-54-muren.tsv`).
 3. **Vilar:** porten vid Reed Postern har bara fått murens sten på tornet. Själva porten är inte ombyggd.
-4. **Aldrig besvarat av orkestratorn:** ska lyktorna i Tanners' Slip släckas klockan 21 som de andra? Får huset `omb_f0371` bli Hamel Stotts kalkbod?
+4. **Lyktorna i Tanners' Slip släcks klockan 21** som de andra, sagt av användaren 2026-12-31 och byggt samma dag. Aldrig besvarat: får huset `omb_f0371` bli Hamel Stotts kalkbod?
 
 **Godkänt av orkestratorn (1214 med svar) och bild (1221), ändra inte utan att fråga:**
 - tre spjutspetsar i muren vid milisens tavlor. De är bara form: inget att ta, ingen regel

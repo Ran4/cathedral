@@ -777,15 +777,16 @@ fn build_city(
     );
     drapers::spawn(&mut commands, &mut meshes, &cloths, &chandlery, trial);
     tanners::stand(&mut collision_world, trial);
-    tanners::spawn(&mut commands, &mut meshes, &cloths, &chandlery, trial);
-    hung_lanterns::spawn(
+    let evening = hung_lanterns::glass(&mut materials, &chandlery);
+    tanners::spawn(
         &mut commands,
         &mut meshes,
-        &mut materials,
-        &city_materials,
+        &cloths,
         &chandlery,
+        &evening,
         trial,
     );
+    hung_lanterns::spawn(&mut commands, &mut meshes, &city_materials, evening, trial);
     hungry_ox::furnish(
         &mut commands,
         &mut meshes,

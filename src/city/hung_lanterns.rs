@@ -7,9 +7,10 @@
 //! In about every third open stall a small one hangs over the wares, for nothing on these streets is as
 //! dark as a stall in the evening.
 //!
-//! They look like those of Tanners' Slip, and are lit with them and with those of the Wickmarket. But
-//! at the Snuffing they are put out. The glass of all of them shines, and only those nearest to the
-//! camera throw light on the walls and on the street, as the windows do (`window_candles.rs`).
+//! They look like those of Tanners' Slip, and are lit and put out with them: lit with those of the
+//! Wickmarket, and put out at the Snuffing. The glass of all of them shines, and only those nearest to
+//! the camera throw light on the walls and on the street, as the windows do (`window_candles.rs`). The
+//! seven of Tanners' Slip have a light each.
 //!
 //! `CATHEDRAL_NO_LANTERNS=harne_road,the_cut` leaves out those of the streets with these files, `maps`
 //! those by the maps, and `all` every one, to measure what they cost.
@@ -137,6 +138,40 @@ struct Hung {
 #[derive(Component)]
 struct Lent;
 
+/// The light of one lantern alone, and how strong it is.
+#[derive(Component)]
+struct Own(f32);
+
+/// The light of a lantern that has its own, as `wickmarket::lantern`, but put out at the Snuffing.
+pub(super) fn lantern(at: Vec3, reach: f32, strong: f32) -> impl Bundle {
+    (
+        Own(wickmarket::LANTERN * strong),
+        PointLight {
+            color: wickmarket::WAXLIGHT,
+            intensity: 0.0,
+            range: reach,
+            radius: 0.1,
+            shadow_maps_enabled: false,
+            contact_shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(at),
+    )
+}
+
+/// The glass of all that are put out at the Snuffing. That of the Wickmarket burns until the morning.
+/// It is blue at night if it mirrors the sky as much as that does by day.
+pub(super) fn glass(
+    palette: &mut Assets<StandardMaterial>,
+    chandlery: &wickmarket::Stuff,
+) -> Handle<StandardMaterial> {
+    let glass = palette.get(&chandlery.lit).cloned().unwrap_or_default();
+    palette.add(StandardMaterial {
+        reflectance: 0.1,
+        ..glass
+    })
+}
+
 pub(super) fn install(app: &mut App) {
     app.add_systems(Update, burn);
 }
@@ -144,9 +179,8 @@ pub(super) fn install(app: &mut App) {
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    palette: &mut Assets<StandardMaterial>,
     city: &CityMaterials,
-    chandlery: &wickmarket::Stuff,
+    glass: Handle<StandardMaterial>,
     trial: Option<&View>,
 ) {
     let left_out = std::env::var(LEVER).unwrap_or_default();
@@ -154,13 +188,6 @@ pub(super) fn spawn(
     if !left_out.concat().is_empty() {
         info!("[lanterns] {LEVER}: none along {}", left_out.join(", "));
     }
-    // The glass of the Wickmarket burns until the morning, and this goes out before it. It is blue at
-    // night if it mirrors the sky as much as that does by day.
-    let glass = palette.get(&chandlery.lit).cloned().unwrap_or_default();
-    let glass = palette.add(StandardMaterial {
-        reflectance: 0.1,
-        ..glass
-    });
     let [arm, iron, panes] = [arm(), iron(), panes()];
     let mut flames = Vec::new();
     // The iron and the glass of each street.
@@ -245,6 +272,7 @@ fn burn(
     palette: Option<ResMut<Assets<StandardMaterial>>>,
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
     mut lights: Query<(&mut PointLight, &mut Transform, &mut Visibility), With<Lent>>,
+    mut own: Query<(&Own, &mut PointLight), Without<Lent>>,
     mut last: Local<Option<f32>>,
 ) {
     let (Some(hung), Some(mut palette)) = (hung, palette) else {
@@ -254,6 +282,9 @@ fn burn(
     if *last != Some(flame) {
         if let Some(mut glass) = palette.get_mut(&hung.glass) {
             glass.emissive = wickmarket::GLOW * flame;
+        }
+        for (&Own(strong), mut light) in &mut own {
+            light.intensity = strong * flame;
         }
         *last = Some(flame);
     } else if flame == 0.0 {
@@ -713,6 +744,24 @@ mod tests {
             assert!((own.1 / full - 1.0).abs() < 1e-3, "{own:?}");
         }
         assert!(glow(&app) > 1.0);
+        // One with a light of its own burns with them, however far off it is.
+        let one = lantern(Vec3::X * 900.0, 7.5, 1.5);
+        let one = app.world_mut().spawn(one).id();
+        let own = |app: &mut App, hour: f64| {
+            app.insert_resource(clock_at(hour));
+            app.update();
+            app.world().get::<PointLight>(one).unwrap().intensity / wickmarket::LANTERN
+        };
+        for (hour, strong) in [
+            (12.0, 0.0),
+            (20.0, 1.5),
+            (20.99, 1.5),
+            (21.06, 0.0),
+            (29.0, 0.0),
+            (43.6, 1.5),
+        ] {
+            assert_eq!(own(&mut app, hour), strong, "{hour}");
+        }
         app.insert_resource(clock_at(22.0));
         assert!(lit(&mut app).is_empty());
         assert_eq!(glow(&app), 0.0);
