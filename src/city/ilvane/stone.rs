@@ -495,13 +495,25 @@ impl Slope {
         (self.eaves[0].distance(self.eaves[1]) / 1.7).ceil() as usize
     }
 
+    /// How far a roof whose ridge sags so much has sunk there: at the ridge, and between it and the
+    /// eaves.
+    fn sunk(sag: f32, s: f32, t: f32) -> [f32; 2] {
+        let sunk = sag * 4. * s * (1. - s);
+        [sunk, (sunk * 0.5 + 0.03) * 4. * t * (1. - t)]
+    }
+
+    /// How high the slates are `s` of the way along and `t` of the way up, from eaves to ridge.
+    pub(in crate::city) fn height([low, high]: [f32; 2], sag: f32, s: f32, t: f32) -> f32 {
+        let [sunk, hollow] = Self::sunk(sag, s, t);
+        low + (high - sunk - low) * t - hollow
+    }
+
     fn knot(&self, i: usize, k: usize) -> Vec3 {
         let n = self.parts();
         let (s, t) = (i as f32 / n as f32, k as f32 / ROWS as f32);
         let low = self.eaves[0].lerp(self.eaves[1], s);
-        let sunk = self.sag * 4. * s * (1. - s);
+        let [sunk, hollow] = Self::sunk(self.sag, s, t);
         let high = self.ridge[0].lerp(self.ridge[1], s) - Vec3::Y * sunk;
-        let hollow = (sunk * 0.5 + 0.03) * 4. * t * (1. - t);
         let loose = if i == 0 || i == n { 0.015 } else { 0.05 };
         low.lerp(high, t) - Vec3::Y * (hollow + loose * chance(self.seed + k, i))
     }

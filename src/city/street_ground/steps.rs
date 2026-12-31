@@ -154,6 +154,12 @@ fn share(stair: &Stair, step: u32) -> f64 {
     f64::from(step) / f64::from(stair.steps.max(1))
 }
 
+/// Is another flight at this place, right past an end of `stair`?
+fn joins(stair: &Stair, at: Xz) -> bool {
+    let mut others = stairs().iter().filter(|other| other.steps > 0);
+    others.any(|other| !std::ptr::eq(other, stair) && other.holds(at))
+}
+
 /// A stair as it is built. The ends of a flight follow the street that they meet, and
 /// every tread in between takes its share of that.
 struct Flight<'a> {
@@ -168,6 +174,11 @@ impl<'a> Flight<'a> {
         let long = stair.length();
         let meet = |along: f64, share: f64| -> [f64; PLACES] {
             let [left, right] = stair.reach(share);
+            // One that ends at the side of another is as high there as the table says. The
+            // ground under the other is as steep as that one, and would lay it askew.
+            if joins(stair, stair.place(along, (left + right) * 0.5)) {
+                return [0.0; PLACES];
+            }
             let found: [Option<f64>; PLACES] = std::array::from_fn(|i| {
                 let side = left + (right - left) * i as f64 / (PLACES - 1) as f64;
                 let at = stair.place(along, side).map(|v| v as f32);

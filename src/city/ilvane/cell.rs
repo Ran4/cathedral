@@ -30,6 +30,9 @@ pub(super) const JETTY: f32 = 0.36;
 const PENTICE: Span = [4.2, 4.42];
 pub(super) const SHED_EAVES: f32 = 4.2;
 pub(super) const SHED_RIDGE: f32 = 7.;
+/// How far in its ridge lies, and its far eaves.
+const SHED_TOP: f32 = -4.2;
+const SHED_BACK: f32 = -8.;
 /// The wall of the shed stands back, and the shores have the room before it.
 const SHED_D: f32 = -0.42;
 /// The face of the wing. The ashlar round the squint was laid a finger further out, in
@@ -1045,6 +1048,41 @@ fn ends(b: &mut Works, east: &Wall, west: &Wall) {
     );
 }
 
+/// How high the slates of the wing, of the storey beside it and of the shed are over a place, along
+/// the wall to the lane and out of it: the highest of them, as `roofs` lays them.
+pub(super) fn over([u, out]: [f32; 2]) -> Option<f32> {
+    // The eaves and the ridge as places across the slope, with how high they are, how far the ridge
+    // sags, and where one is along it.
+    let slope =
+        |at: f32, foot: [f32; 2], head: [f32; 2], sag: f32, [from, to]: Span, along: f32| {
+            let (t, s) = (
+                (at - foot[0]) / (head[0] - foot[0]),
+                (along - from) / (to - from),
+            );
+            let on = (0. ..=1.).contains(&t) && (0. ..=1.).contains(&s);
+            on.then(|| Slope::height([foot[1], head[1]], sag, s, t))
+        };
+    let wing = [-1., 1.].map(|side| {
+        let eaves = MIDDLE + side * ((WING[1] - WING[0]) / 2. + 0.28);
+        let foot = [eaves, gable(eaves) - 0.12];
+        slope(
+            u,
+            foot,
+            [MIDDLE, RIDGE - 0.12],
+            0.24,
+            [-0.3, WING_BACK],
+            out,
+        )
+    });
+    let [low, high] = [LOW[0] - JETTY - 0.28, LOW[1] + 0.02].map(|u| [u, storey_top(u)]);
+    let storey = slope(u, low, high, 0.06, [JETTY + 0.26, -6.], out);
+    let span = [SHED[0] - 0.02, SHED[1] + 0.2];
+    let shed = [[-0.02, SHED_EAVES], [SHED_BACK, SHED_EAVES + 0.9]]
+        .map(|eaves| slope(out, eaves, [SHED_TOP, SHED_RIDGE], 0.18, span, u));
+    let all = wing.into_iter().chain([storey]).chain(shed);
+    all.flatten().reduce(f32::max)
+}
+
 fn roofs(b: &mut Works, w: &Wall) {
     // The wing, behind a gable that has lost half its coping.
     for side in [-1., 1.] {
@@ -1090,15 +1128,14 @@ fn roofs(b: &mut Works, w: &Wall) {
     ];
     beam(m, verge, [0.08, 0.02], w.out, 95);
     // The shed: field stones under more boards than slates.
-    let (ridge, back) = (-4.2, -8.);
     let span = [SHED[0] - 0.02, SHED[1] + 0.2];
-    for (i, [d, y]) in [[-0.02, SHED_EAVES], [back, SHED_EAVES + 0.9]]
+    for (i, [d, y]) in [[-0.02, SHED_EAVES], [SHED_BACK, SHED_EAVES + 0.9]]
         .into_iter()
         .enumerate()
     {
         let roof = Slope {
             eaves: span.map(|u| w.at(u, y, d)),
-            ridge: span.map(|u| w.at(u, SHED_RIDGE, ridge)),
+            ridge: span.map(|u| w.at(u, SHED_RIDGE, SHED_TOP)),
             sag: 0.18,
             seed: 27,
         };

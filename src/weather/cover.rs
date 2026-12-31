@@ -417,6 +417,11 @@ impl PrecipitationOcclusionMap {
                 sample.material = CoverMaterial::Tile;
             }
         }
+        // The Ilvane chapel and the house of the cell stand higher than the plan has them.
+        if let Some(y) = crate::city::ilvane::roof(x, z, self.climbs) {
+            sample.impact_y = y;
+            sample.material = CoverMaterial::Slate;
+        }
         // A single cell can contain both a tread and open air. Sample the
         // real horizontal sections at the drop, keeping the ground beneath.
         // The square before the Bellstand is level in both cities.
