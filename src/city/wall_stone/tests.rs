@@ -43,6 +43,13 @@ pub(in crate::city) fn leaf() -> Vec<Vec3> {
     [false, true].into_iter().flat_map(|afar| corners(&leaf, afar).collect::<Vec<_>>()).collect()
 }
 
+/// The tower at the Reed Postern, near or plain.
+pub(in crate::city) fn postern(afar: bool) -> Vec<[Vec3; 3]> {
+    let mut parts = parts(true).into_iter();
+    let (_, tower) = parts.find(|(of, _)| *of == Of::Postern).expect("the tower");
+    triangles(&tower, afar).collect()
+}
+
 /// The old boxes are not drawn any more, so a bay without its stone would be a hole in the wall.
 #[test]
 fn every_bay_and_every_tower_has_its_stone() {

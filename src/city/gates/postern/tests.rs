@@ -546,3 +546,98 @@ fn the_postern_is_walked_through_in_the_level_city() {
 fn the_postern_is_walked_through_in_the_city_that_climbs() {
     on_foot(City::Terraces);
 }
+
+/// How far a ray goes until it meets a face that is turned to it. The game does not draw the backs of any.
+fn meets(faces: &[[Vec3; 3]], from: Vec3, way: Vec3) -> f32 {
+    let mut least = f32::MAX;
+    for &[a, b, c] in faces {
+        let (p, q) = (b - a, c - a);
+        let normal = p.cross(q);
+        let turned = normal.dot(way);
+        if turned >= 0.0 {
+            continue;
+        }
+        let far = normal.dot(a - from) / turned;
+        if far <= 0.0 || far >= least {
+            continue;
+        }
+        let at = from + way * far;
+        let within = |u: Vec3, v: Vec3| (v - u).cross(at - u).dot(normal) >= -1e-6;
+        if within(a, b) && within(b, c) && within(c, a) {
+            least = far;
+        }
+    }
+    least
+}
+
+/// From where one stands before it or in it, one never sees into the hollow of the tower, not beside a stone of its arches either.
+/// The first stone of an arch leans out, and there was a hole under each.
+#[test]
+fn nobody_sees_into_the_tower_past_its_stones() {
+    let (into, north) = (INTO.extend(0.0).xzy(), NORTH.extend(0.0).xzy());
+    let place = |d: f32, y: f32, v: f32| MIDDLE.extend(0.0).xzy() + into * d + north * v + Vec3::Y * y;
+    // The doorway and the passage: how far under the line of its opening a place is, or over it.
+    let free = |way: &Doorway, y: f32, v: f32| {
+        let round = (way.half * way.half + way.rise * way.rise) / (2.0 * way.rise);
+        if y < way.high {
+            way.half - v.abs()
+        } else {
+            (way.half - v.abs()).min(round - v.hypot(y - way.high - way.rise + round))
+        }
+    };
+    let [passage, doorway] = &WAYS;
+    for afar in [false, true] {
+        let faces: Vec<_> = wall_stone::tests::postern(afar)
+            .into_iter()
+            .filter(|face| {
+                let low = face.iter().any(|at| at.y < 6.5);
+                low && face.iter().any(|at| (at.xz() - MIDDLE).dot(NORTH).abs() < 5.0)
+            })
+            .collect();
+        assert!(faces.len() > 50, "{}", faces.len());
+        // From afar the arch is of a few straight pieces.
+        let spare = if afar { 0.06 } else { 0.01 };
+        let mut asked = 0;
+        // Straight at the tower from the city and from the river, two centimetres from place to place.
+        for (way, d) in [(passage, DEEP_M), (doorway, -DEEP_M)] {
+            for i in -94..=94 {
+                for j in 3..218 {
+                    let [v, y] = [i, j].map(|k| k as f32 * 0.02 + 0.003);
+                    if free(way, y, v) < -spare {
+                        let deep = meets(&faces, place(d * 1.3, y, v), into * -d.signum()) - DEEP_M * 0.3;
+                        assert!(deep < 0.05, "afar: {afar}, a hole at {v} {y} from {d}: {deep}");
+                        asked += 1;
+                    }
+                }
+            }
+        }
+        // From within, at the wall that the leaf shuts against.
+        for i in -64..=64 {
+            for j in 3..168 {
+                let [v, y] = [i, j].map(|k| k as f32 * 0.02 + 0.003);
+                if free(doorway, y, v) < -spare && free(passage, y, v) > spare {
+                    let far = meets(&faces, place(0.0, y, v), -into);
+                    // The hooks, the keep of the bolt and the hatch of the watch are before it.
+                    assert!(far < 8.91, "afar: {afar}, a hole at {v} {y}: {far}");
+                    asked += 1;
+                }
+            }
+        }
+        assert!(asked > 20_000, "{asked}");
+        if afar {
+            continue;
+        }
+        // And round about in every place along it. The hatch of the watch is 30 cm deep.
+        for i in -199..200 {
+            let d = i as f32 * 0.05 + 0.01;
+            let way = if d < SHUT_M { doorway } else { passage };
+            for k in 0..=90 {
+                let (up, aside) = (k as f32 * 2.0).to_radians().sin_cos();
+                let far = meets(&faces, place(d, 1.0, 0.0), north * aside + Vec3::Y * up);
+                let there = free(way, 1.0 + far * up, far * aside);
+                let hatch = aside < 0.0 && (d + 7.15).abs() < 0.3;
+                assert!(there > if hatch { -0.35 } else { -0.05 }, "a hole at {d}, {k}: {there}");
+            }
+        }
+    }
+}

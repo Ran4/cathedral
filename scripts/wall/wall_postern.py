@@ -73,14 +73,33 @@ def base(t):
     return t.base * 0.92
 
 
+def over(k, s, u, half, y, base, low, step, **more):
+    """The wall over an opening that is `half` as wide as this, up from where its arch springs, and on both sides of it. It has a corner
+    at the springing. Where it had one on each side of that, one saw into the tower under the first stone of the arch."""
+    for a, b, foot in ((-u, -half, None), (-half, half, lambda v: low(v) if abs(v) < half - 1e-6 else y[0]), (half, u, None)):
+        parts.coursed(k, s, (a, b), y, base, step=step, low=foot, most=2, **more)
+
+
+def springer(k, s, half, form, tone):
+    """The first stone on each side of an arch leans out, and lies on one that is cut for it."""
+    a, m, out, gap = arch(form, half), k.cut, 0.026, 0.004
+    (x0, y0), (x1, y1) = a.at(0.0), a.at(0.0, RING)
+    line = [(x0 + 2 * gap, y0 + gap), (half + 0.52, y0 + gap), (half + 0.52, y1), (x1 + gap, y1)]
+    for way in (-1, 1):
+        k.tint(m, tone, 0.10)
+        q = [(way * x, y) for x, y in line]
+        m.face([s.at(*p, out) for p in q], s.out, [(x, -y) for x, y in q])
+        for b, c, normal in zip(q, q[1:], ((0, -1), (way, 0), (0, 1))):
+            m.quad(s.at(*b, 0), s.at(*c, 0), s.at(*c, out), s.at(*b, out), normal=s.way(*normal, 0))
+
+
 def mouth(k, t, s, half, form, seed):
     """One end of it, from outside: the stones of the arch, those beside the opening, and the wall round them."""
     a = arch(form, half)
     n = parts.stones(None, a, 0.40)
     parts.ring(k, s, a, (0.0, RING), (-0.34, 0.035), n, CUT * 0.84, uneven=0.012)
     wide, top = half + 0.55, form[0] + form[1] + RING + 0.05
-    low = lambda u: a.high(u, 0.22) if abs(u) < half + 0.12 else form[0]
-    parts.coursed(k, s, (-wide, wide), (form[0], top), t.base, step=wide / 4, seed=seed, top=top + 4, low=low, most=2)
+    over(k, s, wide, half, (form[0], top), t.base, lambda u: a.high(u, 0.22), wide / 4, seed=seed, top=top + 4)
     for way in (-1, 1):
         y, i = 0.0, 0
         while y < form[0] - 0.05:
@@ -193,15 +212,17 @@ def passage(k, t):
                     k.tint(k.cut, CUT * 0.72 * wall_traits.silt(d0, y + h / 2), 0.12)
                     k.cut.quad(r.at(d0 + 0.004, y + 0.004), r.at(d1 - 0.004, y + 0.004), r.at(d1 - 0.004, y + h - 0.004), r.at(d0 + 0.004, y + h - 0.004), normal=r.out)
             y += h
-        # What lies in their joints.
+        # What lies in their joints, and in those of the stones at the end towards the city.
         k.cut.brush, k.cut.shift = CUT * 0.28, np.zeros(2)
-        k.cut.quad(r.at(-DEEP, -0.05, -0.02), r.at(SHUT, -0.05, -0.02), r.at(SHUT, ARCH[0], -0.02), r.at(-DEEP, ARCH[0], -0.02), normal=r.out)
+        for own, d0, d1, top in ((r, -DEEP, SHUT, ARCH[0]), (s, DEEP - 0.36, DEEP, VAULT[0])):
+            k.cut.quad(own.at(d0, -0.05, -0.02), own.at(d1, -0.05, -0.02), own.at(d1, top + 0.03, -0.02), own.at(d0, top + 0.03, -0.02), normal=own.out)
     city, country, rebate = way.across(DEEP, 1), way.across(-DEEP, -1), way.across(SHUT, 1)
     parts.vault(k, city, inner, (SHUT - DEEP, -0.32), WALL * 0.66, n=12, seed=17, step=1.6)
     parts.vault(k, country, outer, (-DEEP - SHUT, -0.32), WALL * 0.62, n=10, seed=18, step=0.8)
     # The wall that the leaf shuts against.
-    low = lambda u: outer.high(u) if abs(u) < DOOR else ARCH[0]
-    parts.coursed(k, rebate, (-HALF, HALF), (ARCH[0], VAULT[0] + VAULT[1] + 0.02), base(t) * 0.92, step=HALF / 5, seed=t.seed + 60, top=5.0, low=low, high=inner.high, most=2)
+    # Both vaults are of flat pieces, and it ends a little behind them, or one would see past its edges.
+    behind = lambda u: outer.high(u) - 0.008
+    over(k, rebate, HALF, DOOR, (ARCH[0], VAULT[0] + VAULT[1] + 0.05), base(t) * 0.92, behind, HALF / 8, seed=t.seed + 60, top=5.0, high=lambda u: inner.high(u) + 0.03)
     for side in (-1, 1):
         x = sorted((side * DOOR, side * HALF))
         parts.coursed(k, rebate, x, (-0.05, ARCH[0]), base(t) * 0.92, step=0.5, seed=t.seed + 60, top=None, foot=0.0, wash=wall_traits.silt, marks=(0.4, 0.8, 1.2, 1.6))
@@ -211,6 +232,10 @@ def passage(k, t):
         k.plain(k.iron, rebate.frame(HINGE[1], y - 0.16, 0), (-0.02, 0.05), (-0.035, 0.035), (0.0, 0.06), RUST, skip="b")
     k.plain(k.iron, rebate.frame(-1.13, 1.10, 0), (-0.05, 0.05), (-0.07, 0.07), (0.0, 0.17), RUST, skip="b")
     floor(k, way)
+    for e, s, long, _, _ in t.sides():
+        if e in ROUND:
+            half, _, form = ROUND[e]
+            springer(k, Side(s.at(middle(long), 0), s.along, s.out), half, form, CUT * 0.82)
 
 
 def far_passage(k, t):
@@ -227,9 +252,13 @@ def far_passage(k, t):
         for side in (-1, 1):
             sheet(k.wall, base(t) * tone, [(d0, side * half, 0.0), (d1, side * half, 0.0), (d1, side * half, top), (d0, side * half, top)], way.north * -side, wash)
         sheet(k.wall, WALL * tone * 0.8, [(d0, -half, top), (d1, -half, top), (d1, half, top), (d0, half, top)], -UP)
-        end, out = (DEEP, way.into) if d1 == DEEP else (-DEEP, -way.into)
-        for side in (-1, 1):
-            sheet(k.cut, CUT * 0.80, [(end, side * half, y), (end, side * half, top), (end, 0.0, top), (end, side * half * 0.62, y + rise * 0.72)], out)
+        # The corners of its arch. That of the doorway is seen from the passage too.
+        ends = [(DEEP, way.into, CUT * 0.80)] if d1 == DEEP else [(-DEEP, -way.into, CUT * 0.80), (SHUT, way.into, base(t) * 0.66)]
+        for end, out, own in ends:
+            for side in (-1, 1):
+                bow, corner = (end, side * half * 0.62, y + rise * 0.72), (end, side * half, top)
+                sheet(k.cut, own, [bow, (end, side * half, y), corner], out)
+                sheet(k.cut, own, [bow, corner, (end, 0.0, top)], out)
     top, door = VAULT[0] + VAULT[1], ARCH[0] + ARCH[1]
     for v0, v1, y0, y1 in ((-HALF, -DOOR, 0.0, door), (DOOR, HALF, 0.0, door), (-HALF, HALF, door, top)):
         sheet(k.wall, base(t) * 0.66, [(SHUT, v0, y0), (SHUT, v1, y0), (SHUT, v1, y1), (SHUT, v0, y1)], way.into)

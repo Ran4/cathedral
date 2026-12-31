@@ -107,6 +107,23 @@ for f in (False, True):
             g = [(T - way.o)[:, :, [0, 2]] @ q[[0, 2]] for q in (way.into, way.north)]; nära = (abs(g[1] - sida * half) < .1).all(1); F = np.stack([g[0], T[:, :, 1]], -1)[nära]
             for u in np.arange(d0 + .11, d1, .37):
                 for y in (.13, .61, 1.17, 1.93): krav(täckt(F, u, y) or sida < 0 and abs(u - W.HATCH[0]) < W.HATCH[1] + .1 and W.HATCH[2] - .1 < y < W.HATCH[3] + .1, "ingen vägg i gången", f, sida, u.round(2), y)
+    # Rakt på bågarna från staden och från floden, och inifrån mot väggen som dörren slår mot: varannan centimeter, och bara ytor som är vända hit.
+    G = np.stack([(T - way.o) @ q for q in (way.into, np.array((0., 1, 0)), way.north)], -1); G = G[(abs(G[:, :, 2]).min(1) < 5) & (G[:, :, 1].min(1) < 6.5)]; marg = .06 if f else .01
+    V, Y = np.meshgrid(np.arange(-1.88, 1.9, .02) + .003, np.arange(.06, 4.36, .02) + .003)
+    def fri(e):
+        half, _, (high, rise) = W.ROUND[e]; r = (half ** 2 + rise ** 2) / (2 * rise)
+        return np.where(Y < high, half - abs(V), np.minimum(half - abs(V), r - np.hypot(V, Y - high - rise + r)))
+    for namn, d0, håll, här, väggen in (("staden", 13., -1, fri(1) < -marg, 3.), ("floden", -13., 1, fri(3) < -marg, 3.), ("inifrån", 0., -1, (fri(3) < -marg) & (fri(1) > marg), -W.SHUT)):
+        djup = np.full(V.shape, 1e9)
+        for a, b, c in G:
+            n = np.cross(b - a, c - a)
+            if n[0] * håll >= -1e-9: continue
+            i, j = (slice(*np.searchsorted(q, (min(a[m], b[m], c[m]), max(a[m], b[m], c[m]) + 1e-9))) for q, m in ((Y[:, 0], 1), (V[0], 2)))
+            if i.start == i.stop or j.start == j.stop: continue
+            y, v = Y[i, j], V[i, j]; k = [((q[2] - p[2]) * (y - p[1]) - (q[1] - p[1]) * (v - p[2])) * -np.sign(n[0]) for p, q in ((a, b), (b, c), (c, a))]
+            x = a[0] - (n[1] * (y - a[1]) + n[2] * (v - a[2])) / n[0]; långt = (x - d0) * håll
+            djup[i, j] = np.where((np.minimum.reduce(k) >= -1e-6) & (långt > 0), np.minimum(djup[i, j], långt), djup[i, j])
+        hål = här & (djup > väggen + .05); krav(not hål.any(), "hål in i tornet från", namn, "på håll" if f else "nära", int(hål.sum()), "rutor", V[hål][:3].round(2), Y[hål][:3].round(2))
     print("Reed Postern", "på håll" if f else "nära", "fönster och dörrar", sett); krav(45 <= sett <= 65, "antal fönster", sett)
 c = np.concatenate([r[4] for _, rows in parts.values() for r in rows]); print("ljusast", c.max().round(2), "hörn", len(c), "svarta", int((c[:, 1] < .02).sum()))
 print("FEL", fel)
