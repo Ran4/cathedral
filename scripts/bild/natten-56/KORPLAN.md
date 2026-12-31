@@ -8,13 +8,13 @@ En plan i stället för sex. Den ersätter `scripts/bild/natten-tyg/KORPLAN.md`,
 
 **Räknat och provkört i molnet 2026-12-31, på `464a86e5`:** hela sviten grön (3 696 vardagsprov, 43 långsamma), sex dygn i simulatorn utan fel, gatstenen oförändrad. Inga hinder är ändrade sedan bakningen i `5072a334`. 3 934 meshar (55 har 3 924, taket är 5 000), och 2 841 348 trianglar från Wickmarket (55 har 3 228 386, taket är 3 230 000). **Sparningar från 55 går inte att ladda,** i någon av städerna.
 
-**Provat i molnet:** mätningen, bilderna, tabellen och leveransen med ett låtsasspel och riktiga loggar från 55. **Inte provat:** det riktiga spelet, tjänsten och tiderna, som är räknade. Skripten är de från natten med 55, med rättningarna från 2026-12-31.
+**Provat i molnet:** mätningen, bilderna, tabellen och leveransen med ett låtsasspel och riktiga loggar från 55, och vakten mot en låtsasskärm. **Inte provat:** det riktiga spelet, tjänsten och tiderna, som är räknade. Skripten är de från natten med 55, med alla rättningar som gjordes på datorn 2026-12-31 (`ebc8bfc6`).
 
 ## Gäller hela natten
 
 - Allt tungt går genom byggtjänsten. Kör aldrig spelet, `cargo` eller `natt.py` direkt.
 - **Rör aldrig** Rasmus sparningar, `config.ron`, `.env` eller ospårade filer. Byt aldrig gren i huvudmappen. Radera inget, inte ens nattens egna mappar.
-- Jobben vaktar själva: de väntar tills ingen har rört datorn på tio minuter och inget tungt går, och stänger spelet om någon kommer.
+- Jobben vaktar själva: de väntar tills ingen har rört datorn på tio minuter och inget tungt går, och stänger spelet om någon kommer. Ett program som håller skärmen vaken räknas inte som en människa.
 - **Vill någon ha datorn:** `touch scripts/bild/natten-56/STOPP`. Ta bort filen och skicka stegen igen under ett nytt namn för att fortsätta. Inget färdigt görs om.
 - **Saknas något, eller svarar något inte som det står här:** skriv exakt vad, och stanna. Gå inte runt det.
 
@@ -70,7 +70,7 @@ bash scripts/bild/natten-56/skicka.sh a bygg prova fart bilder bilder2        # 
 | 50 min | samma | `SKREV …/siffror-fart.md. 0 rader med för få lugna fönster` | Fler än fem: något annat går på datorn, `ut/andra.tsv` säger vad |
 | sedan varje timme | den som går | `KLAR` | `FÖLL`: skicka raderna under. Jobbet går vidare med nästa körning |
 
-`AVBRUTET: någon kom till datorn` är som det ska när någon sitter där. Slutar ett jobb med kod 75 räckte natten eller datorn inte till: skicka steget igen under namnet `b` om det finns tid.
+`AVBRUTET: någon kom till datorn` är som det ska när någon sitter där. Ett mätvarv som bryts görs klart (`KLAR SEDAN FÖRUT`) om det började för mindre än en timme sedan, annars om från början. `NATT_FORTSATT=0000` före `skicka.sh` gör alltid om. Slutar ett jobb med kod 75 räckte natten eller datorn inte till: skicka steget igen under namnet `b` om det finns tid.
 
 ## Lämna efter hand
 

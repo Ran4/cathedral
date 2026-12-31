@@ -13,7 +13,7 @@ Alla utom `vila` körs i byggtjänsten. Varje jobb väntar tills ingen sitter vi
 hela tiden. Kommer någon stängs det som går genast. Det som är färdigt görs aldrig om: skickas samma steg igen under ett nytt namn
 fortsätter det där det slutade. En fil som heter STOPP bredvid det här skriptet stänger det som går och allt som väntar. Allt skrivs under `/home/ran/tmp/cathedralbevy/natt56`, inget i huvudmappen.
 
-Samma skript som natten för bygge 55 (`claude/natten-55-bilder`, `bdf1d5c7`, med de tre rättningarna från den dagen).
+Samma skript som natten för bygge 55 (`claude/natten-55-bilder`, `ebc8bfc6`, med alla rättningar från dagen 2026-12-31).
 """
 import csv
 import ctypes
@@ -37,6 +37,7 @@ OUT = NIGHT / "ut"
 UNIT = Path(os.environ.get("NATT_TJANST", "/sys/fs/cgroup/system.slice/cathedral-alibi-build.service"))
 SERVICE = UNIT.name
 FROM, UNTIL = (int(t[:2]) * 60 + int(t[2:]) for t in os.environ.get("NATT_TIDER", "0100-0825").split("-"))
+RESUME_MIN = int(os.environ.get("NATT_FORTSATT", "0060"))  # ett brutet varv som började för högst så här många minuter sedan görs klart, inte om. 0000: görs om
 LAST_LAP = (lambda t: int(t[:2]) * 60 + int(t[2:]))(os.environ.get("NATT_SISTA_VARV", "0605"))  # senare börjar inget varv av mätningen, för bilderna ska hinnas
 STILL_MIN = float(os.environ.get("NATT_STILLA_MIN", "10"))  # så länge ska ingen ha rört datorn
 WAIT_MIN = float(os.environ.get("NATT_VANTA_MIN", "240"))  # så länge väntar ett jobb på att datorn blir ledig
@@ -62,6 +63,8 @@ def rest_ms():
     En tangent som ligger nedtryckt under något upprepas av skärmen omkring 70 gånger i sekunden och nollställer räknaren för evigt
     (2026-12-31). Ett tangentbord som bara upprepar räknas därför inte: ingen skriver så att det aldrig går 60 ms. Släpps tangenten,
     eller trycks en annan, syns det. Vilken tangent det är läses aldrig. Muspekarens läge är en kontroll till.
+    Ber ett program skärmen att hålla sig vaken nollställs alla enheter på samma millisekund, också strömknapparna. En människa rör en
+    i taget. Står pekaren då kvar gäller den senaste beröring som är känd sedan förut.
     """
     class Value(ctypes.Structure):
         _fields_ = [("high", ctypes.c_int), ("low", ctypes.c_uint)]
@@ -97,7 +100,9 @@ def rest_ms():
         return True
     if not ids:
         raise SystemExit("skärmen har ingen räknare")
-    rest = [still(own) for own in (each or ids).values() if not (each and repeats(own))]
+    quiet = [own for own in (each or ids).values() if not (each and repeats(own))]
+    rest = [still(own) for own in quiet]
+    by_program = len(rest) > 3 and max(rest) - min(rest) < 20
     where, spares = [ctypes.c_int() for _ in range(2)], [ctypes.c_ulong() for _ in range(5)]
     x.XQueryPointer(screen, x.XDefaultRootWindow(screen), *map(ctypes.byref, (spares[0], spares[1], where[0], where[1], spares[2], spares[3], spares[4])))
     place, note = f"{where[0].value} {where[1].value}", NIGHT / "muspekaren"
@@ -107,7 +112,13 @@ def rest_ms():
         note.write_text(place)
     if new:
         os.utime(note, (0, 0))  # det går inte att veta när den flyttades förut
-    return min([*rest, round((time.time() - note.stat().st_mtime) * 1000)])
+    now, known = time.time(), NIGHT / "senast-rord"
+    touched = max(now - min(rest, default=0) / 1000, note.stat().st_mtime)
+    if by_program and known.exists():
+        touched = max(known.stat().st_mtime, note.stat().st_mtime)
+    known.touch()
+    os.utime(known, (touched, touched))
+    return round((now - touched) * 1000)
 
 
 class Person:
@@ -261,7 +272,11 @@ def trouble(person, others, disk):
         found.append("någon spelar")
     if (cores := others.last()) >= 4:
         found.append(f"andra program tar {cores:.1f} kärnor: {others.top}")
-    if (used := card()) is not None and used >= 30:
+    used = card()
+    if used is not None and used >= 30:
+        time.sleep(5)  # strax efter en egen körning räknas den fortfarande
+        used = card()
+    if used is not None and used >= 30:
         found.append(f"grafikkortet används till {used} procent")
     if waiting := other_jobs(os.environ.get("NATT_JOBB", "")):
         # Ett eget jobb får gå bredvid: prova.sh väntar på bygget.
@@ -502,7 +517,7 @@ def pictures(part):
 
 
 def timing(name, laps, where, office, day, last=None):
-    """Alla körningar i ett varv, och vartannat varv baklänges. Ett varv som bryts görs om från början."""
+    """Alla körningar i ett varv, och vartannat varv baklänges. Ett varv som bryts görs klart om det började för mindre än RESUME_MIN minuter sedan, annars om."""
     runs, watch, fell = table(name), Watch(), 0
     made = {"56": program("56")}
     if (NIGHT / "program-55.json").exists():
@@ -522,7 +537,13 @@ def timing(name, laps, where, office, day, last=None):
                 say(f"HINNER INTE varv {lap} ({seconds / 60:.0f} min)")
                 return 1 if fell else 0
             whole = True
+            ready = [out for out in outs.values() if finished(out) and frame_ms(out) <= 100]  # inte den som gick med släckt skärm
+            if not ready or time.time() - min((out / "KLAR").stat().st_mtime for out in ready) > RESUME_MIN * 60:
+                ready = []
             for run in runs[::1 if lap % 2 else -1]:
+                if outs[run["namn"]] in ready:
+                    say(f"KLAR SEDAN FÖRUT varv {lap} {run['namn']}")
+                    continue
                 watch.calm()
                 env = f"CATHEDRAL_PERF=1 CATHEDRAL_EXTRA_NPCS=1000 CATHEDRAL_DRIVE_RES=1920x1080 {run['spak']}"
                 began = time.monotonic()
