@@ -13,6 +13,9 @@ const PARTS: [PollPart; 6] = [
     PollPart::Publishing,
 ];
 
+/// How many of the longest polls are named.
+const WORST: usize = 12;
+
 /// The ms of each part of every poll.
 #[derive(Default)]
 pub struct Costs {
@@ -59,6 +62,14 @@ impl Costs {
         for (at, part) in PARTS.iter().enumerate() {
             let name = format!("{part:?}").to_lowercase();
             line(name, self.polls.iter().map(|poll| poll[at]).collect());
+        }
+        let mut worst: Vec<_> = self.polls.iter().enumerate().collect();
+        worst.sort_by(|(_, a), (_, b)| b.iter().sum::<f64>().total_cmp(&a.iter().sum()));
+        for (at, poll) in worst.iter().take(WORST) {
+            let whole: f64 = poll.iter().sum();
+            let parts = PARTS.iter().zip(*poll).filter(|(_, ms)| **ms >= 0.1);
+            let parts: Vec<_> = parts.map(|(part, ms)| format!("{part:?} {ms:.2}")).collect();
+            println!("[cost] poll {at} took {whole:.2}: {}", parts.join(", "));
         }
     }
 }
