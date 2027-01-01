@@ -16,10 +16,30 @@ pub enum Player {
     Gittern,
     /// The first voice, with a timbrel.
     Singer,
-    /// The guests, where they join in.
-    Room,
+    /// One of the [`GUESTS`], where they join in. All of them have the same strokes.
+    Guest(u8),
     /// The hurdy-gurdy, and the voice of whoever turns it.
     HurdyGurdy,
+}
+
+/// So many of the guests have a voice and hands of their own. The first [`DEEP`] of them are men,
+/// and the others women or children.
+pub const GUESTS: u8 = 7;
+pub const DEEP: u8 = 4;
+
+impl Player {
+    /// What sets their loose notes apart from those of the others. The voices have sung to them, so
+    /// it is not to change.
+    fn number(self) -> i32 {
+        match self {
+            Self::Fiddle => 0,
+            Self::PipeAndTabor => 1,
+            Self::Gittern => 2,
+            Self::Singer => 3,
+            Self::Guest(_) => 4,
+            Self::HurdyGurdy => 5,
+        }
+    }
 }
 
 /// Who is there to play.
@@ -39,7 +59,13 @@ impl Company {
                 Player::PipeAndTabor,
                 Player::Gittern,
                 Player::Singer,
-                Player::Room,
+                Player::Guest(0),
+                Player::Guest(1),
+                Player::Guest(2),
+                Player::Guest(3),
+                Player::Guest(4),
+                Player::Guest(5),
+                Player::Guest(6),
             ],
             Self::Alone => &[Player::HurdyGurdy],
         }
@@ -213,7 +239,7 @@ impl Desk {
         };
         // Nobody is a clock. The same note always falls in the same place,
         // and a tied one goes with the note before it.
-        let who = player as i32 * 131 + self.tune;
+        let who = player.number() * 131 + self.tune;
         let index = part.len() as i32;
         let loose = match event.stroke {
             Stroke::Drum | Stroke::Jerk => 0.004,
@@ -614,15 +640,9 @@ impl Performance {
                 }
                 if pass.room {
                     let later = if pass.round { 4 * bar } else { 0 };
-                    sing(
-                        &mut desk,
-                        Player::Room,
-                        &steps,
-                        words,
-                        &grid,
-                        (later, -12),
-                        loud,
-                    );
+                    for guest in (0..GUESTS).map(Player::Guest) {
+                        sing(&mut desk, guest, &steps, words, &grid, (later, -12), loud);
+                    }
                 }
             } else if pass.room {
                 for b in 0..bars {
@@ -635,7 +655,9 @@ impl Performance {
                     };
                     for &eighth in claps {
                         let at = grid.at(b * bar + eighth * STEPS);
-                        desk.add(Player::Room, plain(at, 0.1, Stroke::Clap, 0, loud));
+                        for guest in (0..GUESTS).map(Player::Guest) {
+                            desk.add(guest, plain(at, 0.1, Stroke::Clap, 0, loud));
+                        }
                     }
                 }
             }

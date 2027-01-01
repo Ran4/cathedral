@@ -220,7 +220,7 @@ pub(super) mod tests {
             (gittern(), 9),
             (tabor(), 5),
             (timbrel(), 4),
-            (claps(), 8),
+            (claps(), 9),
             (applause(), 2),
         ];
         for (k, (takes, count)) in packs.into_iter().enumerate() {

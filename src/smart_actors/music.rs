@@ -11,7 +11,7 @@ use super::{
     model::{ActorId, actor_id_from_sim},
 };
 use bevy::prelude::*;
-use cathedral_music::{Event, Performance, Player, Stroke};
+use cathedral_music::{DEEP, Event, GUESTS, Performance, Player, Stroke};
 use cathedral_sim::music::{Company, Tune};
 use std::{collections::HashSet, sync::Arc};
 
@@ -69,8 +69,35 @@ pub(crate) struct NowPlaying {
     pub(crate) pieces: [Option<Piece>; 2],
     /// What they will play next, as far as anybody knows.
     pub(crate) coming: [Option<Tune>; 2],
-    /// Who can play now and does not only stand there.
+    /// Who can play or sing along now and does not only stand there.
     pub(crate) ready: HashSet<ActorId>,
+    /// Who in the room of the Ox has which voice of the guests in this tune.
+    pub(crate) guests: Guests,
+}
+
+pub(crate) type Guests = [Option<ActorId>; GUESTS as usize];
+
+/// Gives the voices of the guests to those who are `here`, each with whether it is a man. Whoever
+/// `had` one keeps it, and the others go to people from all over the room.
+fn give_voices(had: &Guests, here: &[(ActorId, bool)]) -> Guests {
+    let mut voices = had.clone();
+    for (men, range) in [(true, 0..usize::from(DEEP)), (false, usize::from(DEEP)..had.len())] {
+        let voices = &mut voices[range];
+        let mut others: Vec<&ActorId> = here.iter().filter(|(_, man)| *man == men).map(|(id, _)| id).collect();
+        for voice in voices.iter_mut() {
+            let place = others.iter().position(|id| voice.as_ref() == Some(*id));
+            match place {
+                Some(place) => drop(others.remove(place)),
+                None => *voice = None,
+            }
+        }
+        let free: Vec<_> = voices.iter_mut().filter(|voice| voice.is_none()).collect();
+        let all = free.len().min(others.len());
+        for (k, voice) in free.into_iter().take(all).enumerate() {
+            *voice = Some(others[k * others.len() / all].clone());
+        }
+    }
+    voices
 }
 
 impl NowPlaying {
@@ -106,6 +133,7 @@ pub(crate) fn follow_music(
         return;
     };
     let now = &mut *now;
+    let mut begins = false;
     for (k, company) in Company::ALL.into_iter().enumerate() {
         let stage = music.stage(company);
         now.coming[k] = stage.coming().filter(|_| !stage.there().is_empty());
@@ -122,12 +150,22 @@ pub(crate) fn follow_music(
             _ => {
                 let score = Arc::new(Score::new(playing.tune, company));
                 *piece = Some(Piece { tune: playing.tune, began, cut, score });
+                begins |= company == Company::Ox;
             }
         }
     }
     let ready = engine.players_ready(elapsed);
     now.ready.clear();
     now.ready.extend(ready.iter().map(actor_id_from_sim));
+    if now.piece(Company::Ox).is_some() {
+        let here = engine.ox_singers(elapsed).into_iter();
+        let here: Vec<_> = here.map(|(id, man)| (actor_id_from_sim(&id), man)).collect();
+        // Nobody takes over in the middle of a tune from somebody who has left.
+        if begins {
+            now.guests = give_voices(&now.guests, &here);
+        }
+        now.ready.extend(here.into_iter().map(|(id, _)| id));
+    }
 }
 
 /// The strokes of one kind in a part, by time.

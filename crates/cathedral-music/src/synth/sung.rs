@@ -15,10 +15,10 @@ use symphonia::core::{
 const MAGIC: &[u8] = b"SUNG0001";
 
 macro_rules! sung {
-    ($($tune:ident $who:ident $file:literal)*) => {
+    ($($tune:ident $who:ident $(($nth:literal))? $file:literal)*) => {
         fn file(who: Instrument, tune: Tune) -> Option<&'static [u8]> {
             match (tune, who) {
-                $((Tune::$tune, Instrument::$who) =>
+                $((Tune::$tune, Instrument::$who $(($nth))?) =>
                     Some(include_bytes!(concat!("../../assets/sung/", $file, ".sung"))),)*
                 _ => None,
             }
@@ -30,13 +30,25 @@ sung! {
     WaterKnowsOne Petronel "the_water_knows_one.petronel"
     WaterKnowsOne Gude "the_water_knows_one.gude"
     WaterKnowsOne Colm "the_water_knows_one.colm"
-    WaterKnowsOne Guests "the_water_knows_one.guests"
+    WaterKnowsOne Guest(0) "the_water_knows_one.guest_0"
+    WaterKnowsOne Guest(1) "the_water_knows_one.guest_1"
+    WaterKnowsOne Guest(2) "the_water_knows_one.guest_2"
+    WaterKnowsOne Guest(3) "the_water_knows_one.guest_3"
+    WaterKnowsOne Guest(4) "the_water_knows_one.guest_4"
+    WaterKnowsOne Guest(5) "the_water_knows_one.guest_5"
+    WaterKnowsOne Guest(6) "the_water_knows_one.guest_6"
     RainOnTheReeds Petronel "rain_on_the_reeds.petronel"
     RainOnTheReeds Colm "rain_on_the_reeds.colm"
     ThreeWentInWalking Petronel "three_went_in_walking.petronel"
     ThreeWentInWalking Gude "three_went_in_walking.gude"
     ThreeWentInWalking Colm "three_went_in_walking.colm"
-    ThreeWentInWalking Guests "three_went_in_walking.guests"
+    ThreeWentInWalking Guest(0) "three_went_in_walking.guest_0"
+    ThreeWentInWalking Guest(1) "three_went_in_walking.guest_1"
+    ThreeWentInWalking Guest(2) "three_went_in_walking.guest_2"
+    ThreeWentInWalking Guest(3) "three_went_in_walking.guest_3"
+    ThreeWentInWalking Guest(4) "three_went_in_walking.guest_4"
+    ThreeWentInWalking Guest(5) "three_went_in_walking.guest_5"
+    ThreeWentInWalking Guest(6) "three_went_in_walking.guest_6"
 }
 
 /// The notes that a file was sung to, in seconds and semitones, and its mp3.
@@ -143,7 +155,7 @@ mod tests {
             }
             songs_sung += 1;
         }
-        assert_eq!(songs_sung, 10);
+        assert_eq!(songs_sung, 22);
     }
 
     /// The sound of every one begins with its first note and ends with its last.

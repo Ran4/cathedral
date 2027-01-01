@@ -5,7 +5,10 @@ use super::*;
 use cathedral_sim::{
     HUNGER_MAX, THIRST_MAX,
     music::{Company, Playing, Tune, heard_at},
-    round::players::{DANCER, FIDDLER, GITTERN, PLACES, SINGER, WHEEL},
+    round::{
+        ox_room::{SEATS, SITTING},
+        players::{DANCER, FIDDLER, GITTERN, PLACES, SINGER, WHEEL},
+    },
 };
 
 fn setup(nav: &Arc<NavData>, office: Office) -> EngineConfig {
@@ -134,6 +137,30 @@ fn the_players_of_the_ox_play_what_they_are_asked_for() {
         for other in [GITTERN, SINGER] {
             assert!(hers.contains(&name(other)), "{other}");
         }
+    }
+}
+
+/// Whoever is in their place in the room has a voice in the song, a man's or another, but not while
+/// they talk with the player. The four have voices of their own.
+#[test]
+fn whoever_is_in_the_room_sings_along() {
+    for nav in cities() {
+        let mut city = city_at(&nav, Office::Lamplight);
+        // Corin Quern and Renna Stott are on their way to the room.
+        for who in ["p00ap", "p00ao"] {
+            let (_, seat) = SITTING.iter().find(|(id, _)| *id == who).unwrap();
+            let world = city.engine.world_mut();
+            world.characters.get_mut(who).unwrap().state.position_m = SEATS[*seat].at;
+        }
+        until_they_play(&mut city, Company::Ox);
+        let (round, world) = (city.engine.round(), city.engine.world());
+        let corin = ActorId::from_raw("p00ap");
+        let all = round.ox_singers(world, None);
+        assert!(all.contains(&(corin.clone(), true)), "{all:?}");
+        assert!(all.contains(&(ActorId::from_raw("p00ao"), false)), "{all:?}");
+        assert!(all.iter().all(|(id, _)| Company::of(id).is_none()), "{all:?}");
+        let others = round.ox_singers(world, Some(&corin));
+        assert!(others.len() == all.len() - 1 && !others.contains(&(corin, true)));
     }
 }
 

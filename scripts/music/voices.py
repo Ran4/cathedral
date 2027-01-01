@@ -91,22 +91,22 @@ TRACKS = {
         ("colm_water", 4), ("colm_water", 3), ("colm_water", 1)]]),
     (RAIN, "colm"): ("alone", "HurdyGurdy", [[("colm_rain", 0), ("colm_rain", 1), ("colm_rain", 1)]]),
     (THREE, "colm"): ("alone", "HurdyGurdy", [[("colm_three", 0), ("colm_three", 0)]]),
-    # Nobody at the tables keeps quite with the others: a list for each of them.
-    (WATER, "guests"): ("band", "Room", [
-        [("guest_1", 0)] * 3, [("guest_2", 0)] * 3, [("guest_1", 0)] * 3, [("guest_2", 0)] * 3,
+    # A list for each of those at the tables, who get a file of their own. Nobody keeps quite with the others. The
+    # first four are men, and the last three women or children.
+    (WATER, "guests"): ("band", "Guest(0)", [
+        [("guest_1", 0)] * 3, [("guest_2", 0)] * 3, [("guest_1", 0)] * 3,
         [("colm_water", 4), ("colm_water", 1), ("colm_water", 4)],
-        [("gude", 1), ("gude", 0), ("gude", 1)],
+        [("gude", 1), ("gude", 0), ("gude", 1)], [("gude", 0), ("gude", 1), ("gude", 1)],
         [("petronel_water_2", 3), ("petronel_water_1", 1), ("petronel_water_2", 1)]]),
-    (THREE, "guests"): ("band", "Room", [
-        [("guest_1", 1)], [("guest_2", 1)], [("guest_1", 1)], [("guest_2", 1)],
-        [("colm_three", 0)], [("gude", 2)], [("petronel_three", 1)]]),
+    (THREE, "guests"): ("band", "Guest(0)", [
+        [("guest_1", 1)], [("guest_2", 1)], [("guest_1", 1)], [("colm_three", 0)],
+        [("gude", 2)], [("gude", 2)], [("petronel_three", 1)]]),
 }
 # How each of the guests differs from the take: the length of the throat, semitones off, seconds
-# late, an octave up, how loud.
+# late, an octave up.
 GUESTS = [
-    (1.00, 0.04, 0.012, 0, 1.0), (1.00, -0.07, 0.030, 0, 1.0), (0.93, -0.10, 0.045, 0, 0.8),
-    (1.07, 0.09, -0.010, 0, 0.8), (1.05, -0.03, 0.022, 0, 0.8), (1.03, 0.05, 0.018, 12, 0.55),
-    (0.96, -0.06, 0.034, 12, 0.45),
+    (1.00, 0.04, 0.012, 0), (1.00, -0.07, 0.030, 0), (0.93, -0.10, 0.045, 0), (1.05, -0.03, 0.022, 0),
+    (1.03, 0.05, 0.018, 12), (0.95, -0.08, -0.008, 12), (0.96, -0.06, 0.034, 12),
 ]
 # How many syllables there are in the words that the dictionary lacks.
 SYLLABLES = {"maren": 2, "we're": 1, "serle": 1, "seaward": 2, "boatmen": 2, "smocks": 1}
@@ -418,9 +418,9 @@ def main():
         if only and who not in only:
             continue
         seconds, notes = score(scores, tune, company, player)
-        track = np.zeros(int((seconds + 1) * SR))
         for person, parts in enumerate(singers):
-            throat, off, late, up, loud = GUESTS[person] if who == "guests" else (1.0, 0.0, 0.0, 0, 1.0)
+            track = np.zeros(int((seconds + 1) * SR))
+            throat, off, late, up = GUESTS[person] if who == "guests" else (1.0, 0.0, 0.0, 0)
             at = 0
             for turn, (name, nth) in enumerate(parts):
                 count = len(Take.of(name).part(name, nth)[0])
@@ -430,10 +430,11 @@ def main():
                 print(f"  {name} {nth}: moved {moved:+.1f} semitones")
                 start = int(begin * SR)
                 sound = sound[max(0, -start): len(track) - start]
-                track[max(0, start): max(0, start) + len(sound)] += loud * sound
+                track[max(0, start): max(0, start) + len(sound)] += sound
             assert at == len(notes), (tune, who, at, len(notes))
-        print(f"{tune} {who}:", "" if who == "guests" else measure(track, notes))
-        write(SUNG / f"{tune}.{who}.sung", track, notes)
+            name = f"guest_{person}" if who == "guests" else who
+            print(f"{tune} {name}:", measure(track, [(a, n, m + up, v) for a, n, m, v in notes]))
+            write(SUNG / f"{tune}.{name}.sung", track, notes)
 
 
 main()
