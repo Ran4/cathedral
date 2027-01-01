@@ -660,7 +660,7 @@ def ceiling(r):
     k.tint(k.clay, SOOT, 0.0)
     k.clay.face([HOUSE.at(*q) for q in ((u0 - 0.05, r.high + 0.02, v0 - 0.05), (u1 + 0.05, r.high + 0.02, v0 - 0.05), (u1 + 0.05, r.high + 0.02, v1 + 0.05), (u0 - 0.05, r.high + 0.02, v1 + 0.05))], -UP, [(0, 0)] * 4)
     k.plaster.brush = np.ones(3)
-    for bay, (from_, back, boards) in enumerate(((0.10, False, 8), (0.02, True, 10), (0.13, False, 9), (0.06, True, 3))):
+    for bay, (from_, back, boards) in enumerate(((0.10, False, 6), (0.02, True, 10), (0.13, False, 9), (0.06, True, 4))):
         a, b = joists[bay] + 0.06, joists[bay + 1] - 0.06
         for j in range(boards):
             s, t = u1 - wide * j - 0.003, u1 - wide * (j + 1) + 0.003
@@ -668,6 +668,8 @@ def ceiling(r):
             tone = k.r.uniform(0.86, 1.08)
             spot = lambda u, v: ((1025 + (u1 - u) / 2.99 * 1022) / 2048, (769 + 254 * ((v - a + from_) / 0.75 if not back else 1 - (v - a + from_) / 0.75)) / 1024)
             for c, d in ((a, (a + b) / 2), ((a + b) / 2, b)):
+                if (j >= boards - 1 and (c == a) == (bay % 2 == 0)) or (j == boards - 2 and bay == 1 and c == a):
+                    continue
                 q = [(s, c), (t, c), (t, d), (s, d)]
                 k.plaster.drawn([HOUSE.at(u, y, v) for u, v in q], -UP, [spot(u - 0.32, v) for u, v in q], tones=[tone] * 4)
         # And on the strip of wall over the rail it begins, so that it comes up from behind it.
@@ -839,7 +841,8 @@ def big_bed(r):
 
     # Two blankets. The upper one is striped and mended, and its end is thrown back towards the foot.
     def striped(t):
-        out = [(1.985 + (back(t) + 0.03 - 1.985) * i / 16, 0.0, 0.93 * i / 16) for i in range(17)]
+        foot = 1.985 - 0.075 * float(smooth((0.13 - t) / 0.06))
+        out = [(foot + (back(t) + 0.03 - foot) * i / 16, 0.0, 0.93 * i / 16) for i in range(17)]
         for a in np.linspace(0, pi, 6)[1:]:
             out.append((back(t) + 0.03 - 0.030 * sin(a), 0.030 * (1 - cos(a)), 0.93 + 0.03 * a))
         flap = 0.40 - 0.10 * t + 0.03 * sin(5 * t)
@@ -1345,9 +1348,9 @@ def table(r):
     tones = (MADDER, MADDER * 1.9, ORANGE, ORANGE * vec(1.0, 1.35, 1.6), WELD, WELD * vec(1.1, 1.25, 1.8), MOSS * 1.5, MOSS, WOAD * 1.6, WOAD, WALNUT, FLEECE)
     order = (2, 0, 3, 1, 5, 4, 7, 6, 10, 8, 11, 9)
     for j, e in enumerate(order):
-        if j in (2, 7):
+        if j in (2, 5, 7):
             continue  # Those he gave away.
-        x = -0.225 + 0.45 * j / (len(tones) - 1) + g.uniform(-0.010, 0.010)
+        x = -0.225 + 0.45 * j / (len(tones) - 1) + g.uniform(-0.016, 0.016)
         lean, much = g.uniform(-0.75, 0.75) + (0.35 if j == 4 else -0.9 if j == 9 else 0.0), g.uniform(0.75, 1.35)
         # Some threads drawn through the hole, with a knot on the upper side, and limp below it.
         c = tones[e] * g.uniform(0.88, 1.12)
@@ -1402,7 +1405,7 @@ def table(r):
     # Supper: a bowl with its spoon, the heel of a loaf, a rind of cheese and a mug that lies on its side.
     q = on(0.985, 0.36, 20)
     glaze = vec(0.33, 0.115, 0.030)
-    turned(k, k.earthen, q, [(0.040, 0.0), (0.044, 0.008), (0.078, 0.034), (0.096, 0.062), (0.100, 0.066), (0.093, 0.066), (0.074, 0.038), (0.030, 0.018), (0.0, 0.015)], glaze, 21)
+    turned(k, k.earthen, q, [(0.040, 0.0), (0.044, 0.008), (0.078, 0.034), (0.096, 0.062), (0.100, 0.066), (0.093, 0.066), (0.074, 0.038), (0.030, 0.018), (0.0, 0.015)], glaze, 27)
     lump(k, k.hay, q.on(0, 0.016, 0), [(0.050, 0.004), (0.034, 0.008), (0.0, 0.007)], vec(0.20, 0.12, 0.045), 11, 0.5, 68)
     spoon(k, q.on(0.012, 0.034, 0.0, turn=-35, roll=-20), 0.19)
     loaf(k, on(1.14, 0.22, 35))
@@ -1657,7 +1660,16 @@ def by_the_shoulders(seed, long, hem, across=0.47, apart=0.32, lower=0.0, back=0
         p[:, 2] = np.maximum(p[:, 2], low)
         return p, touch
 
-    return settled(flat, start, pins, bounds, bend=bend, thick=thick, steps=420)
+    p = settled(flat, start, pins, bounds, bend=bend, thick=thick, steps=420).copy()
+    for i in range(8):
+        for j in range(cols):
+            e = abs(p[i, j, 0]) / (apart / 2)
+            if abs(s[j]) < 0.25 and e < 1:  # In front it hangs in a bow, and one sees in to its back.
+                p[i, j, 1] -= 0.062 * (1 - e * e) ** 1.3 * (1 - i / 8)
+                p[i, j, 2] += 0.014 * (1 - e * e) * (1 - i / 8)
+            if e > 1:
+                p[i, j, 1] -= 0.045 * float(smooth((e - 1) / 0.5)) * (1 - i / 8)
+    return p
 
 
 def arms(k, m, f, body, colour, them, tone, both=0.0, off=0.0):
@@ -1728,8 +1740,6 @@ def garment(k, f, colour, seed, hem, rail):
     collar = [f.at(*(q + vec(0, 0.006, 0.004))) for q in p[0][round(c * 0.315): round(c * 0.69)]]
     tube(k.wool, collar, 0.0135, vec(0.30, 0.100, 0.040), 6)
     opening(k, f, p, 12, SOOT * 0.6)
-    for i in (2, 4, 6, 8, 10):  # Knots of cord down its front.
-        lump(k, k.wool, f.on(*(p[i, c // 2] + vec(0.014, 0.0, 0.004)), pitch=90), [(0.006, 0.0), (0.0085, 0.004), (0.0, 0.010)], vec(0.30, 0.100, 0.040), 6, 0.1, 40 + i)
 
     lining = vec(0.30, 0.100, 0.040) / np.asarray(colour, float) / 1.06
 
@@ -1783,9 +1793,8 @@ def satchel(k, f):
     # Back and front, each of them a skin that stands out in its middle.
     for side in (1, -1):
         rows, flat = [], []
-        for i in range(6):
-            t = i / 5
-            y = top + (low - top) * t
+        for y in (top, top - 0.05, top - 0.10, low + 0.055, low + 0.016, low):
+            t = (y - top) / (low - top)
             w = float(np.interp(-y, [-b for _, b in line_[:6]], [-a for a, _ in line_[:6]]))
             row = []
             for s in np.linspace(-1, 1, 9):
@@ -2028,7 +2037,7 @@ def small_things(r, faces):
     at = pegs(r, east, (a.at(13.62), a.at(15.12)), 1.66, 5, -0.012)
     garment(k, a.f.on(a.at(14.82), 1.668 - 0.009, 0.0 + 0.055), vec(0.115, 0.100, 0.062), 7, vec(0.19, 0.145, 0.095), (-0.085, 0.040, 0.040))
     satchel(k, at[1])
-    hat(k, at[0].on(0, -0.055, 0.035, pitch=78, turn=0), vec(0.20, 0.135, 0.080))
+    hat(k, at[0].on(0, -0.060, 0.030, pitch=97, turn=0), vec(0.20, 0.135, 0.080))
     # A candle by the head of the bed, on a bracket, and the soot of all those before it.
     x = w.at(4.36)
     k.beam(w.f.at(x, 1.345, 0.0), w.f.at(x, 1.345, 0.165), 0.13, 0.024, WORN * 0.8, chip=0.005)
@@ -2055,7 +2064,7 @@ def on_the_walls(r, faces):
     k = r.k
     north, east, west, south = (faces[s] for s in ("front", "east", "west", "end"))
     a, b, c, d = (r.w[s].at for s in ("front", "east", "west", "end"))
-    for side, x_, y_, w_, h_, n_ in ((west, c(12.47), 0.17, 0.23, 0.042, 1), (north, a(3.70), 0.27, 0.050, 0.100, 3)):
+    for side, x_, y_, w_, h_, n_ in ((west, c(12.47), 0.17, 0.23, 0.042, 1),):
         chip(k, side, x_, y_, w_, h_, 520 + n_)
     patch(k, west, c(14.32), 0.60, 0.15, 0.20, vec(0.86, 0.60, 0.50), 507)
     scar(k, west, broken(c(13.02), 0.37))
@@ -2068,7 +2077,7 @@ def on_the_walls(r, faces):
     for e, y in ((-0.155, 1.898), (0.155, 1.878)):
         k.pole(w.at(a(2.56) + e, y - 0.012, 0.0), w.at(a(2.56) + e, y + 0.006, 0.095), 0.009, WORN * 0.8, n=7, thin=0.85)
     # Nails that held something once, and one that still holds a rush cross.
-    for side, x, y in ((north, a(3.18), 1.72), (north, a(2.74), 1.93), (south, d(1.86), 1.62), (south, d(3.55), 1.70), (west, c(13.72), 1.58), (east, b(15.55), 1.86)):
+    for side, x, y in ((south, d(1.86), 1.62),):
         k.pole(side.at(x, y, -0.002), side.at(x + 0.003, y + 0.010, 0.030), 0.0035, IRON * 1.6, k.iron, 5, 1.0)
     q = south.w.f.on(d(1.86), 1.55, 0.024)
     for turn in (0.0, 1.0):

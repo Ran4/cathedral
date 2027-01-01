@@ -126,7 +126,7 @@ def paint(c, m, colour, seed, thick=0.9, turn=0.0):
     """Lay a colour over what is there. The brush had more in it here than there, and its hairs show."""
     shape = m.shape
     load = 0.70 + 0.30 * field(shape, seed, 30, turn + 20, 2.5) + 0.12 * (field(shape, seed + 3, 2.4) - 0.5)
-    hairs = 0.94 + 0.12 * field(shape, seed + 1, 2.4, turn + 24, 5)
+    hairs = 0.89 + 0.22 * field(shape, seed + 1, 1.9, turn + 24, 7)
     tone = 0.84 + 0.32 * field(shape, seed + 2, 16)
     return mix(c, np.asarray(colour) * (tone * hairs)[..., None], m * np.clip(thick * load * 1.20, 0, 1))
 
@@ -226,7 +226,7 @@ def foliage(canvas, c, leaves, seed):
     greens = (np.array(LEAF), np.array(LEAF) * (1.9, 1.45, 1.1), np.array(LEAF) * (0.85, 0.85, 1.5), np.array(LEAF) * (2.6, 1.6, 0.9))
     of, kind = g.choice(4, len(leaves), p=(0.40, 0.26, 0.22, 0.12)), g.random(len(leaves))
     for k, green in enumerate(greens):
-        for thick, lo, hi in ((0.95, 0.0, 0.62), (0.66, 0.62, 0.86), (0.42, 0.86, 1.0)):
+        for thick, lo, hi in ((0.98, 0.0, 0.70), (0.86, 0.70, 0.90), (0.70, 0.90, 1.0)):
             own = [l for l, o, t in zip(leaves, of, g.permutation(len(leaves)) / max(1, len(leaves))) if o == k and lo <= t < hi]
             if own:
                 c = paint(c, canvas.mask(lambda pen: [pen.area(a) for a, _ in own]), green * g.uniform(0.9, 1.1), seed + 10 * k + int(thick * 10), thick)
@@ -752,15 +752,16 @@ def sheet():
     a, b = x0 + x * wide, t0 + (1 - y) * high
     # The squares in which it was folded.
     for at, axis in ((0.50, a), (0.98, a), (0.16, b), (0.62, b), (1.08, b)):
-        h += 0.0016 * np.exp(-(((axis - at) / 0.006) ** 2)) * (0.3 + 0.7 * field(shape, int(at * 100), 90))
+        h += 0.0036 * np.exp(-(((axis - at) / 0.0055) ** 2)) * (0.5 + 0.5 * field(shape, int(at * 100), 90))
     h += 0.004 * layers(shape, 2200, (70, 26))
     h = h * scale  # In pixels, so that a slope is a slope.
     dx, dy = np.gradient(h, axis=1), np.gradient(h, axis=0)
     # The day comes from the foot of the bed and a little from the side by the window, which is up in the picture.
     c = 1 - 0.62 * dx + 0.34 * dy - 0.05 * np.clip(blur(h, 9) - h, 0, 4)
-    c = np.clip(c, 0.52, 1.24) * (0.97 + 0.06 * field(shape, 2204, 1.2)) * (0.98 + 0.04 * field(shape, 2205, 1.3, 0, 12))
+    c = np.clip(c, 0.52, 1.24) * (0.97 + 0.06 * field(shape, 2204, 1.2)) * (0.90 + 0.20 * field(shape, 2205, 1.15, 0, 18)) * (0.90 + 0.20 * field(shape, 2203, 1.15, 90, 18))
+    c *= 0.95 + 0.10 * ((np.digitize(a, (0.50, 0.98)) + np.digitize(b, (0.16, 0.62, 1.08))) % 2) * field(shape, 2202, 120)  # Each square has lain on its own side.
     used = np.exp(-(((a - 0.95) / 0.42) ** 2 + ((b - 0.48) / 0.20) ** 2)) + 0.7 * np.exp(-(((a - 0.40) / 0.14) ** 2 + ((b - 0.46) / 0.16) ** 2))
-    c = c[..., None] * mix((1, 1, 1), (0.86, 0.79, 0.66), np.clip(used, 0, 1) * (0.5 + 0.5 * layers(shape, 2206, (50, 16))))
+    c = c[..., None] * mix((1.0, 0.975, 0.92), (0.80, 0.71, 0.56), np.clip(used, 0, 1) * (0.5 + 0.5 * layers(shape, 2206, (50, 16))))
     # A darn, in thread that is whiter than the rest, and where wine or dye ran once.
     darn = (np.abs(a - 1.18) < 0.022) & (np.abs(b - 0.90) < 0.026)
     c = np.where(darn[..., None], c * (0.90 + 0.24 * (np.sin(a * 2600) > 0) * (np.sin(b * 2200) > 0))[..., None], c)
@@ -817,8 +818,8 @@ def worn_paint():
     """A coat of paint on boards, gone along the grain and at the edges, with the brush still in it."""
     grain = 0.6 * field(P, 2130, 1.6, 90, 26) + 0.4 * field(P, 2131, 5, 90, 12)
     c = np.repeat((0.90 + 0.20 * field(P, 2132, 2.0, 86, 16) + 0.12 * field(P, 2133, 50))[..., None], 3, 2)
-    off = np.clip((0.7 * grain + 0.5 * layers(P, 2135, (40, 10, 4)) - 0.69) * 9, 0, 1)
-    return mix(c * (1 - 0.5 * np.clip(grain * 5 - 4.0, 0, 1))[..., None], np.array((0.52, 0.48, 0.44)) * (0.7 + 0.6 * grain)[..., None], off * 0.9)
+    off = np.clip((0.7 * grain + 0.5 * layers(P, 2135, (40, 10, 4)) - 0.70) * 7, 0, 1)
+    return mix(c * (1 - 0.28 * np.clip(grain * 5 - 4.0, 0, 1))[..., None], np.array((0.60, 0.56, 0.52)) * (0.7 + 0.6 * grain)[..., None], off * 0.66)
 
 
 def quarters():
@@ -841,7 +842,7 @@ def quarters():
 
 def board(shape, scale, base, seed):
     """Boards along the picture with a coat of colour, for something to be painted on."""
-    grain = 0.6 * field(shape, seed, 1.8, 0, 34) + 0.4 * field(shape, seed + 1, 5, 0, 16)
+    grain = 0.6 * field(shape, seed, 1.6, 0, 20) + 0.4 * field(shape, seed + 1, 5, 0, 10)
     wood = mix((0.15, 0.085, 0.042), (0.33, 0.205, 0.110), grain) * (0.7 + 0.6 * field(shape, seed + 2, 30, 0, 4))[..., None]
     coat = np.asarray(base) * (0.82 + 0.36 * field(shape, seed + 3, 2.4, 2, 20) * (0.8 + 0.4 * field(shape, seed + 4, 50)))[..., None]
     return wood, coat, grain
@@ -871,7 +872,7 @@ def headboard():
     c = fruit(canvas, c, [(0.70, 0.335, 0.024), (0.80, 0.355, 0.025), (0.74, 0.42, 0.025), (0.805, 0.445, 0.022), (0.675, 0.43, 0.022), (0.75, 0.50, 0.023)], 2295)
     f = flakes(shape, 2310, 0.44 + 0.25 * np.exp(-((np.mgrid[0:256, 0:640][0] - 10) / 26.0) ** 2), (34, 10, 3.5)) + 0.8 * (grain - 0.5)
     c = wear_off(c, wood, f)
-    return c * (1 - 0.45 * np.clip(field(shape, 2320, 1.3, 0, 60) * 5 - 4.0, 0, 1))[..., None] * mix((1, 1, 1), (0.66, 0.56, 0.45), layers(shape, 2330, (70, 20)))
+    return c * (1 - 0.45 * np.clip(field(shape, 2320, 1.2, 0, 30) * 4 - 3.4, 0, 1))[..., None] * mix((1, 1, 1), (0.66, 0.56, 0.45), layers(shape, 2330, (70, 20)))
 
 
 def chest_front():
@@ -896,7 +897,7 @@ def chest_front():
     y = np.mgrid[0:256, 0:384][0]
     f = flakes(shape, 2470, 0.46 + 0.28 * np.exp(-((256 - y) / 26.0) ** 2) + 0.2 * np.exp(-(y / 14.0) ** 2), (34, 10, 3.5)) + 0.8 * (grain - 0.5)
     c = wear_off(c, wood, f)
-    return c * (1 - 0.45 * np.clip(field(shape, 2480, 1.3, 0, 60) * 5 - 4.0, 0, 1))[..., None] * mix((1, 1, 1), (0.66, 0.56, 0.45), layers(shape, 2490, (70, 20)))
+    return c * (1 - 0.45 * np.clip(field(shape, 2480, 1.2, 0, 30) * 4 - 3.4, 0, 1))[..., None] * mix((1, 1, 1), (0.66, 0.56, 0.45), layers(shape, 2490, (70, 20)))
 
 
 def wood():
