@@ -1,6 +1,7 @@
 //! The room above the Ox (`features/eget_rum.md`): what one press does at the
 //! keeper's side, the first week in the hand and on the slate, the key and its
-//! door, the rent falling due, paying ahead, and giving the room up. Every
+//! door, the rent falling due, paying ahead, and giving the room up, what one
+//! sets down there, and what the neighbours come to know of the lodger. Every
 //! rule is played in both cities, which have the room in the same place.
 
 mod prompt_support;
@@ -12,6 +13,7 @@ use cathedral_sim::{
     ActorId, Character, CharacterSheet, Control, EconomicClass, ItemId, NavData, Office, Presence,
     Vec3, WALK_Y, World, WorldClock, apply_action,
     keepsakes::{self, Room},
+    neighbours::{self, NEIGHBOURS, Terms},
     rooms::{DOOR_REACH_M, DoorOp, DoorState, ROOMS_JSON, operate_door},
     tenancy::{self, Chance, DOOR, HOST, LodgingAct, RENT},
     things,
@@ -702,4 +704,287 @@ fn who_gives_the_room_up_gets_their_things_back() {
         told.ends_with("your things are carried down to you"),
         "{told}"
     );
+}
+
+// ------------------------------------------------------------ the neighbours
+
+/// Everybody's beds, and the lodger with a key in the taproom at 22:00 on day 3.
+fn full_house() -> (Ox, [ActorId; 4]) {
+    let mut ox = Ox::with(40);
+    ox.take();
+    ox.world.sound_catalog = prompt_support::catalog();
+    ox.world.sounds_enabled = true;
+    let names = ["Gude Mere", "Lise Mere", "Rohese Dunn", "Jonet Pell"];
+    let beds = [
+        "ox_gude_bed",
+        "ox_lise_bed",
+        "ox_rohese_bed",
+        "ox_jonet_bed",
+    ];
+    let all = [0, 1, 2, 3].map(|k| {
+        let at = node(beds[k]);
+        add(&mut ox.world, NEIGHBOURS[k].id, names[k], at, Control::Llm)
+    });
+    ox.world.drain_events();
+    (ox, all)
+}
+
+impl Ox {
+    /// The player walks along these nodes, a stride between two looks.
+    fn walk(&mut self, way: &[Vec3]) {
+        let you = self.you.clone();
+        for &to in way {
+            loop {
+                let at = self.world.characters[&you].position_m();
+                let left = at.distance(to);
+                if left < 1e-6 {
+                    break;
+                }
+                self.stand(at + (to - at) * (0.25 / left).min(1.0));
+                neighbours::tick(&mut self.world);
+            }
+        }
+    }
+
+    /// The clock at `hour` of day `day`, and nothing else.
+    fn clock_at(&mut self, day: i64, hour: f64) {
+        let at = WorldClock::new(1440.0, Office::Watch, 0, 0.0);
+        let hours = (day as f64 * 24.0 + hour - 2.0) * 60.0;
+        self.world.current_time = Some(at.at(hours));
+    }
+
+    fn heard(&mut self, sound: &str) -> usize {
+        let events = self.world.drain_events();
+        let you = &self.you;
+        let heard = events.iter().filter(|event| {
+            event.sound_id.as_deref() == Some(sound) && event.recipient_ids.contains(you)
+        });
+        heard.count()
+    }
+
+    fn said(&mut self) -> Vec<(ActorId, String)> {
+        let events = self.world.drain_events();
+        let said = events.into_iter().filter_map(|event| {
+            let text = event.text?;
+            Some((event.actor_id?, text))
+        });
+        said.collect()
+    }
+}
+
+/// From the taproom up to the corridor.
+fn up() -> [Vec3; 5] {
+    [
+        "ox_foot",
+        "ox_stair_door",
+        "ox_stair_low",
+        "ox_stair_top",
+        "ox_before_mere",
+    ]
+    .map(node)
+}
+
+fn down() -> [Vec3; 5] {
+    let mut way = up();
+    way.reverse();
+    way
+}
+
+#[test]
+fn the_third_step_creaks_under_whoever_goes_over_it() {
+    let (mut ox, all) = full_house();
+    ox.clock_at(4, 13.0);
+    ox.stand(node("ox_foot"));
+    neighbours::tick(&mut ox.world);
+    assert_eq!(ox.heard("stair_creak"), 0);
+    ox.walk(&up());
+    assert_eq!(ox.heard("stair_creak"), 1, "once on the way up");
+    ox.walk(&down());
+    assert_eq!(ox.heard("stair_creak"), 1, "and once down");
+    // Somebody else, while the lodger is in the corridor.
+    ox.stand(node("ox_before_chamber"));
+    for at in down() {
+        ox.place(&all[3], at);
+        neighbours::tick(&mut ox.world);
+    }
+    assert_eq!(ox.heard("stair_creak"), 0, "no step is so long");
+    let (low, mid) = (node("ox_stair_low"), node("ox_stair_mid"));
+    for k in 0..=12 {
+        ox.place(&all[3], low + (mid - low) * (f64::from(k) / 12.0));
+        neighbours::tick(&mut ox.world);
+    }
+    assert_eq!(ox.heard("stair_creak"), 1, "Jonet goes up");
+    // Nobody who is set down upstairs has gone over it.
+    ox.stand(BEFORE_IT);
+    neighbours::tick(&mut ox.world);
+    ox.stand(node("ox_chamber_floor"));
+    neighbours::tick(&mut ox.world);
+    assert_eq!(ox.heard("stair_creak"), 0);
+}
+
+#[test]
+fn who_comes_in_late_is_heard_and_who_sat_downstairs_is_not() {
+    let (mut ox, all) = full_house();
+    let nights = |ox: &Ox| {
+        let tenancy = ox.world.tenancy.as_ref().unwrap();
+        tenancy.neighbours.homecomings.clone()
+    };
+    // In the taproom since 20:00, and up the stair at 23:30.
+    ox.clock_at(3, 20.0);
+    ox.stand(BEFORE_IT);
+    neighbours::tick(&mut ox.world);
+    ox.stand(node("ox_foot"));
+    neighbours::tick(&mut ox.world);
+    ox.clock_at(3, 23.5);
+    ox.walk(&up());
+    assert_eq!(nights(&ox), []);
+    // Out in the street, and in at 02:15 for ten nights.
+    let mut woken = [0; 4];
+    for day in 5..15 {
+        ox.clock_at(day, 2.25);
+        ox.stand(BEFORE_IT);
+        neighbours::tick(&mut ox.world);
+        ox.walk(&up());
+        // Once more down to the taproom and up: that is no homecoming.
+        ox.walk(&down());
+        ox.clock_at(day, 2.5);
+        ox.walk(&up());
+        let nights = nights(&ox);
+        let last = nights.last().unwrap();
+        assert!((last.at - (day as f64 + 2.25 / 24.0)).abs() < 1e-6);
+        assert!(nights.len() <= neighbours::REMEMBERED);
+        for (k, who) in all.iter().enumerate() {
+            woken[k] += usize::from(last.heard.contains(who));
+        }
+    }
+    assert_eq!(
+        woken,
+        [5, 3, 6, 9],
+        "Jonet sleeps lightly and Lise does not"
+    );
+    assert_eq!(nights(&ox).len(), neighbours::REMEMBERED);
+    // By day nobody thinks twice about it.
+    ox.clock_at(15, 12.0);
+    ox.stand(BEFORE_IT);
+    neighbours::tick(&mut ox.world);
+    let before = nights(&ox);
+    ox.walk(&up());
+    assert_eq!(nights(&ox), before);
+}
+
+#[test]
+fn they_greet_the_lodger_a_little_warmer_every_day() {
+    let (mut ox, all) = full_house();
+    let jonet = &all[3];
+    let terms = |ox: &Ox| {
+        let known = &ox.world.tenancy.as_ref().unwrap().neighbours.known;
+        known.get(jonet).map(|known| known.terms())
+    };
+    let corridor = node("ox_before_pell");
+    for who in &all[..3] {
+        ox.place(who, OFF_DOWN_THE_CUT);
+    }
+    ox.place(jonet, corridor);
+    ox.stand(corridor + (node("ox_before_dunn") - corridor) * 0.4);
+    let meet = |ox: &mut Ox, day: i64, hour: f64| {
+        ox.clock_at(day, hour);
+        for _ in 0..5 {
+            neighbours::tick(&mut ox.world);
+        }
+        ox.said()
+    };
+    assert_eq!(meet(&mut ox, 4, 8.0), [], "a nod, and no word");
+    assert_eq!(terms(&ox), Some(Terms::Face));
+    assert_eq!(meet(&mut ox, 4, 9.0), [], "once between two bells");
+    let noon = meet(&mut ox, 4, 12.5);
+    assert_eq!(noon.len(), 1, "{noon:?}");
+    assert_eq!(noon[0].0, *jonet);
+    assert_eq!(terms(&ox), Some(Terms::Face), "a day is a day");
+    meet(&mut ox, 5, 8.0);
+    assert_eq!(terms(&ox), Some(Terms::Face));
+    meet(&mut ox, 6, 8.0);
+    assert_eq!(terms(&ox), Some(Terms::Neighbour));
+    // The morning after a night that they heard of.
+    let tenancy = ox.world.tenancy.as_mut().unwrap();
+    tenancy.neighbours.homecomings.push(neighbours::Homecoming {
+        at: 7.0 + 2.25 / 24.0,
+        heard: vec![jonet.clone()],
+        told: Vec::new(),
+    });
+    assert_eq!(meet(&mut ox, 7, 4.0).len(), 1, "a word in the night");
+    let late = meet(&mut ox, 7, 8.0);
+    assert!(late[0].1.contains("at two in the morning"), "{late:?}");
+    let noon = meet(&mut ox, 7, 12.5);
+    assert!(!noon[0].1.contains("in the morning"), "said once: {noon:?}");
+    // Through the wall nobody greets anybody, nor in their sleep.
+    ox.place(jonet, node("ox_jonet_bed"));
+    assert_eq!(meet(&mut ox, 8, 8.0), []);
+    ox.stand(node("ox_pell_in"));
+    assert_eq!(meet(&mut ox, 9, 2.5), []);
+}
+
+#[test]
+fn one_knocks_at_a_neighbours_door() {
+    let (mut ox, all) = full_house();
+    let you = ox.you.clone();
+    let open = |ox: &mut Ox, door: &str| {
+        let done = operate_door(&mut ox.world, &you, door, DoorOp::Open);
+        done.map_err(|error| error.message)
+    };
+    ox.clock_at(4, 2.5);
+    ox.stand(node("ox_before_pell"));
+    let words = open(&mut ox, "ox_pell_door").unwrap_err();
+    assert!(words.contains("I know what hour it is"), "{words}");
+    assert_eq!(ox.heard("door_knock"), 1);
+    // Awake, and it is a stranger.
+    ox.clock_at(4, 8.0);
+    ox.place(&all[3], node("ox_pell_in"));
+    let words = open(&mut ox, "ox_pell_door").unwrap_err();
+    assert_eq!(words, "“Who is it?” Jonet Pell does not open");
+    // By now they know who it is.
+    let known = neighbours::Known::met(3);
+    let tenancy = ox.world.tenancy.as_mut().unwrap();
+    tenancy.neighbours.known.insert(all[3].clone(), known);
+    open(&mut ox, "ox_pell_door").unwrap();
+    // Nobody is in, and the door has no lock, but one does not go in.
+    ox.stand(node("ox_before_dunn"));
+    ox.place(&all[2], BY_THE_POT);
+    let words = open(&mut ox, "ox_dunn_door").unwrap_err();
+    assert_eq!(words, "you knock, and nobody answers");
+    // Whoever is in there all the same may go out.
+    ox.stand(node("ox_dunn_in"));
+    open(&mut ox, "ox_dunn_door").unwrap();
+}
+
+#[test]
+fn the_neighbours_have_the_lodger_on_their_minds_and_nobody_else_has() {
+    let (mut ox, all) = full_house();
+    let told = |ox: &Ox, who: &ActorId| tenancy::briefing(&ox.world, who);
+    let other = add(
+        &mut ox.world,
+        "zz001",
+        "Somebody",
+        OFF_DOWN_THE_CUT,
+        Control::Llm,
+    );
+    assert_eq!(told(&ox, &other), None);
+    let words = told(&ox, &all[2]).expect("Rohese lives there");
+    assert!(words.contains("behind the green door"), "{words}");
+    assert!(words.ends_with("You have not met on the stair yet."));
+    let tenancy = ox.world.tenancy.as_mut().unwrap();
+    tenancy.neighbours.homecomings.push(neighbours::Homecoming {
+        at: 4.0 + 1.5 / 24.0,
+        heard: vec![all[2].clone(), ox.host.clone()],
+        told: Vec::new(),
+    });
+    let words = told(&ox, &all[2]).unwrap();
+    assert!(
+        words.contains("come up the stair late: at one in the morning on day 4"),
+        "{words}"
+    );
+    assert!(!told(&ox, &all[0]).unwrap().contains("late"));
+    assert!(told(&ox, &ox.host).unwrap().contains("late: at one"));
+    // With nobody behind the red door there is nothing to say of it.
+    ox.world.tenancy.as_mut().unwrap().lease = None;
+    assert_eq!(told(&ox, &all[2]), None);
 }

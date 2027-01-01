@@ -43,6 +43,7 @@ pub mod lore;
 pub mod marks;
 pub mod math;
 pub mod nav;
+pub mod neighbours;
 pub mod night;
 pub mod notices;
 pub mod offer;

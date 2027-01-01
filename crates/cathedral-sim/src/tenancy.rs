@@ -30,6 +30,7 @@ use crate::{
     inventory::{InventoryError, StockSpec},
     item::{DISPLAY_METADATA_KEY, ItemKind},
     knowledge::player_in_earshot,
+    neighbours::Neighbours,
     perception::{cap_first, identify_ids},
     rooms::Threshold,
     things::Text,
@@ -82,6 +83,8 @@ pub struct Tenancy {
     /// When the candle on the wall of the room was lit, in game days, if it
     /// burns ([`crate::keepsakes`]).
     pub candle: Option<f64>,
+    /// What those who live along the corridor have noticed of the lodger.
+    pub neighbours: Neighbours,
     /// The last thing the player is to be told, and how many there have been.
     pub notice: Option<(u32, String)>,
     /// How many dealings there have been: what keeps the ids of what changes
@@ -975,11 +978,12 @@ pub fn may_let(world: &World, actor: &ActorId) -> bool {
         && player_in_earshot(world, actor).is_some()
 }
 
-/// The paragraph about the room on the keeper's prompt, and on nobody else's:
-/// while it has a lodger, and while it is to let and the player is by.
+/// The paragraph about the room on the keeper's prompt, while it has a lodger,
+/// and while it is to let and the player is by. Those who live beside it have
+/// their own while it is let, and nobody else has any.
 pub fn briefing(world: &World, actor: &ActorId) -> Option<String> {
     if actor.as_str() != HOST {
-        return None;
+        return crate::neighbours::briefing(world, actor);
     }
     let tenancy = world.tenancy.as_ref()?;
     let player = world.player_id()?;
@@ -998,10 +1002,11 @@ pub fn briefing(world: &World, actor: &ActorId) -> Option<String> {
                 counted(owed as usize, "spark")
             ),
         };
+        let late = crate::neighbours::seen_by_the_keeper(tenancy, actor);
         return Some(format!(
             "{} lodges in the room above your taproom, the one you made up for your mother Nan, \
              for {weekly} a week. Rent day is {next}. {stands} They pay you by handing you \
-             sparks, and give the room up by handing you its key.",
+             sparks, and give the room up by handing you its key.{late}",
             cap_first(&who)
         ));
     }

@@ -98,6 +98,16 @@ def location_phrase(place: dict, distance: float) -> str:
     return f"{preposition} {spoken(place['name'])}"
 
 
+# Those who sleep over the Ox (crates/cathedral-sim/src/neighbours.rs, features/eget_rum.md): no
+# house of their own, but a bed that one can find them in.
+OVER_THE_OX = {
+    "p001l": "a bed in the blue room above The Hungry Ox on the Cut, beside your girl Lise",
+    "p001f": "a bed in the blue room above The Hungry Ox on the Cut, beside your mother",
+    "p001d": "the room behind the green door above The Hungry Ox on the Cut",
+    "p001m": "the narrow room behind the ochre door above The Hungry Ox on the Cut",
+}
+
+
 def bedless_description(circumstances: set[str], ward: str, place: dict, distance: float) -> str:
     """The explicit no-fixed-bed framing (the feature's 'the homeless are
     content here too'): the model should *know* the circumstance, not stare at
@@ -242,6 +252,9 @@ def main() -> None:
                     circumstances, ward_names.get(ward, ""), place, distance
                 ),
             }
+            if cid in OVER_THE_OX:
+                bedless[cid]["landmark"] = "The Hungry Ox"
+                bedless[cid]["place_description"] = f"{OVER_THE_OX[cid]}, let by the week and easily lost"
             continue
 
         ward_pool: list[dict] = []

@@ -201,6 +201,10 @@ impl Round {
         id: &ActorId,
         at: Vec3,
     ) -> Option<Vec3> {
+        if nav.rooms().space_of(at).is_some() {
+            // Up in a room the way there ends on the very place.
+            return None;
+        }
         if let Some(place) = self.fixed_place(world, nav, id, at, world.current_time) {
             return Some(place);
         }
@@ -324,6 +328,10 @@ impl Round {
         id: &ActorId,
         at: Vec3,
     ) -> Option<Vec3> {
+        if nav.rooms().space_of(at).is_some() {
+            // Up in a room the way there ends on the very place.
+            return None;
+        }
         if let Some(place) = self.fixed_place(world, nav, id, at, world.current_time) {
             return Some(place);
         }
