@@ -3665,6 +3665,12 @@ fn seize(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, 
             "only those who serve the city's law may take anyone in charge",
         ));
     }
+    if world.custody.holds(actor_id) {
+        return Err(ActionError::new(
+            ActionErrorCode::InvalidAction,
+            "you are in the law's hands yourself - you can take nobody in charge",
+        ));
+    }
     if target_id == *actor_id {
         return Err(ActionError::new(
             ActionErrorCode::SelfTarget,

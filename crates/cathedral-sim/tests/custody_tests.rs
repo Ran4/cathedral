@@ -1442,6 +1442,23 @@ fn the_station_picker_takes_the_nearest_posting_and_never_the_stone_house() {
     }
 }
 
+/// An officer who has been taken in charge has no hands to take anyone with.
+/// Two with a word against each other would else take each other, and each walk
+/// at the other's shoulder for ever.
+#[test]
+fn an_officer_in_the_laws_hands_takes_nobody() {
+    let mut world = law_world();
+    raise_word(&mut world, "srgnt", "wrdn");
+    say_and_seize(&mut world, "srgnt", "wrdn").expect("an officer may be taken like anybody");
+    raise_word(&mut world, "wrdn", "srgnt");
+    let refused = say_and_seize(&mut world, "wrdn", "srgnt").unwrap_err();
+    assert_eq!(refused.code, ActionErrorCode::InvalidAction, "{refused}");
+    assert!(refused.message.contains("in the law's hands yourself"), "{refused}");
+    assert!(!world.custody.holds(&actor("srgnt")));
+    world.custody.release(&actor("wrdn")).expect("taken");
+    say_and_seize(&mut world, "wrdn", "srgnt").expect("let go, he serves the law again");
+}
+
 // ------------------------------------------------------------------ the escort
 
 /// M4b′ is cheap for exactly one reason: the sim is already the authoritative
