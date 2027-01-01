@@ -1,7 +1,7 @@
 """Draw a room as the game does, from the light of ox_bake.py.
 
     blender --background --threads 4 --python scripts/hungry_ox/rooms/ox_look.py -- ROOM IN.npz PICTURES view=hour ...
-        [--wide 1280] [--person U,V,TURN] [--open] [--plain]
+        [--wide 1280] [--person U,V,TURN] [--open] [--plain] [--city terraces]
 
 The hour is noon, dusk, night (when only what always burns gives light) or lamp (night, with what somebody lights in the
 evening). A view is one of VIEWS in the file of the room, or one of these, which every room has: door, door2 … from
@@ -33,7 +33,7 @@ NAME, PACK, OUT = ARGS[0], np.load(ARGS[1]), Path(ARGS[2])
 WIDE, PLAIN = int(want("--wide", "1280")), "--plain" in ARGS
 SKY = dict(noon=(1.8, 1.7, 1.5), dusk=(0.25, 0.34, 0.52), night=(0.012, 0.016, 0.028), lamp=(0.012, 0.016, 0.028))
 module = importlib.import_module("the_" + NAME)
-room = Room(NAME)
+room = Room(NAME, want("--city", "level"))
 
 # --- Where one can look from ---------------------------------------------------------------------------------------
 VIEWS = {}

@@ -156,8 +156,13 @@ if not DRAFT:
         parts[name]["keep"][lo:hi] = keep
     for k in met:
         parts[owner[k][0]]["keep"][owner[k][1]] = True
-    for a in parts.values():
-        a["i"] = a["i"][a.pop("keep")]
+    for name, a in parts.items():
+        keep = a.pop("keep")
+        if name in ("plaster", "clay"):
+            # What lies behind the stones of a wall shows in a joint here and there, and no ray finds that. It is large, and so it costs little.
+            t = a["p"][a["i"].astype(int)]
+            keep |= np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2 > 0.02
+        a["i"] = a["i"][keep]
     parts = {name: a for name, a in parts.items() if len(a["i"])}
     say("seen", sum(len(a["i"]) for a in parts.values()), "triangles of them")
 
