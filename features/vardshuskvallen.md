@@ -1,15 +1,15 @@
-Status: 2027-01-01 · **Bara nedskrivet. Inget är byggt, och Rasmus har inte sagt till om att börja.** Det som finns i dag är läst och räknat i bygge 59
+Status: 2027-01-01 · **Bara nedskrivet. Inget är byggt, och utvecklaren har inte sagt till om att börja.** Det som finns i dag är läst och räknat i bygge 59
 (`037416e1`).
 
 # En lång kväll på värdshuset
 
-Rasmus 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något ord):
+Utvecklaren 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något ord):
 
 > "Nej, men tanken är att man ska kunna gå till värdshuset och snacka med folk liksom i flera timmar kanske. Ska kunna köpa bärs och vad det nu är för
 > någonting man drack back then. Ska kunna snacka med folk, kanske dansa lite, prata spel med, prata med bartendern, ja, höra lite rykten kanske. Nej, vi
 > väntar med rykten. Men liksom den typen av grejer. Skriv ner de förslagen i liksom en features to do, eller som en egen feature markdown då."
 
-## Det här har Rasmus sagt
+## Det här har utvecklaren sagt
 
 1. Man går till värdshuset och pratar med folk, kanske i flera timmar (spelets tid).
 2. Man köper öl, och det andra som man drack på den tiden.
@@ -18,6 +18,7 @@ Rasmus 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något ord):
 5. Man pratar med bartendern.
 6. **Rykten väntar.** De är inte en del av det här.
 7. **Klockan går som vanligt.** En blöt utekväll får ta omkring 25 minuter på riktigt (sagt 2027-01-01 20:47).
+8. **Vissa gäster sitter kvar till sent,** också efter klockan 21 (sagt 2027-01-01 20:51).
 
 Allt under rubriken "Mina förslag" är Claudes och kan strykas rad för rad.
 
@@ -38,10 +39,12 @@ Jag lät simulatorn gå tre kvällar i båda städerna och räknade vilka som va
 
 * **27 av husets 28 är inne nästan hela kvällen,** senast från klockan halv åtta och till 02. Den som saknas är Bertran vid grytan.
 * **Gästerna är få och går tidigt.** Första kvällen kom ingen, andra fyra eller fem, tredje som mest åtta. Klockan 21 ringer det, och då går alla hem.
+  Det beror på utegångsförbudet: vid The Snuffing stängs portarna, och alla som har ett hem går dit om inte deras arbete håller dem ute. Ewart Alder och
+  Renn of the Slip har redan ett eget undantag till 02 (`crates/cathedral-sim/src/round/hungry_ox.rs`), så regeln går att öppna för fler.
 * Från 21 till 02 är det alltså bara de som arbetar där, samt Ewart Alder och Renn of the Slip ute vid dörren.
 * **En kväll är kort.** Från 18 till 02 går det 20 minuter på riktigt, och medan gästerna är där sju och en halv.
 
-Längden är bra som den är, säger Rasmus. Det som saknas är gäster: av kvällens 20 minuter är rummet utan dem i minst tolv. Se fråga 1.
+Längden är bra som den är, säger utvecklaren. Det som saknas är gäster: av kvällens 20 minuter är rummet utan dem i minst tolv.
 
 ## Andra trådar bygger redan delar av det
 
@@ -59,7 +62,9 @@ Alla tre går in i bygge 60. De här filerna ligger på sina egna grenar tills d
 
 * Man går fram till en ledig plats och sätter sig. Händerna hamnar på bordet och muggen står framför en.
 * Två till fyra gäster sitter vid samma bord. Det var så man drack då: i små sällskap som höll ihop hela kvällen.
-* **De stannar så länge du sitter kvar,** också efter 21. Andra gäster går hem som i dag.
+* **Några stannar till sent.** Ungefär hälften går hem klockan 21, och fyra till sex sitter kvar till 02: båtfolket först, sedan de som har druckit mest.
+  Vilka det är växlar från kväll till kväll.
+* De som sitter vid ditt bord stannar så länge du sitter kvar.
 * De pratar med varandra också, så att man kan luta sig tillbaka och lyssna. Någon reser sig, någon annan slår sig ned.
 * Alla är folk som redan finns. Loren säger att det är båtfolk som dricker här. Cobb Hawser berättar om dem som
   floden har tagit mot en skål gryta, och Ewart Alder skäller i fyllan om att sälja familjens båtvarv. Ewart står ute vid dörren hela kvällen, och de
@@ -102,7 +107,7 @@ senare.
 * **Tärning.** Två tärningar och enklaste regeln: högst vinner, lika slår om. Ede Rook ser på.
 * **Kvarn** mitt emot någon, när kvarnspelet på gatan är klart.
 * **Man spelar om nästa runda, inte om pengar.** Lagen i staden tillåter små insatser på krogar med tillstånd, så det går att ändra.
-* **Inget fusk,** som Rasmus har sagt om kvarnspelet. Märkta tärningar finns i spelet, men ingen använder dem här.
+* **Inget fusk,** som utvecklaren har sagt om kvarnspelet. Märkta tärningar finns i spelet, men ingen använder dem här.
 
 ### 6. Dans
 
@@ -145,23 +150,22 @@ Varje etapp går att spela för sig.
 | V5 | Ringdansen | spelmännens takt |
 | V6 | Lyran och stängningen klockan 02 | V2 |
 
-V1 är den största biten. Att sitta är nytt för spelaren, och med den är det mesta av Rasmus önskan redan på plats.
+V1 är den största biten. Att sitta är nytt för spelaren, och med den är det mesta av utvecklarens önskan redan på plats.
 
 Två saker är osäkra och ska prövas först:
 
 * **Kostnaden.** En lång kväll med flera som pratar ger många anrop till språkmodellen. Jag har inte räknat på det.
 * **Trängseln.** Att flytta bord och dansa i ring i ett rum på 10,7 gånger 9,3 meter kan vara för trångt. Då dansar man ute i gränden.
 
-## Frågor till Rasmus, när det blir dags
+## Frågor till utvecklaren, när det blir dags
 
-1. **Ska gästerna få stanna efter klockan 21?** *Mitt förslag:* ja, de som sitter med dig, så länge du sitter kvar.
-2. **Ska du själv kunna bli full?** *Mitt förslag:* ja, lite, och det går att stänga av.
-3. **Ska man kunna spela om pengar?** *Mitt förslag:* nej, om nästa runda.
-4. **Vilket spel först?** *Mitt förslag:* skjuta slant.
+1. **Ska du själv kunna bli full?** *Mitt förslag:* ja, lite, och det går att stänga av.
+2. **Ska man kunna spela om pengar?** *Mitt förslag:* nej, om nästa runda.
+3. **Vilket spel först?** *Mitt förslag:* skjuta slant.
 
 ## Senare, inte en del av det här
 
-* **Rykten.** Rasmus vill vänta. Journalen visar redan i dag ord som går runt i staden, och det ändras inte.
+* **Rykten.** Utvecklaren vill vänta. Journalen visar redan i dag ord som går runt i staden, och det ändras inte.
 * The Bell and Ladle med ett eget rum inomhus. I dag är det eldstaden på torget.
 
 ## Källor
