@@ -119,7 +119,7 @@ fn they_come_when_the_bell_rings_and_look_at_the_room() {
     }
 }
 
-/// On the market some of the maids come over by turns, look at him, and go back to their own places.
+/// On the market some of the sellers come over by turns, look at him, and go back to their places.
 /// Each of them has room there, and never more than three stand there at once.
 #[test]
 fn a_few_at_a_time_come_to_listen() {

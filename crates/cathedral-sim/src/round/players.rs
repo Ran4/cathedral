@@ -39,15 +39,15 @@ pub static PLACES: [Place; 7] = [
     place(WHEEL, BELLSTAND, EVENING, [24.875, -168.125], -33.0).in_hand(Craft::HurdyGurdy),
 ];
 
-/// Six maids who have errands on the market all day. By turns they come over to Colm Sedge and stand
-/// before him a while, in half a ring that leaves the boy his room.
-pub static LISTENERS: [(&str, [f64; 2]); 6] = [
-    ("p004z", [-5.125, 243.625]),
-    ("p0053", [-8.625, 239.625]),
-    ("p0052", [-7.625, 243.125]),
-    ("p0050", [-8.125, 241.625]),
-    ("p0054", [-6.625, 242.625]),
-    ("p0051", [-9.125, 241.125]),
+/// Those who sell candles in the middle of the market, and Sibbe Rusk, who sells this and that. They
+/// have no stall to mind, so by turns they come over to Colm Sedge and stand before him a while, in
+/// half a ring that leaves the boy his room.
+pub static LISTENERS: [(&str, [f64; 2]); 5] = [
+    ("p002s", [-5.125, 243.625]),
+    ("p002u", [-8.625, 239.625]),
+    ("p002t", [-7.625, 243.125]),
+    ("p002v", [-8.125, 241.625]),
+    ("p003m", [-6.625, 242.625]),
 ];
 /// By the clock: how many minutes each of them listens, and how long after the one before.
 const LISTENS_MIN: f64 = 30.0;
