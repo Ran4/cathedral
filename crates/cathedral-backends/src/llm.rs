@@ -462,7 +462,7 @@ impl LlmClient {
 
     /// `reasoning_effort` is how long the model may think before it writes, and
     /// `None` leaves that to the model.
-    async fn complete_with_effort(
+    pub async fn complete_with_effort(
         &self,
         prompt: String,
         max_output_tokens: Option<u32>,

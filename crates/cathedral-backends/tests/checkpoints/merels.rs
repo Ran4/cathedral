@@ -184,14 +184,16 @@ fn whoever_is_asked_how_the_game_goes_answers_out_of_the_rules() {
     for _ in 0..600 {
         for message in city.step(Vec::new()) {
             if let EngineMessage::Speech { text, .. } = message
-                && text.contains("white begins")
+                && text.starts_with("Board: three squares")
             {
                 heard = Some(text);
             }
         }
     }
-    let heard = heard.expect("nobody told the rules");
-    assert!(heard.starts_with("Nine white pebbles play against nine chips of red tile"));
+    // The fake reads out the first of them. A real model explains them in its
+    // own words (`examples/merels_told.rs`).
+    let strings = prompts();
+    assert_eq!(heard.as_deref(), Some(strings.strings().merels.board.as_str()));
 }
 
 on_level_ground![

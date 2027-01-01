@@ -1,5 +1,5 @@
-Status: 2027-01-01 · **Byggt på grenen `claude/project-thread-r074w1`,** ovanpå 59, och provat i molnet. Går in i bygge 60. Inget är sett i spelet, och ingen
-riktig språkmodell har förklarat reglerna än.
+Status: 2027-01-01 · **Byggt och inne i develop** sedan bygge 60. Att folk förklarar reglerna med egna ord är provat med den riktiga språkmodellen och kom in
+i develop samma kväll, sedan användaren sagt ja. Inget är sett i spelet.
 
 # Kvarnspelet på gatan: du gör ett drag, går därifrån, och någon har svarat
 
@@ -23,6 +23,8 @@ titta. Nu får spelaren göra ett drag.
 * Reglerna får man veta genom att prata med folk. **Ingen skylt och ingen hjälptext förklarar dem.**
 * **Inget fusk.** Den som svarar spelar efter samma regler som spelaren, och alla säger samma regler.
 * Inga nya personer i rollistan.
+* Språkmodellen får läsa reglerna men inga färdiga repliker: "försök inte injicera exakt vad som ska sägas utan låt llm:en läsa reglerna men den ska själv
+  försöka förklara spelet" (2027-01-01).
 
 ## Reglerna
 
@@ -89,8 +91,11 @@ Vem som helst i staden kan reglerna, för det är ett vanligt spel. Det står i 
 * när någon nämner spelet, en kvarn, småstenarna eller reglerna,
 * när spelaren står vid stenen och personen är nära nog att se den.
 
-Den som är nära ser också hur det står på brädet, vems tur det är och vad spelaren nyss försökte göra som inte gick. Då kan hen säga varför. Underlaget
-säger att reglerna är just de här och inga andra, att hen ska förklara dem med egna ord, och att ingen i staden fuskar i det här spelet.
+Reglerna står där som korta anteckningar, inte som meningar man kan läsa upp. Var hen börjar, hur mycket hen säger och hur, avgör personen själv. Underlaget säger
+bara att reglerna är just de här och inga andra, och att den som pratar mer än sextio ord i taget inte hörs (spelet stoppar repliker över 500 tecken).
+
+Den som är nära ser också hur det står på brädet, vems tur det är, vilka som får tas när någon har fått en kvarn, och vad spelaren nyss försökte göra som inte
+gick. Vilken regel det bröt mot står inte där. Det får hen komma på själv.
 
 Försöker spelaren göra något som inte går får den närmaste som ser det en chans att säga något, högst en gång i halvminuten. Hen får låta bli.
 
@@ -127,4 +132,23 @@ Ett parti som spelaren har börjat på sparas med resten av staden.
 * Någon går fram till stenen från sin vanliga plats, i båda städerna.
 * Underlaget är ordagrant detsamma som förut för den som inte har med spelet att göra, och reglerna är ordagrant desamma för alla som får dem.
 
-**Kvar efter bygget:** att se det i spelet, och att höra om en riktig språkmodell förklarar reglerna rätt. Det senare kostar pengar och har inte gjorts.
+* Den riktiga språkmodellen förklarar spelet: `cargo run -p cathedral-backends --example merels_told -- --output MAPP` ställer 26 frågor till åtta personer i den
+  riktiga staden och skriver ned samtalen. Det kostar omkring två cent. Det behöver `OPENAI_API_KEY`, och `LLM_PROVIDER=openai` där det inte redan är valt.
+
+### Vad språkmodellen sade (2027-01-01, gpt-6-luna)
+
+| | Regler som meningar (bygge 60) | Regler som anteckningar |
+|---|---|---|
+| Flest ord i rad som var ordagrant ur reglerna | 12 | 6, oftast 1 till 4 |
+| Fel förklaring av varför ett drag inte gick | 1 av 5 | 0 av 6 |
+| "Förklara hela spelet" | se nedan | förklaras i två eller tre repliker |
+
+* **Felet i bygge 60:** underlaget skickade med hela regeln om att flytta, och den börjar med att man måste lägga alla först. Då sade Osanne Sedge det, fast alla
+  redan låg och felet var att inget streck gick dit.
+* **Tystnaden:** ombedd att förklara hela spelet på en gång svarade Rohese Sedge med över 500 tecken, spelet stoppade det, och hen försökte fyra gånger till utan
+  att höras. Gränsen gäller allt som folk säger, men det är bara här de får veta den.
+* Varje svar är läst mot reglerna. I det sista hela varvet, 32 svar, var inget fel om reglerna. Ibland blir ett måste till ett helst, som att man "helst" tar en
+  som inte står i en kvarn. Modellen svarar olika varje gång, så ett enstaka fel kan dyka upp.
+* Hela provandet kostade 13 cent.
+
+**Kvar:** att se det i spelet.

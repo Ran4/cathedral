@@ -184,24 +184,28 @@ invitation = "recent invitation"
 nearest = "proximity only"
 
 # The game scratched in the stone where the Cut leaves the Tallage
-# (`crates/cathedral-sim/src/merels.rs`). The eight rules from `lay` to `fair`
-# are the only ones there are, the code plays by them, and whoever is asked
-# has them word for word. A try that is no move is answered with the rule
-# that it broke, so they are also the reasons.
+# (`crates/cathedral-sim/src/merels.rs`). The nine lines from `board` to `fair`
+# are all the rules there are, and the code plays by them. They are for people
+# to read and not to say: short, in no order that one would tell them in, and
+# not like speech, for a sentence that could be said as it stands is said as it
+# stands. How the game is explained is up to whoever is asked.
+# `cargo run -p cathedral-backends --example merels_told` hears them with a
+# real language model, which costs money.
 [merels]
 # The parenthesis after `**the_scratched_board**`.
-note = "the game scratched in the stone where the Cut leaves the Tallage, pebbles against tiles; you have known since you were small how it goes, as everybody here does"
-lay = "Nine white pebbles play against nine chips of red tile, and white begins. By turns each side lays one on any empty point where the lines meet, until all eighteen are laid."
-slide = "Nothing is moved before all eighteen are laid. After that each turn moves one of your own along a line to the next empty point, never over another and never where no line goes."
-hop = "A side that is down to three may put any of them on any empty point."
-mill = "Three of your own in a row on one line is a mill. Making one, by laying or by moving, takes one of the other side's off the board, and your turn is not done before you have taken it. It is one even if two mills close at once."
-apart = "You take only when you have just made a mill. You may open a mill and close it again, and that takes one again."
-spare = "One that stands in a mill may not be taken while that side has any that does not."
-end = "A side that is down to two, or cannot move, has lost. If the same position comes a third time, nobody has won."
-fair = "One move each, by turns. What has been laid or moved stays."
+note = "the game scratched in the stone where the Cut leaves the Tallage, pebbles against tiles; you have known it since you were small, as everybody here has"
+board = "Board: three squares, one inside the other; a short line joins the middles of their sides. 24 points: every corner, every middle of a side."
+lay = "First part, laying: 9 white pebbles, 9 red tiles. White first, then alternately. A turn = 1 man from the heap to any empty point. Over when all 18 are laid."
+slide = "Second part, moving: not before all 18 are laid. A turn = 1 own man, 1 step, along a line, to the neighbouring point, if empty. Leaping: no."
+hop = "Exception in the second part: a side with exactly 3 men left moves 1 of them to any empty point, line or no line. Only that side, not the other."
+mill = "Mill: 3 own men on the 3 points of 1 straight line, in either part. Whoever closes one removes 1 man of the other side for good, as the end of that same turn. 2 mills closed by 1 man: still only 1."
+apart = "No mill closed in this turn: nobody removed. A mill that only stands there: nothing more. The same mill opened and closed again: counts again."
+spare = "Which man of the other side: free choice among those that stand in no mill. Only when every single one of them stands in a mill: any."
+end = "Lost: the side with 2 men left, or without any possible move. The same position for the 3rd time: nobody wins."
+fair = "One turn each, alternately, to the end. Passing a turn: no. Taking one back: no."
 # Who plays. The tiles belong to nobody in particular.
-street = "The pebbles are for whoever wants to play. The tiles are the street's: now and then somebody who works or passes near walks up and answers, but only when whoever plays the pebbles has gone on their way, and never over their shoulder. Nobody cheats at it. What would be the use?"
-regular = "You are one of those who answer with the tiles when you have a moment."
+street = "Who plays: pebbles, whoever comes by and wants to. Tiles, the street: somebody who works or passes near walks up and makes the answering move, but only once the pebble player is well away, never with them standing there. So nobody sits across the stone, and a game takes hours. Nobody plays it for money, and nobody was ever known to cheat at it."
+regular = "You are one of those who now and then answer with the tiles."
 
 # What one sees from the top of the wall, from the Stone Gate round the north-east corner to the Harne Gate. `at` is x and z on the
 # map. All of it is drawn there (`features/uppe_pa_stadsmuren.md`), and no name is said that a guard may not know. The three missing
