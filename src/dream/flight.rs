@@ -372,7 +372,7 @@ fn way_out(world: &impl Solid, at: Vec3) -> Option<Vec3> {
     let free = |at: Vec3| (0..4).all(|n| touches(world, at + Vec3::Y * 0.6 * n as f32).is_none());
     let places = (1..=8).flat_map(|up| {
         (0..17).map(move |n| {
-            let far = [0.0, 0.5, 1.0][(n + 7) / 8];
+            let far = [0.0, 0.5, 1.0][n.div_ceil(8)];
             let way = Vec2::from_angle(n as f32 * FRAC_PI_4) * far;
             at + vec3(way.x, up as f32 * 0.3, way.y)
         })
