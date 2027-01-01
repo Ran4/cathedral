@@ -240,6 +240,30 @@ pub struct Furniture {
     pub lock: Option<String>,
 }
 
+/// A flat place in a room that one may lie down on, or set a thing on: a bed,
+/// a table. Its box lies as its house does, and the top of it is the flat.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Surface {
+    pub id: String,
+    /// What the player is told, e.g. "the bed".
+    pub name: String,
+    pub min: Vec3,
+    pub max: Vec3,
+    pub frame: Option<Frame>,
+    /// Derived: the space that its middle is in.
+    pub space: usize,
+}
+
+impl Surface {
+    /// How far a body at `p` is from the edge of it, across the ground: none
+    /// for one who stands on it.
+    pub fn away(&self, p: Vec3) -> f64 {
+        let own = self.frame.map_or(p, |frame| frame.own(p));
+        let past = |v: f64, low: f64, high: f64| (low - v).max(v - high).max(0.0);
+        past(own.x, self.min.x, self.max.x).hypot(past(own.z, self.min.z, self.max.z))
+    }
+}
+
 /// The parsed layer. Its nodes on the walk plane, each a stair's foot or a
 /// post in the street, are the ones linked to the street graph.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -249,6 +273,7 @@ pub struct Rooms {
     pub spaces: Vec<Space>,
     pub thresholds: Vec<Threshold>,
     pub furniture: Vec<Furniture>,
+    pub surfaces: Vec<Surface>,
     /// The box around every space, however many buildings they are in: outside
     /// it, [`Rooms::space_of`] answers with one test.
     bounds: Option<(Vec3, Vec3)>,
@@ -266,6 +291,8 @@ struct RoomsDoc {
     thresholds: Vec<ThresholdDoc>,
     #[serde(default)]
     furniture: Vec<FurnitureDoc>,
+    #[serde(default)]
+    surfaces: Vec<SurfaceDoc>,
 }
 
 #[derive(Deserialize)]
@@ -320,6 +347,17 @@ struct FurnitureDoc {
     max: [f64; 3],
     at: [f64; 3],
     lock: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SurfaceDoc {
+    id: String,
+    name: String,
+    #[serde(rename = "in")]
+    frame: Option<String>,
+    min: [f64; 3],
+    max: [f64; 3],
 }
 
 impl Rooms {
@@ -407,6 +445,7 @@ impl Rooms {
             spaces,
             thresholds: Vec::new(),
             furniture: Vec::new(),
+            surfaces: Vec::new(),
             bounds,
         };
 
@@ -477,7 +516,32 @@ impl Rooms {
                 lock: piece.lock,
             });
         }
+
+        for flat in doc.surfaces {
+            if rooms.surface(&flat.id).is_some() {
+                return Err(format!("rooms.json repeats surface {}", flat.id));
+            }
+            let frame = frame_of(flat.frame.as_ref())?;
+            let (min, max) = (Vec3::from_array(flat.min), Vec3::from_array(flat.max));
+            let middle = [(min.x + max.x) * 0.5, max.y, (min.z + max.z) * 0.5];
+            let Some(space) = rooms.space_of(placed(frame, middle)) else {
+                return Err(format!("surface {} lies outside every room", flat.id));
+            };
+            rooms.surfaces.push(Surface {
+                id: flat.id,
+                name: flat.name,
+                min,
+                max,
+                frame,
+                space,
+            });
+        }
         Ok(rooms)
+    }
+
+    /// The flat place with id `id`.
+    pub fn surface(&self, id: &str) -> Option<&Surface> {
+        self.surfaces.iter().find(|flat| flat.id == id)
     }
 
     /// The piece of furniture with id `id`.

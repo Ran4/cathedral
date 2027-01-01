@@ -41,7 +41,7 @@ use crate::{
     checkpoint::{
         CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, RestoreError, geometry_fingerprint,
     },
-    clock::{Office, Weekday, WorldClock, stroke_times},
+    clock::{Office, Weekday, WorldClock, WorldTime, stroke_times},
     custody,
     error::{CommandError, CommandErrorCode, EngineInitError},
     event::{DomainEvent, EventType},
@@ -698,6 +698,19 @@ pub enum EngineCommand {
         position_m: Vec3,
         spatial_seq: i64,
     },
+    /// The player lies down and sleeps until `until` next rings
+    /// ([`crate::sleep`]). It ends in an [`EngineMessage::Asleep`], and from
+    /// there on the host polls as fast as it can, [`crate::sleep::STEP_SECONDS`]
+    /// at a time, until [`EngineMessage::Woke`].
+    PlayerSleep {
+        request_id: String,
+        until: Office,
+        position_m: Vec3,
+        spatial_seq: i64,
+    },
+    /// The player wakes by themselves, before the bell. Nothing, if they are
+    /// awake.
+    PlayerWake,
     /// What the player's eyes make of `actor_id`, the one the last
     /// [`EngineMessage::Things`] named to watch, by the host's ray from the
     /// camera (M10). Sent when that changes, and first of all when the target
@@ -1103,6 +1116,17 @@ pub enum EngineMessage {
     /// hot channel for [`Self::ChalkStanding`]'s reasons. Rebuilt every poll,
     /// sent only when it changes, and never sent while it would say nothing.
     Lodging(Lodging),
+    /// The player has gone to sleep. Until [`Self::Woke`] the engine says
+    /// nothing but the clock and what it logs.
+    Asleep(crate::sleep::Sleep),
+    /// The player is awake again. The next poll opens with a [`Self::Ready`]
+    /// and tells everything anew, as the first one after a load does: for the
+    /// host, this is another hour of the same city.
+    Woke {
+        by: crate::sleep::Waking,
+        /// How long they slept, in game days.
+        slept: f64,
+    },
     /// A former `[smart actors] …` stderr line; the host logs it.
     Diagnostic(String),
 }
@@ -1112,6 +1136,8 @@ pub enum EngineMessage {
 pub struct Lodging {
     /// What one press of its key does where the player stands.
     pub chance: Option<crate::tenancy::Chance>,
+    /// Whether the player stands by a bed that they may sleep in.
+    pub bed: bool,
     /// Whether the room is the player's, so that no board hangs on its door.
     pub is_let: bool,
     /// What the journal says of it; empty while there is nothing to say.
@@ -1520,6 +1546,8 @@ pub struct Engine {
     last_things: Option<EngineMessage>,
     /// The same for [`EngineMessage::Lodging`].
     last_lodging: Option<Lodging>,
+    /// The player, asleep: never in a checkpoint.
+    asleep: Option<crate::sleep::Sleep>,
 }
 
 /// The part of an [`Engine`] a checkpoint carries: its fields minus the
@@ -1613,6 +1641,7 @@ impl Engine {
             last_case: _,
             last_things: _,
             last_lodging: _,
+            asleep: _,
         } = self;
         let time = clock.at(now);
         let area = world
@@ -1835,6 +1864,7 @@ impl Engine {
             last_case: None,
             last_things: None,
             last_lodging: None,
+            asleep: None,
         }
     }
 
@@ -2167,6 +2197,7 @@ impl Engine {
             last_case: None,
             last_things: None,
             last_lodging: None,
+            asleep: None,
         })
     }
 
@@ -2332,7 +2363,8 @@ impl Engine {
         // `PLAYER_CURIOSITY` — never `curiosity_of`, which reads a body with no
         // lore sheet as certain.
         let player_pollen_game_days = self.clock.game_days(now);
-        if player_pollen_game_days >= self.next_player_pollen_game_days {
+        // Nobody hears what is said in the street in their sleep.
+        if player_pollen_game_days >= self.next_player_pollen_game_days && self.asleep.is_none() {
             self.next_player_pollen_game_days =
                 player_pollen_game_days + crate::knowledge::PLAYER_POLL_GAME_MINUTES / 1440.0;
             crate::knowledge::pollen::poll_player(
@@ -2350,7 +2382,7 @@ impl Engine {
         // local computed below: that is `None` under `IdleCognitionMode::All`
         // and, under `Stage`, already decimated by `max_actors` and
         // `Novelty::admits_idle` down to whoever is owed a prompt.
-        if now >= self.next_stage_hop_at {
+        if now >= self.next_stage_hop_at && self.asleep.is_none() {
             self.next_stage_hop_at = now + crate::knowledge::STAGE_HOP_SECONDS;
             crate::knowledge::pollen::hop_on_stage(
                 &mut self.world,
@@ -2388,7 +2420,11 @@ impl Engine {
         {
             let waited = polls_often && self.next_round_tick_at <= last_poll;
             let was_due = if waited { last_poll } else { now };
-            self.next_round_tick_at = was_due + MOVEMENT_TICK_SECONDS;
+            self.next_round_tick_at = if self.asleep.is_some() {
+                now + crate::sleep::ROUND_SECONDS
+            } else {
+                was_due + MOVEMENT_TICK_SECONDS
+            };
             // Everyone in a warm exchange (each pair warm for the same 30 s the
             // stage reserves the player's partner a seat) keeps their round on
             // hold: no new errand walks them away mid-exchange.
@@ -2490,6 +2526,7 @@ impl Engine {
         // but always answers.
         let stage = match self.config.idle_mode {
             IdleCognitionMode::All => None,
+            IdleCognitionMode::Stage if self.asleep.is_some() => None,
             IdleCognitionMode::Stage => {
                 let mut stage = on_stage(
                     &self.world,
@@ -2534,7 +2571,7 @@ impl Engine {
                 Some(stage)
             }
         };
-        let idle = if self.speech_router.player_composing() {
+        let idle = if self.speech_router.player_composing() || self.asleep.is_some() {
             IdleGate::Suppressed
         } else {
             match &stage {
@@ -2575,6 +2612,7 @@ impl Engine {
             floor_busy,
             player_composing: self.speech_router.player_composing(),
             stage_occupied: self.config.idle_mode == IdleCognitionMode::Stage
+                && self.asleep.is_none()
                 && self.night.could_submit(now, &completions)
                 && stage_occupied(
                     &self.world,
@@ -2655,6 +2693,13 @@ impl Engine {
         // the player's standing with the law — hot like the clock, and resent
         // only when it changes.
         self.publish_clock(now, &mut out);
+        if let Some(sleep) = self.asleep {
+            self.sleep_on(now, sleep, &mut out);
+            out.retain(crate::sleep::is_heard);
+            done(PollPart::Publishing);
+            return out;
+        }
+        self.world.rouse = None;
         self.publish_law_standing(&mut out);
         self.publish_chalk_standing(&mut out);
         self.publish_journal(now, &mut out);
@@ -2714,6 +2759,11 @@ impl Engine {
 
     pub fn scheduler(&self) -> &NpcScheduler {
         &self.scheduler
+    }
+
+    /// The player's sleep, while they sleep: the host polls as fast as it can.
+    pub fn asleep(&self) -> Option<crate::sleep::Sleep> {
+        self.asleep
     }
 
     /// The daily round (M4, subsuming M3's water), for tests and tracing.
@@ -3425,6 +3475,36 @@ impl Engine {
                         crate::tenancy::act(&mut self.world, act).map_err(CommandError::from)
                     });
                 self.finish_player_action(now, &request_id, result, out);
+            }
+
+            EngineCommand::PlayerSleep {
+                request_id,
+                until,
+                position_m,
+                spatial_seq,
+            } => {
+                let player = self.config.player_id.clone();
+                let result = self
+                    .world
+                    .update_positions(
+                        spatial_seq,
+                        &[SpatialActorUpdate::new(player.clone(), position_m, None)],
+                    )
+                    .map_err(CommandError::from)
+                    .and_then(|_| {
+                        crate::sleep::may_sleep(&self.world, &player).map_err(CommandError::from)
+                    })
+                    .map(|()| format!("asleep until {}", until.label()));
+                let sleeps = result.is_ok();
+                self.finish_player_action(now, &request_id, result, out);
+                if sleeps {
+                    self.fall_asleep(now, until, out);
+                }
+            }
+            EngineCommand::PlayerWake => {
+                if self.asleep.is_some() {
+                    self.world.rouse = Some(crate::sleep::Waking::Themselves);
+                }
             }
 
             EngineCommand::DebugSeize { officer, target } => {
@@ -4189,7 +4269,11 @@ impl Engine {
         // due-time ordered, so the front is always the earliest owed stroke.
         while self.bell_strokes.front().is_some_and(|&due| due <= now) {
             self.bell_strokes.pop_front();
-            self.emit_bell(out);
+            // Who sleeps hears them as the host would have them: a stroke in
+            // three seconds is no more than a hum in a night of ten.
+            if self.asleep.is_none() {
+                self.emit_bell(out);
+            }
         }
     }
 
@@ -4356,14 +4440,19 @@ impl Engine {
 
         // The dogs' own hot channel, before the human movers' early-out: a
         // city where only the dogs are abroad still animates.
-        if !self.world.dogs.is_empty() && (dogs_moved || !self.dogs_published) {
+        if !self.world.dogs.is_empty()
+            && (dogs_moved || !self.dogs_published)
+            && self.asleep.is_none()
+        {
             self.dogs_published = true;
             out.push(EngineMessage::Dogs {
                 dogs: self.world.dogs.iter().map(crate::dogs::Dog::view).collect(),
             });
         }
 
-        if moved_ids.is_empty() {
+        // Nobody sees them walk while the player sleeps: where they have got
+        // to is told once, when the player wakes.
+        if moved_ids.is_empty() || self.asleep.is_some() {
             return slices > 0;
         }
         let moved = moved_ids
@@ -4388,6 +4477,75 @@ impl Engine {
             .collect();
         out.push(EngineMessage::Movement { moved });
         slices > 0
+    }
+
+    /// The player has lain down and shuts their eyes: the clock goes at its
+    /// own pace, whatever the T key had it at, and the Night Office may go on
+    /// into the morning, for a night that takes seconds is too short for it.
+    fn fall_asleep(&mut self, now: f64, office: Office, out: &mut Vec<EngineMessage>) {
+        self.clock = self.clock.with_scale(now, 1.0);
+        let time = self.clock.at(now);
+        let sleep = crate::sleep::Sleep {
+            since: time.game_days(),
+            until: time.next_ringing(office),
+            office,
+        };
+        self.world.rouse = None;
+        self.scheduler.rest(true);
+        self.night
+            .lie_in(WorldTime::at_office(sleep.until.floor() as i64, Office::HighWick).game_days());
+        self.bell_strokes.clear();
+        self.asleep = Some(sleep);
+        out.push(EngineMessage::Asleep(sleep));
+        out.push(EngineMessage::Diagnostic(format!(
+            "[sleep] the player sleeps until {}, for {} at the most",
+            office.label(),
+            crate::sleep::slept_for(sleep.until - sleep.since)
+        )));
+    }
+
+    /// Wake the player, if it is time, or if something in this poll roused
+    /// them. The next poll tells the host everything anew.
+    fn sleep_on(&mut self, now: f64, sleep: crate::sleep::Sleep, out: &mut Vec<EngineMessage>) {
+        let time = self.clock.at(now).game_days();
+        let roused = self.world.rouse.take();
+        let by = if self.world.custody.holds(&self.config.player_id) {
+            crate::sleep::Waking::Roused("the law is at your bed".into())
+        } else if let Some(roused) = roused {
+            roused
+        } else if time >= sleep.until {
+            crate::sleep::Waking::Bell(sleep.office)
+        } else {
+            return;
+        };
+        self.asleep = None;
+        self.scheduler.rest(false);
+        let slept = time - sleep.since;
+        out.push(EngineMessage::Diagnostic(format!(
+            "[sleep] the player wakes after {}: {by:?}",
+            crate::sleep::slept_for(slept)
+        )));
+        out.push(EngineMessage::Woke { by, slept });
+        self.next_round_tick_at = now;
+        self.say_it_all_again();
+    }
+
+    /// Let the next poll tell the host everything, as the first one of a
+    /// restored engine does.
+    fn say_it_all_again(&mut self) {
+        self.ready_emitted = false;
+        self.last_snapshot_revision = 0;
+        self.lamp_revision_sent = 0;
+        self.dogs_published = false;
+        self.last_law_standing = None;
+        self.last_chalk_standing = None;
+        self.last_ward_heat = None;
+        self.last_journal = None;
+        self.last_journal_receipts = 0;
+        self.last_journal_at = f64::NEG_INFINITY;
+        self.last_case = None;
+        self.last_things = None;
+        self.last_lodging = None;
     }
 
     /// Republish the clock for the host's sun and HUD — a handful of scalars,
@@ -4819,6 +4977,9 @@ impl Engine {
     }
 
     fn flush(&mut self, now: f64, out: &mut Vec<EngineMessage>) {
+        if self.asleep.is_some() {
+            return self.flush_unheard(now);
+        }
         for event in self.world.drain_events() {
             match event.event_type {
                 EventType::Speech => self.flush_speech(now, &event, out),
@@ -4851,6 +5012,50 @@ impl Engine {
         } else if !residents.is_empty() {
             out.push(EngineMessage::ResidentStates { residents });
         }
+    }
+
+    /// [`Self::flush`] while the player sleeps: what the others make of it goes
+    /// on, and the host is told nothing. Somebody who speaks to the player
+    /// wakes them.
+    fn flush_unheard(&mut self, now: f64) {
+        for event in self.world.drain_events() {
+            let player = &self.config.player_id;
+            match event.event_type {
+                EventType::Speech
+                    if event.target_id.as_ref() == Some(player)
+                        && event.recipient_ids.contains(player) =>
+                {
+                    let who = event
+                        .actor_id
+                        .as_ref()
+                        .filter(|id| self.world.characters.contains_key(*id))
+                        .map_or_else(
+                            || "somebody".to_string(),
+                            |id| crate::perception::identify_ids(&self.world, player, id),
+                        );
+                    let said = event.text.clone().unwrap_or_default();
+                    self.world.rouse = Some(crate::sleep::Waking::Roused(format!(
+                        "{who} says: {said}"
+                    )));
+                }
+                EventType::WorldEvent => {
+                    self.hold_for_handoff(now, &event);
+                    self.nudge_restitution_acceptor(now, &event);
+                    self.nudge_custody(now, &event);
+                    let days = self.clock.game_days(now);
+                    crate::knowledge::mint::mint_stranger_deed(
+                        &mut self.world,
+                        &event,
+                        &self.config.player_id,
+                        days,
+                    );
+                    crate::knowledge::mint::note_unminted_event(&mut self.world, &event, days);
+                }
+                _ => {}
+            }
+        }
+        // The whole snapshot on waking says where they all are.
+        self.round.drain_resident_updates(&self.world);
     }
 
     fn flush_speech(&mut self, now: f64, event: &DomainEvent, out: &mut Vec<EngineMessage>) {
@@ -6476,6 +6681,7 @@ impl Engine {
         };
         let lodging = Lodging {
             chance: crate::tenancy::chance(world),
+            bed: crate::sleep::may_sleep(world, &self.config.player_id).is_ok(),
             is_let: crate::tenancy::is_let(world),
             account: crate::tenancy::account(world),
             notice: tenancy.notice.clone(),

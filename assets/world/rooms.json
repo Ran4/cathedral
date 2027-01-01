@@ -186,5 +186,8 @@
      "at": [-185.1, 4.235, 34.9], "lock": null},
     {"id": "ox_chest", "name": "the chest", "in": "hungry_ox", "min": [15.02, 3.9, 22.6], "max": [15.6, 4.48, 23.9],
      "at": [16.1, 4.81, 23.25], "lock": null}
+  ],
+  "surfaces": [
+    {"id": "ox_bed", "name": "the bed", "in": "hungry_ox", "min": [15.07, 3.9, 24.75], "max": [15.98, 4.4, 26.75]}
   ]
 }

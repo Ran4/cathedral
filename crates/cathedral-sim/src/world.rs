@@ -274,6 +274,11 @@ pub struct World {
     /// that has its door and its keeper. Saved with the world, and never part
     /// of the public snapshot.
     pub tenancy: Option<crate::tenancy::Tenancy>,
+    /// What wakes the player, if they are asleep: whatever in the world would,
+    /// puts it here, and the engine takes it at the end of the poll
+    /// ([`crate::sleep`]).
+    #[serde(skip)]
+    pub rouse: Option<crate::sleep::Waking>,
     /// Measurement lever, not gameplay: run the pickup roll and the deposit gate
     /// with the salience factor **deleted from the expression**, which is the
     /// baseline `--pollen-flat` has to reproduce. Never in `config.ron`; set only
@@ -350,6 +355,7 @@ impl Default for World {
             mark_kinds: crate::marks::MarkKindSwitches::default(),
             door_states: BTreeMap::new(),
             tenancy: None,
+            rouse: None,
             things: crate::things::Things::default(),
             ward_moods: BTreeMap::new(),
             knowledge: crate::knowledge::Knowledge::default(),

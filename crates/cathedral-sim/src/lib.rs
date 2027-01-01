@@ -56,6 +56,7 @@ pub mod rooms;
 pub mod round;
 pub mod scheduler;
 pub mod seed;
+pub mod sleep;
 pub mod snapshot;
 pub mod sounds;
 pub mod speech_router;

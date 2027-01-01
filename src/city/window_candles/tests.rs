@@ -651,7 +651,8 @@ fn lights(app: &App) -> &Candles {
 
 /// The light of every window but those that are always lit.
 fn homes(candles: &Candles) -> &[f32] {
-    &candles.samples[1..candles.samples.len() - candles.layout.late.len()]
+    let layout = &candles.layout;
+    &candles.samples[1..candles.samples.len() - layout.late.len() - layout.lodgers.len()]
 }
 
 /// The Hungry Ox shows no light by day. As it gets dark both its windows shine, until the morning,

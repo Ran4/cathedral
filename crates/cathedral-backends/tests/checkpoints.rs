@@ -7994,3 +7994,6 @@ mod rain_work;
 
 #[path = "checkpoints/whole_day.rs"]
 mod whole_day;
+
+#[path = "checkpoints/night_in_bed.rs"]
+mod night_in_bed;
