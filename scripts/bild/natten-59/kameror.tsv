@@ -1,0 +1,81 @@
+namn	tp	grupper	motiv
+gata-south-service-1	-74.72 0.95 -26.70 160 3	gator	söder om katedralen: båda sidorna, håll 1
+gata-south-service-2	-83.55 0.95 95.84 -30 3	gator fart platt kvall folk natt	söder om katedralen: båda sidorna, håll 2
+gata-south-service-low-1	-74.00 0.95 -95.00 180 5	gator	bakom det södra tvärskeppet: båda sidorna, håll 1
+gata-south-service-low-2	-67.38 0.95 -92.38 100 3	gator fart platt	bakom det södra tvärskeppet: båda sidorna, håll 2
+gata-north-service-1	67.93 0.95 -4.08 -100 3	gator fart platt kvall	norr om katedralen: båda sidorna, håll 1
+gata-north-service-2	75.20 0.95 -3.82 -180 3	gator	norr om katedralen: båda sidorna, håll 2
+gata-weigh-north-lane-1	-128.00 0.95 58.00 -15 8	gator fart platt regn	gränden från vågen norrut: båda sidorna, håll 1
+gata-weigh-north-lane-2	-128.29 0.95 71.96 -180 3	gator	gränden från vågen norrut: båda sidorna, håll 2
+gata-tallage-to-gradine-1	-111.88 0.95 98.12 -100 3	gator	från Tallage upp mot Gradine: båda sidorna, håll 1
+gata-tallage-to-gradine-2	-53.16 0.95 151.55 30 3	gator fart platt folk	från Tallage upp mot Gradine: båda sidorna, håll 2
+gata-needle-foot-1	-139.62 0.95 119.88 150 3	gator fart platt kvall	nedre änden av The Needle: båda sidorna, håll 1
+gata-needle-foot-2	-161.50 0.95 97.00 -150 5	gator	nedre änden av The Needle: båda sidorna, håll 2
+gata-apse-lane-1	35.96 0.95 -111.62 -80 3	gator	bakom koret: båda sidorna, håll 1
+gata-apse-lane-2	-50.00 0.95 -106.00 35 10	gator fart platt	bakom koret: båda sidorna, håll 2
+gata-east-residential-2-1	140.12 0.95 -289.93 -120 3	gator	bostadsgatan i öster: båda sidorna, håll 1
+gata-east-residential-2-2	264.02 0.95 -250.61 -110 3	gator fart platt kvall folk	bostadsgatan i öster: båda sidorna, håll 2
+gata-east-wall-upper-1	266.95 0.95 -139.10 -140 3	gator fart platt regn	gatan innanför östra muren, norra delen: båda sidorna, håll 1
+gata-east-wall-upper-2	276.83 0.95 -126.74 40 3	gator	gatan innanför östra muren, norra delen: båda sidorna, håll 2
+gata-east-wall-lower-1	272.59 0.95 -360.62 -30 3	gator fart platt kvall natt	gatan innanför östra muren, södra delen: båda sidorna, håll 1
+gata-east-wall-lower-2	282.28 0.95 -381.62 150 3	gator	gatan innanför östra muren, södra delen: båda sidorna, håll 2
+gata-maren-north-lane-1	-116.75 0.95 -335.62 160 3	gator fart platt kvall folk natt	från Maren's Slip till muren i norr: båda sidorna, håll 1
+gata-maren-north-lane-2	-130.88 0.95 -303.38 -50 3	gator	från Maren's Slip till muren i norr: båda sidorna, håll 2
+gata-loft-lane-1	113.88 0.95 300.25 -80 3	gator	förbi Seven Lofts: båda sidorna, håll 1
+gata-loft-lane-2	170.88 0.95 277.62 130 3	gator fart platt kvall regn folk natt	förbi Seven Lofts: båda sidorna, håll 2
+gata-stone-west-spur-1	312.52 0.95 146.33 90 3	gator fart platt	från Fabric Way upp till Seven Lofts: båda sidorna, håll 1
+gata-sluice-lane-1	-202.04 0.95 -369.96 -50 3	gator fart platt regn	från Old Sluice till muren: båda sidorna, håll 1
+gata-shambles-lane-1	-150.79 0.95 230.48 90 3	gator fart platt kvall	bakom Shambles: båda sidorna, håll 1
+gata-west-cut-link-1	-51.88 0.95 292.62 110 3	gator folk	från Fabric Way till The Cut, fyra nya väggar: båda sidorna, håll 1
+gata-west-cut-link-2	-185.62 0.95 284.88 -30 3	gator	från Fabric Way till The Cut, fyra nya väggar: båda sidorna, håll 2
+ljusstumpar	-74.8 0.95 28.1 -104.8 59.6	egna kvall	omb_i0275: kyrkans ljusstumpar i längdordning bakom ett galler. En fattas
+klockhjul	-72.7 0.95 83.6 -23.3 34.3	egna	omb_i0497: ett klockhjul i rött och vitt på väggen, med rep
+klockrep	-73.9 0.95 4.9 -105.4 58.7	egna	omb_i0224: klockrep på tork över två stänger, med ullgrepp i färg
+mynta	-73.5 2.3 56.5 98.5 0	egna platt	omb_i0330: mynta i lådor över hela fronten
+altarskap	-71.0 0.95 11.2 70.9 18	egna kvall	omb_i0068: ett altarskåp med öppna vingar runt det egna fönstret
+lada	-74.2 0.95 -7.0 61.6 28.1	egna	omb_i0447: ett burspråk som är en låda, uppspikad upp och ner
+spricka	-74.7 0.95 -26.7 135.9 36.3	egna	omb_i0193: en spricka från gaveln till dörren, sydd med röd tråd
+stovlar	-72.7 0.95 -100.5 117.3 10.2	egna regn	omb_i0560: ett stuprör av stövelskaft, det sista med foten kvar
+sol	-75.6 0.95 -58.3 -112.3 52.7	egna eftermiddag	omb_i0353: en sol av förgyllda ribbor runt gavelfönstret
+marke	-75.9 0.95 -70.1 -79.8 52.6	egna	omb_i0382: ett stort tennmärke bakom en gardin, med simfötter och svans under
+rock	75.2 0.95 -3.8 -149.5 14.7	egna platt	omb_i0136: huset har rock av filt, med slag, knappar och lock över fönstren
+karnap	68.4 0.95 -12.0 -94.2 11.6	egna kvall	omb_i0396: ett vitt karnap i två våningar med guldspira
+pilar	37.8 0.95 -107.7 -25.7 20.7	egna	omb_i0109: tre kritpilar åt var sitt håll, och bägaren i gaveln
+klubbor	-124.5 0.95 42.3 -82.7 57.5	egna	omb_i0480: två klubbor från en stamp, den ena med ny sula
+brandtavla	-57.0 0.95 140.8 164.6 43.9	egna	omb_f0174: en röd tavla med stege och hakar, och en tom målad plats
+bal	-140.5 0.95 126.1 71 30	egna platt	omb_f0139: en bal som har fastnat mellan två hus
+gas	293.5 1.0 -245.7 60.1 20.4	egna	omb_f0402: en vit gås av trä som flyger ut över gatan
+hander	284.8 1.0 -250.0 -153.9 29.0	egna	omb_f0399: två händer av ull på stänger, en röd vante och en blå handske
+solur	257.0 1.0 -248.9 -51.2 28.5	egna eftermiddag	omb_f0404: soluret som går rätt hela dagen
+rutor	192.2 1.0 -272.8 -157.7 28.4	egna	omb_f0406: väggen målad i rutor mellan stolparna
+nat	170.3 1.0 -280.9 -161.0 26.5	egna	omb_f0409: ett fisknät under fönstret med tappade saker
+hoskulle	286.0 1.0 -119.6 168.5 39.0	egna	omb_f0280: höskulle bakom en krubbas spjälor, och två hästar av plank
+uppslag	269.3 1.0 -140.8 102.8 16.7	egna	omb_f0283: gavelns luckor är ett uppslag i en bok
+korgar	251.9 1.0 -165.9 79.0 24.2	egna	omb_f0289: två marknadskorgar hissade i magasinets bom
+knapp	245.1 1.0 -307.0 -79.2 30.3	egna	omb_f0304: gaveln har vit krage med en mässingsknapp
+segel	256.6 1.0 -326.2 165.3 10.9	egna eftermiddag regn	omb_f0305 och omb_f0296: ett segel över gatan i sju våder. Solen ska gå genom tyget
+drake	272.6 1.0 -353.5 98.1 17.5	egna eftermiddag	omb_f0300: en röd och gul drake som har fastnat på taket
+larmbrada	285.0 1.0 -387.9 17.3 30.5	egna	omb_i0419: en larmbräda i två kedjor, med två klubbor
+gravbrador	-125.20 0.95 -304.11 49.6 29.8	egna	omb_f0460: gaveln klädd med gamla gravbrädor, den översta ny och tom
+lejon	-121.09 0.95 -315.50 52.1 34.7	egna	omb_f0461: ett lejon målat precis till hälften, resten i kol
+armar	-115.52 0.95 -331.76 94.4 12.8	egna	omb_f0462: två snidade armar bär upp våningen, en fingertopp saknas
+barkorg	-120.20 0.95 -338.82 -39.2 17.3	egna	omb_i0475: burspråket är en flätad bärkorg med randigt foder
+tradrulle	123.51 0.95 295.91 175.6 12.5	egna	omb_f0236: en blå trådrulle stor som en tunna, med nålen kvar i tråden
+fargat-tyg	160.71 0.95 285.72 3.5 32.4	egna eftermiddag	omb_f0239: tyg i alla färger mellan stolparna
+aln	306.44 0.95 146.77 22.3 29.8	egna	omb_f0247: en aln i rött och vitt så hög som huset, och ett tyg som är för kort
+oxhud	278.76 0.95 174.06 46.6 22.5	egna eftermiddag	omb_i0552: en oxhud spänd i en ram av slanor
+rullgardiner	-187.03 0.95 -372.09 -68.0 31.9	egna kvall	omb_f0466: fyra rullgardiner i fyra färger, olika högt uppdragna
+gadda	-201.87 0.95 -385.32 -68.8 18.7	egna	omb_f0468: en målad träfisk längs hela fronten, skarvad två gånger
+kind	-160.76 0.95 227.78 -161.7 23.3	egna	omb_i0569: burspråket är en svullen kind med en duk knuten om
+bradgavel	-56.90 0.95 293.72 165.4 3.8	egna platt	omb_f0338: brädgaveln ligger mot väggen, för gatan ligger en meter över golvet
+stanger	192.30 0.95 327.00 38.0 8	egna platt	Edes stänger mot räcket väster om Fabric Way: märket ska vara dovt rött, inte starkt
+byte-east-wall-upper-nara	255.03 0.95 -225.42 -171 1.5	byte	east_wall_upper: strax innan bytet, riktig form
+byte-east-wall-upper-bort	254.25 0.95 -230.36 -171 1.5	byte	east_wall_upper: strax efter bytet, enkel form. Får inte hoppa
+byte-north-service-nara	89.93 0.95 -68.97 170 1.5	byte	north_service: strax innan bytet, riktig form
+byte-north-service-bort	90.78 0.95 -73.89 170 1.5	byte	north_service: strax efter bytet, enkel form. Får inte hoppa
+byte-east-residential-2-nara	259.80 0.95 -251.36 74 1.5	byte	east_residential_2: strax innan bytet, riktig form
+byte-east-residential-2-bort	264.60 0.95 -249.96 74 1.5	byte	east_residential_2: strax efter bytet, enkel form. Får inte hoppa
+byte-east-wall-lower-nara	238.40 0.95 -258.47 -17 1.5	byte	east_wall_lower: strax innan bytet, riktig form
+byte-east-wall-lower-bort	236.92 0.95 -253.69 -17 1.5	byte	east_wall_lower: strax efter bytet, enkel form. Får inte hoppa
+byte-loft-lane-nara	202.94 0.95 260.52 116 1.5	byte	loft_lane: strax innan bytet, riktig form
+byte-loft-lane-bort	207.44 0.95 258.34 116 1.5	byte	loft_lane: strax efter bytet, enkel form. Får inte hoppa

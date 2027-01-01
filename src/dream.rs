@@ -56,6 +56,8 @@ use crate::{
         terrain_trial::View,
     },
     controller::{MOUSE_SENSITIVITY, PlayerCamera, PlayerController},
+    fonts::CathedralFonts,
+    sleep::Sleep,
     smart_actors::{ChatInputSet, DreamHour, WorldClockState},
     weather::SmoothedWeather,
 };
@@ -72,7 +74,7 @@ const BELL_S: f32 = 5.0;
 const SILL_S: f32 = 1.6;
 const CALLED_S: f32 = 0.35;
 /// Black, after the ground.
-const GROUND_S: f32 = 1.7;
+const GROUND_S: f32 = 1.1;
 /// Until the cover over the waking town is gone.
 const WAKES_S: f32 = 0.9;
 /// The hour over the town as the dream begins, and how much of an hour it is long at the pace
@@ -218,6 +220,14 @@ struct Cover {
     left: f32,
 }
 
+/// What the keys do, which is told once in a life.
+#[derive(Component)]
+struct Told;
+
+const TOLD: &str = "The mouse steers.   W beats your wings.   S comes down.   The left button is your bill.";
+/// Until it goes by itself, if the raven stays on the rail.
+const TOLD_S: f32 = 16.0;
+
 /// The keys and the mouse, which belong to the raven alone.
 #[derive(Resource, Default)]
 struct Hands {
@@ -257,16 +267,56 @@ impl Plugin for DreamPlugin {
                         .chain()
                         .run_if(is_on),
                     cover,
+                    tell,
                     sounds::hush,
                 )
                     .chain()
                     .before(crate::weather::WeatherSet::Smooth),
             )
+            // After the lids have been drawn for this frame, so that they cover the room until the
+            // dark of the dream does.
+            .add_systems(Last, take_the_dark)
             .add_systems(
                 PostUpdate,
                 see.run_if(is_on).before(TransformSystems::Propagate),
             );
     }
+}
+
+/// Nobody dreams by day. From then to then, as parts of a day.
+const NIGHT: [f64; 2] = [20.0 / 24.0, 4.5 / 24.0];
+
+/// Asks for the dark behind the sleeper's lids on a night that has a dream, and gives it back. When
+/// the bell has struck the rest of the night goes by. Otherwise the sleeper starts up in bed.
+fn take_the_dark(
+    sleep: Option<ResMut<Sleep>>,
+    clock: Option<Res<WorldClockState>>,
+    mut brought: ResMut<Brought>,
+    mut asks: MessageWriter<FallAsleep>,
+    mut woke: MessageReader<Woke>,
+) {
+    let why = woke.read().last().copied();
+    let Some(mut sleep) = sleep else {
+        return;
+    };
+    if sleep.is_held() {
+        match why {
+            None => {}
+            Some(Woke::Morning) => sleep.let_go(),
+            Some(_) => sleep.refused(),
+        }
+        return;
+    }
+    let Some(clock) = clock.filter(|clock| clock.present && sleep.is_dark()) else {
+        return;
+    };
+    let [from, to] = NIGHT;
+    let night = clock.day - i64::from(clock.fraction < to);
+    if (to..from).contains(&clock.fraction) || !brought.falls_asleep(night) {
+        return;
+    }
+    sleep.hold();
+    asks.write(FallAsleep);
 }
 
 /// The keyboard is whole again before this frame's keys come to it, or one that is let go
@@ -359,6 +409,7 @@ type Eyes<'a> = (
 );
 
 /// Puts the dream in place of the night.
+#[allow(clippy::too_many_arguments)]
 fn fall_asleep(
     mut dream: ResMut<Dream>,
     mut stand: Stand,
@@ -367,6 +418,7 @@ fn fall_asleep(
     clock: Option<Res<WorldClockState>>,
     weather: Option<Res<SmoothedWeather>>,
     brought: Res<Brought>,
+    fonts: Option<Res<CathedralFonts>>,
     air: Air,
 ) {
     if dream.night.is_some() {
@@ -551,6 +603,38 @@ fn fall_asleep(
         Pickable::IGNORE,
         BackgroundColor(Color::BLACK),
     ));
+
+    if let Some(fonts) = fonts.filter(|_| brought.0.had == 0) {
+        stand.commands.spawn((
+            Name::new("What a raven's keys are"),
+            Dreamt,
+            Told,
+            UiTargetCamera(camera),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                bottom: percent(7),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            GlobalZIndex(91),
+            Pickable::IGNORE,
+            children![(
+                Text::new(TOLD),
+                TextFont {
+                    font: fonts.body(),
+                    font_size: FontSize::Vw(1.7),
+                    ..default()
+                },
+                TextColor(Color::NONE),
+                TextShadow {
+                    offset: Vec2::splat(1.5),
+                    color: Color::NONE,
+                },
+                Pickable::IGNORE,
+            )],
+        ));
+    }
 
     let base = clock.as_deref().copied().unwrap_or_default();
     stand.commands.insert_resource(DreamHour(hour(&base, 0.0)));
@@ -949,14 +1033,16 @@ impl Night {
                     brake: true,
                     ..to(perch)
                 }
-            } else if out == Vec3::Y {
-                // Straight down between the houses.
-                let above = bird.at.xz().distance(perch.xz()) < 9.0;
-                to(perch + Vec3::Y * if above { 0.0 } else { 34.0 })
-            } else {
+            } else if out == Vec3::Z {
+                // In from the square, to the tower.
                 let away = (bird.at - perch).dot(out);
                 let share = if away > 4.0 { 0.35 } else { 2.0 };
                 to(perch + out * (bird.at.distance(perch) * share) + Vec3::Y * 1.2)
+            } else {
+                // Over the roofs, and straight down between the houses.
+                let before = perch + out * 3.0;
+                let above = bird.at.xz().distance(before.xz()) < 9.0;
+                to(before + Vec3::Y * if above { 0.0 } else { 34.0 })
             }
         };
         let turned = |looks: Vec3| Wish {
@@ -978,7 +1064,7 @@ impl Night {
                     Some(perch) if bird.sits && bird.at.distance(perch.looks) < 0.9 => {
                         return (turned(perch.looks), true);
                     }
-                    Some(perch) => land(perch.looks, Vec3::Y),
+                    Some(perch) => land(perch.looks, Vec3::ZERO),
                     None => idle,
                 },
             },
@@ -1231,6 +1317,35 @@ fn wake(
     );
     woke.write(why);
     dream.night = None;
+}
+
+/// The words come in the dark, and go when the raven has taken off.
+fn tell(
+    time: Res<Time>,
+    dream: Res<Dream>,
+    told: Query<&Children, With<Told>>,
+    mut words: Query<(&mut TextColor, &mut TextShadow)>,
+    mut shows: Local<f32>,
+) {
+    let Some(night) = dream.night.as_deref() else {
+        *shows = 0.0;
+        return;
+    };
+    let stays = match night.stage {
+        Stage::Dark(gone) => gone > 0.7,
+        Stage::Aloft => night.raven.sits && night.time < TOLD_S && *shows > 0.0,
+        _ => false,
+    };
+    let goes = time.delta_secs() / if stays { 0.9 } else { 2.2 };
+    *shows = (*shows + if stays { goes } else { -goes }).clamp(0.0, 1.0);
+    for children in &told {
+        for &child in children {
+            if let Ok((mut colour, mut shadow)) = words.get_mut(child) {
+                colour.0 = Color::srgba(0.95, 0.90, 0.78, *shows);
+                shadow.color = Color::srgba(0.02, 0.02, 0.05, 0.8 * *shows);
+            }
+        }
+    }
 }
 
 /// The dark before the dream and after it, and the white of the morning.

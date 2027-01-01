@@ -63,6 +63,7 @@ use crate::{
     ids::{ActorId, FactId, ItemId},
     inquiry::{Inquiry, Scope},
     item::ItemKind,
+    keepsakes::Spot,
     knowledge::{self, FactSource, GarbleMask, Topic},
     math::Vec3,
     perception::{cap_first, identify},
@@ -82,6 +83,10 @@ const SET_OFF_MINUTES: f64 = 0.5;
 pub struct Things {
     /// Each item lying in furniture, and the id of the piece it lies in.
     pub placed: BTreeMap<ItemId, String>,
+    /// Where exactly those lie that the player has set down in their own room,
+    /// on one of its flats ([`crate::keepsakes`]). The others lie out of sight
+    /// in their furniture.
+    pub spots: BTreeMap<ItemId, Spot>,
     /// The owned pieces and doors, by furniture or threshold id. Anybody may
     /// open an unowned one.
     pub owners: BTreeMap<String, Owned>,
@@ -256,12 +261,25 @@ pub struct Grant {
     pub withdrawn: bool,
 }
 
-/// What the player's hand can do at a piece of furniture.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What the player's hand can do at a piece of furniture, or in a room of
+/// their own.
+#[derive(Debug, Clone, PartialEq)]
 pub enum FurnitureOp {
     Take(ItemId),
     Put(ItemId),
     AskLeave,
+    /// Set a thing down on a flat of the room, in sight.
+    SetDown {
+        item: ItemId,
+        at: Vec3,
+        yaw: f64,
+        breadth: f64,
+    },
+    /// Take up what was set down.
+    TakeUp(ItemId),
+    /// Light a thing that was set down, or the candle on the wall for `None`,
+    /// or put it out.
+    Light(Option<ItemId>),
 }
 
 /// Whether `actor` may open `furniture` now, and the piece when they may. In

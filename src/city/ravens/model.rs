@@ -314,10 +314,12 @@ fn own_bill(peck: f32) -> Transform {
         .with_rotation(Quat::from_rotation_z(-0.16 - 0.30 * peck))
 }
 
-/// Where something lies that the sleeper's own raven has between the ends of its bill. `eye`
-/// looks along +X.
+/// Where something lies that the sleeper's own raven holds by the edge, with the end of its bill.
+/// It sticks out before the bill and is turned up towards the eye, or the bill would hide it.
+/// `eye` looks along +X.
 pub(crate) fn in_own_bill(eye: Transform, peck: f32) -> Transform {
-    eye * own_bill(peck) * Transform::from_xyz(0.150, -0.016, 0.)
+    let held = Transform::from_xyz(0.172, -0.003, 0.);
+    eye * own_bill(peck) * held.with_rotation(Quat::from_rotation_z(0.6))
 }
 
 /// How the sleeper's own raven holds itself.

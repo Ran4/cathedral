@@ -6,6 +6,7 @@
 
 use super::{
     BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, fronts,
+    hungry_ox::loft::{self, ZONES},
     stable_hash,
 };
 use crate::{
@@ -69,6 +70,8 @@ pub(super) struct Layout {
     street: Vec<Pane>,
     /// Those that are lit whenever it is dark.
     late: Vec<usize>,
+    /// Those of the loft over the Hungry Ox, and the zone of it that each is in.
+    lodgers: Vec<(usize, usize)>,
 }
 
 /// How bright those are. Two of them stand side by side, with a lantern over them.
@@ -226,12 +229,26 @@ impl Layout {
     /// The glass that has come since is that of the Hungry Ox, where the fire never goes out. It is
     /// where it is drawn already.
     pub(super) fn keep_lit(&mut self, glass: &MeshData) {
+        let slots = self.keep(glass);
+        self.late.extend(slots);
+    }
+
+    /// The next is that of the rooms over it. Behind each pane is a real room, and its candle says
+    /// when there is light in it (`hungry_ox/loft.rs`).
+    pub(super) fn keep_lodgers(&mut self, glass: &MeshData, zones: &[usize]) {
+        let slots = self.keep(glass);
+        assert_eq!(slots.len(), zones.len(), "the panes of the loft");
+        self.lodgers = slots.into_iter().zip(zones.iter().copied()).collect();
+    }
+
+    fn keep(&mut self, glass: &MeshData) -> Vec<usize> {
         let count = glass.positions.len() / 4;
+        let mut slots = Vec::new();
         for i in self.panes..count {
             let first = i * 4;
             let [a, b] = [first, first + 2].map(|k| Vec3::from_array(glass.positions[k]));
             let slot = glass.uvs_b[first][0] as usize;
-            self.late.push(slot);
+            slots.push(slot);
             self.street.push(Pane {
                 slot,
                 at: (a + b) * 0.5,
@@ -239,6 +256,7 @@ impl Layout {
             });
         }
         self.panes = count;
+        slots
     }
 
     pub(super) fn bind(
@@ -439,6 +457,15 @@ impl Evening {
     }
 }
 
+/// The light of one candle in a room, from nothing to one: lit at dusk, and out at bedtime. `habits`
+/// are those of whoever lives there.
+pub(super) fn evening(habits: u32, day: i64, fraction: f64) -> f32 {
+    if !(Office::Lamplight.start_fraction()..23.0 / 24.0).contains(&fraction) {
+        return 0.0;
+    }
+    Evening::new(habits, day).levels((fraction * MINUTES) as f32)[0]
+}
+
 impl Household {
     fn light(&self, day: i64, minute: f32, samples: &mut [f32]) {
         let evening = Evening::new(self.seed, day);
@@ -474,7 +501,7 @@ struct Candles {
     census: Option<(usize, usize)>,
     buffer: Handle<ShaderBuffer>,
     samples: Vec<f32>,
-    last: Option<(i64, f32, f32)>,
+    last: Option<(i64, f32, f32, [f32; ZONES])>,
 }
 
 impl Candles {
@@ -483,6 +510,7 @@ impl Candles {
         town: Option<&Town>,
         loaded: bool,
         clock: Option<&WorldClockState>,
+        loft: [f32; ZONES],
     ) -> bool {
         let census = town.map(|t| (t.characters.len(), t.places.len()));
         if loaded || self.census != census {
@@ -510,7 +538,7 @@ impl Candles {
         let (day, minute) = clock
             .filter(|c| (Office::Lamplight.start_fraction()..23.0 / 24.0).contains(&c.fraction))
             .map_or((0, 0.0), |c| (c.day, (c.fraction * MINUTES) as f32));
-        let key = (day, minute, daylight);
+        let key = (day, minute, daylight, loft);
         if self.last == Some(key) {
             return false;
         }
@@ -526,6 +554,9 @@ impl Candles {
         for &slot in &self.layout.late {
             self.samples[slot] = LATE * dark * dark * (3.0 - 2.0 * dark);
         }
+        for &(slot, zone) in &self.layout.lodgers {
+            self.samples[slot] = loft[zone];
+        }
         let samples = &self.samples;
         let burning = |pane: &&Pane| samples[pane.slot] > 0.0;
         self.lit = self.layout.street.iter().filter(burning).copied().collect();
@@ -537,11 +568,13 @@ fn light_windows(
     engine: Option<NonSend<LocalEngine>>,
     clock: SkyClock,
     mut loads: MessageReader<WorldLoaded>,
+    loft: Option<Res<loft::Candles>>,
     mut candles: ResMut<Candles>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
 ) {
     let town = engine.as_ref().and_then(|e| e.world());
-    let changed = candles.project(town, loads.read().count() > 0, clock.as_deref());
+    let loft = loft.map_or([0.0; ZONES], |loft| loft.burning);
+    let changed = candles.project(town, loads.read().count() > 0, clock.as_deref(), loft);
     if changed && clock.is_dreamt() {
         // No window is lit in a dream but the sleeper's own, which the dream has itself.
         candles.samples[1..].fill(0.0);

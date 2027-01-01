@@ -10,7 +10,7 @@
 //!    ┌───┬───┬───┬───┬───┬───┬───┬───┬───┬───┬───┐
 //!    │   │   │   │   │   │   │   │   │   │   │ 0 │   ` = screenshot, 1-9 = inventory
 //!    └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┘
-//!      │ Q │   │ E │   │ T │   │   │ I │ O │ P │     W=fwd  R=retract  Y=accept  U=look in
+//!      │ Q │   │ E │   │ T │   │   │ I │ O │ P │     W=fwd  R=retract  Y=accept  U=look in  P=the room above the Ox, its bed
 //!      └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┘
 //!        │   │   │   │   │ G │   │ J │ K │ L │       A/S/D=move  F=fart  H=ask leave  ;=style (ö on sv-SE)  '=fly (ä on sv-SE)
 //!        └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴───┴───┘
@@ -39,6 +39,7 @@ use crate::art_style::ArtStyle;
 use crate::map::MapState;
 use crate::opening;
 use crate::smart_actors::model::ActorId;
+use crate::sleep;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
 mod ground_support;
@@ -160,7 +161,7 @@ impl Plugin for ControllerPlugin {
                 (
                     (
                         collect_input,
-                        mouse_look.run_if(not(opening::is_up)),
+                        mouse_look.run_if(not(opening::is_up).and_then(sleep::looks_about)),
                         apply_teleports,
                     )
                         .chain()
@@ -231,6 +232,12 @@ impl PlayerController {
     /// the sim knows which way the player faces, not where they look.
     pub fn pitch(&self) -> f32 {
         self.pitch
+    }
+
+    /// Turn the view to somewhere that the mouse did not choose.
+    pub(crate) fn face(&mut self, yaw: f32, pitch: f32) {
+        self.yaw = yaw;
+        self.pitch = pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
     }
 
     /// Horizontal world speed in metres per second.
@@ -741,7 +748,7 @@ fn collect_input(
     map: Res<MapState>,
     inventory: Option<Res<InventoryUiState>>,
     journal: Option<Res<crate::smart_actors::JournalUiState>>,
-    opening: Option<Res<opening::Opening>>,
+    (opening, sleep): (Option<Res<opening::Opening>>, Option<Res<sleep::Sleep>>),
     mut input: ResMut<ControllerInput>,
     mut controller: Single<&mut PlayerController>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
@@ -751,8 +758,9 @@ fn collect_input(
     // still (movement, jump, the fly toggle, and click-to-recapture all pause).
     // Mouse-look already stops on its own once the cursor is unlocked.
     // Nor does anybody walk before the city is seen, not even who holds a key down
-    // while a load brings the opening picture back.
+    // while a load brings the opening picture back. Nor does anybody who lies in bed.
     if opening::is_up(opening)
+        || !sleep::is_up(sleep)
         || map.fullscreen_open
         || inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
@@ -1017,7 +1025,7 @@ fn update_walking_velocity(controller: &mut PlayerController, input: &Controller
     controller.velocity.y -= GRAVITY * dt;
 }
 
-fn interpolate_player(
+pub(crate) fn interpolate_player(
     fixed_time: Res<Time<Fixed>>,
     player: Single<(&mut Transform, &PhysicalPosition), Without<PlayerCamera>>,
 ) {

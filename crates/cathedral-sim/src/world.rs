@@ -270,6 +270,15 @@ pub struct World {
     /// never part of the public snapshot: an accepted one's put-by sparks are
     /// a commitment ([`Self::agreed_quantity`]), which no stack shows.
     pub agreements: Vec<crate::agreements::Agreement>,
+    /// The room above the Ox and its lodger ([`crate::tenancy`]), in a world
+    /// that has its door and its keeper. Saved with the world, and never part
+    /// of the public snapshot.
+    pub tenancy: Option<crate::tenancy::Tenancy>,
+    /// What wakes the player, if they are asleep: whatever in the world would,
+    /// puts it here, and the engine takes it at the end of the poll
+    /// ([`crate::sleep`]).
+    #[serde(skip)]
+    pub rouse: Option<crate::sleep::Waking>,
     /// Measurement lever, not gameplay: run the pickup roll and the deposit gate
     /// with the salience factor **deleted from the expression**, which is the
     /// baseline `--pollen-flat` has to reproduce. Never in `config.ron`; set only
@@ -345,6 +354,8 @@ impl Default for World {
             marks_enabled: true,
             mark_kinds: crate::marks::MarkKindSwitches::default(),
             door_states: BTreeMap::new(),
+            tenancy: None,
+            rouse: None,
             things: crate::things::Things::default(),
             ward_moods: BTreeMap::new(),
             knowledge: crate::knowledge::Knowledge::default(),
@@ -1080,12 +1091,14 @@ impl World {
                     let &(_, _, door) = locked
                         .iter()
                         .find(|(_, point, _)| next.distance(*point) < 0.01)?;
-                    let pass = door
-                        .lock
-                        .as_deref()
+                    let pass = crate::tenancy::lock_of(self, door)
                         .and_then(|pattern| self.usable_key(character.id(), pattern))
                         .map(Some)
-                        .or_else(|| crate::orders::may_open(self, character.id()).then_some(None));
+                        .or_else(|| {
+                            (crate::tenancy::keeps_key(self, character.id(), door)
+                                || crate::orders::may_open(self, character.id()))
+                            .then_some(None)
+                        });
                     Some((rank, pass, door))
                 })
                 .collect()
@@ -1436,10 +1449,10 @@ impl World {
             let avoid: Vec<usize> = locked
                 .iter()
                 .filter(|&&(_, _, door)| {
-                    door.lock
-                        .as_deref()
+                    crate::tenancy::lock_of(self, door)
                         .and_then(|pattern| self.usable_key(&id, pattern))
                         .is_none()
+                        && !crate::tenancy::keeps_key(self, &id, door)
                 })
                 .map(|&(node, _, _)| node)
                 .collect();
@@ -1862,6 +1875,12 @@ impl World {
             };
             // Quantity 0 included.
             self.item_catalog.validate_item(item)?;
+        }
+        for item_id in self.things.spots.keys() {
+            ensure!(
+                self.things.placed.contains_key(item_id),
+                "item {item_id} is set down and lies nowhere"
+            );
         }
         use crate::things::{How, Run};
         for method in &self.things.methods {

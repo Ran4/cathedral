@@ -28,12 +28,16 @@ Och så har man typ så här kanske 3-4 minuter på sig som korp att göra någo
 2. **Man flyger.** Musen styr, W slår med vingarna, och släpper man glider man. Man dyker fort och stiger långsamt. Röken ur skorstenarna
    lyfter den som flyger genom den. Man ser sin näbb och sina vingspetsar i bildens kanter.
 3. **Det syns direkt att det är en dröm**, på ljuset, färgerna och tystnaden. Gatorna ligger under en vit dimma så att bara tak och torn sticker
-   upp, och bilden är som målat glas. Man hör bara vinden och vingarna. Ingen text och inga mätare syns. Det som händer är sådant som kan hända.
+   upp, och bilden är som målat glas. Man hör bara vinden och vingarna. Inga mätare syns. Text finns bara
+   i den allra första drömmen: en rad om tangenterna, som går bort när man lyfter. Det som händer är sådant som kan hända.
 4. **Från räcket syns allt man kan göra, utan någon meny:** något glimmar nere i dimman, flocken lyfter, och en kil sitter
    löst precis bredvid en.
-5. **Ett enda fönster i staden lyser, och det är ditt.** Landar man på fönsterblecket ser man in på sig själv, som ligger och sover. Då vaknar
-   man. Så kan man sluta när man vill. Esc väcker också.
-6. **Annars slutar den när morgonen kommer.** Ljuset stiger över taken, klockan slår, och man vaknar i sängen.
+5. **Ett enda fönster i staden lyser, och det är ditt.** Landar man på fönsterblecket vaknar man. Så kan man sluta när man vill. Esc väcker
+   också.
+6. **Annars slutar den när morgonen kommer.** Ljuset stiger över taken, klockan slår och allt blir vitt. Sedan går resten av natten, och man
+   vaknar på riktigt när den klocka ringer som man valde på kudden.
+7. **Faller man död till marken, landar i fönstret eller trycker Esc** rycker man till i sängen med öppna ögon, och det är fortfarande natt. Man
+   kan somna om, men drömmer inte en gång till den natten.
 
 ### Riv tornet innan klockan slår
 
@@ -49,9 +53,11 @@ innan bygget görs klart. Katedralen i den vakna staden är oförändrad. Loren 
 
 ### Stjäl till boet
 
-Tre saker glimmar genom dimman, långt från varandra. Man dyker, tar en i näbben och bär den till boet i ställningen. Den är tung, så man
-sjunker och får leta upp rök att stiga på. Sakerna kommer ur ens egen dag: myntet man betalade med, nyckeln till rummet. Boet minns från
-natt till natt. När man vaknar är ingenting stulet på riktigt.
+Tre saker glimmar genom dimman: en nära, en över taken och en långt bort. Man dyker, tar en i näbben och bär den till boet, som är en
+hög av pinnar på ställningens översta brädor, tre meter från den plats där man vaknar som korp. Det går att ta den i flykten, om man håller
+ner vänster musknapp och stryker förbi. Med något i näbben stiger man långsammare, och röken ur skorstenarna lyfter en. Det finns sex
+olika saker: ett mynt, nyckeln till rummet, en bit blått glas, en sked, en ring och en fingerborg. Först kommer de som boet saknar. Boet minns från
+natt till natt, och det sparas med staden. När man vaknar är ingenting stulet på riktigt.
 
 ### Flyg med flocken
 
@@ -95,12 +101,13 @@ Läst i koden i bygge 59 (`037416e1`), inte provkört i spelet.
 ## Så hakar den i sömnen
 
 Sömnen byggs i "Bygg ett eget rum att hyra" till bygge 60 (`features/eget_rum.md` på dess gren). Rummet ligger en trappa upp i The Hungry Ox, med
-fönstret mot The Cut vid x −226,8, z −329,2, mot +x, 4,52 m över husets golv. Spelet får en resurs för hur man sover: vaken, ligger, somnar,
-mörkt, natten går, vaknar. Drömmen håller kvar i "mörkt" och släpper när den är slut. Tills den finns startas drömmen med ett ord i
-`CATHEDRAL_DRIVE`.
+fönstret mot The Cut. Det ljusa fönstret i drömmen är just det: fönsterblecket räknas ur husets egen ritning (`LODGERS_SILL` i
+`src/city/hungry_ox/loft.rs`), så att de två inte kan glida isär. Spelet får en resurs för hur man sover: vaken, ligger, somnar,
+mörkt, natten går, vaknar (`src/sleep.rs`). Drömmen håller kvar i "mörkt" och släpper när den är slut (`take_the_dark` i `src/dream.rs`). Ett ord i
+`CATHEDRAL_DRIVE` startar den också utan säng.
 
-**Hur ofta** (lätt att ändra, avgörs när den går att spela): första natten i eget rum alltid, sedan ungefär var tredje natt och aldrig två i rad.
-Man kan inte spara eller ladda mitt i en dröm.
+**Hur ofta** (lätt att ändra, `falls_asleep` i `src/dream/nest.rs`): första natten i eget rum alltid, sedan ungefär var tredje natt och aldrig två
+i rad. Den som lägger sig mellan 04:30 och 20:00 drömmer inte. Man kan inte spara eller ladda mitt i en dröm.
 
 ## Gränser från berättelsens värld
 
@@ -112,11 +119,11 @@ Man kan inte spara eller ladda mitt i en dröm.
 
 ## Etapper
 
-| | Vad | Klar när |
+| | Vad | Hur det står till (2027-01-01) |
 |---|---|---|
-| D1 | Korpens flygning och kamera, taken som den kan landa på | Den går att flyga från tornet till Wickmarket och landa, med prov för farten och taken |
-| D2 | Drömmens utseende och ljud, somna och vakna, det ljusa fönstret | Man ser på en bild att det är en dröm, och staden är densamma efteråt |
-| D3 | Flocken och rosfönstret | Den som följer med till slutet slår i, faller och vaknar |
-| D4 | Det spruckna tornet, stöttorna och kilarna | Toppen rasar när tillräckligt är borta, och står kvar annars |
-| D5 | Boet och de tre sakerna | Det som man burit hem ligger kvar nästa natt |
-| D6 | **Fråga Rasmus igen**, med film eller bilder ur spelet, och mätningen från luften | Rasmus säger ja |
+| D1 | Korpens flygning och kamera, taken som den kan landa på | Byggd. I prov flyger den från tornet till Wickmarket och landar på ett tak där, och kommer ur trånga gårdar och ut under takfoten |
+| D2 | Drömmens utseende och ljud, somna och vakna, det ljusa fönstret | Byggd. Sedd på ritade bilder utanför spelet (`scripts/dream/README.md`). Ljuden är gjorda, men ingen har lyssnat på dem i spelet |
+| D3 | Flocken och rosfönstret | Byggd. I prov följer den med till slutet, slår i, faller och vaknar |
+| D4 | Det spruckna tornet, stöttorna och kilarna | Byggd. I prov rasar det 30 sekunder efter starten om man går raka vägen, och står kvar om två stöttor är kvar |
+| D5 | Boet och de tre sakerna | Byggd. I prov bärs alla tre hem i tolv drömmar efter varandra, i båda städerna, och de ligger kvar nästa natt |
+| D6 | **Fråga Rasmus igen**, med film av raset, och en mätning från luften | Filmen ritas. Mätningen väntar på datorn |

@@ -68,7 +68,7 @@ pub fn request_saves(
         let host = HostSave {
             pitch: controller.pitch(),
             flying: controller.flying,
-            dreams: dreams.map_or_else(default, |dreams| dreams.0),
+            dreams: dreams.as_ref().map_or_else(default, |dreams| dreams.0),
         };
         if let Err(error) = handle.try_send(BridgeCommand::Save { slot, host }) {
             hud.toast(error);

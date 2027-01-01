@@ -192,6 +192,41 @@ pub(super) fn candle() -> Mesh {
     ])
 }
 
+/// What a candle stands in when nobody holds it, with its foot at the bottom.
+pub(in crate::smart_actors) fn candle_dish() -> Mesh {
+    painted([
+        (
+            CLAY,
+            solid(&[
+                Ring::new(0.000, 0.036, 0.036),
+                Ring::new(0.006, 0.046, 0.046),
+                Ring::new(0.016, 0.052, 0.052),
+                Ring::new(0.018, 0.049, 0.049),
+                Ring::new(0.009, 0.042, 0.042),
+                Ring::new(0.007, 0.021, 0.021),
+                Ring::new(0.024, 0.019, 0.019),
+                Ring::new(0.024, 0.014, 0.014),
+            ]),
+        ),
+        (
+            BONE,
+            oval(vec3(0.019, 0.004, 0.017), vec3(0.004, 0.0245, 0.003)),
+        ),
+    ])
+}
+
+/// The flame of a candle, from the tip of its wick up.
+pub(in crate::smart_actors) fn flame() -> Mesh {
+    solid(&[
+        Ring::new(-0.006, 0.0020, 0.0020),
+        Ring::new(0.002, 0.0062, 0.0062),
+        Ring::new(0.010, 0.0080, 0.0080),
+        Ring::new(0.022, 0.0058, 0.0058),
+        Ring::new(0.036, 0.0022, 0.0022),
+        Ring::new(0.044, 0.0004, 0.0004),
+    ])
+}
+
 /// Folded in three and shut with wax. It is held up by its edge, in the frame of the hand, and lies
 /// flat under the hand of whoever writes with it before them.
 pub(super) fn letter() -> Mesh {

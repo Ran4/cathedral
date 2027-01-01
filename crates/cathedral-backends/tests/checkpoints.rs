@@ -856,6 +856,7 @@ fn the_shipped_city_round_trips_through_a_save_slot_unchanged() {
                 nest: 0b10_0101,
                 had: 4,
                 nights: 1,
+                last: Some(13),
             },
         },
     };
@@ -7999,3 +8000,6 @@ mod rain_work;
 
 #[path = "checkpoints/whole_day.rs"]
 mod whole_day;
+
+#[path = "checkpoints/night_in_bed.rs"]
+mod night_in_bed;

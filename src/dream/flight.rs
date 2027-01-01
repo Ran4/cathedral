@@ -2,7 +2,7 @@
 //! holds its height only while the wings beat. Nothing here knows of the game around it.
 
 use bevy::{math::vec3, prelude::*};
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 const GRAVITY: f32 = 9.8;
 /// What the wings push with from a standstill, in m/s², and the speed at which they no longer
@@ -28,6 +28,14 @@ pub(super) const TALL: f32 = 0.42;
 /// It lands on what is no steeper than this, and no faster.
 const FLAT: f32 = 0.5;
 const LANDS_AT: f32 = 10.0;
+/// Wings that beat against a wall carry it up along it, in m/s, or nobody would get out of a
+/// narrow yard.
+const SCALES: f32 = 2.4;
+/// How fast it gets through between two eaves, when it has been stuck there for so long.
+const SQUEEZES: f32 = 4.0;
+const STUCK_S: f32 = 0.6;
+/// What is left of its speed after each step that it scrapes along a wall.
+const SCRAPES: f32 = 0.985;
 /// No step is longer, for the shell of a roof is no thicker than half a metre.
 const STEP_M: f32 = 0.22;
 
@@ -79,6 +87,12 @@ pub(super) struct Raven {
     pub spread: f32,
     /// What it carries makes it heavy, from 0 to 1.
     pub load: f32,
+    /// Off the wall that it flutters along, in m/s, and soon over.
+    shoves: Vec3,
+    /// Where it was when it last got on, and for how long it has beaten its wings since.
+    was: (Vec3, f32),
+    /// Out between two roofs that all but meet.
+    squeezes: Option<Vec3>,
     /// Where it comes down just now.
     lands: Option<Perch>,
 }
@@ -116,6 +130,9 @@ impl Raven {
             effort: 0.0,
             spread: 0.0,
             load: 0.0,
+            shoves: Vec3::ZERO,
+            was: (feet, 0.0),
+            squeezes: None,
             lands: None,
         }
     }
@@ -204,6 +221,13 @@ impl Raven {
         if let Some(perch) = self.lands {
             return self.come_down(perch, dt);
         }
+        if let Some(goal) = self.squeezes {
+            self.at = self.at.move_towards(goal, SQUEEZES * dt);
+            if self.at == goal {
+                self.squeezes = None;
+            }
+            return Met::Nothing;
+        }
         if self.sits {
             self.roll = toward(self.roll, 0.0, 0.15, dt);
             self.effort = toward(self.effort, 0.0, 0.1, dt);
@@ -234,8 +258,29 @@ impl Raven {
         let carries = (self.speed / CARRIES).powi(2).min(1.0);
         let carries = carries.max(self.effort * (1.0 - 0.5 * self.load));
         let sinks = SINKS * (1.0 - carries) + 1.3 * self.load * (1.0 - self.effort);
-        let air = Vec3::Y * (world.rises(self.at) - sinks);
-        self.glide((self.velocity() + air) * dt, world)
+        self.shoves *= (-dt / 0.45).exp();
+        let air = Vec3::Y * (world.rises(self.at) - sinks) + self.shoves;
+        let met = self.glide((self.velocity() + air) * dt, world);
+        let scales = matches!(met, Met::Wall(_)) && wish.beat && self.pitch > 0.0;
+        if scales {
+            let higher = self.at + Vec3::Y * SCALES * dt;
+            if let Some(out) = touches(world, higher) {
+                // Out from under the eaves.
+                let out = out.with_y(0.0).normalize_or(-way(self.yaw, 0.0));
+                self.shoves = (out + Vec3::Y) * SCALES;
+            } else {
+                self.at = higher;
+            }
+        }
+        if !wish.beat || self.at.distance(self.was.0) > 0.5 {
+            self.was = (self.at, 0.0);
+        }
+        self.was.1 += dt;
+        if self.was.1 > STUCK_S {
+            self.was.1 = 0.0;
+            self.squeezes = way_out(world, self.at);
+        }
+        met
     }
 
     /// Off whatever it sits on, upwards and out.
@@ -273,7 +318,7 @@ impl Raven {
                 }));
                 step += out * into * 1.02;
                 let left = going + out * straight * 1.05;
-                self.speed = left.length() * 0.96;
+                self.speed = left.length() * SCRAPES;
                 if left.length_squared() > 0.25 {
                     self.course = vec2(
                         (-left.x).atan2(-left.z),
@@ -286,6 +331,15 @@ impl Raven {
             } else if touches(world, self.at).is_some() {
                 // Already in it, as in a corner. Out the way that is free.
                 self.at += out * STEP_M;
+            } else {
+                // At an edge, where no way out is quite right. As far as it gets each way.
+                self.speed *= 0.9;
+                for axis in [Vec3::Y, Vec3::X, Vec3::Z] {
+                    let next = self.at + step * axis;
+                    if touches(world, next).is_none() {
+                        self.at = next;
+                    }
+                }
             }
         }
         met
@@ -311,6 +365,20 @@ impl Raven {
         self.speed = 0.0;
         self.course = vec2(self.yaw, self.pitch);
     }
+}
+
+/// The nearest place above with nothing over it, for a bird that is stuck under something thin.
+fn way_out(world: &impl Solid, at: Vec3) -> Option<Vec3> {
+    let free = |at: Vec3| (0..4).all(|n| touches(world, at + Vec3::Y * 0.6 * n as f32).is_none());
+    let places = (1..=8).flat_map(|up| {
+        (0..17).map(move |n| {
+            let far = [0.0, 0.5, 1.0][(n + 7) / 8];
+            let way = Vec2::from_angle(n as f32 * FRAC_PI_4) * far;
+            at + vec3(way.x, up as f32 * 0.3, way.y)
+        })
+    });
+    let places = places.filter(|place| free(*place));
+    places.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
 }
 
 /// The way out of what a bird at this place is in, if it is in anything.
@@ -409,6 +477,34 @@ mod tests {
         let way = bird.at - from;
         let ratio = way.xz().length() / -way.y;
         assert!((6.0..9.0).contains(&ratio), "{ratio}");
+    }
+
+    /// A yard three metres wide, an alley of five under eaves that reach half a metre out, and
+    /// one of two with the eaves a foot from each other. All are fourteen deep and shut at the
+    /// ends, and the bird does nothing but look up and beat.
+    #[test]
+    fn it_gets_out_of_a_yard_and_from_under_the_eaves() {
+        let yard = |at: Vec3| at.y < 0.0 || (at.y < 14.0 && at.xz().abs().max_element() > 1.5);
+        let alley = |at: Vec3, wide: f32, open: f32| {
+            let wall = if at.y > 13.6 { open } else { wide };
+            at.y < 0.0 || (at.y < 14.0 && (at.x.abs() > wall || at.z.abs() > 6.0))
+        };
+        for yaw in [0.0, 0.7, 1.4, 2.5, 4.4] {
+            for kind in 0..3 {
+                let place = Place(|at: Vec3| match kind {
+                    0 => yard(at),
+                    1 => alley(at, 2.5, 2.0),
+                    _ => alley(at, 1.0, 0.15),
+                });
+                let mut bird = Raven::on(Vec3::ZERO, yaw, 0.6);
+                let mut seconds = 0.0;
+                while bird.at.y < 15.0 {
+                    bird.step(BEAT, &place, DT);
+                    seconds += DT;
+                    assert!(seconds < 12.0, "{yaw} {kind}: {}", bird.at);
+                }
+            }
+        }
     }
 
     #[test]

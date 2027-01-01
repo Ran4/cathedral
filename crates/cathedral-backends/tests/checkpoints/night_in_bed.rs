@@ -1,0 +1,260 @@
+//! The player sleeps in the room above the Ox (`features/eget_rum.md`, R3): the whole night is
+//! lived through by the shipped cast, in both cities, and told in one piece in the morning.
+use super::*;
+use cathedral_sim::{
+    apply_action,
+    sleep::{BED, STEP_SECONDS, Waking},
+    tenancy::{HOST, LodgingAct},
+};
+
+const NIGHT: Office = Office::Snuffing;
+
+/// The node of `rooms.json` called `id`.
+fn node(city: &City, id: &str) -> Vec3 {
+    let nav = city.engine.world().nav.as_deref().expect("streets");
+    let mut nodes = nav.rooms().nodes.iter();
+    nodes.find(|node| node.id == id).expect("a node").at
+}
+
+/// Where one stands to lie down: out on the floor from the bed, a body's breadth from its edge.
+fn by_the_bed(city: &City) -> Vec3 {
+    let nav = city.engine.world().nav.as_deref().expect("streets");
+    let bed = nav.rooms().surface(BED).expect("a bed");
+    let floor = node(city, "ox_chamber_floor").y;
+    let at = Vec3::new(bed.max.x + 0.35, floor, (bed.min.z + bed.max.z) * 0.5);
+    bed.frame.expect("the house stands askew").place(at)
+}
+
+impl City {
+    /// At `start` of the first evening, with the room taken on the slate, and the player by the bed.
+    fn lodged(start: Office) -> Self {
+        let mut city = City::build(config(start), &assets().seed, FAR_CORNER);
+        city.step(Vec::new());
+        for act in [LodgingAct::Ask, LodgingAct::TakeOnSlate] {
+            let position_m = city.position_of(HOST) + Vec3::new(0.9, 0.0, 0.0);
+            city.spatial_seq += 1;
+            let command = EngineCommand::PlayerLodging {
+                request_id: format!("{act:?}"),
+                act,
+                position_m,
+                spatial_seq: city.spatial_seq,
+            };
+            let said = city.step(vec![command]);
+            assert!(succeeded(&said, &format!("{act:?}")), "{act:?}: {said:?}");
+        }
+        let bed = by_the_bed(&city);
+        let command = city.stand_at(bed);
+        city.step(vec![command]);
+        city
+    }
+
+    fn sleep(&mut self, until: Office, at: Vec3) -> Vec<EngineMessage> {
+        self.spatial_seq += 1;
+        let command = EngineCommand::PlayerSleep {
+            request_id: "sleep".into(),
+            until,
+            position_m: at,
+            spatial_seq: self.spatial_seq,
+        };
+        self.step(vec![command])
+    }
+
+    fn time(&self) -> WorldTime {
+        self.engine.world().current_time.expect("a clock")
+    }
+
+    /// Poll as the host does behind the dark picture until the player wakes, and what was said
+    /// in that last poll. In all the others nothing is said that the player could see or hear.
+    fn through_the_night(&mut self, limit: usize) -> (usize, Vec<EngineMessage>) {
+        self.step_seconds = STEP_SECONDS;
+        for polls in 1..limit {
+            let said = self.step(Vec::new());
+            if said.iter().any(|m| matches!(m, EngineMessage::Woke { .. })) {
+                self.step_seconds = STEP;
+                return (polls, said);
+            }
+            let loud = said.iter().find(|m| {
+                !matches!(
+                    m,
+                    EngineMessage::Clock { .. }
+                        | EngineMessage::Diagnostic(_)
+                        | EngineMessage::Status(_)
+                        | EngineMessage::PromptExchange { .. }
+                )
+            });
+            assert!(loud.is_none(), "{loud:?}");
+        }
+        panic!("the player sleeps on and on");
+    }
+}
+
+fn woken(said: &[EngineMessage]) -> (&Waking, f64) {
+    said.iter()
+        .find_map(|message| match message {
+            EngineMessage::Woke { by, slept } => Some((by, *slept)),
+            _ => None,
+        })
+        .expect("the player wakes")
+}
+
+pub(super) fn a_night_in_bed_is_lived_through_and_told_in_the_morning() {
+    let mut city = City::lodged(NIGHT);
+    let bed = by_the_bed(&city);
+    let asked = city.cognition.prompts().len();
+    let said = city.sleep(Office::Dayspring, bed);
+    assert!(succeeded(&said, "sleep"), "{said:?}");
+    let started = Instant::now();
+    let (polls, mut said) = city.through_the_night(4_000);
+    let took = started.elapsed().as_secs_f64();
+    println!(
+        "NIGHT: {polls} polls in {took:.1} s, {:.2} ms a poll",
+        took * 1e3 / polls as f64
+    );
+    let (by, slept) = woken(&said);
+    assert_eq!(*by, Waking::Bell(Office::Dayspring));
+    assert!((slept - 10.0 / 24.0).abs() < 0.002, "{slept}");
+    let time = city.time();
+    assert_eq!((time.day, time.office), (1, Office::Dayspring));
+    assert!(time.fraction < 7.02 / 24.0);
+
+    // The morning is told whole, as it is after a load.
+    said.extend(city.step(Vec::new()));
+    let told = said.iter().find_map(|message| match message {
+        EngineMessage::Ready { snapshot, .. } => Some(snapshot),
+        _ => None,
+    });
+    let told = told.expect("everything anew");
+    assert!(told.actors.len() > 400);
+    for actor in &told.actors {
+        let at = city.position_of(actor.id.as_str());
+        assert!(actor.position_m.distance(at) < 0.5, "{}", actor.id);
+    }
+    for hot in [
+        |m: &EngineMessage| matches!(m, EngineMessage::Lamps { .. }),
+        |m: &EngineMessage| matches!(m, EngineMessage::Dogs { .. }),
+        |m: &EngineMessage| matches!(m, EngineMessage::Lodging(l) if l.is_let),
+    ] {
+        said.extend(city.step(Vec::new()));
+        assert!(said.iter().any(hot));
+    }
+
+    // Nobody was asked for a turn, but for those who thought the day over.
+    let prompts = city.cognition.prompts();
+    let night = reflections(&said).len();
+    assert!(
+        prompts.len() > asked && city.engine.night().totals().0 > 0,
+        "{night} reflections"
+    );
+    let exchanged = prompts.len() - asked;
+    let (reflected, _) = city.engine.night().totals();
+    assert!(
+        exchanged as u64 <= reflected + 1,
+        "{exchanged} of {reflected}"
+    );
+}
+
+#[test]
+fn a_night_in_bed() {
+    a_night_in_bed_is_lived_through_and_told_in_the_morning();
+}
+
+#[test]
+fn a_night_in_bed_in_the_level_city() {
+    on_level_ground(a_night_in_bed_is_lived_through_and_told_in_the_morning);
+}
+
+/// What the night still owed is thought over in the morning, up to High Wick and no longer.
+#[test]
+fn a_night_that_took_seconds_is_thought_over_in_the_morning() {
+    let mut city = City::lodged(Office::Lamplight);
+    let bed = by_the_bed(&city);
+    // The evening goes at sixty times, so that the curfew and its bedtimes come while the player
+    // is awake, and the night at its own pace.
+    city.step(vec![
+        EngineCommand::CycleTimeScale,
+        EngineCommand::CycleTimeScale,
+    ]);
+    while city.time().office == Office::Lamplight {
+        city.now += STEP;
+        city.engine.poll(city.now, Vec::new());
+    }
+    city.sleep(Office::Kindling, bed);
+    // The model is slow, and its first answer is not there before the morning.
+    while city.time().office != Office::Dayspring {
+        city.now += STEP_SECONDS;
+        city.engine.poll(city.now, Vec::new());
+    }
+    let (reflected, dropped) = city.engine.night().totals();
+    assert_eq!((reflected, dropped), (0, 0));
+    // One is out, and the rest wait for it.
+    let owed = city.engine.night().owed() as u64 + 1;
+    assert!(owed > 10, "{owed}");
+    // Out of everybody's way, who would have to be answered first.
+    city.step_seconds = STEP_SECONDS;
+    let away = city.stand_at(FAR_CORNER);
+    city.step(vec![away]);
+    while city.time().office == Office::Dayspring {
+        city.step(Vec::new());
+    }
+    let (reflected, dropped) = city.engine.night().totals();
+    println!("NIGHT: {reflected} thought it over in the morning, {dropped} did not");
+    assert!(
+        reflected >= owed && dropped == 0,
+        "{reflected} of {owed}, {dropped}"
+    );
+}
+
+#[test]
+fn a_word_the_law_and_their_own_will_wake_the_sleeper_before_the_bell() {
+    let mut city = City::lodged(NIGHT);
+    let bed = by_the_bed(&city);
+    // The clock is at ten times by the T key, and a night goes at its own pace.
+    city.step(vec![EngineCommand::CycleTimeScale]);
+    let asleep = |city: &mut City| {
+        city.step_seconds = STEP_SECONDS;
+        let said = city.sleep(Office::Dayspring, bed);
+        assert!(succeeded(&said, "sleep"), "{said:?}");
+        for _ in 0..25 {
+            let said = city.step(Vec::new());
+            assert!(!said.iter().any(|m| matches!(m, EngineMessage::Woke { .. })));
+        }
+    };
+    let line = |said: &[EngineMessage]| {
+        let (by, slept) = woken(said);
+        assert!((0.0028..0.0032).contains(&slept), "{slept}");
+        match by {
+            Waking::Roused(line) => line.clone(),
+            by => format!("{by:?}"),
+        }
+    };
+    asleep(&mut city);
+    let said = city.step(vec![EngineCommand::PlayerWake]);
+    assert_eq!(line(&said), "Themselves");
+
+    asleep(&mut city);
+    let bertran = ActorId::from_raw(HOST);
+    let world = city.engine.world_mut();
+    let body = world.characters.get_mut(&bertran).expect("Bertran");
+    body.state.position_m = bed + Vec3::new(0.3, 0.0, 0.3);
+    let words = serde_json::json!({"text": "Wake up, there is smoke.", "target": PLAYER});
+    apply_action(world, &bertran, "say", &words).expect("said");
+    let said = city.step(Vec::new());
+    assert!(line(&said).contains("there is smoke"), "{said:?}");
+
+    asleep(&mut city);
+    let (officer, target) = ("Ede Clove".to_string(), None);
+    let said = city.step(vec![EngineCommand::DebugSeize { officer, target }]);
+    assert_eq!(line(&said), "the law is at your bed");
+    let refused = city.sleep(Office::Dayspring, bed);
+    assert!(!succeeded(&refused, "sleep"), "held");
+}
+
+#[test]
+fn one_sleeps_only_in_ones_own_bed() {
+    let mut city = City::lodged(NIGHT);
+    let bed = by_the_bed(&city);
+    let door = node(&city, "ox_chamber_in");
+    assert!(!succeeded(&city.sleep(Office::Dayspring, door), "sleep"));
+    city.engine.world_mut().tenancy.as_mut().unwrap().lease = None;
+    assert!(!succeeded(&city.sleep(Office::Dayspring, bed), "sleep"));
+}

@@ -66,16 +66,19 @@ pub(super) struct Thing {
 pub(crate) struct Brought(pub Dreams);
 
 impl Brought {
-    /// Whether the sleeper dreams on this night. On the first always, then after one to three
-    /// nights without, so never on two in a row and on every third or so.
-    pub fn dreams_tonight(self) -> bool {
-        let Dreams { had, nights, .. } = self.0;
-        had == 0 || nights > (had * 7 + had / 3) % 3
-    }
-
-    /// A night has gone without one.
-    pub fn slept(&mut self) {
-        self.0.nights += 1;
+    /// Somebody falls asleep on this night, and dreams or not. On the first always, then after one
+    /// to three nights without, so never on two in a row and on every third or so. Whoever wakes
+    /// and falls asleep again on the same night does not dream once more.
+    pub(super) fn falls_asleep(&mut self, night: i64) -> bool {
+        let Dreams { had, nights, last, .. } = &mut self.0;
+        if last.replace(night) == Some(night) {
+            return false;
+        }
+        let dreams = *had == 0 || *nights > (*had * 7 + *had / 3) % 3;
+        if !dreams {
+            *nights += 1;
+        }
+        dreams
     }
 
     /// One is over, and this lies in the nest.
@@ -84,6 +87,7 @@ impl Brought {
             nest,
             had: self.0.had + 1,
             nights: 0,
+            ..self.0
         };
     }
 }
@@ -427,13 +431,13 @@ mod tests {
     fn the_first_night_has_a_dream_and_then_about_every_third() {
         let mut brought = Brought::default();
         let nights: Vec<bool> = (0..90)
-            .map(|_| {
-                let dreams = brought.dreams_tonight();
+            .map(|night| {
+                let dreams = brought.falls_asleep(night);
                 if dreams {
                     brought.woke(0);
-                } else {
-                    brought.slept();
                 }
+                // Up once in the night, and to bed again.
+                assert!(!brought.falls_asleep(night));
                 dreams
             })
             .collect();

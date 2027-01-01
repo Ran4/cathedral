@@ -15,6 +15,7 @@ mod perf;
 mod scene;
 mod screenshot;
 mod session_log;
+mod sleep;
 mod slope;
 mod smart_actors;
 mod soundscape;
@@ -236,6 +237,7 @@ fn game() -> App {
     app.add_plugins((
         CathedralFontsPlugin,
         opening::OpeningPlugin,
+        sleep::SleepPlugin,
         ControllerPlugin,
         art_style::ArtStylePlugin,
         CathedralPlugin,
@@ -246,10 +248,10 @@ fn game() -> App {
         NavDebugPlugin,
         MapPlugin,
         WeatherPlugin::new(weather.clone()),
-        dream::DreamPlugin,
         perf::PerfPlugin,
         materials::PicturesPlugin,
     ))
+    .add_plugins(dream::DreamPlugin)
     // `CATHEDRAL_LOAD=<slot>` starts from a save. Read here, in the real
     // game's startup only, so no test ever boots from the developer's slot.
     .add_plugins(

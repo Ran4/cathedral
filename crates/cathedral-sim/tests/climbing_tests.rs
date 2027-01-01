@@ -18,5 +18,7 @@ mod marks;
 mod orders;
 #[path = "rooms_tests.rs"]
 mod rooms;
+#[path = "tenancy_tests.rs"]
+mod tenancy;
 #[path = "things_tests.rs"]
 mod things;

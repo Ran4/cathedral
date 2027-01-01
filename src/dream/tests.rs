@@ -2,10 +2,15 @@
 
 use super::*;
 use crate::{
-    city::{built_level, built_terraces},
+    city::{built_level, built_terraces, laid_floors},
+    ground::{City, Ground},
     weather::PrecipitationOcclusionMap,
 };
-use bevy::{ecs::system::RunSystemOnce, time::TimeUpdateStrategy};
+use bevy::{
+    ecs::system::RunSystemOnce,
+    input::{ButtonState, InputPlugin, keyboard::Key},
+    time::TimeUpdateStrategy,
+};
 use cathedral_backends::save::Dreams;
 use std::time::Duration;
 
@@ -27,6 +32,11 @@ fn town_with(climbs: bool, more: impl FnOnce(&mut App)) -> App {
     } else {
         built_level()
     };
+    if climbs {
+        let view = app.world().resource::<View>();
+        let ground = Ground::on(view.feet()).with_floors(laid_floors(view));
+        app.insert_resource(City::Terraces).insert_resource(ground);
+    }
     app.register_required_components::<Mesh3d, Visibility>();
     more(&mut app);
     if !app.is_plugin_added::<TransformPlugin>() {
@@ -35,11 +45,7 @@ fn town_with(climbs: bool, more: impl FnOnce(&mut App)) -> App {
     app.add_plugins(DreamPlugin)
         .insert_resource(TimeUpdateStrategy::ManualDuration(STEP))
         .init_asset::<AudioSource>()
-        .init_resource::<ButtonInput<KeyCode>>()
-        .init_resource::<ButtonInput<MouseButton>>()
-        .init_resource::<AccumulatedMouseMotion>()
-        .init_resource::<AccumulatedMouseScroll>()
-        .add_message::<KeyboardInput>();
+        .add_plugins(InputPlugin);
     let bed = Transform::from_xyz(-229.0, 5.0, -329.0).with_rotation(Quat::from_rotation_y(0.4));
     app.world_mut()
         .spawn((PlayerController::default(), bed))
@@ -307,6 +313,66 @@ fn steals(app: &mut App, dreams: std::ops::Range<u32>) -> Vec<Vec<f32>> {
 #[test]
 fn a_raven_dreams_over_the_city_that_climbs() {
     a_whole_dream(true);
+}
+
+/// The lids fall to in a bed, and the dream has the dark before the night does.
+#[test]
+fn a_sleeper_dreams_in_the_dark_before_the_night() {
+    let mut app = town(true);
+    let at = |app: &mut App, day: i64, hour: f64| {
+        let fraction = hour / 24.0;
+        app.insert_resource(WorldClockState {
+            present: true,
+            day,
+            fraction,
+            ..default()
+        });
+        app.insert_resource(Sleep::in_the_dark());
+        app.update();
+    };
+    let dreams = |app: &App| app.world().resource::<Dream>().night.is_some();
+    let sleep = |app: &App| app.world().resource::<Sleep>().clone();
+
+    // Not in the middle of the day.
+    at(&mut app, 3, 13.0);
+    app.update();
+    assert!(!sleep(&app).is_held() && !dreams(&app));
+
+    // On the first night, and Esc ends it: one starts up, and is not in the dark any more.
+    at(&mut app, 3, 23.0);
+    assert!(sleep(&app).is_held());
+    app.update();
+    assert!(dreams(&app));
+    for _ in 0..30 {
+        app.update();
+    }
+    app.world_mut().write_message(KeyboardInput {
+        key_code: KeyCode::Escape,
+        logical_key: Key::Escape,
+        state: ButtonState::Pressed,
+        text: None,
+        repeat: false,
+        window: Entity::PLACEHOLDER,
+    });
+    for _ in 0..30 {
+        app.update();
+    }
+    assert!(!dreams(&app) && !sleep(&app).is_held() && !sleep(&app).is_dark());
+
+    // To bed again after midnight, and it is the same night.
+    at(&mut app, 4, 1.0);
+    app.update();
+    assert!(!sleep(&app).is_held() && !dreams(&app));
+
+    // When the bell has struck in the dream the night begins.
+    app.insert_resource(Brought::default());
+    at(&mut app, 4, 22.0);
+    app.update();
+    let mut dream = app.world_mut().resource_mut::<Dream>();
+    dream.night.as_deref_mut().unwrap().stage = Stage::Ends(Woke::Morning, BELL_S);
+    app.update();
+    app.update();
+    assert!(!dreams(&app) && !sleep(&app).is_held() && sleep(&app).is_dark());
 }
 
 mod slow {

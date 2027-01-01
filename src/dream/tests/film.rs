@@ -260,6 +260,9 @@ fn write_the_film() {
         there: default(),
         heard: default(),
     };
+    // A picture for so many steps of the dream. DREAM_STEPS=2 makes it fifteen in a second.
+    let steps = std::env::var("DREAM_STEPS").map_or(3, |steps| steps.parse().unwrap());
+    let own = steps as f32 * STEP.as_secs_f32();
     let begin = |app: &mut App, goal: Option<Goal>| {
         app.world_mut().write_message(FallAsleep);
         app.update();
@@ -284,8 +287,8 @@ fn write_the_film() {
     let tops = app.world().resource::<DreamAir>().tops.clone();
     let tops = app.world().resource::<Assets<Image>>().get(&tops).unwrap();
     std::fs::write(out.join("tops.bin"), tops.data.as_ref().unwrap()).unwrap();
-    for _ in 0..12 {
-        on(&mut app, 3);
+    for _ in 0..36 / steps {
+        on(&mut app, steps);
         film.take(&mut app, "sits", None);
     }
     for goal in [
@@ -297,10 +300,10 @@ fn write_the_film() {
     ] {
         app.world_mut()
             .write_message(DreamPoke::Fly(Goal::To(goal)));
-        let mut steps = 0;
-        while now(&app).raven.at.distance(goal) > 16.0 && steps < 900 {
-            on(&mut app, 3);
-            steps += 3;
+        let mut gone = 0;
+        while now(&app).raven.at.distance(goal) > 16.0 && gone < 900 {
+            on(&mut app, steps);
+            gone += steps;
             film.take(&mut app, "flies", None);
         }
     }
@@ -312,12 +315,12 @@ fn write_the_film() {
         .looking_at(vec3(28.0, church + 30.5, 80.0), Vec3::Y);
     let mut since = 0.0;
     while since < 15.0 {
-        on(&mut app, 3);
+        on(&mut app, steps);
         film.take(&mut app, "shores", None);
         if now(&app).tower.shores_left() <= 1 {
             film.take(&mut app, "falls", Some(square));
             since += if now(&app).tower.has_fallen() {
-                0.1
+                own
             } else {
                 0.0
             };
@@ -327,8 +330,8 @@ fn write_the_film() {
 
     // What glimmers near by, and home to the nest with it.
     begin(&mut app, Some(Goal::Nest));
-    for _ in 0..500 {
-        on(&mut app, 3);
+    for _ in 0..1500 / steps {
+        on(&mut app, steps);
         film.take(&mut app, "steals", None);
         let laid = now(&app).hoard.things[0].place == Place::Nest;
         if laid && now(&app).leans < 0.05 {
@@ -339,8 +342,8 @@ fn write_the_film() {
 
     // Home to the window that is lit.
     begin(&mut app, Some(Goal::Window));
-    for _ in 0..450 {
-        on(&mut app, 3);
+    for _ in 0..1350 / steps {
+        on(&mut app, steps);
         if app.world().resource::<Dream>().night.is_none() {
             break;
         }
@@ -353,7 +356,7 @@ fn write_the_film() {
     // With the flock, and into the glass.
     begin(&mut app, Some(Goal::Flock));
     while app.world().resource::<Dream>().night.is_some() {
-        on(&mut app, 3);
+        on(&mut app, steps);
         let Some(night) = app.world().resource::<Dream>().night.as_deref() else {
             break;
         };

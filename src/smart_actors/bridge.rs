@@ -247,6 +247,23 @@ pub enum BridgeCommand {
         position_m: Position,
         spatial_seq: u64,
     },
+    /// The P key: what the last `EngineMessage::Lodging` said that it does
+    /// about the room above the Ox, in `PlayerDoor`'s shape and for its reason.
+    PlayerLodging {
+        request_id: String,
+        act: cathedral_sim::tenancy::LodgingAct,
+        position_m: Position,
+        spatial_seq: u64,
+    },
+    /// The eyes are shut, in the player's own bed, until that bell.
+    PlayerSleep {
+        request_id: String,
+        until: cathedral_sim::Office,
+        position_m: Position,
+        spatial_seq: u64,
+    },
+    /// A key in the dark. Fire-and-forget: the engine says what came of it.
+    PlayerWake,
     /// What the camera makes of the one the engine names to watch (M10), by
     /// [`super::targeting::sighting`]. Fire-and-forget: sent on a change, and
     /// the engine breaks a watch under way that it says is lost.

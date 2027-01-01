@@ -45,6 +45,8 @@ pub struct Dreams {
     pub had: u32,
     /// Nights without one since the last.
     pub nights: u32,
+    /// The night that was counted last, by the day on which it began.
+    pub last: Option<i64>,
 }
 
 /// Everything one slot holds.

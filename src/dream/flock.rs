@@ -58,15 +58,6 @@ pub(super) enum Bird {
     Lies(Vec3),
 }
 
-impl Bird {
-    pub fn at(self) -> Option<Vec3> {
-        match self {
-            Self::Sits => None,
-            Self::Flies(at, _) | Self::Falls(at, ..) | Self::Lies(at) => Some(at),
-        }
-    }
-}
-
 /// What happened among them in a step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Heard {

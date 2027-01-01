@@ -173,6 +173,7 @@ fn dispatch(
         "scrub_mark" => scrub_mark(world, actor_id, args),
         "raise_word" => raise_word(world, actor_id, args),
         "recount" => recount(world, actor_id, args),
+        "let_room" => let_room(world, actor_id, args),
         // Checked last, after every verb has had its chance to match.
         unknown => Err(ActionError::new(
             ActionErrorCode::UnknownVerb,
@@ -4562,6 +4563,23 @@ fn recount(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String
         "{} gives an account for the record",
         world.characters[actor_id].name()
     ))
+}
+
+/// The keeper of the room above the Ox names the player a price for it
+/// ([`crate::tenancy::name_price`]). It lets nothing by itself: the player
+/// takes the room at that price, or does not.
+fn let_room(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
+    let parsed = args_object(args, &["sparks"], &[])?;
+    let sparks = parsed["sparks"]
+        .as_u64()
+        .and_then(|sparks| u32::try_from(sparks).ok())
+        .ok_or_else(|| {
+            ActionError::new(
+                ActionErrorCode::InvalidAction,
+                "sparks must be a whole number",
+            )
+        })?;
+    crate::tenancy::name_price(world, actor_id, sparks)
 }
 
 #[cfg(test)]
