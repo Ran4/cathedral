@@ -40,7 +40,8 @@ De andra husen har vanliga fronter ur gatornas verktyg: bod, balkar, burspråk, 
 Pell säljer mat utan tillstånd, har med flit ingen skylt.
 
 **Mot listan över samma idé två gånger:** närmast kommer gardinen av nötskal och det stora benet i bygge 57, och de står 430 och 530 m bort. Tyg på tork, korgar och skyltar finns på
-andra gator också, men inget av det är gjort som här. Inga nya småsaker på bjälken under våningen.
+andra gator också, men inget av det är gjort som här. Inga nya småsaker på bjälken under våningen. Bygge 59 får två
+solur: det här och det på `omb_f0404` i öster (M5D), 385 m bort. Det i öster går rätt hela dagen, och det här ger upp klockan tolv.
 
 ## Hur det är gjort
 
@@ -56,6 +57,7 @@ andra gator också, men inget av det är gjort som här. Inga nya småsaker på 
 * **Ingen ny materialsort, ingen ny textur, inget högre hus, ingen ny person.**
 * **Enkel form** från 90 m från mitten av varje gata, med alla de elva sakerna.
 * **Spak:** `CATHEDRAL_NO_FRONTS=maren_north_lane,loft_lane,stone_west_spur,sluice_lane,shambles_lane`. `west_cut_link` går att stänga av för sig, men då går även de tio gamla husen.
+* **Färgen:** det enkla materialet rymmer högst 0,32 rött, 0,28 grönt och 0,24 blått. En ljusare färg blir mörkare i `sixlanes.plain` och behåller sin ton, annars drar guld åt grönt.
 * **Packa om:** `blender --background --python scripts/tally/pack.py -- --fronts GATA`, och sedan `scripts/tally/feet.py GATA`.
 
 ## Räknat

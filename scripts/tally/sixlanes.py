@@ -12,10 +12,10 @@ import numpy as np
 
 import far
 import yard
-from backlanes import BRASS, paint, part_at
+from backlanes import BRASS, part_at
 from frame import OLD, Carpenter
 from kit import UP, Mason, Side, unit, vec
-from opposite import CHALK, HEMP, HUNG, WHITE, plain, pole_of
+from opposite import CHALK, HEMP, HUNG, WHITE, pole_of
 from westside import keep, panel, sweep
 
 # What the oak has for a mean in the game, its picture times its colour, so that a colour can be asked for as it will be seen.
@@ -24,6 +24,18 @@ MADDER, WELD, WOAD = vec(0.270, 0.070, 0.045), vec(0.360, 0.235, 0.055), vec(0.0
 LINEN, IRON, INK, GOLD = vec(0.390, 0.365, 0.300), vec(0.036, 0.034, 0.034), vec(0.030, 0.027, 0.025), vec(0.420, 0.275, 0.070)
 # How thick what people walk past can be.
 FLAT = 0.155
+
+
+def plain(albedo):
+    """A colour as one for the plain material. One that is lighter than a corner can hold keeps its hue, else gold turns green."""
+    brush = np.asarray(albedo, float) / far.DARK
+    return brush * min(1.0, far.BRIGHT / float(brush.max()))
+
+
+def paint(k, s, ring, d, colour, lit=0.30, tones=None):
+    """A flat picture, as `backlanes.paint` has it."""
+    k.dark.brush = plain(colour)
+    k.dark.face([s.at(*q, d) for q in ring], s.out, [(0, 0)] * len(ring), tones=tones, probes=[s.at(*q, d + lit) for q in ring])
 
 
 def grain(k, albedo, spread=0.06):
