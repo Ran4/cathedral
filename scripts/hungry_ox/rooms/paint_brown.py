@@ -153,10 +153,10 @@ def brlime():
     lump = layers(324, (9, 26, 70))
     c = mix((0.735, 0.69, 0.60), (0.80, 0.765, 0.685), layers(325, (3, 8)))
     c = c * (0.945 + 0.060 * stroke + 0.05 * (lump - 0.5))[..., None] * lit(lump * 1.4, 0.17)[..., None]
-    c = mix(c, (0.64, 0.555, 0.43), np.clip(layers(326, (3, 7, 30)) * 1.3 - 0.55, 0, 0.36))
+    c = mix(c, (0.64, 0.555, 0.43), np.clip(layers(326, (3, 7, 30)) * 1.0 - 0.45, 0, 0.17))
     # Where the lime has come off, the clay below shows through the next coat.
     flake = np.clip(layers(327, (16, 50, 120)) * 7 - 5.15, 0, 1)
-    c = mix(c, (0.66, 0.60, 0.50), flake * 0.55)
+    c = mix(c, (0.68, 0.62, 0.525), flake * 0.45)
     c *= (1 - 0.13 * np.clip(np.roll(flake, 2, 0) - flake, 0, 1))[..., None]
     crack = np.abs(field(328, 5) + 0.10 * (field(329, 40) - 0.5) - 0.5)
     c *= (1 - 0.42 * np.clip(1 - crack / 0.0022, 0, 1) * np.clip(field(330, 4, 2) * 6 - 3.1, 0, 1))[..., None]
@@ -174,7 +174,7 @@ def wool():
     x, y = paint.X, paint.Y
     twill = np.sin(TAU * (x * 40 + y * 40 + field(401, 6) * 0.5)) * 0.5 + 0.5
     nap = field(402, 100) * 0.5 + field(403, 45) * 0.5
-    return grey((0.68 + 0.035 * (layers(404, (3, 8)) - 0.5) + 0.085 * (twill - 0.5) + 0.05 * (nap - 0.5)) * threads(405, 0.13))
+    return grey((0.68 + 0.035 * (layers(404, (3, 8)) - 0.5) + 0.060 * (twill - 0.5) + 0.045 * (nap - 0.5)) * threads(405, 0.085))
 
 
 def linen():
