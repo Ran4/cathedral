@@ -96,18 +96,18 @@ def scales(x, y, nx, ny):
     return np.clip(out, 0.3, 1.2)
 
 
-def fish(w, h, seed=1, back=(0.24, 0.27, 0.20), side=(0.66, 0.62, 0.47), belly=(0.86, 0.82, 0.72), nx=44, ny=15, bars=0.5, fin=(0.50, 0.22, 0.13)):
+def fish(w, h, seed=1, back=(0.20, 0.235, 0.215), side=(0.62, 0.62, 0.55), belly=(0.84, 0.82, 0.76), nx=44, ny=15, bars=0.5, fin=(0.50, 0.22, 0.13)):
     """Its left side: the head is at the left edge, the back at the top."""
     x, y = plane(w, h)
     c = mix(mix(back, side, step(0.05, 0.42, y + 0.05 * (cloud(seed, (h, w), 6) - 0.5))), belly, step(0.58, 0.92, y))
     shade = scales(x, y, nx, ny)
     body = step(0.235, 0.27, x + 0.06 * np.abs(y - 0.5))
-    c = c * np.where(body > 0.5, 0.62 + 0.42 * shade, 1.0)[..., None]
+    c = c * np.where(body > 0.5, 0.80 + 0.22 * shade, 1.0)[..., None]
     c = mix(c, np.asarray(back) * 0.8, bars * body * step(0.55, 0.8, cloud(seed + 1, (h, w), 7, 2.0, (1, 0.2))) * (1 - step(0.3, 0.75, y)))
     c = mix(c, np.asarray(back) * 0.6, 0.6 * np.clip(1 - np.abs(y - 0.45 - 0.05 * np.sin(x * 4)) * h / 2.0, 0, 1) * body)
     # Head: the cheek, its edge with the red of the gill, the eye and the mouth.
     head = 1 - body
-    c = mix(c, mix((0.32, 0.31, 0.22), (0.72, 0.62, 0.42), step(0.2, 0.75, y)) * (0.75 + 0.5 * clouds(seed + 4, (h, w), (10, 40)))[..., None], head)
+    c = mix(c, mix(np.asarray(back) * 1.2, np.asarray(side) * (1.05, 0.98, 0.85), step(0.2, 0.75, y)) * (0.86 + 0.28 * clouds(seed + 4, (h, w), (6, 20)))[..., None], head)
     edge = x + 0.06 * np.abs(y - 0.5) - 0.243
     c = mix(c, (0.30, 0.10, 0.07), np.exp(-((edge * w / 2.4) ** 2)) * 0.45)
     c = mix(c, (0.13, 0.11, 0.08), np.exp(-(((edge + 0.045) * w / 2.0) ** 2)) * 0.55 * (y > 0.3))
@@ -160,15 +160,16 @@ def crumb(w, h):
 
 
 def ham(w, h):
-    """Round it goes across, and from the hock at the top to the thick end down: a rind that the smoke made brown, and pale fat where the knife trimmed it."""
+    """Round it goes across, and from the hock at the top to the thick end down: a rind that the smoke made brown, in wrinkles that go up to the
+    string, and pale fat where the knife trimmed it."""
     x, y = plane(w, h)
-    c = mix((0.46, 0.29, 0.155), (0.33, 0.19, 0.10), clouds(80, (h, w), (3, 9, 30)))
-    c = c * lit(clouds(83, (h, w), (7, 20)), 0.7)
-    fat = step(0.60, 0.74, y + 0.14 * (cloud(86, (h, w), 5) - 0.5)) * step(0.35, 0.6, 0.5 + 0.5 * np.cos(2 * pi * (x - 0.3)))
-    c = mix(c, mix((0.76, 0.64, 0.43), (0.66, 0.50, 0.30), clouds(87, (h, w), (4, 18))), fat * 0.9)
-    edge = np.exp(-(((y + 0.14 * (cloud(86, (h, w), 5) - 0.5) - 0.67) * 26) ** 2)) * step(0.35, 0.6, 0.5 + 0.5 * np.cos(2 * pi * (x - 0.3)))
-    c = mix(c, (0.34, 0.14, 0.09), edge * 0.6)
-    return mix(c, (0.13, 0.08, 0.05), step(0.30, 0.0, y) * 0.6 + step(0.68, 0.9, clouds(89, (h, w), (6, 30))) * 0.35)
+    c = mix((0.40, 0.25, 0.135), (0.29, 0.17, 0.09), clouds(80, (h, w), (3, 8)))
+    c = c * lit(clouds(83, (h, w), (16, 40), stretch=(1, 0.22)), 0.55)
+    round_ = step(0.35, 0.6, 0.5 + 0.5 * np.cos(2 * pi * (x - 0.3)))
+    brim = y + 0.12 * (cloud(86, (h, w), 4) - 0.5)
+    c = mix(c, mix((0.70, 0.58, 0.39), (0.58, 0.44, 0.27), clouds(87, (h, w), (4, 14))), step(0.62, 0.72, brim) * round_ * 0.9)
+    c = mix(c, (0.30, 0.13, 0.08), np.exp(-(((brim - 0.66) * 24) ** 2)) * round_ * 0.5)
+    return mix(c, (0.13, 0.08, 0.05), step(0.30, 0.0, y) * 0.6 + step(0.55, 0.95, clouds(89, (h, w), (3, 9))) * 0.4)
 
 
 def hamcut(w, h):
@@ -184,18 +185,17 @@ def hamcut(w, h):
 
 
 def bacon(w, h):
-    """A side of a pig, the inner side: salted, smoked and hard. Most of it is fat that went yellow, with dark lean along it and the marks of the ribs across."""
-    x, y = plane(w, h)
-    wave = 0.035 * np.sin(x * 5 + 1) + 0.03 * np.sin(x * 11) + 0.02 * (cloud(100, (h, w), 5) - 0.5)
-    c = mix((0.72, 0.61, 0.42), (0.62, 0.48, 0.29), clouds(106, (h, w), (3, 12)))
-    for at, wide in ((0.20, 0.085), (0.43, 0.035), (0.80, 0.060)):
-        lean = step(1.25, 0.75, np.abs(y + wave - at) / (wide * (0.7 + 0.7 * cloud(107 + int(at * 10), (h, w), 6))))
-        c = mix(c, mix((0.42, 0.17, 0.11), (0.28, 0.11, 0.075), clouds(101, (h, w), (7, 30))), lean * 0.9)
-    rib = np.exp(-((((x * 7 + 0.7 * y) % 1 - 0.5) * 4.5) ** 2)) * step(0.55, 0.42, y) * step(0.05, 0.12, y)
-    c = c * (1 - 0.30 * rib)[..., None]
-    c = mix(c, (0.36, 0.23, 0.12), step(0.42, 0.9, clouds(103, (h, w), (3, 12))) * 0.45)
-    c = mix(c, (0.27, 0.16, 0.085), np.clip(1 - np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) / 0.05, 0, 1) * 0.7)
-    return c * lit(clouds(105, (h, w), (12, 40)), 0.45)
+    """A side of a pig, the inner side, with its length up the picture: salted, smoked and stiff. Most of it is fat that went yellow, and two or
+    three streaks of dark lean go down it."""
+    y, x = plane(w, h)
+    c = mix((0.74, 0.64, 0.46), (0.64, 0.51, 0.32), clouds(106, (h, w), (3, 12)))
+    wave = 0.030 * np.sin(x * 4 + 1) + 0.03 * (cloud(100, (h, w), 4) - 0.5)
+    for at, wide in ((0.24, 0.060), (0.47, 0.028), (0.78, 0.045)):
+        lean = step(1.3, 0.7, np.abs(y + wave - at) / (wide * (0.5 + 0.9 * cloud(107 + int(at * 10), (h, w), 5, 1.0, (0.4, 1)))))
+        c = mix(c, mix((0.40, 0.17, 0.11), (0.27, 0.12, 0.08), clouds(101, (h, w), (7, 30))), lean * 0.85)
+    c = mix(c, (0.38, 0.25, 0.13), step(0.40, 0.95, clouds(103, (h, w), (3, 9))) * 0.45)
+    c = mix(c, (0.27, 0.16, 0.085), np.clip(1 - np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) / 0.07, 0, 1) * 0.7)
+    return c * lit(clouds(105, (h, w), (10, 30)), 0.3)
 
 
 def cheese(w, h):
@@ -215,10 +215,9 @@ def cheesecut(w, h):
 
 def sausage(w, h):
     x, y = plane(w, h)
-    c = mix((0.45, 0.145, 0.085), (0.28, 0.075, 0.045), clouds(130, (h, w), (8, 30)))
-    c = mix(c, (0.78, 0.60, 0.45), step(0.72, 0.86, clouds(132, (h, w), (34, 70))) * 0.65)
-    shine = np.exp(-(((y - 0.3) * 9) ** 2)) * (0.4 + 0.6 * cloud(134, (h, w), 30))
-    return mix(c, (0.85, 0.62, 0.45), shine * 0.45)
+    c = mix((0.37, 0.175, 0.105), (0.25, 0.105, 0.065), clouds(130, (h, w), (6, 20)))
+    c = mix(c, (0.56, 0.42, 0.30), step(0.66, 0.9, clouds(132, (h, w), (30, 60))) * 0.35)
+    return c * (0.9 + 0.18 * np.sin(y * 2 * pi * 5 + 3 * cloud(134, (h, w), 5)))[..., None]
 
 
 def roast(w, h):
@@ -313,8 +312,8 @@ def carrot(w, h):
 def leek(w, h):
     """The white end is down."""
     x, y = plane(w, h)
-    c = mix((0.27, 0.36, 0.20), (0.54, 0.60, 0.35), step(0.10, 0.50, y))
-    c = mix(c, (0.84, 0.83, 0.68), step(0.45, 0.72, y))
+    c = mix((0.27, 0.36, 0.20), (0.54, 0.60, 0.35), step(0.10, 0.45, y))
+    c = mix(c, (0.86, 0.87, 0.74), step(0.38, 0.60, y))
     rib = 0.5 + 0.5 * np.sin(x * 2 * pi * 20)
     c = c * (0.82 + 0.22 * rib * (1 - 0.4 * y) + 0.10 * cloud(210, (h, w), 20, 1, (1, 0.1)))[..., None]
     return mix(c, (0.48, 0.38, 0.22), step(0.95, 0.99, y) + 0.35 * step(0.7, 0.9, cloud(211, (h, w), 12)))
@@ -348,14 +347,12 @@ def bark(w, h, seed=240, a=(0.33, 0.27, 0.205), b=(0.145, 0.115, 0.09)):
 
 
 def birch(w, h):
+    """White, with the short dark lines that go round it, and grey where it was rubbed."""
     x, y = plane(w, h)
-    c = mix((0.80, 0.76, 0.67), (0.60, 0.54, 0.45), clouds(250, (h, w), (4, 18)))
-    dash = step(0.70, 0.80, cloud(252, (h, w), 30, 1.4, (0.25, 1.6)))
-    c = mix(c, (0.12, 0.10, 0.085), dash * 0.85)
-    patch = step(0.66, 0.74, cloud(253, (h, w), 5, 1.5, (0.7, 1.2)))
-    c = mix(c, bark(w, h, 255) * 0.8, patch)
-    peel = step(0.74, 0.80, cloud(262, (h, w), 9, 1.3, (0.4, 1.5)))
-    return mix(c, (0.66, 0.50, 0.34), peel * 0.5)
+    c = mix((0.66, 0.62, 0.55), (0.48, 0.43, 0.36), clouds(260, (h, w), (4, 14, 40), stretch=(0.5, 1)))
+    dash = cloud(263, (h, w), 60, 1.2, (0.16, 1))
+    c = mix(c, (0.16, 0.13, 0.11), step(0.72, 0.84, dash) * 0.8)
+    return mix(c, (0.13, 0.11, 0.095), step(0.80, 0.92, cloud(265, (h, w), 5, 1.2)) * 0.8)
 
 
 def split(w, h):
@@ -425,23 +422,22 @@ def block(w, h):
 
 
 def stock(w, h):
-    """Dried fish, as hard as a board: grey and yellow, with a dark line where the spine was."""
+    """Dried cod, split and as hard as a board: the colour of old cream, in long flakes, with a dark line where the spine was."""
     x, y = plane(w, h)
-    c = mix((0.64, 0.57, 0.42), (0.46, 0.38, 0.25), clouds(310, (h, w), (4, 14, 50), stretch=(0.4, 1)))
-    wrinkle = clouds(311, (h, w), (26, 70), stretch=(0.12, 1))
-    c = c * lit(wrinkle, 1.1)
-    c = mix(c, (0.30, 0.23, 0.15), np.exp(-(((y - 0.5) * 30) ** 2)) * 0.55)
-    return mix(c, (0.26, 0.20, 0.13), step(0.58, 0.9, clouds(313, (h, w), (6, 30))) * 0.45)
+    c = mix((0.74, 0.66, 0.49), (0.60, 0.51, 0.35), clouds(310, (h, w), (4, 12), stretch=(0.4, 1)))
+    c = c * lit(clouds(311, (h, w), (16, 40), stretch=(0.25, 1)), 0.3)
+    c = mix(c, (0.36, 0.27, 0.17), np.exp(-(((y - 0.5) * 22) ** 2)) * 0.55)
+    c = mix(c, (0.50, 0.38, 0.22), np.clip(np.abs(y - 0.5) * 2 - 0.72, 0, 1) * 2.0)
+    return mix(c, (0.40, 0.30, 0.18), step(0.60, 0.95, clouds(313, (h, w), (4, 12))) * 0.35)
 
 
 def ash(w, h):
     """White and grey and as light as flour, with what went out in it."""
     x, y = plane(w, h)
-    c = mix((0.74, 0.715, 0.685), (0.52, 0.495, 0.465), clouds(320, (h, w), (4, 14, 50)))
-    c = c * lit(clouds(323, (h, w), (14, 40)), 0.9)
-    who, d, edge = cells(14, w, h, 26, 13)
-    coal = (np.random.default_rng(3).random(26 * 13) < 0.10)[who] & (edge > 0.20)
-    return np.where(coal[..., None], np.array((0.17, 0.155, 0.145)) * (0.7 + 0.9 * clouds(325, (h, w), (50,)))[..., None], c)
+    c = mix((0.70, 0.68, 0.65), (0.50, 0.48, 0.455), clouds(320, (h, w), (3, 9, 30), stretch=(1, 0.5)))
+    c = c * lit(clouds(323, (h, w), (20, 60), stretch=(1, 0.5)), 0.28)
+    grit = step(0.80, 0.90, cloud(325, (h, w), 90, 1.2, (1, 0.5)))
+    return mix(c, (0.20, 0.185, 0.17), grit * 0.55)
 
 
 def straw(w, h):
@@ -591,7 +587,7 @@ def weave(w, h, n, m, seed, a, b):
     round_ = lambda t: np.sqrt(np.clip(1 - (2 * (t % 1) - 1) ** 2, 0, 1))
     r = np.random.default_rng(seed)
     warp, weft = r.uniform(0.84, 1.1, n)[np.floor(p).astype(int) % n], r.uniform(0.84, 1.1, m)[np.floor(q).astype(int) % m]
-    shade = np.where(over > 0, (0.68 + 0.34 * round_(p)) * warp, (0.64 + 0.32 * round_(q)) * weft)
+    shade = np.where(over > 0, (0.84 + 0.17 * round_(p)) * warp ** 0.6, (0.81 + 0.17 * round_(q)) * weft ** 0.6)
     return mix(a, b, clouds(seed + 1, (h, w), (6, 30))) * shade[..., None]
 
 
@@ -712,21 +708,22 @@ def iron(w, h):
 
 
 def grain(w, h):
-    """Boards: the grain goes up the picture, which covers a metre and repeats. What is on it in the kitchen is fine and quiet, for the marks
-    of axes and the long black cracks are in the picture of the beams."""
+    """Boards: the grain goes up the picture, which covers a metre and repeats. The year rings come out of the face in long arches, close here and
+    far apart there, and what else there is is quiet: the marks of axes and the long black cracks are in the picture of the beams."""
     at = (h, w)
     x, y = plane(w, h)
-    bend = 0.030 * (cloud(950, at, 3, 1.0, (1, 0.5)) - 0.5) + 0.010 * (cloud(951, at, 9, 1.0, (1, 0.4)) - 0.5)
-    rings = lambda n, k: 0.5 + 0.5 * np.sin(2 * pi * ((x + bend) * n) + 5 * cloud(k, at, 4, 1.0, (1, 0.15)))
-    fine = clouds(952, at, (90, 240), stretch=(1, 0.025))
-    broad = clouds(954, at, (10, 26), stretch=(1, 0.06))
-    c = mix((0.80, 0.68, 0.52), (0.62, 0.485, 0.34), 0.45 * broad + 0.28 * rings(26, 956) ** 2 + 0.75 * (fine - 0.3))
+    rings = 23 * x + 15 * cloud(950, at, 3, 1.0, (1, 0.34)) + 5 * cloud(951, at, 8, 1.0, (1, 0.30)) + 0.5 * cloud(956, at, 40, 1.0, (1, 0.10))
+    ring = rings % 1
+    late = step(0.30, 0.92, ring) * (1 - step(0.93, 1.0, ring))
+    fine = clouds(952, at, (110, 240), stretch=(1, 0.05))
+    broad = clouds(954, at, (4, 12), stretch=(1, 0.3))
+    c = mix((0.755, 0.645, 0.50), (0.60, 0.475, 0.335), 0.35 * broad + 0.34 * late + 0.34 * (fine - 0.3))
     # Pores and short cracks, as thin as a hair. So many hundredths of the picture have them, whatever the clouds are like.
     def some(a, much, soft):
         lo, hi = np.quantile(a, (1 - much, 1 - much * soft))
         return step(lo, hi, a)
-    c = mix(c, (0.40, 0.29, 0.19), some(cloud(957, at, 170, 1.0, (1, 0.016)), 0.07, 0.2) * 0.38)
-    c = mix(c, (0.20, 0.14, 0.09), some(cloud(958, at, 110, 1.0, (1, 0.05)), 0.008, 0.3) * 0.75)
+    c = mix(c, (0.40, 0.29, 0.19), some(cloud(957, at, 200, 1.0, (1, 0.05)), 0.06, 0.2) * 0.30)
+    c = mix(c, (0.20, 0.14, 0.09), some(cloud(958, at, 130, 1.0, (1, 0.06)), 0.004, 0.3) * 0.6)
     # A few knots, and the grain that goes round them.
     r = np.random.default_rng(959)
     for _ in range(3):
@@ -735,8 +732,9 @@ def grain(w, h):
         d = np.hypot(u, v) / s
         c = mix(c, (0.46, 0.33, 0.21), np.exp(-((d / 2.4) ** 2)) * (0.35 + 0.25 * np.sin(d * 5)))
         c = mix(c, (0.20, 0.13, 0.08), 1 - step(0.7, 1.15, d))
-    # Grease, water and time.
-    c = mix(c, c * (0.78, 0.72, 0.64), step(0.45, 0.95, clouds(960, at, (3, 9, 30), stretch=(1, 0.5))) * 0.5)
+    # Grease, water and time, and what fell on it and left a mark.
+    c = mix(c, c * (0.80, 0.75, 0.68), step(0.45, 0.95, clouds(960, at, (3, 9, 30), stretch=(1, 0.7))) * 0.45)
+    c = mix(c, c * (0.80, 0.75, 0.70), some(clouds(961, at, (9, 30)), 0.05, 0.1) * 0.35)
     return c * (0.97 + 0.06 * clouds(963, at, (200,)))[..., None]
 
 
@@ -767,17 +765,17 @@ def limewash(w, h):
     """Lime that was brushed on forty times, one coat over the other. It has no stain that one would know again: those the walls have in
     their corners. 2.3 metres, and it repeats."""
     at = (h, w)
-    c = mix((0.79, 0.745, 0.645), (0.70, 0.64, 0.53), clouds(800, at, (3, 8, 22)))
+    c = mix((0.765, 0.715, 0.61), (0.725, 0.67, 0.56), clouds(800, at, (3, 8, 22)))
     # The brush went this way and that, a hand and a half wide.
     one, two = cloud(803, at, 80, 0.8, (1, 0.10)), cloud(804, at, 80, 0.8, (0.10, 1))
     where = step(0.10, 0.90, cloud(805, at, 5, 1.0))
     brush = one * where + two * (1 - where)
     c = c * (0.98 + 0.035 * brush)[..., None]
     # The clay below was laid with a hand, and swells.
-    c = c * lit(cloud(806, at, 5), 1.5) * lit(cloud(807, at, 17), 0.22) * lit(cloud(808, at, 90), 0.045)
+    c = c * lit(cloud(806, at, 4), 0.9) * lit(cloud(807, at, 17), 0.20) * lit(cloud(808, at, 90), 0.045)
     # Where a coat let go one sees the one before, which was yellower.
     gone = step(-0.10, 0.16, clouds(810, at, (5, 14, 40, 110)) - 0.60)
-    c = mix(c, c * (0.94, 0.88, 0.78), gone * 0.55)
+    c = mix(c, c * (0.95, 0.90, 0.82), gone * 0.22)
     return c
 
 
