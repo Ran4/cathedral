@@ -1,0 +1,89 @@
+Status: 2027-01-01 · **Beslutad, byggs nu** på grenen `claude/project-thread-6npgb0` ovanpå bygge 59 (`037416e1`), till bygge 60. Inget är klart än.
+
+# En egen lykta
+
+Rasmus 2027-01-01: "17 låter bra, se till att det blir bra ljuseffekter bara! Lägg också till och börja jobba på den."
+
+Förslaget hen sa ja till: när gatlyktorna släcks klockan nio blir det mörkt på riktigt. Du håller en lykta framför dig, ställer ner den när du behöver händerna och
+ber någon om eld när den slocknat. Andra i staden bär redan lyktor, men inte du.
+
+## Så spelar man det
+
+1. **Q** tar fram lyktan. Den hänger i vänster hand, en hornlykta av samma sort som folk bär. Första gången är den släckt.
+2. **Eld** får man på två sätt. Håll lyktan nära något som brinner, en eldkorg vid en port, en lykta i ett stånd, ljuset på en trappstolpe, så står det `Q: light it`.
+   Eller **be någon**: "Har du eld?" Den som själv har en lykta öppnar den och tänder din, om hen vill.
+3. Tänd lyser den upp gränden runt en. Skuggorna av folk, pelare och kärror går över väggarna när man går, och svänger när lyktan svänger.
+4. **Q** igen ställer ner den framför fötterna. Där står den och brinner, och kastar långa skuggor uppåt väggarna. Q bredvid den tar upp den.
+5. **Håll Q** blåser ut den och hänger den i bältet.
+6. **Spring inte med den.** Lågan trycks ner, flämtar, och efter några sekunder slocknar den. Går man i tid repar den sig. I storm gör vinden samma sak i byarna, utom
+   under tak. Man ser på ljuset att det är på väg att slockna, innan det gör det.
+7. Kartan tar båda händerna. Tar man fram den med lyktan i handen ställs lyktan ner av sig själv vid fötterna, och pergamentet lyses av den. Lägger man undan kartan
+   och står kvar tar man upp lyktan igen.
+
+## Ljuset
+
+Det är det viktigaste i hela saken, och därför görs det först.
+
+| Det man ser | Hur |
+|---|---|
+| **Riktiga skuggor.** Allt runt en kastar skugga från lyktan, och skuggorna rör sig när man går | Ett punktljus med skuggkarta, sitter där veken är, en armlängd från ögat. Det är avståndet mellan ögat och ljuset som gör att skuggorna syns |
+| **Lyktan svänger** i handen när man går, stannar och vänder sig, och ljuset med den | En riktig pendel, dämpad, som drivs av handens rörelse |
+| **Lågan lever** utan att blinka: sakta vågor, små ryck, och ibland ett djupare andetag | Brus i tre takter. Färgen blir rödare när lågan är låg |
+| **Hornrutorna glöder**, ljusast mitt för lågan, och lyktans stomme syns mot dem | Samma lykta som folkets, med finare rutor eftersom den är nära ögat |
+| **Mörkt under lyktan och ovanför den.** Botten och taket skärmar av, och stolparna ger svaga strimmor som vandrar över väggarna | Stommen kastar skugga i sin egen skuggkarta |
+| **Dis och regn lyser runt den** | En mjuk gloria, starkare ju tätare dimman är, och droppar som glimtar till nära lyktan |
+| **Tänds och slocknar** mjukt: gnistan, den lilla blå lågan, och sedan växer ljuset över väggarna. Veken glöder en stund efter att den slocknat | En kurva på en och en halv sekund |
+| **Nära en vägg** bländar den inte | Ögat vänjer sig: ljuset dras ner lite när närmaste vägg är nära |
+
+Styrkan väljs så att man ser ungefär tio meter av en gränd, ansiktet på den man talar med, och att det bortom är mörkt. Den ska vara svagare än gatlyktorna tillsammans,
+så att man ser skillnaden när de släcks. Båda städerna och alla tre stilarna på Ö.
+
+**Priset.** Ett punktljus med skuggkarta ritar staden åt sex håll till. Det kostar bara när lyktan är tänd och i handen eller nära, och räckvidden är kort. Det mäts på
+datorn den gemensamma natten. Spaken `CATHEDRAL_LANTERN_SHADOWS=0` tar bort skuggorna, så att det går att mäta och jämföra. Är det för dyrt: mindre skuggkarta först,
+sedan skuggor bara från det som är inom sex meter.
+
+## Det som är valt
+
+**Vänster hand.** Högra handen öppnar dörrar, räcker fram saker och pekar. Handen är gjord av samma skript som kartans (`scripts/figures/map_hands.py`), med kartans
+ärm och hud, så att spelaren har en enda sorts händer.
+
+**Lyktan är inte en sak i väskan.** Den är ens egen, precis som kartan: man har den från början, kan inte ge bort den och inte bli av med den. Står den någonstans säger Q
+var: `Your lantern stands by The Bellstand, 120 m off`. Har den stått ensam till nästa morgon har man den med sig igen när man tar fram den, släckt.
+
+**Inga ljus att köpa.** Veken räcker. Den slocknar av att man springer, av stormbyar utan tak över, och av att man själv blåser ut den. Inget annat.
+
+**Den lyser också för andra.** Den som har språkmodell och står inom fyra meter får veta att man håller en lykta, och om den brinner. Är den släckt och hen själv har eld får hen
+handlingen `give_light`. Eld har den som är ute efter mörkrets inbrott (de bär lyktor då) och den som är i rummet på The Hungry Ox, där brasan brinner. Hen kan säga nej.
+Prompten är annars byte för byte den gamla.
+
+**På dagen** går det också att ha den framme. Den lyser inte upp något i solen, och ljuset är avstängt när det är ljust, så att det inte kostar.
+
+**I drömmen** (`korpdrommen.md`) har man ingen lykta.
+
+## Var det bor
+
+| Del | Fil |
+|---|---|
+| Var lyktan är, om den brinner, vem som ser den, `give_light` | `crates/cathedral-sim/src/player_lantern.rs`, fältet `World.player_lantern` |
+| Handlingen och prompten | `actions.rs`, `assets/prompts/turn.j2` |
+| Lyktan i handen, Q, ställa ner, pendeln, lågan | `src/lantern.rs` |
+| Formerna och ljusets kurvor | `src/lantern/rig.rs`, `src/lantern/flame.rs` |
+| Handen | `scripts/figures/lantern_hand.py` till `assets/figures/lantern_hand.bin` |
+| Prova i spelet | `lantern up`, `lantern lit`, `lantern down`, `lantern out`, `lantern away` i `CATHEDRAL_DRIVE` |
+
+Sparningar från 59 går inte att ladda i 60. Kartan, rummet och kvarnspelet ändrar formatet samtidigt, så det blir ett byte för alla (`CHECKPOINT_VERSION` 9).
+
+## Tillsammans med det andra i bygge 60
+
+* **Kartan** (`fysisk_karta.md`): båda händerna. Lyktan läser att kartan är uppe och ställer ner sig själv. Händer, ärm och hud är kartans.
+* **Rummet** (`eget_rum.md`): ett brinnande ljus i rummet är eld som alla andra, så man kan tända lyktan vid det innan man går ut.
+* **Kvarnspelet**: brädet tar händerna. Lyktan gör som för kartan.
+
+## Steg
+
+| Steg | Vad | Klart när |
+|---|---|---|
+| L1 | Ljuset i en provscen: gränd, folk, pelare, regn, dimma, nerställd | Bilder som håller, i alla tre stilar |
+| L2 | I spelet: Q, handen, pendeln, ställa ner och ta upp, slockna, tända vid eldar | Proven gröna, båda städerna |
+| L3 | Folk ser den och ger eld, sparningen | Ett samtal i den låtsade språkmodellen tänder lyktan |
+| L4 | Hela sviten, och raden till natten på datorn: bilder och mätning med och utan skuggor | Grönt i molnet |

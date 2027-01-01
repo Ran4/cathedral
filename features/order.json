@@ -113,6 +113,12 @@
         },
         {
             "path": "features/alltid_ett_tecken.md"
+        },
+        {
+            "path": "features/egen_lykta.md"
+        },
+        {
+            "path": "features/uppe_pa_stadsmuren.md"
         }
     ],
     "finished": [
