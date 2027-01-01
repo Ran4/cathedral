@@ -406,6 +406,11 @@ mod tests {
                 // The nightly rat boil (`features/rats.md` M2) — a world sound
                 // like the bell, so the emittable list below is unchanged.
                 "rat_swarm",
+                // The third step to the loft of the Hungry Ox, and a hand on a
+                // door up there (`features/eget_rum.md` R5), which the sim
+                // causes as well.
+                "stair_creak",
+                "door_knock",
             ]
         );
         for sound in catalog.sounds() {
