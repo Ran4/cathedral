@@ -299,9 +299,12 @@ Nan hinner inte ner i tid: Pike säger att de har träffats i The Cut.
 
 * **Sparningar från bygge 59 går inte att ladda i bygget som det här går in i.** Husets rum ingår i det som en sparning jämförs mot, och sparningens form får ett nytt fält
   (`CHECKPOINT_VERSION` 9). Kvarnspelet, kartan och spelmännen ändrar samma siffra i samma bygge, så det blir en gång och inte fyra.
-* **Ingen ny bakning** av gångnäten. Visar proven motsatsen stannar jag och skriver det här.
+* **Ingen ny bakning** av gångnäten. Det höll.
 * **Språkmodellen:** inga nya anrop av sig själva. Bertrans prompt blir omkring 120 ord längre, grannarnas omkring 40. Alla andras är oförändrade tecken för tecken.
 * **Farten:** loftet är 48 meshar som bara ritas när man ser dem, och lampor utan skuggor. Mäts den gemensamma natten.
+  Går man omkring i kammaren med lyktan tänd räknas ljuset på väggarna om i varje bild. I provet i molnet tar det 1,7 millisekunder, och omkring lika mycket till för varje ljus man har ställt ut. Spelets eget bygge är inte mätt.
+* **Folk steg åt sidan lite för sent.** Flyttningarna runt krogarna gjorde att två kunde stå knappt 0,6 m från varandra i över en minut. Nu tar den ett steg som saknar en centimeter också
+  (`step_out_of` i `round/standing.rs`), och `slow::nobody_stands_in_anybody_all_day` är godkänt i båda städerna.
 * **Filer som andra trådar också rör** är uppdelade med kvarnspelet, kartan och spelmännen 2027-01-01.
 
 ## Vad som måste ses på datorn
