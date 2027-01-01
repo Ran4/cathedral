@@ -403,8 +403,10 @@ def furniture(k):
     # The long table in the middle with the post behind it, the one where one stands, and those to the right.
     a = f.on(16.75, 0, 6.95, turn=2)
     k.long_table(a, 3.0, 1.05, planks=4)
-    for x, z in ((-1.1, -0.84), (-0.35, -0.80), (0.42, -0.86), (1.15, -0.80), (1.68, 0.1)):
-        k.stool(a.on(x + r.uniform(-0.06, 0.06), 0, z))
+    # A little out of the row, and each to a millimetre where it stood when the streets were baked round them.
+    for x, z in ((-1.0733, -0.84), (-0.3562, -0.80), (0.4518, -0.86), (1.1731, -0.80), (1.6202, 0.1)):
+        r.uniform()
+        k.stool(a.on(x, 0, z))
     k.bench(a.on(-0.15, 0, 0.76), 2.5)
     b = f.on(15.45, 0, 4.42, turn=7)
     k.long_table(b, 1.95, 0.86, planks=3)
