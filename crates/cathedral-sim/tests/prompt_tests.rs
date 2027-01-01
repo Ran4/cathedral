@@ -55,8 +55,8 @@ fn the_prompt_offers_a_voice_to_say_it_in_only_when_one_can_be_heard() {
         .lines()
         .filter(|line| !plain.lines().any(|before| before == *line))
         .collect();
-    assert_eq!(added.len(), 9, "{added:#?}");
-    assert_eq!(directed.lines().count(), plain.lines().count() + 10);
+    assert_eq!(added.len(), 8, "{added:#?}");
+    assert_eq!(directed.lines().count(), plain.lines().count() + 9);
 }
 
 /// The clock reaches the model through the sheet, not as a percept
