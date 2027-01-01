@@ -82,7 +82,7 @@ def joined():
     fine = 0.5 + (fine - 0.5) * (0.30 + 0.70 * along(field(353, 90, 1, (1, 14)), x + bend))
     fleck = np.clip(along(field(354, 200, 1.4, (1, 9)), x + bend) * 4 - 2.7, 0, 1)
     c = mix((0.60, 0.455, 0.315), (0.66, 0.525, 0.375), layers(355, (2, 5)))
-    c = c * (1 - 0.13 * late * (0.4 + 0.6 * field(356, 5)) - 0.09 * fleck)[..., None] * (0.90 + 0.20 * fine)[..., None]
+    c = c * (1 - 0.13 * late * (0.4 + 0.6 * field(356, 5)) - 0.05 * fleck)[..., None] * (0.90 + 0.20 * fine)[..., None]
     for a, b, s in ((0.11, 0.80, 0.010), (0.40, 0.22, 0.007)):
         dx, dy = (x + bend * 0.5 - a + 0.5) % 1 - 0.5, ((y - b + 0.5) % 1 - 0.5) * 0.55
         d = np.hypot(dx, dy) / s
@@ -233,13 +233,11 @@ def cover():
 
 
 def fleece():
-    """A sheepskin with its wool on, in locks."""
-    x, y = paint.X, paint.Y
-    curl = np.abs(field(441, 13) - 0.5) * 2
-    lock = np.abs(field(442, 30) - 0.5) * 2
-    high = 0.55 * np.clip(curl * 1.5, 0, 1) + 0.45 * np.clip(lock * 1.5, 0, 1)
-    c = mix((0.40, 0.31, 0.205), (0.86, 0.795, 0.665), high ** 0.75)
-    return c * lit(high, 0.5)[..., None] * (0.86 + 0.28 * field(443, 90))[..., None]
+    """A sheepskin with its wool on, in soft locks that have curled together at the tip."""
+    c = strands(441, 2600, ((0.84, 0.77, 0.64), (0.80, 0.72, 0.58), (0.88, 0.82, 0.70)), (0.010, 0.020), (0.02, 0.055), (0.55, 0.45, 0.32), 1.5)
+    high = layers(442, (7, 16))
+    cream = np.array((0.82, 0.75, 0.62))
+    return np.clip((c * 0.50 + 0.50 * cream) * (0.66 + 0.62 * high)[..., None] * (0.94 + 0.12 * field(443, 90))[..., None], 0, 1)
 
 
 def towel():
@@ -623,8 +621,10 @@ def saint():
 
 
 def straw():
-    c = strands(621, 700, ((0.66, 0.53, 0.27), (0.74, 0.63, 0.36), (0.58, 0.47, 0.24)), (0.006, 0.014), (0.15, 0.5), (0.16, 0.12, 0.06), 0.35)
-    return np.clip(c, 0, 1)
+    """Flax that has been hackled, and straw: long soft stalks, all one way."""
+    c = strands(621, 1500, ((0.66, 0.575, 0.42), (0.72, 0.64, 0.49), (0.60, 0.51, 0.36)), (0.004, 0.009), (0.4, 0.95), (0.42, 0.34, 0.22), 0.07)
+    x, y = paint.X, paint.Y
+    return np.clip(c * 0.6 + 0.4 * np.array((0.62, 0.54, 0.39)) * (0.8 + 0.4 * field(622, 30, 1, (6, 1)))[..., None], 0, 1)
 
 
 def rind():
