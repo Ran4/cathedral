@@ -669,6 +669,47 @@ pub(super) fn honeycomb() -> Mesh {
     painted(parts)
 }
 
+/// What Nan leaves on the stool: a sheet, a towel and a shirt, folded, with the folds to the front,
+/// and a sprig on top. Its foot is at 0.
+pub(in crate::smart_actors) fn linen() -> Mesh {
+    let mut parts = Vec::new();
+    let mut up = 0.0;
+    for (dye, [wide, deep], high, folds) in [
+        (LINEN, [0.30, 0.25], 0.046, 3),
+        (BLUE, [0.27, 0.22], 0.022, 2),
+        (LINEN, [0.26, 0.23], 0.034, 2),
+        (RED, [0.20, 0.17], 0.012, 1),
+    ] {
+        let fold = high / folds as f32;
+        for k in 0..folds {
+            let y = up + (k as f32 + 0.5) * fold;
+            // Nobody folds them to the same line.
+            let shy = 0.004 * ((k * 2) % 3) as f32;
+            let size = vec3(wide, fold * 0.94, deep - fold);
+            parts.push((dye, block(size, vec3(shy, y, 0.0))));
+            let edge = (deep - fold) * 0.5;
+            let [a, b] = [-0.5, 0.5].map(|end| vec3(shy + wide * end, y, edge));
+            parts.push((dye, rod(a, b, fold * 0.47)));
+        }
+        up += high;
+    }
+    let sprig = herbs();
+    let sheets = painted(parts);
+    let low = lowest(&sprig);
+    let sprig = sprig
+        .translated_by(Vec3::Y * (up - low))
+        .rotated_by(Quat::from_rotation_y(0.5));
+    merge_meshes([sheets, sprig])
+}
+
+fn lowest(mesh: &Mesh) -> f32 {
+    let Some(VertexAttributeValues::Float32x3(at)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+    else {
+        return 0.0;
+    };
+    at.iter().map(|at| at[1]).fold(f32::MAX, f32::min)
+}
+
 /// Betony, tansy and what else grows by the wall, tied by the stalks and laid across the palm.
 pub(super) fn herbs() -> Mesh {
     let greens = [[92, 116, 66], [112, 130, 80], [78, 100, 62]];

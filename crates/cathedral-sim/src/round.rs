@@ -9068,8 +9068,11 @@ fn decide_with_clock(
     }
 
     // Rung 8⅙ — the keeper of the Ox goes up about the rent, and waits at the
-    // door (`arrears.rs`). Below the needs and above the pot, as an order is.
-    if let Some(door) = crate::arrears::called_up(world, id) {
+    // door (`arrears.rs`), as two others come about the room (`callers.rs`).
+    // Below the needs and above the pot, as an order is.
+    if let Some(door) =
+        crate::arrears::called_up(world, id).or_else(|| crate::callers::called(world, id))
+    {
         return if position.distance(door) <= ROUND_ARRIVE_RADIUS_M.min(0.6) {
             (Decision::Stay, None)
         } else {

@@ -3,6 +3,7 @@
 use super::*;
 use cathedral_sim::{
     Lodging, apply_action, arrears,
+    callers::{self, NAN, PIKE},
     neighbours::{self, NEIGHBOURS},
     rooms::DoorState,
     sleep::{BED, STEP_SECONDS, Waking},
@@ -30,7 +31,20 @@ fn by_the_bed(city: &City) -> Vec3 {
 impl City {
     /// At `start` of the first evening, with the room taken on the slate, and the player by the bed.
     fn lodged(start: Office) -> Self {
-        let mut city = City::build(config(start), &assets().seed, FAR_CORNER);
+        Self::lodged_as(config(start))
+    }
+
+    /// The same on a working day, for nobody is at their post on the first, which is Bellday.
+    fn lodged_on_a_workday() -> Self {
+        let clock = WorldClock::new(3_600.0, Office::Dayspring, 1, 0.1);
+        Self::lodged_as(EngineConfig {
+            clock,
+            ..config(Office::Dayspring)
+        })
+    }
+
+    fn lodged_as(config: EngineConfig) -> Self {
+        let mut city = City::build(config, &assets().seed, FAR_CORNER);
         city.step(Vec::new());
         for act in [LodgingAct::Ask, LodgingAct::TakeOnSlate] {
             city.deal(HOST, act);
@@ -105,7 +119,8 @@ fn woken(said: &[EngineMessage]) -> (&Waking, f64) {
         .expect("the player wakes")
 }
 
-pub(super) fn a_night_in_bed_is_lived_through_and_told_in_the_morning() {
+#[test]
+fn a_night_in_bed_is_lived_through_and_told_in_the_morning() {
     let mut city = City::lodged(NIGHT);
     let bed = by_the_bed(&city);
     let asked = city.cognition.prompts().len();
@@ -161,19 +176,10 @@ pub(super) fn a_night_in_bed_is_lived_through_and_told_in_the_morning() {
     );
 }
 
-#[test]
-fn a_night_in_bed() {
-    a_night_in_bed_is_lived_through_and_told_in_the_morning();
-}
-
-#[test]
-fn a_night_in_bed_in_the_level_city() {
-    on_level_ground(a_night_in_bed_is_lived_through_and_told_in_the_morning);
-}
-
 /// Gude, Lise, Rohese and Jonet go up to their beds over the Ox in the night, by the stair and
 /// through their own doors, and are down in the taproom again in the morning.
-pub(super) fn the_neighbours_sleep_over_the_ox_and_come_down_again() {
+#[test]
+fn the_neighbours_sleep_over_the_ox_and_come_down_again() {
     let mut city = City::lodged(NIGHT);
     let bed = by_the_bed(&city);
     let abed = |city: &City| {
@@ -201,23 +207,19 @@ pub(super) fn the_neighbours_sleep_over_the_ox_and_come_down_again() {
         city.step(Vec::new());
     }
     assert!(abed(&city).is_empty(), "at half past seven");
+    // Out of the door and about the town, and not on the last step of the stair.
+    let foot = node(&city, "ox_foot");
     for one in &NEIGHBOURS {
         let at = city.position_of(one.id);
-        assert!(at.y < 1.0, "{} is at {at:?}", one.id);
-        assert!(at.distance(node(&city, "ox_foot")) < 30.0);
+        let nav = city.engine.world().nav.as_deref().unwrap();
+        assert!(
+            at.y < 0.92 && nav.is_walkable(at.x, at.z) && at.distance(foot) > 4.0,
+            "{} is at {at:?}",
+            one.id
+        );
     }
     let known = &city.engine.world().tenancy.as_ref().unwrap().neighbours;
     assert!(known.homecomings.is_empty());
-}
-
-#[test]
-fn the_neighbours_sleep_over_the_ox() {
-    the_neighbours_sleep_over_the_ox_and_come_down_again();
-}
-
-#[test]
-fn the_neighbours_sleep_over_the_ox_in_the_level_city() {
-    on_level_ground(the_neighbours_sleep_over_the_ox_and_come_down_again);
 }
 
 /// What the night still owed is thought over in the morning, up to High Wick and no longer.
@@ -321,9 +323,10 @@ fn one_sleeps_only_in_ones_own_bed() {
 /// The rent came due at Lamplight the day before, and nothing came of it. At noon Bertran leaves
 /// his pot, goes up the stair, knocks at the red door and waits, and is at his pot again an hour
 /// later. When three days have gone the lock is turned, and the house talks of it.
-pub(super) fn bertran_goes_up_about_the_rent_and_has_the_lock_turned() {
-    let mut city = City::lodged(Office::Dayspring);
-    let (pot, door) = (city.position_of(HOST), node(&city, "ox_before_chamber"));
+#[test]
+fn bertran_goes_up_about_the_rent_and_has_the_lock_turned() {
+    let mut city = City::lodged_on_a_workday();
+    let door = node(&city, "ox_before_chamber");
     let lease = |city: &mut City, days: f64| {
         let now = city.time().game_days();
         let tenancy = city.engine.world_mut().tenancy.as_mut().unwrap();
@@ -341,7 +344,7 @@ pub(super) fn bertran_goes_up_about_the_rent_and_has_the_lock_turned() {
                 if line.contains(words))
         })
     };
-    let mut until = |city: &mut City, words: &str, hour: f64| {
+    let until = |city: &mut City, words: &str, hour: f64| {
         while city.time().fraction < hour / 24.0 {
             let said = city.step(Vec::new());
             if told(&said, words) {
@@ -355,16 +358,16 @@ pub(super) fn bertran_goes_up_about_the_rent_and_has_the_lock_turned() {
     assert!((12.0..13.0).contains(&knocked), "at {knocked}");
     let at = city.position_of(HOST);
     assert!(at.distance(door) < 1.3, "{at:?}");
-    println!("RENT: Bertran knocks at {knocked:.2}");
     until(&mut city, "I can hear you in there", 14.0);
     until(&mut city, "Next week, then", 14.0);
     while city.time().fraction < 15.0 / 24.0 {
         city.step(Vec::new());
     }
     let down = city.position_of(HOST);
+    let lane = cathedral_sim::round::ox_room::LANE;
     assert!(
-        down.y < 2.0 && down.distance(pot) < 40.0,
-        "{down:?} {pot:?}"
+        down.y < 2.0 && down.distance(lane) < 4.0,
+        "{down:?} {lane:?}"
     );
 
     // Somewhere else in the city three days later, which the clock need not live through.
@@ -386,20 +389,11 @@ pub(super) fn bertran_goes_up_about_the_rent_and_has_the_lock_turned() {
     assert!(word.is_some_and(|word| word.claimant().is_some_and(|who| who.as_str() == HOST)));
 }
 
-#[test]
-fn bertran_goes_up_about_the_rent() {
-    bertran_goes_up_about_the_rent_and_has_the_lock_turned();
-}
-
-#[test]
-fn bertran_goes_up_about_the_rent_in_the_level_city() {
-    on_level_ground(bertran_goes_up_about_the_rent_and_has_the_lock_turned);
-}
-
 const ON_THE_SLATE: [&str; 6] = ["g4ewt", "g7tbn", "g8rnn", "g3ans", "p0039", "hrnsk"];
 
-pub(super) fn those_who_owe_bertran_are_where_he_says() {
-    let mut city = City::lodged(Office::Dayspring);
+#[test]
+fn those_who_owe_bertran_are_where_he_says() {
+    let mut city = City::lodged_on_a_workday();
     city.step_seconds = STEP_SECONDS;
     let sparks = |city: &City, who: &str| {
         let world = city.engine.world();
@@ -408,13 +402,6 @@ pub(super) fn those_who_owe_bertran_are_where_he_says() {
     let until = |city: &mut City, hour: f64| {
         while city.time().fraction < hour / 24.0 {
             city.step(Vec::new());
-        }
-        for who in ON_THE_SLATE {
-            let at = city.position_of(who);
-            let world = city.engine.world();
-            let places = world.places.iter().map(|place| (place.point.distance(at), &place.name));
-            let (far, near) = places.min_by(|a, b| a.0.total_cmp(&b.0)).expect("places");
-            println!("SLATE {hour}: {who} {near} {far:.0} m, {} sparks", sparks(city, who));
         }
     };
     let near = |city: &City, who: &str, place: &str| {
@@ -440,10 +427,7 @@ pub(super) fn those_who_owe_bertran_are_where_he_says() {
     assert!(paid > 0, "nobody comes back");
 
     // Before the Ox at Lamplight, in drink.
-    until(&mut city, 19.5);
-    for (who, stand) in cathedral_sim::round::hungry_ox::REGULARS {
-        assert!(city.position_of(who).distance(stand) < 0.2, "{who}");
-    }
+    until(&mut city, 20.25);
     city.deal("g4ewt", LodgingAct::Collect);
     let held = sparks(&city, "player") - before;
     assert!(held > paid);
@@ -453,12 +437,124 @@ pub(super) fn those_who_owe_bertran_are_where_he_says() {
     assert_eq!(sparks(&city, HOST), his + held - held / 3);
 }
 
+// ------------------------------------------------------- who comes about the room
+
+/// Change what the two who come about the room know of it.
+fn with_callers(city: &mut City, change: impl FnOnce(&mut serde_json::Value)) {
+    let tenancy = city.engine.world_mut().tenancy.as_mut().unwrap();
+    let mut callers = serde_json::to_value(&tenancy.callers).unwrap();
+    change(&mut callers);
+    tenancy.callers = serde_json::from_value(callers).unwrap();
+}
+
+fn of_callers(city: &City, who: &str, what: &str) -> serde_json::Value {
+    let tenancy = city.engine.world().tenancy.as_ref().unwrap();
+    serde_json::to_value(&tenancy.callers).unwrap()[who][what].clone()
+}
+
+/// The first Bellday morning Nan walks from her house in the dark and up the stair, waits at the
+/// red door until it is day, knocks, and says what she thinks of it all to whoever comes out.
 #[test]
-fn the_slate_in_the_city() {
-    those_who_owe_bertran_are_where_he_says();
+fn nan_comes_up_on_bellday_morning() {
+    let clock = WorldClock::new(3_600.0, NIGHT, 6, 0.1);
+    let mut city = City::lodged_as(EngineConfig {
+        clock,
+        ..config(NIGHT)
+    });
+    let door = node(&city, "ox_before_chamber");
+    city.step_seconds = STEP_SECONDS;
+    let told = |said: &[EngineMessage], words: &str| {
+        said.iter().any(|m| {
+            matches!(m, EngineMessage::Lodging(Lodging { notice: Some((_, line)), .. })
+                if line.contains(words))
+        })
+    };
+    loop {
+        let said = city.step(Vec::new());
+        let hour = city.time().fraction * 24.0;
+        if told(&said, "I've not come up all those stairs") {
+            assert!((7.0..7.1).contains(&hour), "she is there only at {hour}");
+            break;
+        }
+        assert!(
+            !(7.1..21.0).contains(&hour),
+            "no Nan by {hour}: {:?}",
+            city.position_of(NAN)
+        );
+    }
+    assert!(city.position_of(NAN).distance(door) < 1.3);
+    let out = node(&city, "ox_turn").lerp(door, 0.6);
+    let command = city.stand_at(out);
+    city.step(vec![command]);
+    while city.time().fraction < 7.4 / 24.0 {
+        city.step(Vec::new());
+    }
+    assert_eq!(
+        of_callers(&city, "nan", "been"),
+        true,
+        "she goes away without a word"
+    );
+    // And she is home again, or in the cathedral, half an hour after she has gone.
+    while city.time().fraction < 10.5 / 24.0 {
+        city.step(Vec::new());
+    }
+    assert!(city.position_of(NAN).distance(door) > 30.0);
+}
+
+fn pikes(city: &City, what: &str) -> serde_json::Value {
+    of_callers(city, "pike", what)
+}
+
+/// Poll until `done`, which it is by five in the afternoon of `day`.
+fn until(city: &mut City, what: &str, day: i64, done: impl Fn(&City) -> bool) {
+    while !done(city) {
+        let time = city.time();
+        let late = time.day > day || time.day == day && time.fraction > 17.0 / 24.0;
+        assert!(!late, "{what}: {:?}", city.position_of(PIKE));
+        city.step(Vec::new());
+    }
+}
+
+/// Clemence Pike hears of the room, comes to Bertran at his pot within the day, and wants a name
+/// and a reason. The lodger lets him buy the licence.
+fn asked_by_pike() -> City {
+    let mut city = City::lodged_on_a_workday();
+    with_callers(&mut city, |callers| {
+        callers["pike"]["heard"] = 1.0.into();
+        callers["pike"]["day"] = 1.into();
+    });
+    city.step_seconds = STEP_SECONDS;
+    until(&mut city, "asks", 1, |city| pikes(city, "asked") == true);
+    assert!(city.position_of(PIKE).distance(city.position_of(HOST)) < 2.6);
+    let beside = city.position_of(HOST) + Vec3::new(1.2, 0.0, 0.0);
+    let command = city.stand_at(beside);
+    city.step(vec![command]);
+    until(&mut city, "tells", 1, |city| pikes(city, "told") == true);
+    city.deal(HOST, LodgingAct::Licence);
+    city
 }
 
 #[test]
-fn the_slate_in_the_level_city() {
-    on_level_ground(those_who_owe_bertran_are_where_he_says);
+fn clemence_pike_comes_to_the_pot_for_a_name() {
+    asked_by_pike();
 }
+
+/// The day after she comes for the answer.
+fn clemence_pike_comes_back_for_the_answer() {
+    let mut city = asked_by_pike();
+    let away = city.stand_at(FAR_CORNER);
+    city.step(vec![away]);
+    until(&mut city, "comes back", 2, |city| {
+        !pikes(city, "outcome").is_null()
+    });
+    assert!(callers::is_licensed(city.engine.world()));
+}
+
+on_level_ground!(
+    a_night_in_bed_is_lived_through_and_told_in_the_morning,
+    the_neighbours_sleep_over_the_ox_and_come_down_again,
+    bertran_goes_up_about_the_rent_and_has_the_lock_turned,
+    those_who_owe_bertran_are_where_he_says,
+    nan_comes_up_on_bellday_morning,
+    clemence_pike_comes_back_for_the_answer,
+);

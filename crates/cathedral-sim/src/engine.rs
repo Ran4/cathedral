@@ -1151,6 +1151,10 @@ pub struct Lodging {
     pub is_fetching: bool,
     /// What stands in chalk on the door, line by line.
     pub chalked: Option<String>,
+    /// Whether the ward's licence hangs by the door, and whether clean linen
+    /// lies on the stool.
+    pub is_licensed: bool,
+    pub is_washed: bool,
     /// What the journal says of it; empty while there is nothing to say.
     pub account: Vec<String>,
     /// The last thing the player was told that answered no press, and how
@@ -6728,6 +6732,8 @@ impl Engine {
             is_home: crate::tenancy::is_home(world),
             is_fetching: crate::arrears::is_fetching(world),
             chalked: crate::arrears::chalked(world),
+            is_licensed: crate::callers::is_licensed(world),
+            is_washed: crate::callers::is_washed(world),
             account: crate::tenancy::account(world),
             notice: tenancy.notice.clone(),
         };

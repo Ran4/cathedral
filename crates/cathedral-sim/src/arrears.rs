@@ -139,7 +139,7 @@ pub(crate) fn called_up(world: &World, who: &ActorId) -> Option<Vec3> {
     before_door(world)
 }
 
-fn before_door(world: &World) -> Option<Vec3> {
+pub(crate) fn before_door(world: &World) -> Option<Vec3> {
     let mut nodes = world.nav.as_deref()?.rooms().nodes.iter();
     nodes
         .find(|node| node.id == BEFORE_DOOR)

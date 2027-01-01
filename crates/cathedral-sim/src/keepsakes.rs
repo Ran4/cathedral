@@ -301,6 +301,11 @@ pub fn tick(world: &mut World) {
     }
 }
 
+/// How many things the lodger has set down in the room.
+pub(crate) fn set_down_by_hand(world: &World) -> usize {
+    world.things.spots.len()
+}
+
 /// Everything of `player`'s in the room that they give up goes back to their
 /// hands, what is set down and what lies in the chest. Returns whether there
 /// was anything.

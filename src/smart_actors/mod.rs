@@ -994,7 +994,7 @@ impl Plugin for SmartActorsPlugin {
                         // Its spawns and despawns are read next frame, by
                         // `hands::reconcile_hand_props`.
                         hands::animate_handover_flights,
-                        keepsakes::lay_out,
+                        (keepsakes::lay_out, keepsakes::leave_the_linen),
                         keepsakes::hold_out,
                         // The reflex bookkeeping (npc_bodies M3) feeds the pose
                         // pipeline (M1) that runs right after it: who is talking

@@ -192,6 +192,7 @@ pub(super) struct Shapes {
     shade: Handle<Mesh>,
     shadow: Handle<StandardMaterial>,
     dish: Handle<Mesh>,
+    linen: Handle<Mesh>,
     flame: Handle<Mesh>,
     fire: Handle<StandardMaterial>,
 }
@@ -364,6 +365,7 @@ pub(super) fn measure(
             ..default()
         }),
         dish: meshes.add(models::candle_dish()),
+        linen: meshes.add(models::linen()),
         flame: meshes.add(models::flame()),
         fire: materials.add(StandardMaterial {
             base_color: Color::linear_rgb(9.0, 5.2, 1.9),
@@ -812,6 +814,52 @@ pub(super) fn lay_out(
     }
 }
 
+/// The stool by the table, where nothing else may be set down, and how high it is. In the house, as
+/// `scripts/hungry_ox/loft.py` has it.
+const STOOL: Vec3 = vec3(18.42, 3.90 + 0.46, 24.15);
+
+/// What Nan has washed.
+#[derive(Component)]
+pub(super) struct Linen;
+
+/// The clean linen lies on the stool for as long as she does the lodger's washing.
+pub(super) fn leave_the_linen(
+    mut commands: Commands,
+    lodging: Res<PlayerLodging>,
+    shapes: Option<Res<Shapes>>,
+    chamber: Option<Res<Chamber>>,
+    laid: Query<Entity, With<Linen>>,
+) {
+    let Some(shapes) = shapes else { return };
+    if lodging.is_washed == !laid.is_empty() {
+        return;
+    }
+    for linen in &laid {
+        commands.entity(linen).despawn();
+    }
+    if !lodging.is_washed {
+        return;
+    }
+    commands.spawn((
+        Linen,
+        Name::new("Clean linen"),
+        Mesh3d(shapes.linen.clone()),
+        MeshMaterial3d(shapes.stuff.clone()),
+        linen_at(chamber.as_deref()),
+        NotShadowCaster,
+    ));
+}
+
+fn linen_at(chamber: Option<&Chamber>) -> Transform {
+    let frame = ROOMS.spaces.iter().find_map(|space| space.frame);
+    let frame = frame.expect("the Ox has a frame");
+    let at = frame.place(STOOL.as_dvec3()).as_vec3();
+    // The folds look to the middle of the room.
+    let aside = frame.place((STOOL - Vec3::X).as_dvec3()).as_vec3() - at;
+    let yaw = aside.x.atan2(aside.z) + 0.12;
+    foot(chamber, at, yaw)
+}
+
 /// What the right mouse button holds out, where it would stand.
 pub(super) fn hold_out(
     mut commands: Commands,
@@ -862,6 +910,22 @@ mod tests {
         });
         let of = of.collect();
         (models, of)
+    }
+
+    /// The linen stands on the stool that is drawn there, where nothing of the lodger's may go.
+    #[test]
+    fn the_linen_lies_on_the_stool() {
+        let floor = ROOMS.surfaces.iter().find(|flat| flat.id == "ox_floor");
+        let plan = vec2(STOOL.x, STOOL.z);
+        let floor = floor.unwrap();
+        let taken = floor.taken.iter().any(|[u0, v0, u1, v1]| {
+            let middle = vec2((u0 + u1) as f32, (v0 + v1) as f32) * 0.5;
+            middle.distance(plan) < 0.02
+        });
+        assert!(taken, "the stool stands elsewhere");
+        let linen = shape("linen", &models::linen()).unwrap();
+        assert!((0.10..0.25).contains(&linen.high), "{}", linen.high);
+        assert!((0.13..0.21).contains(&linen.breadth), "{}", linen.breadth);
     }
 
     /// Whatever the player can have goes on the floor, whole, and most of it on the table.

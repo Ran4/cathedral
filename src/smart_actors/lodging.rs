@@ -34,6 +34,9 @@ pub(crate) struct PlayerLodging {
     pub is_fetching: bool,
     /// What stands in chalk on the door, line by line.
     pub chalked: Option<String>,
+    /// Whether the licence hangs by the door, and whether clean linen lies on the stool.
+    pub is_licensed: bool,
+    pub is_washed: bool,
     /// What the journal says of it.
     pub account: Vec<String>,
     /// How many notices there have been, once any message has come. The first after a load brings
@@ -51,6 +54,8 @@ impl PlayerLodging {
             is_home,
             is_fetching,
             chalked,
+            is_licensed,
+            is_washed,
             account,
             notice,
         } = lodging;
@@ -59,6 +64,7 @@ impl PlayerLodging {
         self.is_let = is_let;
         (self.is_home, self.is_fetching) = (is_home, is_fetching);
         self.chalked = chalked;
+        (self.is_licensed, self.is_washed) = (is_licensed, is_washed);
         self.account = account;
         let (count, line) = notice.unwrap_or_default();
         let before = self.heard.replace(count);

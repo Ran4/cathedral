@@ -414,7 +414,7 @@ pub(super) mod models {
     mod pillory;
     mod wares;
     use super::body::{Caps, Ring, loft, merge_meshes};
-    pub(in crate::smart_actors) use wares::{candle_dish, flame};
+    pub(in crate::smart_actors) use wares::{candle_dish, flame, linen};
     use bevy::{
         asset::RenderAssetUsages,
         camera::primitives::MeshAabb,

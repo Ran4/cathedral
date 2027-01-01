@@ -24,6 +24,7 @@ use serde_json::json;
 use crate::{
     actions::{apply_action, inventory_action_error, within_hands_reach},
     arrears::{self, Arrears},
+    callers::{self, Callers},
     clock::{Weekday, WorldTime},
     error::{ActionError, ActionErrorCode},
     ids::{ActorId, ItemId},
@@ -93,6 +94,9 @@ pub struct Tenancy {
     /// them ([`crate::slate`]).
     #[serde(default)]
     pub slate: Slate,
+    /// Who has come about the room ([`crate::callers`]).
+    #[serde(default)]
+    pub callers: Callers,
     /// The last thing the player is to be told, and how many there have been.
     pub notice: Option<(u32, String)>,
     /// How many dealings there have been: what keeps the ids of what changes
@@ -150,6 +154,13 @@ pub enum LodgingAct {
     Collect,
     /// Give him what is his of what they paid.
     HandOver,
+    /// Have him say that the lodger is family, or buy the licence for the bed.
+    Family,
+    Licence,
+    /// Ask his mother to speak with whoever wants one.
+    TellNan,
+    /// Have her do the washing, or have no more of it done.
+    Washing,
 }
 
 /// What the key that asks leave does besides, in words.
@@ -296,11 +307,15 @@ fn has_key(world: &World, player: &ActorId) -> bool {
 }
 
 /// What a press does where the player stands: at the keeper's side about the
-/// room and his slate, and at the side of somebody who owes him about that.
+/// room and his slate, at the side of somebody who owes him about that, and at
+/// his mother's about what she does for the lodger.
 pub fn chance(world: &World) -> Option<Chance> {
     let Some((player, time)) = at_his_side(world) else {
-        return slate::chance(world);
+        return callers::chance(world).or_else(|| slate::chance(world));
     };
+    if let Some(chance) = callers::to_answer(world) {
+        return Some(chance);
+    }
     let aside = if arrears::may_fetch(world) {
         Some((LodgingAct::Fetch, "ask for your things".to_string()))
     } else {
@@ -424,8 +439,14 @@ pub fn act(world: &mut World, act: LodgingAct) -> Result<String, ActionError> {
     if world.tenancy.is_none() {
         return Err(refusal("there is no room to let"));
     }
-    if act == LodgingAct::Collect {
-        return slate::collect(world);
+    match act {
+        LodgingAct::Collect => return slate::collect(world),
+        LodgingAct::TellNan | LodgingAct::Washing => {
+            let time = world.current_time;
+            let time = time.ok_or_else(|| refusal("there is no clock to do it by"))?;
+            return callers::ask_nan(world, act, time);
+        }
+        _ => {}
     }
     let Some((player, time)) = at_his_side(world) else {
         return Err(ActionError::new(
@@ -433,6 +454,9 @@ pub fn act(world: &mut World, act: LodgingAct) -> Result<String, ActionError> {
             "Bertran is not here to deal with",
         ));
     };
+    if matches!(act, LodgingAct::Family | LodgingAct::Licence) {
+        return callers::answer(world, &player, act);
+    }
     if act == LodgingAct::Fetch {
         return arrears::fetch(world, &player, time);
     }
@@ -542,9 +566,13 @@ pub fn act(world: &mut World, act: LodgingAct) -> Result<String, ActionError> {
             Ok("a new key to the room above the Ox".into())
         }
         LodgingAct::HandOver => slate::hand_over(world, &player, time),
-        LodgingAct::Fetch | LodgingAct::AskSlate | LodgingAct::Collect => {
-            unreachable!("done above")
-        }
+        LodgingAct::Fetch
+        | LodgingAct::AskSlate
+        | LodgingAct::Collect
+        | LodgingAct::Family
+        | LodgingAct::Licence
+        | LodgingAct::TellNan
+        | LodgingAct::Washing => unreachable!("done above"),
     }
 }
 
@@ -659,6 +687,16 @@ pub(crate) fn move_sparks(
             }
             Ok::<_, InventoryError>(())
         })
+        .map_err(inventory_action_error)?;
+    world.touch_public_state();
+    Ok(())
+}
+
+/// `sparks` come into a purse that were in none before: wages put by.
+pub(crate) fn earn(world: &mut World, who: &ActorId, sparks: u32) -> Result<(), ActionError> {
+    let deal = next_dealing(world);
+    world
+        .credit_sparks(who, sparks, &format!("lodging_earned:{deal}"))
         .map_err(inventory_action_error)?;
     world.touch_public_state();
     Ok(())
@@ -899,6 +937,7 @@ pub fn tick(world: &mut World) -> Vec<String> {
     if let Some(player) = world.player_id().cloned() {
         lines.extend(arrears::tick(world, &player, time));
         lines.extend(slate::tick(world, &player, time));
+        lines.extend(callers::tick(world, &player, time));
     }
     lines
 }
@@ -1050,7 +1089,7 @@ fn give_paper(world: &mut World, player: &ActorId) {
 }
 
 /// The keeper brings the paper up to date, if the player has it with them.
-fn rewrite(world: &mut World, player: &ActorId) {
+pub(crate) fn rewrite(world: &mut World, player: &ActorId) {
     let Some(tenancy) = &world.tenancy else {
         return;
     };
@@ -1178,11 +1217,14 @@ pub fn may_let(world: &World, actor: &ActorId) -> bool {
 /// player is after about it ([`crate::slate`]).
 pub fn briefing(world: &World, actor: &ActorId) -> Option<String> {
     if actor.as_str() != HOST {
-        return crate::neighbours::briefing(world, actor).or_else(|| slate::briefing(world, actor));
+        return crate::neighbours::briefing(world, actor)
+            .or_else(|| slate::briefing(world, actor))
+            .or_else(|| callers::briefing(world, actor));
     }
     let lines = [
         briefing_of_the_room(world, actor),
         slate::briefing_of_the_keeper(world),
+        callers::briefing_of_the_keeper(world),
     ];
     let lines: Vec<String> = lines.into_iter().flatten().collect();
     (!lines.is_empty()).then(|| lines.join(" "))
@@ -1234,10 +1276,31 @@ pub(crate) fn tell(world: &mut World, player: &ActorId, words: &str) {
     say_to(world, &host(), player, words);
 }
 
-/// Somebody says `words` to the player, in their own voice and aloud.
+/// Somebody says `words` to the player, or to somebody else, in their own voice
+/// and aloud.
 pub(crate) fn say_to(world: &mut World, who: &ActorId, player: &ActorId, words: &str) {
     let said = json!({"text": words, "target": player.as_str()});
     let _ = apply_action(world, who, "say", &said);
+}
+
+/// `quantity` of `kind` come into the player's hands as a gift.
+pub(crate) fn give(
+    world: &mut World,
+    player: &ActorId,
+    kind: &str,
+    quantity: u32,
+) -> Result<ItemId, ActionError> {
+    let deal = next_dealing(world);
+    let gift = StockSpec {
+        kind: ItemKind::from_raw(kind),
+        metadata: BTreeMap::new(),
+        quantity,
+    };
+    let gift = world
+        .add_stock(player, &gift, &format!("lodging_gift:{deal}"))
+        .map_err(inventory_action_error)?;
+    world.touch_public_state();
+    Ok(gift)
 }
 
 /// Something the keeper will have in mind when he next thinks.

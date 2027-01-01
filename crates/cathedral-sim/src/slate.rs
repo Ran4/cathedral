@@ -6,7 +6,8 @@
 //! keeper's side the player asks who owes him ([`send`]), at most three at a
 //! time. Each of the six has a way of their own of not paying ([`Manner`]),
 //! and one thing that gets round it, which the keeper tells of when he sends
-//! the player. What they pay is out of their own purse, so a long slate may
+//! the player. What they pay is out of their own purse, and out of what they
+//! have put by for it from their wages since ([`PUT_BY`]), so a long slate may
 //! take more days than one. Of every three sparks that the player brings back,
 //! one is theirs ([`hand_over`]). Whoever keeps the lot is found out, for
 //! people say that they have paid.
@@ -41,6 +42,13 @@ const MOST: u32 = 12;
 /// on which they pay of themselves.
 const ON_THE_SLATE: f64 = 0.35;
 const PAYS_HIM: f64 = 0.05;
+/// What each has put by for it when the game begins, and puts by more of an
+/// evening, never beyond what they owe. Their purses are their daily bread, and
+/// no city this poor would pay its ale out of those alone.
+const PUT_BY: u32 = 4;
+const MORE: u32 = 3;
+/// So much of their purse they keep, to eat by.
+const KEEPS: u32 = 2;
 /// An evening is over for the slate when the Snuffing rings.
 const CLOSING: f64 = 21.0 / 24.0;
 /// The sparks are missed after so many days, and then it is known that they
@@ -58,7 +66,7 @@ const WYN: &str = "gw4ld";
 const WYN_HEARS_M: f64 = 15.0;
 /// When somebody has more in their purse again, as a fraction of a day: the
 /// Kindling.
-const MORNING: f64 = 0.25;
+const MORNING: f64 = 5.0 / 24.0;
 const AN_HOUR: f64 = 1.0 / 24.0;
 
 /// How somebody gets out of paying, and what gets round it.
@@ -199,6 +207,8 @@ const STORIES: [[&str; 3]; 2] = [
 pub struct Slate {
     /// Sparks, by who owes them.
     owing: BTreeMap<ActorId, u32>,
+    /// What they have put by for it, which is in nobody's purse yet.
+    put_by: BTreeMap<ActorId, u32>,
     /// Whom the player is after.
     errands: Vec<Errand>,
     /// What they have been paid, and have not brought him.
@@ -238,12 +248,15 @@ struct Taken {
 impl Slate {
     /// As it hangs there when the game begins.
     pub(crate) fn opening(world: &World) -> Self {
-        let all = REGULARS.iter();
+        let all = REGULARS
+            .iter()
+            .map(|one| (ActorId::from_raw(one.who), one.opening));
+        let owing: BTreeMap<ActorId, u32> = all
+            .filter(|(who, _)| world.characters.contains_key(who))
+            .collect();
         Self {
-            owing: all
-                .map(|one| (ActorId::from_raw(one.who), one.opening))
-                .filter(|(who, _)| world.characters.contains_key(who))
-                .collect(),
+            put_by: owing.keys().map(|who| (who.clone(), PUT_BY)).collect(),
+            owing,
             ..Self::default()
         }
     }
@@ -556,7 +569,7 @@ pub(crate) fn collect(world: &mut World) -> Result<String, ActionError> {
             say(world, &who, &player, words);
             return Ok(format!("{name} says tomorrow"));
         }
-        Manner::Story if purse(world, &who) > 0 => {
+        Manner::Story if may_spend(world, &who) > 0 => {
             if let Some(errand) = change(world).errand(&who) {
                 errand.story = Some((now, 0));
             }
@@ -576,7 +589,7 @@ pub(crate) fn collect(world: &mut World) -> Result<String, ActionError> {
         }
         _ => one.pays,
     };
-    let n = purse(world, &who).min(owing(world, &who));
+    let n = may_spend(world, &who).min(owing(world, &who));
     if n == 0 {
         later(world, &who, now.ceil() + MORNING);
         say(
@@ -593,9 +606,15 @@ pub(crate) fn collect(world: &mut World) -> Result<String, ActionError> {
     Ok(paid(world, &name, &who, n))
 }
 
-/// What they would pay with: all but the last of their sparks.
-fn purse(world: &World, who: &ActorId) -> u32 {
-    world.spendable_sparks(who).saturating_sub(1)
+/// What they would pay with: what they have put by, and what is in their purse
+/// but for the next day's bread.
+fn may_spend(world: &World, who: &ActorId) -> u32 {
+    put_by(world, who) + world.spendable_sparks(who).saturating_sub(KEEPS)
+}
+
+fn put_by(world: &World, who: &ActorId) -> u32 {
+    let put_by = slate(world).and_then(|slate| slate.put_by.get(who));
+    put_by.copied().unwrap_or(0)
 }
 
 fn owing(world: &World, who: &ActorId) -> u32 {
@@ -630,6 +649,22 @@ fn wyn_hears(world: &World, who: &ActorId) -> bool {
     world.is_present(&wyn) && world.characters[&wyn].position_m().distance(at) <= WYN_HEARS_M
 }
 
+/// `n` sparks go over to `to`, what was put by first.
+fn spend(world: &mut World, who: &ActorId, to: &ActorId, n: u32) -> Result<(), ActionError> {
+    let first = put_by(world, who).min(n);
+    if n > first {
+        tenancy::move_sparks(world, who, to, n - first)?;
+    }
+    if first > 0 {
+        tenancy::earn(world, to, first)?;
+        change(world)
+            .put_by
+            .entry(who.clone())
+            .and_modify(|by| *by -= first);
+    }
+    Ok(())
+}
+
 /// `n` sparks go over to the player, off the slate.
 fn pay(
     world: &mut World,
@@ -638,7 +673,7 @@ fn pay(
     n: u32,
     time: WorldTime,
 ) -> Result<(), ActionError> {
-    tenancy::move_sparks(world, who, player, n)?;
+    spend(world, who, player, n)?;
     let now = time.game_days();
     let slate = change(world);
     let left = slate.owing.entry(who.clone()).or_default();
@@ -683,7 +718,7 @@ pub fn pay_tab(world: &mut World, actor: &ActorId, n: u32) -> Result<String, Act
             "whoever collects for Bertran is out of your reach",
         ));
     };
-    let most = owing(world, actor).min(world.spendable_sparks(actor));
+    let most = owing(world, actor).min(put_by(world, actor) + world.spendable_sparks(actor));
     if !(1..=most).contains(&n) {
         return Err(refusal(format!(
             "you can pay at most {} of what you owe Bertran",
@@ -792,7 +827,7 @@ fn tell_on(world: &mut World, who: &ActorId, player: &ActorId, time: WorldTime) 
         say(world, who, player, story[said]);
         return None;
     }
-    let n = purse(world, who).min(owing(world, who));
+    let n = may_spend(world, who).min(owing(world, who));
     let done =
         (n > 0 && pay(world, who, player, n, time).is_ok()).then(|| paid(world, &name, who, n));
     let rest = match owing(world, who) {
@@ -843,14 +878,16 @@ fn chalk_up(world: &mut World, day: i64) -> Vec<String> {
             continue;
         }
         let day = day.unsigned_abs();
+        let by = (put_by(world, &who) + MORE).min(owing);
+        change(world).put_by.insert(who.clone(), by);
         if hash01("ox tab", &who, day) < ON_THE_SLATE {
             let more = 2 + (hash01("ox pots", &who, day) * 3.0) as u32;
             change(world).owing.insert(who, (owing + more).min(MOST));
         } else if sent
             && owing > 0
-            && purse(world, &who) >= owing
+            && may_spend(world, &who) >= owing
             && hash01("ox pays", &who, day) < PAYS_HIM
-            && tenancy::move_sparks(world, &who, &host(), owing).is_ok()
+            && spend(world, &who, &host(), owing).is_ok()
         {
             let slate = change(world);
             slate.owing.insert(who.clone(), 0);

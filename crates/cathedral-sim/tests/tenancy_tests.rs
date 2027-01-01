@@ -12,6 +12,7 @@ use std::sync::{Arc, LazyLock};
 use cathedral_sim::{
     ActorId, Character, CharacterSheet, Control, EconomicClass, ItemId, NavData, Office, Presence,
     Vec3, WALK_Y, World, WorldClock, apply_action, arrears,
+    callers::{self, NAN, PIKE},
     custody::Station,
     ids::PlaceId,
     keepsakes::{self, Room},
@@ -1444,7 +1445,8 @@ fn of_every_three_sparks_that_come_back_one_is_the_players() {
     let done = ox.act(LodgingAct::Collect).unwrap();
     assert_eq!(done, "Ansel of Harne pays you 6 sparks for Bertran");
     assert!(ox.says("g3ans").contains("say my name quieter"));
-    assert_eq!((ox.sparks(), ox.purse_of("g3ans")), (6, 14));
+    // Four were put by for it, and two are out of the purse.
+    assert_eq!((ox.sparks(), ox.purse_of("g3ans")), (6, 18));
     assert!(tenancy::chance(&ox.world).is_none(), "it is paid");
     assert_eq!(tenancy::briefing(&ox.world, &ansel), None);
     assert!(
@@ -1607,10 +1609,12 @@ fn young_skell_tosses_for_it_once_a_day_and_pays_by_the_third() {
     assert!(ox.sparks() >= 10);
 }
 
-/// Nobody gives more than they have, and the last spark is theirs.
+/// Nobody gives more than they have, and two sparks are theirs to eat by. By the
+/// next day they have put something by again.
 #[test]
 fn a_thin_purse_pays_in_parts() {
-    let mut ox = owing(5);
+    let mut ox = owing(2);
+    ox.at(3, 0.5);
     ox.sent_after("Ansel of Harne");
     ox.said();
     ox.go_to("g3ans");
@@ -1623,15 +1627,35 @@ fn a_thin_purse_pays_in_parts() {
         ox.says("g3ans")
             .ends_with("The rest when I've walked some more.")
     );
+    assert_eq!(ox.purse_of("g3ans"), 2);
     assert_eq!(
         ox.chance(),
         (None, "Ansel of Harne has asked for time".into())
     );
     ox.at(4, 0.26);
+    let done = ox.act(LodgingAct::Collect).unwrap();
+    assert!(
+        done.starts_with("Ansel of Harne pays you 2 sparks"),
+        "{done}"
+    );
+    assert_eq!((ox.sparks(), ox.purse_of("g3ans")), (6, 2));
+}
+
+#[test]
+fn an_empty_purse_pays_nothing_and_says_so() {
+    let mut ox = owing(2);
+    ox.sent_after("Ansel of Harne");
+    let tenancy = ox.world.tenancy.as_mut().unwrap();
+    let mut slate = serde_json::to_value(&tenancy.slate).unwrap();
+    slate["put_by"] = json!({});
+    tenancy.slate = serde_json::from_value(slate).unwrap();
+    ox.said();
+    ox.go_to("g3ans");
     let words = ox.act(LodgingAct::Collect).unwrap();
     assert_eq!(words, "Ansel of Harne has nothing to pay with today");
     assert!(ox.says("g3ans").contains("There's nothing in it"));
-    assert_eq!(ox.sparks(), 4);
+    assert_eq!((ox.sparks(), ox.purse_of("g3ans")), (0, 2));
+    assert!(ox.act(LodgingAct::Collect).is_err(), "not before tomorrow");
 }
 
 #[test]
@@ -1766,4 +1790,348 @@ fn the_slate_fills_up_again_of_an_evening() {
     let mean = weeks.iter().sum::<u64>() as f64 / 8.0;
     println!("chalked up in a week: {weeks:?}, {mean}");
     assert!((30.0..54.0).contains(&mean), "{weeks:?}");
+}
+
+// ------------------------------------------------------- who comes about the room
+
+/// Seven seconds, in which one line is said.
+const LINE: f64 = 7.01 / 3600.0;
+
+/// The house with everybody in it, the rent paid for weeks ahead, and the two
+/// who may come about the room, far off.
+fn with_callers() -> Ox {
+    let (mut ox, _) = full_house();
+    let tenancy = ox.world.tenancy.as_mut().unwrap();
+    tenancy.lease.as_mut().unwrap().ahead = 48;
+    // By his pot there is room to stand before him.
+    let host = ox.host.clone();
+    ox.place(&host, cathedral_sim::round::ox_room::LANE);
+    add(&mut ox.world, NAN, "Nan", MOORINGS, Control::Llm);
+    add(
+        &mut ox.world,
+        PIKE,
+        "Clemence Pike",
+        OFF_DOWN_THE_CUT,
+        Control::Llm,
+    );
+    ox.hour(3, 12.0);
+    ox
+}
+
+impl Ox {
+    /// The clock at `hour` of `day`, and what comes of it.
+    fn hour(&mut self, day: i64, hour: f64) -> Vec<String> {
+        self.clock_at(day, hour);
+        tenancy::tick(&mut self.world)
+    }
+
+    fn called(&self, who: &str) -> Option<Vec3> {
+        callers::called(&self.world, &ActorId::from_raw(who))
+    }
+
+    /// `who` has walked to where they are called.
+    fn arrives(&mut self, who: &str) -> Vec3 {
+        let at = self.called(who).expect("they are on their way");
+        self.place(&ActorId::from_raw(who), at);
+        at
+    }
+
+    /// Everything that is said from `hour` of `day` on, line by line.
+    fn listen(&mut self, day: i64, hour: f64) -> Vec<(String, String)> {
+        let mut said = Vec::new();
+        for k in 0..8 {
+            self.hour(day, hour + LINE * 24.0 * f64::from(k));
+            let now = self.said().into_iter();
+            said.extend(now.map(|(who, words)| (who.as_str().to_string(), words)));
+        }
+        said
+    }
+
+    /// Clemence Pike has asked on day 16, and Bertran has told the lodger of it.
+    fn asked_about() -> Self {
+        let mut ox = with_callers();
+        ox.hour(14, 12.0);
+        ox.hour(15, 12.5);
+        assert_eq!(ox.called(PIKE), None);
+        ox.hour(16, 10.1);
+        ox.stand(IN_THE_STREET);
+        ox.arrives(PIKE);
+        let said = ox.listen(16, 12.0);
+        let words: Vec<&str> = said.iter().map(|(who, _)| who.as_str()).collect();
+        assert_eq!(words, [PIKE, HOST, PIKE], "{said:?}");
+        assert!(said[1].1.contains("It's my mother's room"));
+        assert_eq!(ox.called(PIKE), None, "she goes again");
+        ox.place(&ActorId::from_raw(PIKE), OFF_DOWN_THE_CUT);
+        ox.go_to(HOST);
+        ox.hour(16, 15.0);
+        assert!(
+            ox.says(HOST)
+                .contains("Are you family? Or do I buy the thing?")
+        );
+        ox
+    }
+
+    /// She comes back on day 17 and hears the answer.
+    fn answered(&mut self) -> String {
+        self.hour(17, 10.1);
+        self.arrives(PIKE);
+        let said = self.listen(17, 12.0);
+        let said: Vec<String> = said.into_iter().map(|(_, words)| words).collect();
+        assert_eq!(self.called(PIKE), None);
+        said.join("|")
+    }
+}
+
+#[test]
+fn nan_comes_up_on_the_first_bellday_to_have_a_look() {
+    let mut ox = with_callers();
+    ox.stand(node("ox_chamber_floor"));
+    ox.hour(6, 5.5);
+    assert_eq!(ox.called(NAN), None, "not on a Seventh");
+    let log = ox.hour(7, 5.5);
+    assert_eq!(log, ["[lodging] Nan sets out for the red door"]);
+    assert_eq!(ox.called(NAN), Some(node("ox_before_chamber")));
+    let door = ox.arrives(NAN);
+    ox.hour(7, 6.5);
+    assert!(!ox.told().contains("old woman"), "she lets people sleep");
+    ox.hour(7, 7.1);
+    assert!(
+        ox.told().contains("an old woman says through it"),
+        "{}",
+        ox.told()
+    );
+    assert!(ox.world.rouse.is_some());
+    ox.said();
+
+    // The door is opened, and she has her say.
+    ox.world.door_states.insert(DOOR.into(), DoorState::Open);
+    ox.stand(door + (node("ox_turn") - door) * 0.4);
+    let had = ox.world.characters[&ox.you].holds().len();
+    let said = ox.listen(7, 7.3);
+    let said: Vec<String> = said.into_iter().map(|(_, words)| words).collect();
+    assert_eq!(said.len(), 4, "{said:?}");
+    assert!(said[0].starts_with("So you're the one."));
+    assert!(said[1].starts_with("You pay him, I hear."));
+    assert!(said[2].starts_with("There's nothing of yours in it."));
+    assert!(said[3].starts_with("Here. Two candles."));
+    let holds = ox.world.characters[&ox.you].holds();
+    assert_eq!(holds.len(), had + 1);
+    let gift = holds.iter().map(|item| &ox.world.items[item]);
+    assert!(
+        gift.into_iter()
+            .any(|item| item.kind.as_str() == "candle" && item.quantity == 2)
+    );
+
+    // She stays a little for an answer, and has the washing if she is asked.
+    assert!(ox.called(NAN).is_some());
+    let (act, line) = ox.chance();
+    assert_eq!(act, Some(LodgingAct::Washing));
+    assert_eq!(
+        line,
+        "let Nan do your washing, a spark a week with the rent"
+    );
+    ox.press(LodgingAct::Washing);
+    assert!(ox.says(NAN).contains("never asked one of mine for a spark"));
+    assert_eq!(ox.lease().rent, 13);
+    assert!(callers::is_washed(&ox.world));
+    ox.hour(7, 8.5);
+    assert_eq!(ox.called(NAN), None, "and goes home");
+    let nan = ActorId::from_raw(NAN);
+    let words = tenancy::briefing(&ox.world, &nan).unwrap();
+    assert!(words.contains("You do their washing"), "{words}");
+
+    // She never comes up for that again, and the washing may be left.
+    ox.hour(14, 5.5);
+    assert_eq!(ox.called(NAN), None);
+    ox.press(LodgingAct::Washing);
+    assert_eq!(ox.lease().rent, 12);
+    assert!(!callers::is_washed(&ox.world));
+}
+
+#[test]
+fn nan_goes_home_at_ten_and_tries_on_three_belldays() {
+    let mut ox = with_callers();
+    ox.stand(IN_THE_STREET);
+    for bellday in [7, 14, 21] {
+        ox.hour(bellday, 5.5);
+        ox.arrives(NAN);
+        ox.hour(bellday, 9.9);
+        assert!(ox.called(NAN).is_some());
+        ox.hour(bellday, 10.1);
+        assert_eq!(ox.called(NAN), None, "on day {bellday}");
+    }
+    ox.hour(28, 5.5);
+    assert_eq!(ox.called(NAN), None);
+    assert!(!ox.told().contains("old woman"), "nobody was at home");
+}
+
+/// With the clean linen comes word of the rent, once, and not when it is paid.
+#[test]
+fn nan_leaves_word_of_the_rent_before_bertran_says_a_thing() {
+    let mut ox = with_callers();
+    ox.hour(7, 5.5);
+    let door = ox.arrives(NAN);
+    ox.stand(door + (node("ox_turn") - door) * 0.4);
+    ox.listen(7, 7.3);
+    ox.press(LodgingAct::Washing);
+    ox.stand(node("ox_chamber_floor"));
+    ox.hour(9, 12.0);
+    assert!(!ox.told().contains("Nan has left word"), "it is paid");
+    ox.world
+        .tenancy
+        .as_mut()
+        .unwrap()
+        .lease
+        .as_mut()
+        .unwrap()
+        .ahead = 3;
+    ox.hour(9, 12.1);
+    assert_eq!(
+        ox.told(),
+        "Nan has left word with the clean linen: 10 sparks by Fourth at Lamplight, day 10"
+    );
+    let count = |ox: &Ox| {
+        ox.world
+            .tenancy
+            .as_ref()
+            .unwrap()
+            .notice
+            .as_ref()
+            .unwrap()
+            .0
+    };
+    let before = count(&ox);
+    ox.hour(9, 13.0);
+    assert_eq!(count(&ox), before);
+}
+
+#[test]
+fn a_licence_costs_a_spark_a_week_and_hangs_by_the_door() {
+    let mut ox = Ox::asked_about();
+    let (act, line) = ox.chance();
+    assert_eq!(act, Some(LodgingAct::Family));
+    assert!(line.starts_with("say that you are family"));
+    let aside = tenancy::chance(&ox.world).unwrap().aside.unwrap();
+    assert_eq!(aside.1, "let him buy the licence, a spark a week");
+    ox.act(LodgingAct::Licence).unwrap();
+    assert!(ox.says(HOST).starts_with("Honest, then."));
+    assert!(ox.act(LodgingAct::Family).is_err(), "said is said");
+    assert!(!callers::is_licensed(&ox.world));
+    let said = ox.answered();
+    assert!(said.contains("this goes up by the door"), "{said}");
+    assert!(callers::is_licensed(&ox.world));
+    assert_eq!((ox.lease().rent, ox.lease().owed), (13, 0));
+    assert!(ox.told().contains("13 sparks a week from now on"));
+    assert!(ox.paper().contains("a licence for the bed"));
+    // And that is the end of it.
+    ox.hour(18, 10.1);
+    assert_eq!(ox.called(PIKE), None);
+}
+
+/// Whoever says nothing has said that it is a let bed.
+#[test]
+fn bertran_is_no_good_at_lying_of_his_own_accord() {
+    let mut ox = Ox::asked_about();
+    assert!(ox.answered().contains("It's a lodger. It's a let bed."));
+    assert_eq!(ox.lease().rent, 13);
+}
+
+#[test]
+fn a_family_is_who_those_upstairs_say_it_is() {
+    // Nobody has met the lodger on the stair.
+    let mut ox = Ox::asked_about();
+    ox.act(LodgingAct::Family).unwrap();
+    assert!(ox.says(HOST).contains("She always asks upstairs"));
+    let said = ox.answered();
+    assert!(said.contains("a let bed with a lie on top of it"), "{said}");
+    assert_eq!((ox.lease().rent, ox.lease().owed), (13, 4));
+    assert!(ox.told().contains("a fine of 4 on the slate"));
+
+    // Two of them have.
+    let mut ox = Ox::asked_about();
+    for one in [0, 2] {
+        let who = ActorId::from_raw(NEIGHBOURS[one].id);
+        let known = json!({"days": 1, "day": 12, "greeted": null});
+        let tenancy = ox.world.tenancy.as_mut().unwrap();
+        let mut all = serde_json::to_value(&tenancy.neighbours).unwrap();
+        let shape = serde_json::to_value(neighbours::Known::default()).unwrap();
+        let mut one = shape.as_object().unwrap().clone();
+        for (key, value) in known.as_object().unwrap() {
+            if !value.is_null() {
+                one.insert(key.clone(), value.clone());
+            }
+        }
+        all["known"][who.as_str()] = json!(one);
+        tenancy.neighbours = serde_json::from_value(all).unwrap();
+    }
+    ox.act(LodgingAct::Family).unwrap();
+    assert!(ox.answered().contains("Family, then."));
+    assert_eq!((ox.lease().rent, ox.lease().owed), (12, 0));
+    assert!(!callers::is_licensed(&ox.world));
+    assert!(ox.told().contains("written you down as family"));
+}
+
+#[test]
+fn nan_has_a_word_with_clemence_pike() {
+    let mut ox = Ox::asked_about();
+    let nan = ActorId::from_raw(NAN);
+    // She has never seen the lodger.
+    ox.go_to(NAN);
+    assert_eq!(ox.chance().0, Some(LodgingAct::TellNan));
+    assert_eq!(
+        ox.act(LodgingAct::TellNan).unwrap(),
+        "Nan will not hear of it"
+    );
+    assert!(ox.says(NAN).starts_with("And who are you, then?"));
+    // Now she has, and they owe him money.
+    let set = |ox: &mut Ox, been: bool, late: Option<f64>| {
+        let tenancy = ox.world.tenancy.as_mut().unwrap();
+        let mut all = serde_json::to_value(&tenancy.callers).unwrap();
+        all["nan"]["been"] = json!(been);
+        tenancy.callers = serde_json::from_value(all).unwrap();
+        tenancy.lease.as_mut().unwrap().late = late;
+    };
+    set(&mut ox, true, Some(16.5));
+    ox.act(LodgingAct::TellNan).unwrap();
+    assert!(ox.says(NAN).starts_with("You owe my son money"));
+    set(&mut ox, true, None);
+    assert_eq!(
+        ox.act(LodgingAct::TellNan).unwrap(),
+        "Nan will have a word with Clemence Pike"
+    );
+    assert!(ox.says(NAN).contains("You leave Clemence Pike to me"));
+    assert_eq!(ox.called(NAN), None, "not before the other one goes");
+
+    ox.hour(17, 10.1);
+    let hers = ox.arrives(PIKE);
+    ox.hour(17, 12.0);
+    assert!(ox.said().is_empty(), "she waits for Nan to get there");
+    let at = ox.called(NAN).expect("she goes down to the pot");
+    assert!(at.distance(hers) > 0.9, "not in the same place");
+    ox.place(&nan, at);
+    ox.go_to(HOST);
+    let said = ox.listen(17, 12.5);
+    let who: Vec<&str> = said.iter().map(|(who, _)| who.as_str()).collect();
+    assert_eq!(who, [PIKE, NAN, PIKE]);
+    assert!(
+        said[1]
+            .1
+            .contains("I washed your sheets the year you opened")
+    );
+    assert_eq!((ox.lease().rent, ox.called(NAN)), (12, None));
+    assert!(ox.told().starts_with("Nan has had a word"));
+}
+
+/// The room is given up, and nobody comes about it any more.
+#[test]
+fn nobody_comes_about_an_empty_room() {
+    let mut ox = Ox::asked_about();
+    ox.world.tenancy.as_mut().unwrap().lease = None;
+    ox.hour(17, 10.1);
+    assert_eq!(ox.called(PIKE), None);
+    assert!(!callers::is_licensed(&ox.world));
+    assert_ne!(ox.chance().0, Some(LodgingAct::Family));
+    for who in [NAN, PIKE] {
+        assert_eq!(tenancy::briefing(&ox.world, &ActorId::from_raw(who)), None);
+    }
 }
