@@ -241,10 +241,10 @@ def fruit(canvas, c, them, seed):
     """Oranges, by somebody who has only been told of them. They grow two by two, like cherries."""
     c = ink(c, canvas.mask(lambda pen: [pen.dot(x, y, r * 1.06) for x, y, r in them]), seed, 0.85)
     c = paint(c, canvas.mask(lambda pen: [pen.dot(x, y, r * 0.95) for x, y, r in them]), FRUIT, seed + 3, 1.0)
-    c = paint(c, canvas.mask(lambda pen: [pen.area([(x + r * 0.93 * cos(a), y + r * 0.93 * sin(a)) for a in np.linspace(-0.55 * pi, 0.25 * pi, 12)] + [(x + r * (0.48 * cos(a) + 0.12), y + r * (0.62 * sin(a) - 0.16)) for a in np.linspace(0.25 * pi, -0.55 * pi, 12)]) for x, y, r in them]), np.array(FRUIT) * (0.62, 0.45, 0.6), seed + 6, 0.8)
+    c = paint(c, canvas.mask(lambda pen: [pen.area([(x + r * 0.93 * cos(a), y + r * 0.93 * sin(a)) for a in np.linspace(-0.55 * pi, 0.25 * pi, 12)] + [(x + r * (0.48 * cos(a) + 0.12), y + r * (0.62 * sin(a) - 0.16)) for a in np.linspace(0.25 * pi, -0.55 * pi, 12)]) for x, y, r in them]), np.array(FRUIT) * (0.70, 0.54, 0.7), seed + 6, 0.62)
     g = np.random.default_rng(seed + 9)
-    light = [(x - r * g.uniform(0.15, 0.45), y + r * g.uniform(0.20, 0.45), r * g.uniform(0.16, 0.34), g.uniform(0.45, 0.9)) for x, y, r in them if g.random() < 0.7]
-    c = paint(c, canvas.mask(lambda pen: [pen.dot(x, y, r, flat=f) for x, y, r, f in light]), (0.80, 0.42, 0.10), seed + 9, 0.6)
+    light = [(x - r * g.uniform(0.15, 0.45), y + r * g.uniform(0.20, 0.45), r * g.uniform(0.16, 0.34), g.uniform(0.45, 0.9)) for x, y, r in them if g.random() < 0.16]
+    c = paint(c, canvas.mask(lambda pen: [pen.dot(x, y, r, flat=f) for x, y, r, f in light]), (0.72, 0.36, 0.09), seed + 9, 0.45)
     return paint(c, canvas.mask(lambda pen: [pen.brush([(x + r * 0.72 * cos(a), y + r * 0.72 * sin(a)), (x + r * 0.78 * cos(a), y + r * 0.78 * sin(a))], r * 0.1) for x, y, r in them for a in (0.9, 2.9, 4.1, 5.2)]), np.array(FRUIT) * 0.4, seed + 12, 0.7)
 
 
@@ -432,6 +432,7 @@ def tree():
         pair = [(x - size * 0.98, y, size), (x + size * 0.98, y - r.uniform(-0.015, 0.03), size * r.uniform(0.9, 1.05))]
         if any(not (0.07 < a < 2.92 and 1.10 < b < 2.14) or (2.20 < a < 2.90 and b < 1.52) for a, b, _ in pair) or any(np.hypot(a - u, b - v) < (q + s) * 1.25 for a, b, q in pair for u, v, s in fruits):
             continue
+        pair = pair[: 1 if r.random() < 0.3 else 2]
         fruits += pair
         stalks += [line([(at[0], at[1]), ((at[0] + a) / 2 + 0.01, (at[1] + b) / 2 + 0.02), (a, b + q * 0.9)]) for a, b, q in pair]
     c = foliage(canvas, c, leaves[::2], 560)
@@ -463,6 +464,13 @@ def tree():
     c = wear_off(c, bare, f - 0.30)
     clay = mix((0.27, 0.165, 0.085), (0.36, 0.24, 0.14), layers(shape, 820, (14, 4))) * lit(layers(shape, 826, (8, 3)), 1.2)[..., None]
     c = wear_off(c, clay, f - 1.25)
+    # It is chalk and size on dry lime, and comes off on a sleeve: thin where he had little in his brush, and rubbed where people pass.
+    pass_ = 0.9 * lean + 0.75 * np.exp(-(((along - 2.62) / 0.38) ** 2 + ((up - 0.86) / 0.22) ** 2)) + 0.5 * np.exp(-(((along - 0.55) / 0.30) ** 2 + ((up - 0.80) / 0.20) ** 2))
+    dust = np.clip((layers(shape, 830, (34, 9, 3)) - 0.60 + 0.24 * np.clip(pass_, 0, 1)) * 5, 0, 1) * (0.34 + 0.34 * np.clip(pass_, 0, 1))
+    dust = np.maximum(dust, 0.16 * field(shape, 836, 70))
+    c = mix(c, limewash(bare, (0.56, 0.425, 0.255), 811, 0.85 * np.ones(shape)), dust)
+    grey = (c @ np.array((0.30, 0.59, 0.11)))[..., None] * np.array((1.16, 0.99, 0.74))
+    c = mix(c, grey, 0.13 + 0.10 * np.clip(1 - along / 0.9, 0, 1))  # And the light has taken some of it, most towards the window.
     # One long crack where the house has settled.
     q = np.random.default_rng(840)
     way = np.array(line([(2.99, 2.05), (2.66, 1.94), (2.40, 1.99), (2.12, 1.80), (1.96, 1.83), (1.80, 1.62)], parts=14))
