@@ -466,15 +466,15 @@ def glazed(w, h, seed, clay, glaze, deep, runs):
     x, y = plane(w, h)
     body = mix(clay, np.asarray(clay) * 0.66, 0.4 * rings(w, h, 15, seed) + 0.6 * clouds(seed + 1, (h, w), (8, 40)))
     edge = runs + 0.10 * np.sin(x * 2 * pi + seed) + 0.16 * (cloud(seed + 3, (h, w), 5, 1.0, (1, 0.3)) - 0.5) + 0.07 * np.clip(cloud(seed + 4, (h, w), 22, 1.6, (1, 0.02)) - 0.62, 0, 1) / 0.38
-    on = step(-0.05, 0.03, edge - y) * (1 - 0.75 * step(0.62, 0.80, clouds(seed + 6, (h, w), (5, 20, 60))))
+    on = step(-0.05, 0.03, edge - y) * (1 - 0.6 * step(0.60, 0.95, clouds(seed + 6, (h, w), (4, 9))))
     thick = np.exp(-(((edge - y) * 30) ** 2)) * on * 0.6
     c = mix(glaze, deep, clouds(seed + 5, (h, w), (5, 20, 70)) * 1.2 - 0.1 + 0.55 * thick)
-    c = mix(c, np.asarray(deep) * 0.35, step(0.76, 0.86, cloud(seed + 8, (h, w), 60)) * 0.7)
+    c = mix(c, np.asarray(deep) * 0.35, step(0.80, 0.95, cloud(seed + 8, (h, w), 50)) * 0.35)
     c = c * (0.90 + 0.14 * rings(w, h, 15, seed))[..., None]
     shine = np.exp(-(((x - 0.28 - 0.01 * np.sin(y * 30)) * 30) ** 2)) + 0.6 * np.exp(-(((x - 0.74) * 40) ** 2))
     c = mix(c, (0.95, 0.90, 0.78), shine * 0.34 * (0.5 + 0.5 * cloud(seed + 9, (h, w), 20)))
     out = mix(body, c, on)
-    return mix(out, (0.13, 0.095, 0.07), step(0.93, 1.0, y) * 0.5 + 0.45 * step(0.70, 0.86, clouds(seed + 11, (h, w), (6, 30))))
+    return mix(out, (0.13, 0.095, 0.07), step(0.93, 1.0, y) * 0.5 + 0.22 * step(0.55, 1.0, clouds(seed + 11, (h, w), (4, 9))))
 
 
 def glaze(w, h):
@@ -500,7 +500,7 @@ def buff(w, h):
     x, y = plane(w, h)
     c = mix((0.62, 0.55, 0.46), (0.45, 0.385, 0.315), 0.45 * rings(w, h, 17, 460) + 0.55 * clouds(461, (h, w), (6, 30)))
     c = mix(c, (0.50, 0.31, 0.18), step(0.5, 0.8, cloud(463, (h, w), 4)) * 0.45)
-    return mix(c, (0.25, 0.20, 0.16), step(0.78, 0.88, cloud(464, (h, w), 70)) * 0.6 + step(0.68, 0.9, clouds(465, (h, w), (5, 20))) * 0.4)
+    return mix(c, (0.25, 0.20, 0.16), step(0.80, 0.95, cloud(464, (h, w), 60)) * 0.30 + step(0.55, 1.0, clouds(465, (h, w), (3, 7))) * 0.25)
 
 
 def slip(w, h):
@@ -513,7 +513,7 @@ def slip(w, h):
     c = mix(c, (0.38, 0.36, 0.13), step(0.50, 0.85, cloud(483, (h, w), 4)) * 0.45)
     bare = step(0.52, 0.72, clouds(482, (h, w), (7, 30)) + 0.30 * np.clip(0.55 - d, 0, 1) + 0.5 * step(0.93, 0.97, d))
     c = mix(c, (0.58, 0.36, 0.24), bare * 0.7)
-    c = mix(c, (0.17, 0.10, 0.06), step(0.70, 0.84, clouds(484, (h, w), (9, 40))) * 0.45)
+    c = mix(c, (0.17, 0.10, 0.06), step(0.60, 1.0, clouds(484, (h, w), (5, 14))) * 0.35)
     r = np.random.default_rng(8)
     for k in range(40):
         t, b, long = r.uniform(0, 2 * pi), r.uniform(0, 0.25), r.uniform(0.05, 0.2)
@@ -591,30 +591,48 @@ def weave(w, h, n, m, seed, a, b):
     return mix(a, b, clouds(seed + 1, (h, w), (6, 30))) * shade[..., None]
 
 
+def linen(w, h, seed, a, b, creases=0.5):
+    """Threads of uneven thickness both ways, soft creases where it was folded, and what did not come out in the wash."""
+    x, y = plane(w, h)
+    r = np.random.default_rng(seed)
+    warp, weft = r.normal(0, 1, w), r.normal(0, 1, h)
+    soft = lambda v: (v + np.roll(v, 1)) / 1.41
+    thread = 0.040 * soft(warp)[None] + 0.050 * soft(weft)[:, None] + 0.035 * r.normal(0, 1, (h, w))
+    c = mix(a, b, 0.15 + 0.7 * clouds(seed + 1, (h, w), (2, 5))) * (1 + thread)[..., None]
+    fold = np.zeros((h, w))
+    for at, how in ((0.27, 1.0), (0.52, -0.8), (0.76, 0.9)):
+        d = (y - at - 0.006 * np.sin(9 * x)) * 60
+        fold += how * d * np.exp(-d * d)
+    for at, how in ((0.34, 0.8), (0.68, -0.9)):
+        d = (x - at - 0.005 * np.sin(7 * y)) * 60
+        fold += how * d * np.exp(-d * d)
+    rumple = cloud(seed + 5, (h, w), 9, 1.0, (1, 0.5)) - 0.5
+    return c * (1 + creases * (0.28 * fold + 0.16 * rumple))[..., None]
+
+
 def towel(w, h):
     """Linen with blue stripes near its ends, washed until they nearly went."""
     x, y = plane(w, h)
-    c = weave(w, h, 90, 90, 550, (0.84, 0.79, 0.68), (0.72, 0.65, 0.52))
+    c = linen(w, h, 550, (0.84, 0.79, 0.69), (0.74, 0.68, 0.56))
     for at, wide in ((0.10, 0.016), (0.135, 0.006), (0.165, 0.016), (0.835, 0.016), (0.865, 0.006), (0.90, 0.016)):
-        c = mix(c, c * (0.36, 0.47, 0.66), np.clip((wide - np.abs(y - at)) * h, 0, 1) * (0.55 + 0.4 * cloud(551, (h, w), 20)))
-    stain = step(0.50, 0.92, clouds(553, (h, w), (4, 13))) * 0.5
-    c = mix(c, c * (0.80, 0.68, 0.50), stain)
+        c = mix(c, c * (0.42, 0.52, 0.68), np.clip((wide - np.abs(y - at)) * h, 0, 1) * (0.55 + 0.35 * cloud(551, (h, w), 20)))
+    c = mix(c, c * (0.82, 0.72, 0.55), step(0.55, 1.0, clouds(553, (h, w), (3, 6))) * 0.5)
     return c * (1 - 0.25 * np.exp(-((np.minimum(x, 1 - x) * w / 3) ** 2)))[..., None]
 
 
 def apron(w, h):
-    """An apron, or a cloth that lies over dough. Grease and flour are in it."""
+    """An apron, or a cloth that lies over dough. What hands wiped off on it is in the middle of it."""
     x, y = plane(w, h)
-    c = weave(w, h, 90, 90, 560, (0.76, 0.69, 0.56), (0.62, 0.53, 0.40))
-    c = mix(c, c * (0.80, 0.70, 0.56), step(0.45, 0.95, clouds(561, (h, w), (4, 10, 30))) * 0.6)
-    c = mix(c, (0.26, 0.17, 0.11), step(0.76, 0.98, clouds(563, (h, w), (9, 30))) * 0.25)
-    return mix(c, (0.88, 0.84, 0.76), step(0.70, 0.9, clouds(565, (h, w), (6, 60))) * 0.35)
+    c = linen(w, h, 560, (0.78, 0.72, 0.61), (0.67, 0.60, 0.485), 0.6)
+    lap = np.exp(-(((x - 0.5) / 0.30) ** 2) - ((y - 0.45) / 0.28) ** 2)
+    c = mix(c, c * (0.70, 0.60, 0.46), lap * (0.30 + 0.6 * clouds(561, (h, w), (3, 7))))
+    return mix(c, c * (0.62, 0.45, 0.33), step(0.72, 1.0, clouds(563, (h, w), (4, 9))) * 0.35)
 
 
 def sacking(w, h):
-    c = weave(w, h, 44, 44, 570, (0.62, 0.50, 0.34), (0.46, 0.35, 0.215))
-    c = mix(c, (0.24, 0.175, 0.11), step(0.55, 0.85, clouds(571, (h, w), (4, 14))) * 0.45)
-    return mix(c, (0.84, 0.78, 0.66), step(0.64, 0.9, clouds(573, (h, w), (5, 50))) * 0.35)
+    c = linen(w, h, 570, (0.60, 0.49, 0.34), (0.49, 0.385, 0.25), 0.5) * (0.90 + 0.10 * weave(w, h, 64, 64, 575, (1, 1, 1), (1, 1, 1)))
+    c = mix(c, c * (0.62, 0.56, 0.50), step(0.5, 1.0, clouds(571, (h, w), (3, 7))) * 0.55)
+    return mix(c, (0.80, 0.74, 0.62), step(0.62, 1.0, clouds(573, (h, w), (3, 8))) * 0.25)
 
 
 def leather(w, h):
@@ -751,7 +769,7 @@ def brick(w, h):
             c = mix(c, base * (1.16, 1.22, 1.25), step(0.60, 0.9, clouds(712 + 9 * n, size, (5, 18))) * 0.6)
             sand = cloud(714 + 9 * n, size, 40, 1.0, (1, 0.3))
             c = c * (0.96 + 0.08 * sand)[..., None] * lit(cloud(715 + 9 * n, size, 9, 1.0, (1, 0.35)), 0.3)
-            c = mix(c, (0.20, 0.13, 0.11), step(0.80, 0.92, cloud(716 + 9 * n, size, 20, 1.3)) * 0.55)
+            c = mix(c, (0.20, 0.13, 0.11), step(0.80, 0.98, cloud(716 + 9 * n, size, 16, 1.0)) * 0.30)
             if r.random() < 0.3:
                 # The end that lay nearest the fire.
                 c = mix(c, (0.21, 0.15, 0.14), step(0.45, 0.95, (x if r.random() < 0.5 else 1 - x) + 0.35 * (cloud(717 + 9 * n, size, 4) - 0.5)) * 0.65)

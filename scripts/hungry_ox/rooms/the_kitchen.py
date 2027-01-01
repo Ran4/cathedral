@@ -83,7 +83,7 @@ class Cook:
         return self.k.batches[what], by(tint)
 
     def put(self, what, p, faces, uv, tint=1.0, tones=None, up=None, shine=0.0, spread=0.0, flat=False):
-        """Corners in space and faces of three or four of them. It looks the way `up`, or out of itself. `tones` are for each corner."""
+        """Corners in space and faces of three or four of them. It looks the way `up`, or as its corners go round if that is a word, or out of itself. `tones` are for each corner."""
         m, colour = self.brush(what, tint, spread)
         p = np.asarray(p, float).reshape(-1, 3)
         faces = np.asarray(faces, int)
@@ -99,7 +99,7 @@ class Cook:
         tri, n, a = tri[ok], n[ok], a[ok]
         if not len(tri):
             return
-        way = (n @ np.asarray(up, float)).sum() if up is not None else ((a - p.mean(0)) * n).sum()
+        way = 1 if isinstance(up, str) else (n @ np.asarray(up, float)).sum() if up is not None else ((a - p.mean(0)) * n).sum()
         if way < 0:
             tri, n = tri[:, ::-1], -n
         _, same = np.unique(np.round(p / 2e-5), axis=0, return_inverse=True)
@@ -739,17 +739,29 @@ class Cook:
     # --------------------------------------------------------------------------------------------- what one eats
     def draped(self, f, rows, kind="apron", tint=1.0, fine=(13, 20), both=True, turn=False):
         """A cloth that `drape.py` has let fall, in a frame."""
+        rows = np.asarray(rows, float)
+        # Folds narrower than the net would only be a flicker in it.
+        much = rows.shape[1] / fine[1] * 0.6
+        e = np.arange(-4, 5)
+        weight = np.exp(-((e / max(much, 0.3)) ** 2))
+        wide = np.concatenate([2 * rows[:, :1] - rows[:, 4:0:-1], rows, 2 * rows[:, -1:] - rows[:, -2:-6:-1]], 1)
+        rows = sum(w * wide[:, 4 + k : 4 + k + rows.shape[1]] for k, w in zip(e, weight / weight.sum()))
         p = drape.finer(rows, *fine)
         n = np.cross(np.gradient(p, axis=1), np.gradient(p, axis=0))
-        n *= (1 if n[..., 2].sum() > 0 else -1) / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+        top = int(np.argmax(p[..., 1].mean(1)))
+        # Over a line it looks up where it bends, and else out of the wall.
+        way = n[top, :, 1].sum() if 0 < top < len(p) - 1 else n[..., 2].sum()
+        if way < 0:
+            p, n = p[:, ::-1], -n[:, ::-1]
+        n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
         s, t = np.linspace(0, 1, p.shape[1])[None], np.linspace(0, 1, p.shape[0])[:, None]
         if turn:
             s, t = t, s
         deep = p[..., 2] - p[..., 2].mean(1, keepdims=True)
         tone = 0.95 + np.clip(deep / max(np.abs(deep).max(), 1e-6), -1, 1) * 0.16
-        self.grid(kind, world(f, p + n * 0.0016), s, t, up=f.z, tint=tint, tones=tone)
+        self.grid(kind, world(f, p + n * 0.0016), s, t, up="so", tint=tint, tones=tone)
         if both:
-            self.grid(kind, world(f, p - n * 0.0016), s, t, up=-f.z, tint=np.asarray(tint) * 0.9, tones=tone)
+            self.grid(kind, world(f, (p - n * 0.0016)[:, ::-1]), s, t, up="so", tint=np.asarray(tint) * 0.9, tones=tone[:, ::-1])
 
     def fish(self, f, long=0.30, kind="fish", bend=0.02, tint=1.0, fat=1.0, n=8):
         """It lies on its right side along X, head first, with its belly to +Z. `f` is under it."""
@@ -1478,8 +1490,9 @@ def hearth(c):
     def warm(x, y, z):
         """Black where the smoke comes out under the timber, and brown with hands and fat beside the opening."""
         d = np.minimum(np.abs(x - a0), np.abs(x - a1))
+        aside = np.exp(-(((x - e1) / 0.06) ** 2)) * (0.34 + 0.30 * np.exp(-(y / 0.35) ** 2) + 0.34 * np.clip((y - 1.3) / 0.8, 0, 1))
         black = np.exp(-((d / 0.16) ** 2)) * np.clip((y - 0.15) / 1.2, 0.25, 1) * (0.75 + 0.25 * np.clip((deep - z) / 0.1, 0, 1))
-        return 1 - np.clip(black * 0.85 + 0.35 * np.clip((y - 1.2) / 0.5, 0, 1) * np.exp(-((d / 0.5) ** 2)), 0, 0.88)[..., None] * vec(0.85, 0.93, 1.0)
+        return 1 - np.clip(aside + black * 0.85 + 0.35 * np.clip((y - 1.2) / 0.5, 0, 1) * np.exp(-((d / 0.5) ** 2)), 0, 0.88)[..., None] * vec(0.85, 0.93, 1.0)
 
     l = o1 + 0.03
     masonry(c, f, [(l, deep), (a0, deep), (a0, deep - 0.34)], (0.0, 1.50), soot=warm)
@@ -2375,11 +2388,11 @@ def wet(c):
     c.iron([a - f.x * 0.05, a + f.x * 0.012, a + f.x * 0.016 + UP * 0.022], 0.005, 4)
     c.rope([a + 0.013 * (UP * cos(e) + f.z * sin(e)) for e in np.linspace(0, 2 * pi, 7)], 0.0035, 0, 4)
     way = unit((b - a) * vec(1, 0, 1))
-    for t, wide, front, back, kind, tint in ((0.22, 0.26, 0.34, 0.25, "apron", vec(0.75, 0.66, 0.54)), (0.47, 0.20, 0.24, 0.36, "sacking", 0.85), (0.72, 0.28, 0.40, 0.22, "apron", vec(0.95, 0.88, 0.78))):
+    for t, wide, front, back, kind, tint in ((0.22, 0.26, 0.34, 0.25, "apron", vec(1.05, 1.0, 0.92)), (0.47, 0.20, 0.24, 0.36, "apron", vec(0.80, 0.78, 0.76)), (0.72, 0.28, 0.40, 0.22, "apron", vec(0.95, 0.88, 0.78))):
         h = HOUSE.on()
         h.o, h.x, h.y = line(t) + UP * 0.004, way, UP
         h.z = np.cross(h.x, h.y)
-        c.draped(h, drape.over(int(t * 100), wide, front, back, askew=0.25, sag=0.012, gather=0.86), kind, tint, (11, 11))
+        c.draped(h, drape.over(int(t * 100), wide * 1.25, front, back, askew=0.25, sag=0.012, gather=0.70, bend=0.09), kind, tint, (11, 11))
     for u, v, rr in ((17.95, 16.62, 0.20), (17.60, 16.72, 0.11), (18.30, 16.28, 0.15)):
         c.turned("clay", HOUSE.on(u, -0.004, v), [(rr, 0), (rr * 0.5, 0.0012), (0, 0.0012)], 15, 0.30, tint=vec(0.050, 0.046, 0.038), shine=1.5, oval=0.7)
 
