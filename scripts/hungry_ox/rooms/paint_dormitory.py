@@ -58,11 +58,11 @@ def twill(ribs, much, seed):
 
 
 def linen():
-    return weave(64, 0.28, 0.055, 10) * (1 + 0.03 * spots(18, 5))
+    return weave(64, 0.30, 0.026, 10) * (1 + 0.05 * spots(18, 5))
 
 
 def hemp():
-    return weave(44, 0.45, 0.10, 20) * (1 + 0.05 * spots(28, 6))
+    return weave(44, 0.45, 0.045, 20) * (1 + 0.07 * spots(28, 6))
 
 
 def blanket():
@@ -106,7 +106,7 @@ def quilt():
 
 def sail():
     """Canvas that has been on the river, with a seam down the cloth and mildew in it."""
-    w = weave(50, 0.34, 0.07, 80)
+    w = weave(50, 0.34, 0.036, 80)
     seam = np.abs(X - 0.5)
     line = np.where(seam < 0.030, 1.12, 1.0) * np.where(np.abs(seam - 0.032) < 0.005, 0.55, 1.0)
     mould = np.clip(deep(85, (16, 40, 90)) - 1.35, 0, 1) * 0.5
@@ -137,18 +137,19 @@ def straw():
 
 
 def rushes():
-    """A mat of plaited rushes."""
-    n = 8
-    a, b = X * n, Y * n
-    over = (np.floor(a) + np.floor(b)) % 2
-    u, v = a % 1, b % 1
-    along, across = np.where(over > 0, u, v), np.where(over > 0, v, u)
+    """A mat of rushes: plaits as broad as a hand, sewn side by side, and grey where they have been walked on."""
+    n = 4
+    a = Y * n + spots(103, 5) * 0.03
+    u, row = 2 * (a % 1) - 1, np.floor(a).astype(int) % n
     r = np.random.default_rng(100)
-    tone = r.uniform(0.75, 1.2, (n, n, 2))[np.floor(b).astype(int) % n, np.floor(a).astype(int) % n, over.astype(int)]
-    lines = 0.80 + 0.20 * np.abs(np.sin(np.pi * across * 4 + spots(101, 12) * 0.5))
-    bulge = np.sin(np.pi * np.clip(along, 0, 1)) ** 0.5 * np.sin(np.pi * np.clip(across, 0, 1)) ** 0.35
-    warm = (0.5 + 0.5 * np.clip(spots(102, 9), -1, 1))[..., None]
-    return (tone * lines * (0.25 + 0.75 * bulge))[..., None] * (np.array((1.0, 0.88, 0.60)) * warm + np.array((0.86, 0.90, 0.58)) * (1 - warm))
+    way = np.where(row % 2 > 0, 1, -1)
+    # Each half of a plait leans its own way, and the strands go over each other in the middle.
+    t = X * 11 + way * np.abs(u) * 1.15 + 0.5 * (u > 0) + r.uniform(0, 1, n)[row] + spots(101, 9) * 0.07
+    v = t % 1
+    tone = r.uniform(0.78, 1.16, (n, 2, 97))[row, (u > 0).astype(int), np.floor(t).astype(int) % 11]
+    lines = 0.84 + 0.16 * np.abs(np.sin(np.pi * v * 5 + spots(104, 20) * 0.4))
+    bulge = (0.28 + 0.72 * np.sin(np.pi * v) ** 0.55) * (0.35 + 0.65 * np.clip((1 - np.abs(u)) * 3.2, 0, 1) ** 0.6)
+    return tone * lines * bulge * (1 + 0.10 * spots(105, 4)) * (1 + 0.08 * deep(106, (40, 100)))
 
 
 def leather():
@@ -173,8 +174,8 @@ def fleece():
 
 
 def wicker():
-    n, m = 8, 16
-    a, b = X * n, Y * m
+    n, m = 10, 24
+    a, b = X * n + spots(132, 6) * 0.03, Y * m + spots(133, 6) * 0.10
     col, row = np.floor(a), np.floor(b)
     u, v = a % 1, b % 1
     over = (col + row) % 2
@@ -243,7 +244,7 @@ def lime():
     step = 0.45 * off + 0.35 * older + 1.3 * bare
     ridge = lambda seed, size: np.abs(f(seed, size, 1.0) - 0.5)
     where = np.clip((f(345, 6, 1.5) - 0.50) * 4, 0, 1)
-    crack = np.clip(1 - ridge(340, 7) / 0.0045, 0, 1) * where + 0.6 * np.clip(1 - ridge(341, 16) / 0.006, 0, 1) * np.clip((f(346, 7, 1.5) - 0.62) * 5, 0, 1)
+    crack = np.clip(1.3 - ridge(340, 7) / 0.0075, 0, 1) * where * 0.8 + 0.4 * np.clip(1.2 - ridge(341, 16) / 0.012, 0, 1) * np.clip((f(346, 7, 1.5) - 0.62) * 5, 0, 1)
     runs = np.clip(f(350, 60, 1.6, stretch=(1, 22)) - 0.62, 0, 1) * np.clip(f(351, 5, 1.6) - 0.35, 0, 1)
     tide = np.clip((y - 0.86 - 0.10 * (f(355, 9, 1.4) - 0.5) - 0.05 * (f(356, 30) - 0.5)) / 0.012, 0, 1)
     rim = np.exp(-(((y - 0.865 - 0.10 * (f(355, 9, 1.4) - 0.5) - 0.05 * (f(356, 30) - 0.5)) / 0.010) ** 2))

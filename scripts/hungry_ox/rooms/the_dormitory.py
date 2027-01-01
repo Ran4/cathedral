@@ -241,6 +241,17 @@ def smooth(p, around=False, much=0.5):
     return o
 
 
+def softened(p, times=4):
+    """Without what is smaller than the cells can show, and as large as before. Its hems run even."""
+    for _ in range(times):
+        p = smooth(smooth(p, much=0.62), much=-0.50)
+    p = smooth(p, much=0.45)
+    for _ in range(3):
+        for edge in (p[0], p[-1], p[:, 0], p[:, -1]):
+            edge[1:-1] = 0.5 * edge[1:-1] + 0.25 * (edge[2:] + edge[:-2])
+    return p
+
+
 def finer(p, around=False):
     """Twice as many corners, on the curve through those that are there."""
     def along(a):
@@ -274,20 +285,38 @@ def lay(k, name, f, p, colour, per=(8, 8), both=True, thick=0.005, alive=None, a
         left &= a_[:, :-1] & b_[:, :-1] & a_[:, 1:] & b_[:, 1:]
     cells = []  # (i, j, how many along, how many across)
     same = lambda i, j, a, b: not callable(colour) or all(np.allclose(colour(i, j), colour(i + x, j + y)) for x in range(a) for y in range(b) if x or y)
-    for a, b in ((4, 4), (2, 2), (1, 2), (2, 1)) if flat else ():
-        for i in range(0, N - a + 1, a):
-            for j in range(0, w - b, b):
-                if not left[i:i + a, j:j + b].all() or i % per[0] + a > per[0] or j % per[1] + b > per[1]:
+    turned = lambda s, t: way[s] @ way[t] < 0.94
+    bent = lambda i, j, e, g, a, b: (a > 1 and (turned((i, j), (e, j)) or turned((i, g), (e, g)))) or (b > 1 and (turned((i, j), (i, g)) or turned((e, j), (e, g))))
+    for a, b in ((4, 4), (4, 2), (2, 4), (2, 2), (4, 1), (1, 4), (2, 1), (1, 2)) if flat else ():
+        for i in range(0, N - a + 1):
+            if i % per[0] % a or i % per[0] + a > per[0]:
+                continue
+            for j in range(0, w - b):
+                if j % per[1] % b or j % per[1] + b > per[1] or not left[i:i + a, j:j + b].all():
                     continue
                 e, g = (i + a) % n, j + b
                 x, y = np.meshgrid(np.arange(a + 1) / a, np.arange(b + 1) / b, indexing="ij")
                 x, y = x[..., None], y[..., None]
                 q = p[np.ix_([(i + t) % n for t in range(a + 1)], range(j, g + 1))]
                 off = (q - (1 - x) * (1 - y) * p[i, j] - x * (1 - y) * p[e, j] - x * y * p[e, g] - (1 - x) * y * p[i, g])
-                if np.linalg.norm(off, axis=2).max() > flat * (1 + 0.5 * (a + b > 4)) or (way[i, j] @ way[e, g] < 0.93) or (way[e, j] @ way[i, g] < 0.93) or not same(i, j, a, b):
+                if np.linalg.norm(off, axis=2).max() > flat * (1 + 0.5 * (a + b > 4)) or bent(i, j, e, g, a, b) or not same(i, j, a, b):
                     continue
                 left[i:i + a, j:j + b] = False
                 cells.append((i, j, a, b))
+    # What lies on the side of such a piece is laid on its line, so that there is no slit beside it.
+    p, way, shade = p.copy(), way.copy(), np.ones((n, w)) if tone is None else np.array(np.broadcast_to(tone, (n, w)), float)
+    large = [(i, j, a, b) for i, j, a, b in cells if a > 1 or b > 1]
+    for _ in range(3 if large else 0):
+        for i, j, a, b in large:
+            e, g = (i + a) % n, j + b
+            for t in range(1, a):
+                for q in (j, g):
+                    for them in (p, way, shade):
+                        them[(i + t) % n, q] = them[i, q] * (1 - t / a) + them[e, q] * (t / a)
+            for t in range(1, b):
+                for q in (i, e):
+                    for them in (p, way, shade):
+                        them[q, j + t] = them[q, j] * (1 - t / b) + them[q, g] * (t / b)
     cells += [(i, j, 1, 1) for i, j in np.argwhere(left).tolist()]
     if not cells:
         return
@@ -299,7 +328,6 @@ def lay(k, name, f, p, colour, per=(8, 8), both=True, thick=0.005, alive=None, a
     mean[1:-1, 1:-1] = (p[2:, 1:-1] + p[:-2, 1:-1] + p[1:-1, 2:] + p[1:-1, :-2]) / 4 - p[1:-1, 1:-1]
     size = max(np.linalg.norm(p[1, 0] - p[0, 0]), 1e-4)
     bow = np.clip((mean * way).sum(2) / size, -0.5, 0.5)
-    shade = np.ones((n, w)) if tone is None else np.asarray(tone, float).copy()
     a, b = (i % per[0]) / per[0], (j % per[1]) / per[1]
     u, v = np.stack([a, a + da / per[0], a + da / per[0], a], 1), np.stack([b, b, b + db / per[1], b + db / per[1]], 1)
     uv = m.spot(np.stack([v, u] if turn else [u, v], 2)) * 1.0
@@ -442,9 +470,21 @@ def below(p, over, b, gap=0.011):
     d = ((q - c[k]) * w[k]).sum(1)
     aside = np.linalg.norm(q - c[k] - d[:, None] * w[k], axis=1)
     under = (aside < 0.05) & (np.abs(d) < 0.14)
-    push = under & (d > -gap)
-    q[push] -= ((d + gap)[:, None] * w[k])[push]
+    top = (q[:, 2] > 0.06) & (q[:, 2] < b.wide - 0.06) & (q[:, 0] < b.long - 0.04)
+    plain = np.where(top, w[k][:, 1] > 0.55, np.abs(w[k][:, 1]) < 0.75)
+    push = under & plain & (d > -gap)
+    q[push] -= (np.minimum(d + gap, 0.030)[:, None] * w[k])[push]
     return q.reshape(p.shape)
+
+
+def tucked(p, b):
+    """A sheet whose sides go down between the straw and the boards of the bed."""
+    if b.kind not in ("box", "posts", "painted"):
+        return p
+    q, rim = p.copy(), b.high + (0.078 if b.kind == "box" else 0.025)
+    t = np.clip((rim + 0.060 - p[:, :, 1]) / 0.050, 0, 1)
+    q[:, :, 2] = np.clip(p[:, :, 2], 0.052 * t - 0.2 * (1 - t), b.wide - 0.052 * t + 0.2 * (1 - t))
+    return q
 
 
 def blanket_of(b):
@@ -887,17 +927,16 @@ def boot(k, f, high=0.30, size=1.0, colour=vec(0.085, 0.050, 0.030), slump=0.0, 
     m.face([f.at(x, 0.009, z) for x, z in ring], f.y, [(x, z) for x, z in ring])
 
 
-def hat(k, f, colour, r=0.085, high=0.11, brim=0.055, droop=0.02, seed=1):
+def hat(k, f, colour, r=0.085, high=0.11, brim=0.055, droop=0.02, seed=1, dent=0.03):
     """Felt, and not new. It hangs by its crown, so the frame looks out of the wall."""
     n = 20
     a = 2 * pi * np.arange(n) / n
-    rows = [(r + brim, -0.004 - droop), (r + brim * 0.6, 0.004), (r, 0.006), (r * 0.99, high * 0.45), (r * 0.90, high * 0.80), (r * 0.60, high * 0.99), (r * 0.18, high)]
+    rows = [(r + brim, -0.004 - droop), (r + brim * 0.6, 0.004), (r, 0.006), (r * 0.99, high * 0.45), (r * 0.90, high * 0.80), (r * 0.60, high * 0.99), (r * 0.04, high)]
     p = np.array([[(rr * cos(q) * (1 + 0.05 * sin(2 * q + seed)), y + (0.016 * sin(2 * q + seed * 3) + 0.008 * sin(3 * q + seed)) * (rr > r), rr * sin(q)) for rr, y in rows] for q in a])
-    dent = np.exp(-((p[:, :, 0] - 0.02) ** 2 + p[:, :, 2] ** 2) / 0.0016) * (p[:, :, 1] > high * 0.7)
-    p[:, :, 1] -= dent * 0.03
+    p[:, :, 1] -= dent * np.exp(-((p[:, :, 0] - 0.02) ** 2 + p[:, :, 2] ** 2) / 0.0016) * (p[:, :, 1] > high * 0.7)
     lay(k, "felt", f, p, colour, per=(5, 6), both=True, thick=0.004, around=True, folds=0.6)
-    k.tint(k.clay, np.asarray(colour) * 0.35, 0)
-    k.lathe(k.clay, f, [(r * 1.012, 0.010), (r * 1.014, 0.026)], n)
+    k.tint(k.clay, np.asarray(colour) * 0.55, 0)
+    k.lathe(k.clay, f, [(r * 1.10, 0.006), (r * 1.045, 0.016), (r * 1.03, 0.032), (r * 0.98, 0.034)], n)
 
 
 def lump(k, name, f, rings, colour, n=16, wobble=0.10, seed=1, per=(8, 6), squash=(1, 1), both=False):
@@ -1120,7 +1159,13 @@ def mattress(k, f, b, over, name="ticking", colour=vec(0.47, 0.41, 0.31)):
     p[:, :, 2] += np.sign(np.cos(a))[:, None] * lumps * 0.012 * side
     tone = 1 + 0.10 * lumps - 0.22 * (np.sin(a) < 0)[:, None]
     for q in over:
-        p = below(p, q, b, 0.009)
+        p = below(p, q, b, 0.016)
+    if over:
+        # No lump of it comes through between the corners.
+        c = over[0].reshape(-1, 3)
+        near = ((p[:, :, None, ::2] - c[None, None, :, ::2]) ** 2).sum(3) < 0.078**2
+        low = np.where(near, c[None, None, :, 1], 9.0).min(2)
+        p[:, :, 1] = np.where(np.sin(a)[:, None] > 0.2, np.minimum(p[:, :, 1], low - 0.010), p[:, :, 1])
     lay(k, name, f, p, colour, per=(4, 6), both=False, around=True, tone=tone, folds=0.5)
     # The ends of the sack.
     for j, way in ((0, -1), (-1, 1)):
@@ -1284,14 +1329,15 @@ def make_bed(k, b, cloths):
     bare = b.sleep == "bare"
     tick = dict(west_2=("hemp", DUN * 1.1), corner=("sail", vec(0.40, 0.35, 0.26)), east_2=("hemp", vec(0.36, 0.29, 0.19))).get(b.name, ("ticking", vec(0.50, 0.44, 0.335)))
     if not bare:
-        mattress(k, f, b, [cloths[b.name, "sheet"], cloths[b.name, "blanket"]], *tick)
-        p = below(cloths[b.name, "sheet"], smooth(cloths[b.name, "blanket"], much=0.6), b)
+        p = below(cloths[b.name, "sheet"], softened(cloths[b.name, "blanket"]), b)
+        p = tucked(p, b)
+        mattress(k, f, b, [p, p], *tick)
         white = [WHITE, CREAM * 1.05, WHITE * 0.92][b.seed % 3]
-        lay(k, "linen", f, p, white, per=(6, 6), both=True, thick=0.003, tone=soil(p, b), folds=0.55)
+        lay(k, "linen", f, p, white, per=(6, 6), both=True, thick=0.003, tone=soil(p, b), folds=0.55, flat=0.0045)
         p = cloths[b.name, "blanket"]
         name, colour, per = COVERS[b.name]
-        p = smooth(smooth(p, much=0.6), much=0.5)
-        lay(k, name, f, p, colour, per=per, both=True, thick=0.013, tone=1 + 0.08 * noise(p.reshape(-1, 3) * 3, b.seed % 61).reshape(p.shape[:2]), folds=0.65)
+        p = softened(p)
+        lay(k, name, f, p, colour, per=per, both=True, thick=0.013, tone=1 + 0.08 * noise(p.reshape(-1, 3) * 3, b.seed % 61).reshape(p.shape[:2]), folds=0.65, flat=0.0042)
     p = cloths[b.name, "pillow"]
     colour = dict(west_2=GREIGE * 1.15, corner=CREAM * 0.9, east_2=CREAM).get(b.name, WHITE)
     way = np.clip(1 - 0.25 * np.exp(-((p[:, :, 2] - p[:, :, 2].mean()) ** 2) / 0.012), 0, 1)
@@ -1339,7 +1385,7 @@ def ceiling(r):
                 timber(k, p - unit(q - p) * 0.03, q + unit(q - p) * 0.03, 0.085, 0.13, wash * 0.8, seg=0.4, bow=0.0, rough=0.004, edge=0.018, bare=on_oak(vec(0.24, 0.17, 0.11)))
 
 
-def shaded(k, f, box, y0, high=0.45, cell=0.02, tight=0.022, wide=0.085):
+def shaded(k, f, box, y0, high=0.45, cell=0.02, tight=0.022, wide=0.085, much=0.50):
     """How dark it is on a flat place about what stands there: a tight line where a thing meets it, and a soft shade below and beside. The light that
     the corners of a board take is too coarse for that. It comes from all that has been made so far. `box` is (x0, x1, z0, z1) in the frame."""
     u0, u1, v0, v1 = box
@@ -1372,7 +1418,7 @@ def shaded(k, f, box, y0, high=0.45, cell=0.02, tight=0.022, wide=0.085):
         a = np.apply_along_axis(np.convolve, 0, a, w, "same")
         return np.apply_along_axis(np.convolve, 1, a, w, "same")
 
-    dark = (1 - 0.62 * np.clip(soft(touch, tight) * 2.2, 0, 1)) * (1 - 0.50 * np.clip(soft(near, wide) * 1.5, 0, 1))
+    dark = (1 - 0.62 * np.clip(soft(touch, tight) * 2.2, 0, 1)) * (1 - much * np.clip(soft(near, wide) * 1.5, 0, 1))
 
     def at(u, v):
         x, y = np.clip((u - u0) / cell, 0, shape[0] - 1.001), np.clip((v - v0) / cell, 0, shape[1] - 1.001)
@@ -1388,7 +1434,7 @@ def shaded(k, f, box, y0, high=0.45, cell=0.02, tight=0.022, wide=0.085):
     return at, differs
 
 
-def in_parts(differs, a, b, c, d, least=0.075, much=0.14):
+def in_parts(differs, a, b, c, d, least=0.10, much=0.19):
     """A piece of a board, in so many as its shadows ask for."""
     if max(b - a, d - c) < least or differs(a, b, c, d) < much:
         return [(a, b, c, d)]
@@ -1421,11 +1467,19 @@ def boarded(r, paths):
     u0, u1, v0, v1 = r.spec.box
     dark, differs = shaded(k, HOUSE, (u0, u1, v0, v1), 0.0)
 
+    # How it is worn, once for every eight centimetres.
+    cell = 0.08
+    U, V = np.meshgrid(np.arange(u0, u1 + 2 * cell, cell), np.arange(v0, v1 + 2 * cell, cell), indexing="ij")
+    best = np.min([_to(U, V, a, b) for a, b in paths], 0)
+    edge = np.maximum(np.minimum(np.minimum(U - u0, u1 - U), np.minimum(V - v0, v1 - V)), 0)
+    spot = lambda size, seed: noise(np.stack([U * size, V * size, 0 * U], -1).reshape(-1, 3), seed).reshape(U.shape)
+    wear = (0.74 + 0.46 * np.exp(-((best / 0.42) ** 2)) - 0.18 * np.exp(-edge / 0.18)) * (1 + 0.10 * spot(1.3, 5) + 0.05 * spot(4, 6))
+
     def worn(u, v):
-        best = min((_to((u, v), a, b) for a, b in paths), default=9)
-        edge = min(u - u0, u1 - u, v - v0, v1 - v)
-        t = 0.74 + 0.46 * np.exp(-((best / 0.42) ** 2)) - 0.18 * np.exp(-max(edge, 0) / 0.18)
-        return t * (1 + 0.10 * float(noise([(u * 1.3, v * 1.3, 0)], 5)[0]) + 0.05 * float(noise([(u * 4, v * 4, 0)], 6)[0])) * dark(u, v)
+        x, y = (u - u0) / cell, (v - v0) / cell
+        i, j = int(x), int(y)
+        x, y = x - i, y - j
+        return (wear[i, j] * (1 - x) * (1 - y) + wear[i + 1, j] * x * (1 - y) + wear[i, j + 1] * (1 - x) * y + wear[i + 1, j + 1] * x * y) * dark(u, v)
 
     n = 32
     cut = np.cumsum(np.concatenate([[0], g.uniform(0.7, 1.35, n)]))
@@ -1458,11 +1512,11 @@ def boarded(r, paths):
     r.under(u0, u1, v0, v1, -0.02, SOOT * 0.5)
 
 
-def _to(p, a, b):
-    """How far a place is from a line between two."""
-    p, a, b = (np.asarray(q, float) for q in (p, a, b))
-    t = np.clip((p - a) @ (b - a) / max((b - a) @ (b - a), 1e-9), 0, 1)
-    return float(np.linalg.norm(p - a - t * (b - a)))
+def _to(u, v, a, b):
+    """How far places are from a line between two."""
+    x, y = b[0] - a[0], b[1] - a[1]
+    t = np.clip(((u - a[0]) * x + (v - a[1]) * y) / max(x * x + y * y, 1e-9), 0, 1)
+    return np.hypot(u - a[0] - t * x, v - a[1] - t * y)
 
 
 def white(r, side, stains=(), posts=(), gone=()):
@@ -1473,7 +1527,8 @@ def white(r, side, stains=(), posts=(), gone=()):
     first = len(m.p)
     wide = lambda s: (0.34 * s, 0.24 * s)
     holes = [(x - wide(s)[0], x + wide(s)[0], y - wide(s)[1], y + wide(s)[1]) for x, y, s in gone]
-    k.panel(w.f, w.long, r.high + LAP, w.gaps + holes, on_lime(LIMEWASH), z=0.0, step=0.30, grime=0.42)
+    k.panel(w.f, w.long, r.high + LAP, w.gaps + holes, on_lime(LIMEWASH), z=0.0, step=0.17, grime=0.42)
+    end = len(m.p)
     for x, y, s in gone:
         lath(k, w.f, x, y, *wide(s), seed=int(x * 100))
     # Between two posts the picture begins at a place of its own, and every other time it is turned round.
@@ -1492,6 +1547,8 @@ def white(r, side, stains=(), posts=(), gone=()):
         for a, h, dx, dy, much, tone in stains:
             t = much * np.exp(-((x - a) / dx) ** 2 - ((y - h) / dy) ** 2)
             c = c * (1 - t + t * np.asarray(tone))
+        if y > r.high - 0.18:
+            c = c * vec(0.86, 0.72, 0.52)
         m.c[j] = c
     # The wood in it is limed over too.
     wash = on_oak(WASHED * 0.9)
@@ -1503,6 +1560,18 @@ def white(r, side, stains=(), posts=(), gone=()):
         timber(k, w.f.at(a - 0.01, 0.055, 0.010), w.f.at(b + 0.01, 0.062, 0.010), 0.17, 0.075, wash * 0.62, up=w.f.z, seg=0.55, bow=0.012, rough=0.009, edge=0.022, bare=bare * 1.1)
     for x in posts:
         lapped(w.f.at(x, 0.0, 0.015), w.f.at(x + k.r.uniform(-0.03, 0.03), r.high - 0.10, 0.015), k.r.uniform(0.14, 0.19))
+    return first, end
+
+
+def leant(r, upto):
+    """The shadows of what stands and hangs at the walls, when everything is in its place. `upto` are the corners of the bare walls."""
+    m = r.k.batches["dormlim"]
+    for side, (first, end) in upto.items():
+        f = r.w[side].f.on(0, 0, 0, pitch=90)
+        dark, _ = shaded(r.k, f, (0.0, r.w[side].long, -r.high - LAP, 0.0), 0.0, 0.22, 0.02, 0.030, 0.060, 0.34)
+        for j in range(first, end):
+            q = m.p[j] - f.o
+            m.c[j] = m.c[j] * dark(q @ f.x, q @ f.z)
 
 
 def lath(k, w, x, y, a, b, seed=1):
@@ -1671,14 +1740,14 @@ def herbs(k, p, colour, long=0.34, seed=1):
     r = np.random.default_rng(seed)
     k.pole(p, p - UP * 0.07, 0.003, ROPE, k.m_rope, 4, 1.0, ends=False)
     top = p - UP * 0.07
-    for _ in range(26):
+    for _ in range(19):
         a, o = r.uniform(0, 2 * pi), r.uniform(0.15, 1) * 0.085
         l = long * r.uniform(0.6, 1.05)
         e = top + vec(o * cos(a), -l, o * sin(a))
         mid = top + vec(o * 0.35 * cos(a), -l * 0.45, o * 0.35 * sin(a))
         k.pole(top + UP * r.uniform(0, 0.05), mid, 0.0022, colour * 0.8, k.straw, 3, 1.0, ends=False)
         k.pole(mid, e, 0.0022, colour * 0.9, k.straw, 3, 0.8, ends=False)
-        for _ in range(7):
+        for _ in range(6):
             t = r.uniform(0.1, 1.0)
             c = mid + (e - mid) * t
             d = vec(r.normal(), r.normal() * 0.6 - 0.5, r.normal())
@@ -1779,10 +1848,14 @@ def curtain_at(k, f, p, name, colour, rings, rod_long, per=(6, 6), hang=None):
     """The rod, its rings and the cloth. In the frame X is along the rod and Y is 0 at it."""
     k.pole(f.at(-0.02, 0, 0), f.at(rod_long, 0.012, 0), 0.013, WORN * 0.8, n=7, thin=0.95)
     for x in rings:
-        ring = [f.at(x + 0.004 * sin(a), 0.002 + 0.021 * cos(a), 0.021 * sin(a)) for a in np.linspace(0, 2 * pi, 9)]
+        ring = [f.at(x + 0.004 * sin(a), 0.002 + 0.021 * cos(a), 0.021 * sin(a)) for a in np.linspace(0, 2 * pi, 8)]
         for a, b in zip(ring, ring[1:]):
-            k.pole(a, b, 0.0032, vec(0.30, 0.22, 0.12), k.m_rust, 4, 1.0, ends=False, spread=0.02)
-    lay(k, name, f, p, colour, per=per, both=True, thick=0.004, folds=0.8, tone=1 - 0.22 * np.clip((-p[:, :, 1] - 1.15) / 0.4, 0, 1))
+            k.pole(a, b, 0.0032, vec(0.30, 0.22, 0.12), k.m_rust, 3, 1.0, ends=False, spread=0.02)
+    # Its own weight draws the folds straight.
+    p = p.copy()
+    for _ in range(5):
+        p[:, 2:-1] = 0.4 * p[:, 2:-1] + 0.3 * (p[:, 1:-2] + p[:, 3:])
+    lay(k, name, f, p, colour, per=per, both=True, thick=0.004, folds=0.8, tone=1 - 0.22 * np.clip((-p[:, :, 1] - 1.15) / 0.4, 0, 1), flat=0.0055)
     if hang:
         for x, y in hang:
             k.pole(f.at(x, 0, 0), f.at(x, y, 0), 0.006, ROPE, k.m_rope, 5, 1.0, ends=False)
@@ -1815,11 +1888,11 @@ def make(r):
     dirt["west"] += [(W["west"].at(22.49), 0.35, 0.45, 0.30, 0.45, damp), (W["west"].at(17.5), 1.9, 0.7, 0.8, 0.45, damp), (W["west"].at(22.0), 1.9, 0.25, 0.4, 0.3, smoke)]
     dirt["east"] += [(W["east"].at(26.15), 1.35, 0.14, 0.50, 0.55, smoke), (W["east"].at(27.4), 2.1, 0.8, 0.5, 0.5, damp)]
     dirt["end"] += [(W["end"].at(4.29), 0.35, 0.45, 0.30, 0.45, damp), (W["end"].at(6.0), 0.8, 0.9, 0.9, 0.25, damp)]
-    at = lambda side, *places: tuple(W[side].at(p) for p in places)
-    white(r, "front", dirt["front"], at("front", 0.56, 3.98, 8.80), [(W["front"].at(2.9), 1.98, 0.6)] and [])
-    white(r, "west", dirt["west"], at("west", 17.52, 19.95, 21.72, 23.28, 25.15, 27.44), [(W["west"].at(20.62), 1.66, 0.62)])
-    white(r, "east", dirt["east"], at("east", 17.52, 20.62, 22.45, 24.36, 26.2, 27.44), [(W["east"].at(23.3), 0.98, 0.5)] and [])
-    white(r, "end", dirt["end"], at("end", 0.56, 1.72, 3.45, 5.06, 6.98, 8.78), [])
+    at, bare = lambda side, *places: tuple(W[side].at(p) for p in places), {}
+    bare["front"] = white(r, "front", dirt["front"], at("front", 0.56, 3.98, 8.80), [(W["front"].at(2.9), 1.98, 0.6)] and [])
+    bare["west"] = white(r, "west", dirt["west"], at("west", 17.52, 19.95, 21.72, 23.28, 25.15, 27.44), [(W["west"].at(20.62), 1.66, 0.62)])
+    bare["east"] = white(r, "east", dirt["east"], at("east", 17.52, 20.62, 22.45, 24.36, 26.2, 27.44), [(W["east"].at(23.3), 0.98, 0.5)] and [])
+    bare["end"] = white(r, "end", dirt["end"], at("end", 0.56, 1.72, 3.45, 5.06, 6.98, 8.78), [])
     r.doorways()
     r.windows()
     f = {side: W[side].f for side in W}
@@ -1847,6 +1920,7 @@ def make(r):
     horse(r, got)
     left_behind(r, beds, got)
     under(r, beds, got)
+    leant(r, bare)
     boarded(r, aisle)
     strewn(r, beds)
 
@@ -1871,7 +1945,7 @@ def by_the_door(r, got):
     spots = rail(k, f, (w.at(0.78), w.at(3.72)), 1.66, 8)
     garment(k, "felt", f, spots[0], 1.66, got["cloak", "a"], vec(0.20, 0.125, 0.072))
     garment(k, "felt", f, spots[2], 1.66, got["cloak", "c"], vec(0.085, 0.125, 0.185))
-    hat(k, f.on(spots[3], 1.64, 0.055, pitch=78, roll=8), vec(0.075, 0.055, 0.042), 0.088, 0.12, 0.06, 0.018, 3)
+    hat(k, f.on(spots[3], 1.645, 0.072, pitch=80, roll=8), vec(0.105, 0.078, 0.060), 0.088, 0.155, 0.06, 0.018, 3, 0.006)
     garment(k, "blanket", f, spots[4], 1.66, got["cloak", "d"], MADDER * 1.05, trim=vec(0.16, 0.10, 0.055))
     satchel(k, f.on(spots[5] + 0.02, 1.68, 0.02), vec(0.16, 0.090, 0.048))
     garment(k, "felt", f, spots[7], 1.66, got["cloak", "e"], GREY_WOOL * 1.05)
@@ -2426,7 +2500,7 @@ def strewn(r, beds):
         u, v = q @ HOUSE.x, q @ HOUSE.z
         return float(np.clip(u, 0.55, 8.8)), float(np.clip(v, 17.5, 27.45))
 
-    litter(k, 420, where)
+    litter(k, 300, where)
 
 
 # Where the eye is, where it looks, and the angle from top to bottom: U, height over the floor, V.
@@ -2441,6 +2515,7 @@ VIEWS = dict(
     bed=((7.3, 1.45, 24.45), (8.3, 0.45, 23.3), 55),
     table=((2.3, 1.45, 23.1), (0.7, 0.65, 22.4), 55),
     rack=((5.0, 1.5, 25.3), (6.0, 0.8, 27.5), 62),
+    hat=((2.4, 1.75, 18.2), (2.07, 1.64, 17.45), 45),
 )
 FINE = dict(dormclo=0.3, dormoak=0.40, dormlim=0.34)
 # The daylight falls off from the windows, and little comes back from the corners.
