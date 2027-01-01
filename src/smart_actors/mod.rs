@@ -41,6 +41,7 @@ mod sound;
 mod speech;
 pub(crate) mod targeting;
 
+pub(crate) use body::lanterns::Pool as CarriedLight;
 #[cfg(test)]
 pub(crate) use body::lanterns::hang_for_pictures;
 
@@ -672,6 +673,7 @@ impl Plugin for SmartActorsPlugin {
             .add_message::<saving::WorldLoaded>()
             .init_resource::<crate::map::WardHeatState>()
             .init_resource::<crate::map::CityMapState>()
+            .init_resource::<crate::lantern::LanternNews>()
             .add_systems(Startup, journal_ui::spawn_journal_ui)
             .add_systems(
                 Update,
@@ -1191,6 +1193,7 @@ struct HotChannels<'w, 's> {
     case: ResMut<'w, case_ui::PlayerCase>,
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
     city_map: ResMut<'w, crate::map::CityMapState>,
+    lantern: ResMut<'w, crate::lantern::LanternNews>,
     things: ResMut<'w, inventory_ui::PlayerThings>,
     time: Res<'w, Time>,
     drain_timer: Local<'s, DrainTimer>,
@@ -1364,6 +1367,7 @@ fn drain_bridge_messages(
                     &mut hot.case,
                     &mut hot.ward_heat,
                     &mut hot.city_map,
+                    &mut hot.lantern,
                     &mut hot.things,
                     hot.time.elapsed_secs_f64(),
                 );
@@ -1426,6 +1430,7 @@ fn drain_bridge_messages(
                     quiet_until: hot.time.elapsed_secs_f64() + MEETINGS_OF_A_SAVE_SECONDS,
                     ..default()
                 };
+                *hot.lantern = default();
                 *hot.things = default();
                 *world_clock = default();
                 *presentation.grips = default();
@@ -1563,6 +1568,7 @@ fn process_engine_message(
     case: &mut ResMut<case_ui::PlayerCase>,
     ward_heat: &mut ResMut<crate::map::WardHeatState>,
     city_map: &mut ResMut<crate::map::CityMapState>,
+    lantern: &mut ResMut<crate::lantern::LanternNews>,
     things: &mut ResMut<inventory_ui::PlayerThings>,
     received_at_seconds: f64,
 ) {
@@ -2110,6 +2116,7 @@ fn process_engine_message(
                 hud.toast(promise);
             }
         }
+        EngineMessage::PlayerLantern(view) => lantern.0 = view,
         EngineMessage::Things {
             papers,
             here,

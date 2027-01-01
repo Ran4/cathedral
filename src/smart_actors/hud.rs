@@ -256,6 +256,11 @@ impl SmartActorHudState {
         (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
+    #[cfg(test)]
+    pub(crate) fn toast_for_tests(&self) -> Option<&str> {
+        self.transient.as_ref().map(|toast| toast.text.as_str())
+    }
+
     pub fn show_player_transcript(&mut self, transcript: &str) {
         let transcript = transcript.trim();
         if transcript.is_empty() {

@@ -160,7 +160,7 @@ fn spawn_controls(commands: &mut Commands, fonts: &CathedralFonts) {
             ));
 
             panel.spawn((
-                Text::new("ENTER  chat   ·   F  fart   ·   '  flight   ·   M  map   ·   I  pockets   ·   C  chalk   ·   B  areas   ·   ESC  settings"),
+                Text::new("ENTER  chat   ·   F  fart   ·   '  flight   ·   M  map   ·   Q  lantern   ·   I  pockets   ·   C  chalk   ·   B  areas   ·   ESC  settings"),
                 TextFont {
                     font: fonts.body(),
                     font_size: FontSize::Px(12.5),

@@ -5,6 +5,7 @@ mod controller;
 mod drive;
 mod fonts;
 mod ground;
+mod lantern;
 mod map;
 mod materials;
 mod mesh_batch;
@@ -32,6 +33,7 @@ use city::CityPlugin;
 use config::{PersistedConfig, load_config};
 use controller::ControllerPlugin;
 use fonts::CathedralFontsPlugin;
+use lantern::LanternPlugin;
 use map::MapPlugin;
 use nav_overlay::NavDebugPlugin;
 use scene::CathedralPlugin;
@@ -244,6 +246,7 @@ fn game() -> App {
         CathedralScreenshotPlugin,
         NavDebugPlugin,
         MapPlugin,
+        LanternPlugin,
         WeatherPlugin::new(weather.clone()),
         perf::PerfPlugin,
         materials::PicturesPlugin,

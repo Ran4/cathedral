@@ -262,6 +262,9 @@ pub enum BridgeCommand {
     PlayerMapFinger(Option<(f64, f64)>),
     /// The finger is over the map and not on it. The name of the place comes back.
     PlayerMapOver(Option<(f64, f64)>),
+    /// What the player does with their lantern (`features/egen_lykta.md`).
+    /// Fire-and-forget.
+    PlayerLantern(cathedral_sim::player_lantern::LanternAct),
     /// The caster and the paving are visible to the same sun. None on loss.
     PlayerShadow(Option<cathedral_sim::round::one_shadow::Shadow>),
     /// Fire-and-forget deliberate player noise (the F key). No request_id and

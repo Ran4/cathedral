@@ -1700,6 +1700,7 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
         BridgeCommand::PlayerMap { held } => EngineCommand::PlayerMap { held },
         BridgeCommand::PlayerMapFinger(at) => EngineCommand::PlayerMapFinger(at),
         BridgeCommand::PlayerMapOver(at) => EngineCommand::PlayerMapOver(at),
+        BridgeCommand::PlayerLantern(act) => EngineCommand::PlayerLantern(act),
         BridgeCommand::PlayerShadow(shadow) => EngineCommand::PlayerShadow(shadow),
         BridgeCommand::PlayerSound { sound_id } => EngineCommand::PlayerSound { sound_id },
         BridgeCommand::PlayerGrabbed { holder_id } => EngineCommand::PlayerGrabbed {

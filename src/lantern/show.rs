@@ -22,14 +22,23 @@ pub enum Where {
     Away,
     /// `lean` is how it hangs, in the world, and `up` how far it has been raised, from 0 to 1.
     Held { lean: Quat, up: f32, sway: Vec3 },
-    /// Its foot is at `at`.
-    Standing { at: Vec3, yaw: f32 },
+    /// Out of the hand: it stands on the ground, or is on its way there or back. The `body` has the grip at its
+    /// origin, and `settled` is how far its bow has fallen to the side.
+    Loose { body: Transform, settled: f32 },
+}
+
+/// A lantern whose foot is at `at`.
+pub fn standing(at: Vec3, yaw: f32) -> Transform {
+    Transform::from_translation(at + Vec3::Y * rig::FOOT_M)
+        .with_rotation(Quat::from_rotation_y(yaw))
 }
 
 /// What there is to see of the lantern in this frame.
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct Picture {
     pub place: Where,
+    /// How much is still seen of an arm that has let go of it, from 0 to 1.
+    pub arm: f32,
     /// The eye of the player, and how the player and the head are turned.
     pub eye: Vec3,
     pub yaw: f32,
@@ -59,6 +68,7 @@ impl Default for Picture {
     fn default() -> Self {
         Self {
             place: Where::Away,
+            arm: 0.0,
             eye: Vec3::ZERO,
             yaw: 0.0,
             pitch: 0.0,
@@ -83,8 +93,10 @@ impl Picture {
     }
 
     fn held(&self) -> Option<rig::Held> {
-        let Where::Held { lean, up, sway } = self.place else {
-            return None;
+        let (lean, up, sway) = match self.place {
+            Where::Held { lean, up, sway } => (lean, up, sway),
+            _ if self.arm > 0.0 => (Quat::IDENTITY, self.arm, Vec3::ZERO),
+            _ => return None,
         };
         let turned = self.turned();
         Some(rig::held(
@@ -95,15 +107,18 @@ impl Picture {
         ))
     }
 
+    /// The lantern in the hand, as big as it is and where it is, for one that leaves it.
+    pub fn in_the_hand(&self) -> Option<Transform> {
+        let held = self.held()?;
+        Some(Transform::from_translation(self.eye).with_rotation(self.turned()) * held.lantern)
+    }
+
     /// Where the wick is, in the world, when nothing is in the way of the arm.
     pub fn wick(&self) -> Option<Vec3> {
         match self.place {
             Where::Away => None,
-            Where::Held { .. } => {
-                let lantern = self.held()?.lantern;
-                Some(self.eye + self.turned() * lantern.transform_point(WICK))
-            }
-            Where::Standing { at, .. } => Some(at + Vec3::Y * (rig::FOOT_M + WICK.y)),
+            Where::Held { .. } => Some(self.in_the_hand()?.transform_point(WICK)),
+            Where::Loose { body, .. } => Some(body.transform_point(WICK)),
         }
     }
 
@@ -120,7 +135,10 @@ impl Picture {
     fn lumens(&self) -> f32 {
         let dazzle = match self.place {
             Where::Held { .. } => rig::dazzle(self.near),
-            _ => rig::ON_THE_GROUND,
+            Where::Loose { settled, .. } => {
+                rig::dazzle(self.near).lerp(rig::ON_THE_GROUND, settled)
+            }
+            Where::Away => 0.0,
         };
         rig::LUMENS * self.power * dazzle * self.dark
     }
@@ -150,6 +168,13 @@ pub struct Shown {
     horn: Handle<StandardMaterial>,
     vents: Handle<StandardMaterial>,
     halo: Handle<StandardMaterial>,
+}
+
+impl Shown {
+    /// Its lights, which are no fires to light it at.
+    pub fn lights(&self) -> [Entity; 3] {
+        [self.light, self.fill_light, self.near_light]
+    }
 }
 
 /// Everything there is of the lantern, out of sight. What is held hangs under the `camera`.
@@ -364,20 +389,20 @@ pub fn show(
             ..pose
         }
     };
-    put(shown.held.whole, held.as_ref().map(|h| drawn(h.lantern)));
+    let in_hand = held
+        .as_ref()
+        .filter(|_| matches!(picture.place, Where::Held { .. }));
+    put(shown.held.whole, in_hand.map(|h| drawn(h.lantern)));
     put(shown.held.bow, Some(Transform::IDENTITY));
     put(shown.hand, held.as_ref().map(|h| drawn(h.hand)));
     put(shown.sleeve, held.as_ref().map(|h| drawn(h.sleeve)));
 
-    let standing = match picture.place {
-        Where::Standing { at, yaw } => Some(
-            Transform::from_translation(at + Vec3::Y * rig::FOOT_M)
-                .with_rotation(Quat::from_rotation_y(yaw)),
-        ),
-        _ => None,
+    let (loose, settled) = match picture.place {
+        Where::Loose { body, settled } => (Some(body), settled),
+        _ => (None, 0.0),
     };
-    put(shown.standing.whole, standing);
-    put(shown.standing.bow, Some(rig::bow_laid_down()));
+    put(shown.standing.whole, loose);
+    put(shown.standing.bow, Some(rig::bow_laid_down(settled)));
 
     // The glow in the air is a flat thing that faces the eye. It is drawn so much nearer that it does not
     // go into the ground that the lantern stands on.
@@ -385,7 +410,7 @@ pub fn show(
     let wick = picture.wick();
     put(
         shown.held.halo,
-        held.as_ref().filter(|_| burns).map(|h| {
+        in_hand.filter(|_| burns).map(|h| {
             let place = rig::before_the_camera(
                 Transform::from_translation(h.lantern.transform_point(WICK)),
                 picture.pitch,
@@ -396,7 +421,7 @@ pub fn show(
     );
     put(
         shown.standing.halo,
-        standing.zip(wick).filter(|_| burns).map(|(_, wick)| {
+        loose.zip(wick).filter(|_| burns).map(|(_, wick)| {
             let off = wick - picture.eye;
             let nearer = 1.0 - (0.75 * wide / off.length().max(0.1)).min(0.6);
             Transform::from_translation(picture.eye + off * nearer)
@@ -413,13 +438,13 @@ pub fn show(
         at.map(|at| {
             let rotation = match picture.place {
                 Where::Held { lean, .. } => lean * turned,
-                Where::Standing { yaw, .. } => Quat::from_rotation_y(yaw),
+                Where::Loose { body, .. } => body.rotation,
                 Where::Away => Quat::IDENTITY,
             };
             Transform::from_translation(at - turned * picture.shift).with_rotation(rotation)
         }),
     );
-    let towards = at.zip(held.as_ref()).map(|(at, held)| {
+    let towards = at.zip(in_hand).map(|(at, held)| {
         let middle = held.lantern.transform_point(WICK * 0.4);
         let hand = picture.eye + turned * middle * SCALE;
         Transform::from_translation(at).with_rotation(Quat::from_rotation_arc(
@@ -430,13 +455,13 @@ pub fn show(
     put(shown.shield, towards);
     put(
         shown.cloak,
-        at.filter(|_| held.is_none()).map(|_| {
+        at.filter(|_| settled > 0.5).map(|_| {
             Transform::from_xyz(picture.eye.x, picture.ground, picture.eye.z).with_rotation(turned)
         }),
     );
     put(
         shown.near_light,
-        held.as_ref().filter(|_| burns).map(|h| {
+        in_hand.filter(|_| burns).map(|h| {
             let wick = h.lantern.transform_point(WICK + picture.shift);
             let place = rig::before_the_camera(Transform::from_translation(wick), picture.pitch);
             Transform::from_translation(place.translation * SCALE)
@@ -603,6 +628,11 @@ mod tests {
             let near = picture.light_at().unwrap().distance(picture.eye);
             assert!((near / away.length() - share).abs() < 0.01, "{near}");
         }
+        // Out of the hand it starts from where it was held.
+        picture.reach = 1.0;
+        let (body, wick) = (picture.in_the_hand().unwrap(), picture.wick().unwrap());
+        picture.place = Where::Loose { body, settled: 0.0 };
+        assert!(picture.wick().unwrap().distance(wick) < 1.0e-4);
         picture.place = Where::Away;
         assert!(picture.light_at().is_none());
     }

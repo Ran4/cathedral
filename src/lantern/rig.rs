@@ -20,7 +20,10 @@ use bevy::{
 };
 
 use crate::map::rig as hands;
-pub use crate::map::rig::SCALE;
+
+/// How much what is held before the eye is drawn together towards it. The body of the player keeps the
+/// eye 35 cm from a wall, and all of the lantern is to be nearer than that.
+pub const SCALE: f32 = 0.40;
 
 /// The wick, from the grip.
 pub const WICK: Vec3 = Vec3::new(0.0, -0.240, 0.0);
@@ -208,10 +211,10 @@ pub fn bow_mesh() -> Mesh {
 /// Where the bow is hinged, from the grip.
 pub const BOW_AT: Vec3 = Vec3::new(0.0, -0.126, 0.0);
 
-/// The bow of a lantern that stands, laid down on the slope of the roof.
-pub fn bow_laid_down() -> Transform {
+/// The bow of a lantern that stands, so far on its way down to the slope of the roof.
+pub fn bow_laid_down(settled: f32) -> Transform {
     Transform::from_translation(BOW_AT)
-        * Transform::from_rotation(Quat::from_rotation_x(1.16))
+        * Transform::from_rotation(Quat::from_rotation_x(1.16 * settled))
         * Transform::from_translation(-BOW_AT)
 }
 
@@ -566,13 +569,14 @@ pub fn only_for_the_light() -> impl Bundle {
 }
 
 /// The light never comes nearer the eye than this share of the arm's length: what is seen of the lantern
-/// would be before it, and be lit from behind one's back.
-pub const LEAST_REACH: f32 = 0.64;
+/// would be before it, and be lit from behind one's back. Whoever stands right before a wall still has the
+/// light on their own side of it.
+pub const LEAST_REACH: f32 = 0.50;
 
 /// The eye narrows when a wall comes close to the lantern. `near` is how far off the nearest one is.
 pub fn dazzle(near: f32) -> f32 {
-    let t = ((near - 0.15) / 1.25).clamp(0.0, 1.0);
-    0.30 + 0.70 * t * (2.0 - t)
+    let t = ((near - 0.05) / 1.35).clamp(0.0, 1.0);
+    0.10 + 0.90 * t * (2.0 - t)
 }
 
 /// A lantern on the ground is so near it that this much of its light is enough.
