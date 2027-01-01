@@ -20,7 +20,8 @@ Utvecklaren 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något or
 7. **Klockan går som vanligt.** En blöt utekväll får ta omkring 25 minuter på riktigt (sagt 2027-01-01 20:47).
 8. **Vissa gäster sitter kvar till sent,** också efter klockan 21 (sagt 2027-01-01 20:51).
 9. **Fler rum på bottenvåningen och på loftet.** Köket ska finnas på riktigt. Norr om det ligger ett eget förråd, till höger om trappan. Man når det både
-   från köket och från gången, genom en ingång strax norr om trappan. Först en skiss (sagt 2027-01-01 21:01).
+   från köket och från gången, genom en ingång strax norr om trappan. Först en skiss (sagt 2027-01-01 21:01). En skrubb norr om det
+   bruna gästrummet på loftet (sagt 21:05).
 
 Allt under rubriken "Mina förslag" är Claudes och kan strykas rad för rad.
 
@@ -142,6 +143,7 @@ framsidan och `v` in i huset.
 | Danssalen | förslag | 0,45–8,45 | 17,00–27,55 | två breda öppningar mot krogrummet |
 | Spelrummet, för Ede Rook | förslag | 0,45–8,86 | 10,00–16,80 | den stängda dörr som redan är målad i gångens vägg |
 | Brygghuset, för de fyra bryggarna | förslag | 0,45–8,86 | 0,45–9,80 | från gången |
+| Skrubben på loftet | utvecklaren | 9,10–11,05 | 17,40–21,00 | korridoren som finns |
 | Ny korridor på loftet | förslag | 0,45–11,25 | 16,00–17,20 | från korridoren som finns |
 | Lila och orange gästrum | förslag | 5,00–8,90 och 0,45–4,80 | 10,50–15,80 | den nya korridoren |
 | Vit, sovsalen med nio sängar | förslag | 0,45–8,90 | 17,40–27,55 | den nya korridoren |
