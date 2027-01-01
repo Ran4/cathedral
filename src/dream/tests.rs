@@ -240,9 +240,11 @@ fn nothing_is_flown_through(app: &mut App) {
             // Which faces come near each block of eight metres.
             let mut by_place = bevy::platform::collections::HashMap::<IVec3, Vec<u32>>::default();
             let block = |at: Vec3| (at / 8.0).floor().as_ivec3();
+            let mut wide = Vec::new();
             for (n, [a, b, c]) in faces.iter().enumerate() {
                 let [low, high] = [a.min(*b).min(*c), a.max(*b).max(*c)].map(block);
                 if (high - low).max_element() > 40 {
+                    wide.push(n as u32);
                     continue;
                 }
                 for x in low.x..=high.x {
@@ -258,6 +260,7 @@ fn nothing_is_flown_through(app: &mut App) {
                 let mut near: Vec<u32> = (0..=steps as u32)
                     .flat_map(|n| by_place.get(&block(from.lerp(to, n as f32 / steps))))
                     .flatten()
+                    .chain(&wide)
                     .copied()
                     .collect();
                 near.sort_unstable();
@@ -268,10 +271,10 @@ fn nothing_is_flown_through(app: &mut App) {
             };
             let chance =
                 |n: usize, of: f32| ((n as f32 * 12.9898 + of).sin() * 43_758.547).rem_euclid(1.0);
-            let (mut dives, mut sat, mut stood) = (0, 0, 0);
+            let (mut dives, mut churches, mut sat, mut stood) = (0, 0, 0, 0);
             let mut through = Vec::new();
             for n in 0..40_000 {
-                // Half of them at the cathedral.
+                // Most of them at the cathedral.
                 let face =
                     faces[(f64::from(chance(n, 1.0)) * faces.len() as f64) as usize % faces.len()];
                 let goal = (face[0] + face[1] + face[2]) / 3.0;
@@ -290,13 +293,15 @@ fn nothing_is_flown_through(app: &mut App) {
                     continue;
                 }
                 dives += 1;
+                churches += u32::from(at_the_church);
                 let mut bird = Raven::aloft(from, round, pitch);
-                let fast = 6.0 + 24.0 * chance(n, 4.0);
+                let fast = 6.0 + 30.0 * chance(n, 4.0);
                 bird.throw(look * fast);
                 for _ in 0..90 {
                     let before = bird.at;
                     let met = bird.step(Wish::default(), &sky, 1.0 / 60.0);
-                    if let Some(share) = first(before, bird.at) {
+                    // On to a beam it hops.
+                    if let Some(share) = first(before, bird.at).filter(|_| met != Met::Perch) {
                         through.push((before.lerp(bird.at, share), fast));
                         break;
                     }
@@ -311,7 +316,8 @@ fn nothing_is_flown_through(app: &mut App) {
                 }
             }
             println!(
-                "{dives} dives at {} faces: {} through, {sat} sit and {stood} of them on a face",
+                "{dives} dives, {churches} of them at the cathedral, and {} faces: {} through, \
+                 {sat} sit and {stood} of them on a face",
                 faces.len(),
                 through.len()
             );

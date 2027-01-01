@@ -311,7 +311,7 @@ fn toes_touch_the_perch_and_fingers_unfold_on_both_sides() {
         beat: -0.76,
         ..flying
     });
-    assert!(high.y - low.y > 0.95);
+    assert!(high.y - low.y > 0.9, "{high} {low}");
 }
 
 #[test]

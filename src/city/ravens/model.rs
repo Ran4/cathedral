@@ -1011,7 +1011,7 @@ pub(super) fn draw_own(batch: &mut BatchScratch, eye: Transform, bird: OwnBody) 
     for side in [-1.0, 1.0] {
         let held = Held {
             spread: bird.spread,
-            beat: 0.36 + 0.50 * bird.beat,
+            beat: 0.22 + 0.33 * bird.beat,
             drive: bird.drive,
         };
         let out = Transform::from_xyz(0.0, 0.0, side * 0.10)
