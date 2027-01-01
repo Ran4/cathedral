@@ -174,16 +174,16 @@ def wool():
     x, y = paint.X, paint.Y
     twill = np.sin(TAU * (x * 40 + y * 40 + field(401, 6) * 0.5)) * 0.5 + 0.5
     nap = field(402, 100) * 0.5 + field(403, 45) * 0.5
-    return grey((0.68 + 0.10 * (layers(404, (3, 8)) - 0.5) + 0.05 * (twill - 0.5) + 0.09 * (nap - 0.5)) * threads(405, 0.05))
+    return grey((0.68 + 0.035 * (layers(404, (3, 8)) - 0.5) + 0.085 * (twill - 0.5) + 0.05 * (nap - 0.5)) * threads(405, 0.13))
 
 
 def linen():
-    c = 0.80 * threads(411, 0.075)
+    c = 0.80 * threads(411, 0.10)
     # It was folded, and slept in.
     crease = layers(415, (4, 9, 18))
-    fold = sum(np.clip(1 - np.abs(field(416 + e, n) - 0.5) * s, 0, 1) ** 2 * w for e, (n, s, w) in enumerate(((4, 16, 0.10), (7, 11, 0.08), (12, 8, 0.05))))
+    fold = sum(np.clip(1 - np.abs(field(416 + e, n) - 0.5) * s, 0, 1) ** 2 * w for e, (n, s, w) in enumerate(((3, 34, 0.085), (6, 26, 0.06))))
     c = c * (1 - fold + np.roll(fold, 5, 0) * 0.7)
-    return grey(c * (0.96 + 0.08 * layers(414, (3, 9)))) * lit(crease * 1.3, 0.26)[..., None] * np.array((1.0, 0.975, 0.915))
+    return grey(c * (0.985 + 0.03 * layers(414, (3, 9)))) * lit(crease * 1.3, 0.07)[..., None] * np.array((1.0, 0.975, 0.915))
 
 
 def ogee(x, y):
@@ -388,7 +388,7 @@ def by_hand(c, seed, much=1.0):
         soft = sum(np.roll(soft, k, axis) for k in range(-4, 5)) / 9
     # The dark lines: in some places the brush was nearly dry.
     line = np.clip((soft.mean(2) - c.mean(2)) * 7, 0, 1)
-    dry = np.clip(cut(field(seed + 5, 26)) * 2.4 - 0.55, 0, 1)
+    dry = np.clip(cut(field(seed + 5, 26)) * 2.6 - 0.45, 0, 1)
     c = mix(c, soft * 0.94, line * dry * 0.85)
     # The strokes, and where the colour pooled and dried darker.
     stroke = cut(field(seed + 6, 70, 1.2, (1, 5))) * 0.5 + cut(field(seed + 7, 60, 1.2, (5, 1))) * 0.5
@@ -401,11 +401,11 @@ def hanging(wide, high):
     city behind it with the great church, and Saint Vhairé of the Ford who carries her lamp over dry. It is from before the Serle was moved."""
     from PIL import Image
 
-    dark = (0.235, 0.15, 0.095)
+    dark = (0.30, 0.205, 0.135)
 
     def draw(d, w):
         h = w * high / wide
-        line = lambda q, t=0.0028, c=dark: d.line([(x * w, y * w) for x, y in q], fill=rgb(*c), width=max(1, int(t * w)), joint="curve")
+        line = lambda q, t=0.0028, c=dark: d.line([(x * w, y * w) for x, y in q], fill=rgb(*c), width=max(1, int(0.72 * t * w)), joint="curve")
         shape = lambda q, c, edge=dark, t=0.0026: (d.polygon([(x * w, y * w) for x, y in q], fill=rgb(*c)), line([*q, q[0]], t, edge) if edge else None)
         H = high / wide
         d.rectangle([0, 0, w, h], fill=rgb(0.77, 0.69, 0.52))
@@ -472,9 +472,12 @@ def hanging(wide, high):
         d.ellipse([(x - 0.115 * s) * w, (y - 0.225 * s) * w, (x + 0.115 * s) * w, (y + 0.005 * s) * w], fill=rgb(0.74, 0.55, 0.23), outline=rgb(*dark), width=int(0.0022 * w))
         d.ellipse([(x - 0.056 * s) * w, (y - 0.185 * s) * w, (x + 0.056 * s) * w, (y - 0.04 * s + 0.018 * s) * w], fill=rgb(0.77, 0.61, 0.46), outline=rgb(*dark), width=int(0.002 * w))
         shape(q((-0.065, -0.05), (-0.072, -0.16), (0.0, -0.205), (0.072, -0.16), (0.065, -0.05), (0.045, -0.15), (-0.045, -0.15)), (0.74, 0.68, 0.53), t=0.0016)
-        for e in (-0.02, 0.02):
-            line(q((e - 0.008, -0.105), (e + 0.008, -0.105)), 0.0022)
-        line(q((-0.014, -0.058), (0.014, -0.058)), 0.0020, (0.50, 0.20, 0.14))
+        # The face is turned to her lamp: the one side of it lies in shade, and time has taken the rest.
+        shape(q((-0.050, -0.15), (-0.015, -0.165), (-0.018, -0.10), (-0.028, -0.055), (-0.048, -0.075)), (0.66, 0.49, 0.35), None)
+        line(q((-0.026, -0.112), (-0.010, -0.110)), 0.0022, (0.44, 0.31, 0.21))
+        line(q((0.014, -0.110), (0.030, -0.113)), 0.0022, (0.44, 0.31, 0.21))
+        for a, b, c_ in ((-0.10, -0.145, (0.31, 0.150, 0.095)), (-0.055, -0.085, (0.31, 0.150, 0.095)), (0.075, 0.115, (0.49, 0.265, 0.165)), (0.11, 0.165, (0.31, 0.150, 0.095))):
+            shape(q((a, 0.30), (a + 0.018, 0.32), (b + 0.035, 0.90), (b, 0.91)), c_, None)
         shape(q((0.10, 0.13), (0.30, -0.04), (0.335, 0.005), (0.15, 0.25)), (0.40, 0.205, 0.125))
         shape(q((0.275, -0.05), (0.275, -0.17), (0.325, -0.215), (0.375, -0.17), (0.375, -0.05)), (0.80, 0.61, 0.25))
         line(q((0.325, -0.06), (0.325, -0.15)), 0.004, (0.60, 0.22, 0.12))
@@ -519,7 +522,7 @@ def hanging(wide, high):
     size(1024)
     keep = (slice(0, high), slice(0, wide))
     worn = np.clip(layers(481, (5, 22, 120)) * 1.9 - 0.80, 0, 0.60)[keep]
-    c = mix(c, (0.64, 0.555, 0.42), 0.20 + worn * 0.8)
+    c = mix(c, (0.64, 0.555, 0.42), 0.27 + worn * 0.73)
     # It has lain folded too, and the glue broke along the folds.
     for at_, axis in ((0.335, 1), (0.665, 1), (0.50, 0)):
         n = (wide, high)[1 - axis]
@@ -653,22 +656,27 @@ def saint():
                 d.ellipse([(a - 0.008) * w, (b - 0.008) * w, (a + 0.008) * w, (b + 0.008) * w], fill=rgb(0.57, 0.37, 0.13))
         q = lambda *them: [(x * w, y * w) for x, y in them]
         d.polygon(q((0, 0.80), (0.3, 0.77), (0.7, 0.79), (1, 0.76), (1, 1), (0, 1)), fill=rgb(0.20, 0.29, 0.30))
-        d.ellipse([0.35 * w, 0.10 * w, 0.65 * w, 0.40 * w], fill=rgb(0.80, 0.61, 0.25), outline=rgb(*dark), width=int(0.008 * w))
-        d.polygon(q((0.27, 0.88), (0.33, 0.50), (0.40, 0.38), (0.60, 0.38), (0.67, 0.50), (0.74, 0.88)), fill=rgb(0.15, 0.20, 0.30), outline=rgb(*dark))
-        d.polygon(q((0.42, 0.88), (0.45, 0.45), (0.55, 0.45), (0.59, 0.88)), fill=rgb(0.48, 0.16, 0.11))
-        d.ellipse([0.43 * w, 0.17 * w, 0.57 * w, 0.36 * w], fill=rgb(0.79, 0.64, 0.48), outline=rgb(*dark), width=int(0.006 * w))
-        d.polygon(q((0.42, 0.37), (0.41, 0.22), (0.50, 0.145), (0.59, 0.22), (0.58, 0.37), (0.555, 0.24), (0.445, 0.24)), fill=rgb(0.30, 0.17, 0.09))
-        for a in (0.475, 0.525):
-            d.line(q((a - 0.014, 0.255), (a + 0.014, 0.255)), fill=rgb(*dark), width=int(0.008 * w))
-        d.line(q((0.488, 0.318), (0.512, 0.318)), fill=rgb(0.50, 0.24, 0.17), width=int(0.006 * w))
-        d.polygon(q((0.56, 0.20), (0.565, 0.30), (0.52, 0.355), (0.545, 0.29), (0.535, 0.20)), fill=rgb(0.66, 0.49, 0.35))
+        d.ellipse([0.34 * w, 0.09 * w, 0.66 * w, 0.41 * w], fill=rgb(0.78, 0.59, 0.24), outline=rgb(0.50, 0.32, 0.12), width=int(0.006 * w))
+        blue, deep, high = (0.135, 0.175, 0.255), (0.075, 0.100, 0.155), (0.215, 0.270, 0.350)
+        d.polygon(q((0.24, 0.90), (0.29, 0.58), (0.36, 0.43), (0.405, 0.35), (0.41, 0.22), (0.455, 0.155), (0.52, 0.145), (0.575, 0.18), (0.60, 0.25), (0.60, 0.36), (0.65, 0.44), (0.71, 0.58), (0.76, 0.90)), fill=rgb(*blue))
+        d.polygon(q((0.44, 0.90), (0.455, 0.56), (0.49, 0.42), (0.53, 0.42), (0.555, 0.56), (0.575, 0.90)), fill=rgb(0.42, 0.13, 0.09))
+        d.polygon(q((0.515, 0.90), (0.525, 0.44), (0.53, 0.42), (0.555, 0.56), (0.575, 0.90)), fill=rgb(0.31, 0.085, 0.065))
+        # The face leans a little, with the light from the left.
+        d.ellipse([0.452 * w, 0.195 * w, 0.558 * w, 0.345 * w], fill=rgb(0.69, 0.53, 0.38))
+        d.polygon(q((0.515, 0.20), (0.556, 0.235), (0.558, 0.29), (0.525, 0.343), (0.505, 0.345), (0.522, 0.29), (0.512, 0.25)), fill=rgb(0.53, 0.37, 0.25))
+        d.polygon(q((0.478, 0.335), (0.532, 0.335), (0.528, 0.40), (0.485, 0.40)), fill=rgb(0.50, 0.35, 0.24))
+        for a, b in (((0.470, 0.258), (0.492, 0.262)), ((0.514, 0.262), (0.536, 0.257))):
+            d.line(q(a, b), fill=rgb(0.34, 0.21, 0.14), width=int(0.006 * w))
+        d.line(q((0.505, 0.262), (0.500, 0.295)), fill=rgb(0.55, 0.39, 0.27), width=int(0.006 * w))
+        d.line(q((0.492, 0.317), (0.514, 0.316)), fill=rgb(0.47, 0.25, 0.18), width=int(0.006 * w))
         reeds_(d, w, (0.06, 0.28), 0.95, 0.62, 26, 21)
         reeds_(d, w, (0.74, 0.95), 0.95, 0.60, 24, 22)
-        for a, b in ((0.34, 0.30), (0.385, 0.345), (0.625, 0.665), (0.665, 0.71)):
-            d.line(q(((a + 0.5) / 2, 0.47), (a, 0.66), (b, 0.87)), fill=rgb(0.09, 0.12, 0.19), width=int(0.009 * w))
-        for a, b in ((0.475, 0.46), (0.525, 0.54)):
-            d.line(q((a, 0.50), (b, 0.87)), fill=rgb(0.33, 0.10, 0.075), width=int(0.007 * w))
-        d.polygon(q((0.44, 0.60), (0.50, 0.555), (0.56, 0.60), (0.50, 0.635)), fill=rgb(0.72, 0.56, 0.41), outline=rgb(*dark))
+        for a, b, c_, t_ in ((0.34, 0.29, deep, 0.030), (0.385, 0.355, high, 0.012), (0.40, 0.385, deep, 0.022), (0.625, 0.655, deep, 0.034), (0.665, 0.715, deep, 0.020), (0.600, 0.610, high, 0.010), (0.315, 0.262, high, 0.010)):
+            d.line(q(((a + 0.5) / 2 + 0.01 * (a > 0.5) - 0.01 * (a < 0.5), 0.47), (a, 0.66), (b, 0.89)), fill=rgb(*c_), width=int(t_ * w))
+        # Her hands, and the small lamp in them.
+        d.polygon(q((0.425, 0.60), (0.47, 0.565), (0.505, 0.585), (0.545, 0.565), (0.580, 0.605), (0.53, 0.640), (0.465, 0.640)), fill=rgb(0.63, 0.47, 0.33))
+        d.polygon(q((0.505, 0.585), (0.545, 0.565), (0.580, 0.605), (0.53, 0.640)), fill=rgb(0.49, 0.34, 0.23))
+        d.polygon(q((0.478, 0.575), (0.490, 0.520), (0.503, 0.500), (0.516, 0.520), (0.526, 0.575)), fill=rgb(0.86, 0.68, 0.33))
         d.rectangle([0, 0, w - 1, w - 1], outline=rgb(0.33, 0.14, 0.09), width=int(0.045 * w))
     c = drawn(paint.N, paint.N, draw)
     small_ = paint.N
