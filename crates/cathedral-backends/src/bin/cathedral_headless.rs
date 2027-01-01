@@ -278,8 +278,9 @@ struct Args {
     /// with the copies made of the world, the searches for a way, and the allocations
     ///
     /// Counts and not times, so a poll that would be a long frame in the game is found on
-    /// a busy machine too. A `[work-state]` line with a hash of the whole city, every ten
-    /// seconds, shows whether two builds play the same one.
+    /// a busy machine too. A `[work-state]` line every ten seconds shows whether two builds
+    /// play the same city: `hash` is the whole city as a save keeps it, and `told` everything
+    /// that the host has been told since the run began, in the order it was told.
     #[arg(long)]
     trace_work: bool,
 
@@ -484,6 +485,24 @@ fn state_hash(engine: &Engine, now: f64) -> u64 {
     let mut hasher = DefaultHasher::new();
     saved.hash(&mut hasher);
     hasher.finish()
+}
+
+/// Every message of a run in one number, by what `Debug` says of it: that leaves nothing out,
+/// and a float to its last bit.
+struct Told(DefaultHasher);
+
+impl Told {
+    fn hear(&mut self, message: &EngineMessage) {
+        use std::fmt::Write;
+        write!(self, "{message:?}").expect("a hasher takes everything");
+    }
+}
+
+impl std::fmt::Write for Told {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.0.write(text.as_bytes());
+        Ok(())
+    }
 }
 
 fn main() -> ExitCode {
@@ -1138,6 +1157,7 @@ impl Runner {
         presses.sort_by(f64::total_cmp);
         let mut presses = presses.into_iter().peekable();
         let mut next_state = 10.0;
+        let mut told = Told(DefaultHasher::new());
         let mut pump_seconds = 0.0;
         let mut pump_count = 0u64;
         let mut snapshot_count = 0u64;
@@ -1175,6 +1195,9 @@ impl Runner {
             let work = Work::since(done.0);
             let allocations = ALLOCATIONS.load(Ordering::Relaxed) - done.1;
             if self.trace_work {
+                for message in &messages {
+                    told.hear(message);
+                }
                 let snapshots = messages
                     .iter()
                     .filter(|message| matches!(message, EngineMessage::Snapshot(_)))
@@ -1197,8 +1220,9 @@ impl Runner {
                 );
                 if self.now - start + 1e-6 >= next_state {
                     println!(
-                        "[work-state] {{\"second\":{next_state},\"hash\":\"{:016x}\"}}",
-                        state_hash(&self.engine, self.now)
+                        "[work-state] {{\"second\":{next_state},\"hash\":\"{:016x}\",\"told\":\"{:016x}\"}}",
+                        state_hash(&self.engine, self.now),
+                        told.0.finish(),
                     );
                     next_state += 10.0;
                 }
