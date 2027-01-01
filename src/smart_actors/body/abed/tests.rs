@@ -56,8 +56,11 @@ fn each_has_a_bed_of_their_own_length() {
         // Nobody is taller than 1 (`AppearanceSnapshot::stature`).
         for stature in [0.90, 0.95, 1.0] {
             let hips = Bed::hips(stature);
-            let soles = hips.transform_point(Vec3::Y * GROUND_Y * stature);
-            assert!(soles.x < bed.long - 0.03, "{}: {soles}", one.id);
+            let straight = hips.transform_point(Vec3::Y * GROUND_Y * stature);
+            let soles = bed.soles(stature);
+            assert!(soles < bed.long - 0.03, "{}: {soles}", one.id);
+            // With the knees drawn up no more than one does.
+            assert!((0.0..0.10).contains(&(straight.x - soles)), "{}", one.id);
             let crown = hips.transform_point(Vec3::Y * HEAD_TOP * stature);
             assert!(crown.x > 0.05, "{}: {crown}", one.id);
             // On their back.
