@@ -123,6 +123,7 @@ pub fn update_actor_focus(
     actors: Query<(Entity, &ActorId, &ActorTarget, &GlobalTransform)>,
     collision_world: Res<CollisionWorld>,
     barriers: Query<(&DynamicBarrier, &Transform), Without<SeeThrough>>,
+    map: Option<Res<MapState>>,
 ) {
     let (Ok(camera), Ok(player)) = (cameras.single(), players.single()) else {
         *focus = ActorFocus::default();
@@ -131,7 +132,9 @@ pub fn update_actor_focus(
 
     let origin = camera.translation();
     let body_origin = player.translation();
-    let direction = *camera.forward();
+    // Who looks down at the map in their hands still faces whom they faced.
+    let tilt = Quat::from_rotation_x(-map.map_or(0.0, |map| map.tilt));
+    let direction = camera.rotation() * tilt * Vec3::NEG_Z;
     // A shut door's leaf, or a shut gate, hides who stands behind it as a wall
     // does, and a grate does not: the barriers that stop the player, as the controller builds them.
     let wall_distance = collision_world
@@ -308,7 +311,7 @@ pub(super) fn report_watch_sight(
             let overlay_open = journal.open
                 || inventory.open
                 || menu.open
-                || map.is_some_and(|map| map.fullscreen_open);
+                || map.is_some_and(|map| map.open);
             let barriers: Vec<(Vec3, Vec3)> = barriers
                 .iter()
                 .filter(|(barrier, _)| barrier.active)

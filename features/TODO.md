@@ -27,6 +27,7 @@ features/roster_regi.md [i bygge 59: folk kan viska, låta trötta och ropa med 
 features/folk_i_de_stangda_bladen.md [rättat i bygge 56 med en ny bakning: ingen står i de stängda bladen i Stone Gate och River Gate. Sparningar från 55 nekas. Väntar på bilder]
 features/egen_lykta.md [byggs nu till bygge 60: en lykta i handen med riktiga skuggor, som man ställer ner, som slocknar när man springer och som folk kan ge eld. Kartan, rummet och kvarnspelet byggs samtidigt]
 features/uppe_pa_stadsmuren.md ⟨solo⟩ [kan påbörjas: gå på muren från Stone Gate till Harne Gate, med en vakt att prata med. Specen är klar, inget är byggt. Första steget, trapporna och tornen, rör inget som byggs nu. Vakten är steg tre och rör simuleringen]
+features/fysisk_karta.md [byggs till bygge 60: kartan blir ett pergament i handen som man tittar ner på och pekar på. Folk ser vart man pekar, pekar tillbaka, och kommer till ett möte man bestämt]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en

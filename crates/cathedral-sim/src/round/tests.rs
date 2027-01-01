@@ -17,6 +17,9 @@ mod bread_line_tests;
 #[path = "knowledge_tests.rs"]
 mod knowledge_tests;
 
+#[path = "meeting_tests.rs"]
+mod meeting_tests;
+
 #[path = "motion_tests.rs"]
 mod motion_tests;
 

@@ -18,7 +18,7 @@ use crate::{
 
 /// The save format's version. Bumped whenever a saved type changes shape;
 /// there are no migrations, so a save of any other version is refused.
-pub const CHECKPOINT_VERSION: u32 = 8;
+pub const CHECKPOINT_VERSION: u32 = 9;
 
 /// One captured simulation: everything a restored engine needs to continue
 /// exactly where this one was.

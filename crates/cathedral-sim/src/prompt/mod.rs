@@ -525,6 +525,13 @@ struct Sheet<'a> {
     /// actor has no pen the verb is off the sheet anyway.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     you_could_chalk: Vec<String>,
+    /// The map the player holds out, and what their finger rests on
+    /// ([`crate::city_map`]), for whoever stands close enough to look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    map_before_you: Option<String>,
+    /// The meeting they have promised to come to, while there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    your_meeting: Option<String>,
     /// The ward's live notices this actor carries (`law_and_order.md` M3) —
     /// what the ward is saying right now, newest first, capped at
     /// [`crate::notices::NOTICES_SHEET_MAX`] by [`ward_notice_lines`], which
@@ -865,6 +872,10 @@ fn render_prompt_with_seated(
         &present,
     );
     let has_recount = !crate::inquiry::recountable(world, actor_id, &seated).is_empty();
+    // The map's paragraphs and verbs are for whoever has one before them, and the
+    // promise to meet also for an hour after.
+    let has_map = sheet.map_before_you.is_some();
+    let has_meeting_verb = crate::city_map::may_agree(world, actor_id);
     let sheet_md = sheet_markdown(&sheet, &env.strings);
     let emittable_sounds = world.sound_catalog.emittable_sound_ids().join(", ");
 
@@ -892,6 +903,8 @@ fn render_prompt_with_seated(
                 has_scrub_verb,
                 has_raise_word,
                 has_recount,
+                has_map,
+                has_meeting_verb,
             })
         })
         .map(|prompt| (prompt, seated))
@@ -1422,6 +1435,8 @@ fn build_sheet<'a>(
         marks_here,
         what_you_know,
         you_could_chalk,
+        map_before_you: crate::city_map::sheet_line(world, actor.id()),
+        your_meeting: crate::city_map::meeting_line(world, actor.id()),
         word_in_the_ward: ward_notice_lines(world, actor.id()),
         since_your_last_turn,
         recent_history,
@@ -1942,6 +1957,14 @@ fn sheet_markdown(sheet: &Sheet<'_>, strings: &PromptStrings) -> String {
             sheet.dogs_nearby.iter().map(dog_bullet),
             "",
         ));
+    }
+
+    // What is pointed at, where the eyes are, and the promise that came of it.
+    if let Some(map) = &sheet.map_before_you {
+        sections.push(format!("**map_before_you** — {map}"));
+    }
+    if let Some(meeting) = &sheet.your_meeting {
+        sections.push(format!("**your_meeting** — {meeting}"));
     }
 
     if !sheet.you_could_chalk.is_empty() {
@@ -2605,6 +2628,8 @@ same quarter or the same afternoon, you still do not know."#.into(),
             marks_here: Vec::new(),
             what_you_know: Vec::new(),
             you_could_chalk: Vec::new(),
+            map_before_you: None,
+            your_meeting: None,
             word_in_the_ward: Vec::new(),
             since_your_last_turn: Vec::new(),
             recent_history: Vec::new(),

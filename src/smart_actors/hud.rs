@@ -840,6 +840,7 @@ fn spawn_centered_text<M: Component>(
 #[allow(clippy::type_complexity)]
 pub fn update_smart_actor_hud(
     time: Res<Time>,
+    map: Option<Res<crate::map::MapState>>,
     mut state: ResMut<SmartActorHudState>,
     mut loader: Query<(&mut Node, &mut BackgroundColor), (With<VoiceLoaderFill>, Without<Text>)>,
     mut views: Query<
@@ -939,6 +940,8 @@ pub fn update_smart_actor_hud(
             color.0 = next_color;
         }
     }
+    // What the quickbar and the crosshair have to say would lie across the map in the player's hands.
+    let map_up = map.is_some_and(|map| map.open);
     let toast_text = state.transient_text().unwrap_or_default();
     let player_transcript_text = state
         .player_transcript
@@ -982,7 +985,8 @@ pub fn update_smart_actor_hud(
                 text.0 = state.connection_detail.clone();
             }
         } else if inventory.is_some() {
-            set_optional_text(&state.inventory, &mut text, node.as_mut());
+            let line = if map_up { "" } else { &state.inventory };
+            set_optional_text(line, &mut text, node.as_mut());
         } else if offer.is_some() {
             set_optional_text(&state.offer_card, &mut text, node.as_mut());
         } else if offer_outcome.is_some() {
@@ -992,7 +996,8 @@ pub fn update_smart_actor_hud(
         } else if journal_standing.is_some() {
             set_optional_text(&state.journal_standing, &mut text, node.as_mut());
         } else if hint.is_some() {
-            set_optional_text(&state.focus_hint, &mut text, node.as_mut());
+            let line = if map_up { "" } else { &state.focus_hint };
+            set_optional_text(line, &mut text, node.as_mut());
         } else if player_transcript.is_some() {
             set_optional_text(player_transcript_text, &mut text, node.as_mut());
         } else if voice_panel.is_some() {

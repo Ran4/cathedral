@@ -329,6 +329,7 @@ impl Ground {
             // The map reads a ward's place in the plan, and lightning has one in the
             // sky. The others have none.
             EngineMessage::WardHeat { .. }
+            | EngineMessage::CityMap(_)
             | EngineMessage::Lightning(_)
             | EngineMessage::Clock { .. }
             | EngineMessage::Weather(_)

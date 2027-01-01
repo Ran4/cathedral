@@ -666,11 +666,14 @@ pub fn select_inventory_item(
     inventory: Option<Res<super::inventory_ui::InventoryUiState>>,
     journal: Option<Res<super::journal_ui::JournalUiState>>,
     menu: Option<Res<super::config_menu::ConfigMenuState>>,
+    map: Option<Res<crate::map::MapState>>,
     mut state: ResMut<InteractionState>,
 ) {
     // The inventory, journal and settings menu own the pointer while open:
     // their wheel and digit input must not also change the quickbar selection.
-    if inventory.is_some_and(|inventory| inventory.open)
+    // Nor does the wheel that brings the map in the player's hands nearer.
+    if map.is_some_and(|map| map.open)
+        || inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
         || menu.is_some_and(|menu| menu.open)
     {
@@ -726,11 +729,14 @@ pub fn collect_item_interaction_input(
     mirror: Res<WorldMirror>,
     focus: Res<ActorFocus>,
     players: Query<&GlobalTransform, With<PlayerController>>,
+    map: Option<Res<crate::map::MapState>>,
     mut spatial: ResMut<PlayerSpatialState>,
     mut state: ResMut<InteractionState>,
     mut hud: ResMut<SmartActorHudState>,
     mut intents: MessageWriter<PlayerIntent>,
 ) {
+    // Both hands are on the map, and the right button turns the head then.
+    let hands_full = map.is_some_and(|map| map.open);
     if !runtime.interactions_enabled()
         || cursor
             .single()
@@ -761,7 +767,7 @@ pub fn collect_item_interaction_input(
         }
     }
 
-    if mouse.just_pressed(MouseButton::Right) {
+    if !hands_full && mouse.just_pressed(MouseButton::Right) {
         let (Some(item_id), Some(target)) = (state.selected_item.clone(), focus.item.as_ref())
         else {
             return;
