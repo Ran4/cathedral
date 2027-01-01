@@ -113,6 +113,9 @@
         },
         {
             "path": "features/alltid_ett_tecken.md"
+        },
+        {
+            "path": "features/spelman.md"
         }
     ],
     "finished": [
