@@ -19,13 +19,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paint  # noqa: E402
 from paint import X, Y, field, layers, lit, mix  # noqa: E402
 
-WIDE, GAP = 1024, 6
+WIDE, GAP = 2048, 12
 # Where each lies in the picture, in its points from the upper left corner: x, y, how wide and how high. What lies within
 # `GAP` of the edge is there only for the smaller levels.
 PLACES = dict(
     wheel=(0, 0, 560, 560), baize=(560, 0, 400, 400), bone=(960, 0, 64, 400), glaze=(560, 400, 232, 160), pewter=(792, 400, 232, 160),
     leather=(0, 560, 256, 256), weave=(256, 560, 256, 256), black=(512, 560, 256, 256), wool=(768, 560, 256, 256),
     fleece=(0, 816, 204, 208), plait=(204, 816, 204, 208), hemp=(408, 816, 204, 208), slate=(612, 816, 204, 208), food=(816, 816, 208, 208))
+PLACES = {name: tuple(2 * e for e in where) for name, where in PLACES.items()}
 
 
 def wood():
@@ -40,9 +41,9 @@ def wood():
     for k, (at, wide) in enumerate(((0.20, 0.085), (0.55, 0.13), (0.84, 0.07))):
         d = np.abs((y - at + 0.5) % 1 - 0.5)
         flame += np.exp(-((d / wide) ** 2)) * (0.5 + 0.5 * np.sin(2 * pi * (d * 52 + 2.2 * np.cos(2 * pi * (X + 0.31 * k)) + 0.5 * field(310 + k, 4, stretch=(2, 1))))) ** 1.5
-    c = mix((0.455, 0.325, 0.215), (0.635, 0.475, 0.325), 0.05 + 0.75 * fibre + 0.30 * (field(330, 12, stretch=(9, 1)) - 0.5) - 0.34 * flame)
+    c = mix((0.455, 0.325, 0.215), (0.635, 0.475, 0.325), 0.22 + 0.50 * fibre + 0.34 * (field(330, 12, stretch=(9, 1)) - 0.5) - 0.24 * flame)
     pore = np.clip(field(340, 190, 1.4, stretch=(64, 1)) * 3.2 - 2.45, 0, 1)
-    c = c * (1 - 0.24 * pore)[..., None]
+    c = c * (1 - 0.17 * pore)[..., None]
     for a, b, r in ((0.31, 0.22, 0.012), (0.71, 0.64, 0.009), (0.06, 0.83, 0.010)):
         d = np.hypot(((X - a + 0.5) % 1 - 0.5) * 0.62, (Y - b + 0.5) % 1 - 0.5)
         c = mix(c, (0.20, 0.115, 0.07), np.clip(1.25 - d / r, 0, 1) * 0.80)
@@ -64,8 +65,8 @@ BOARDS_, LONG = 8, 1024
 
 def boards():
     """Eight boards, one over the other, each as long as the picture. The upper four lie on the floor, and go round and round. In
-    the lower four are eight that stand along the walls, painted green over an older red, and what the years have left of
-    it: 0 has almost all of its paint and 7 almost none."""
+    the lower four stand along the walls, painted green over an older red, and what the years have left of it: the first has almost
+    all of its paint and the last almost none."""
     n = LONG
     small = paint.N
     paint.N = n
@@ -89,11 +90,12 @@ def boards():
         flame = np.exp(-((d / wide) ** 2)) * (0.5 + 0.5 * np.sin(2 * pi * (d * 11 + 1.8 * np.cos(2 * pi * (X_ + 0.27 * k)) + 0.6 * line(1340 + k, 6, 1, 3)[here]))) ** 2
         low, top = (((0.375, 0.320, 0.255), (0.545, 0.480, 0.395)), ((0.345, 0.290, 0.230), (0.505, 0.440, 0.360)), ((0.395, 0.335, 0.262), (0.570, 0.498, 0.405)), ((0.455, 0.365, 0.255), (0.640, 0.530, 0.385)))[k]
         t = 0.02 + 0.80 * fibre[here] + 0.20 * grit[here] - 0.20 * flame
-        b = mix(low, top, t)
+        b = mix(low, top, 0.25 + 0.55 * (t - 0.1))
+        b = b * 0.45 + b.mean(-1, keepdims=True) * 0.55 * np.array((1.06, 1.0, 0.90))
         # Where feet have gone the soft part of the grain is worn away, and the hard part stands up.
-        b = b * lit(0.6 * fibre[here], 0.7)[..., None]
+        b = b * lit(0.6 * fibre[here], 0.5)[..., None]
         # Long cracks, dark and thin.
-        for _ in range((3, 4, 2, 1)[k]):
+        for _ in range((1, 1, 0, 0)[k]):
             a, e, long = r.uniform(0, 1), r.uniform(0.15, 0.85), r.uniform(0.10, 0.38)
             s = (X_ - a) % 1 / long
             path = e + 0.022 * np.sin(s * 4 + k) * s + 0.006 * np.sin(s * 17 + 2 * k) + bend * 0.4 + 0.03 * (line(1345 + k, 24, 1, 2)[here] - 0.5)
@@ -124,39 +126,32 @@ def boards():
     spots = np.clip(layers(1370, (9, 30, 90), stretch=(3, 1)) * 1.5 - 0.80, 0, 0.24)
     c = np.where(floor[..., None], mix(c, (0.215, 0.172, 0.132), spots), c)
     # ------------------------------------------------------------ the walls
-    half = n // 2
-    for k in range(8):
-        here = slice((4 + k // 2) * high, (5 + k // 2) * high), slice((k % 2) * half, (k % 2 + 1) * half)
-        V, H = v[here], (x[here] * 2) % 1
+    for k in range(4):
+        here = slice((4 + k) * high, (5 + k) * high), slice(0, n)
+        V, H = v[here], x[here]
         seed = 1400 + 20 * k
         own = lambda a, many, sharp=1.0, long=1: field(seed + a, many, sharp, stretch=(long, 1))[here]
         f, g = fibre[here], grit[here]
-        bare = mix((0.300, 0.220, 0.150), (0.475, 0.365, 0.255), 0.1 + 0.8 * f) * lit(0.6 * f, 0.9)[..., None]
+        bare = mix((0.285, 0.240, 0.185), (0.455, 0.390, 0.305), 0.1 + 0.8 * f) * lit(0.6 * f, 0.9)[..., None]
         bare = mix(bare, (0.145, 0.105, 0.075), np.clip(own(1, 14, 1.2, 4) * 1.6 - 0.8, 0, 0.6))
         # The paint was laid on with a broad brush along the board, and shows its hairs.
         hair = 0.6 * line(seed + 2, 70, 1, 60)[here] + 0.4 * line(seed + 3, 150, 1, 40)[here]
-        green = mix((0.135, 0.285, 0.265), (0.205, 0.375, 0.345), 0.20 + 0.60 * hair + 0.16 * (own(4, 5, 1, 2) - 0.3)) * (0.96 + 0.08 * g)[..., None]
-        much = (0.03, 0.08, 0.13, 0.19, 0.26, 0.36, 0.50, 0.68)[k]
+        green = mix((0.118, 0.272, 0.292), (0.180, 0.350, 0.372), 0.20 + 0.60 * hair + 0.16 * (own(4, 5, 1, 2) - 0.3)) * (0.96 + 0.08 * g)[..., None]
+        much = (0.035, 0.11, 0.27, 0.56)[k]
         rim = np.minimum(V, 1 - V) * high
         # It goes where the board has its edges, where the grain opens, and where something rubs.
-        t = 0.44 * own(5, 26, 1.1, 5) + 0.30 * own(6, 70, 1.1, 7) + 0.14 * f + 0.12 * own(7, 7, 1, 2) + 0.20 * np.exp(-rim / 5)
+        t = 0.34 * own(5, 30, 1.1, 4) + 0.26 * own(6, 90, 1.1, 5) + 0.14 * own(9, 200, 1.1, 3) + 0.16 * f + 0.34 * own(7, 6, 1, 1.5) + 0.16 * np.exp(-rim / 5)
         line_ = np.quantile(t, 1 - much)
         over = np.clip((line_ - t) * 60 + 0.5, 0, 1)
         under = np.clip((line_ + 0.022 + 0.03 * own(8, 30) - t) * 60 + 0.5, 0, 1)
-        red = mix((0.330, 0.150, 0.095), (0.420, 0.215, 0.140), hair)
+        red = mix((0.300, 0.165, 0.115), (0.380, 0.230, 0.165), hair)
         b = mix(mix(bare, red, under * 0.85), green, over)
         b = b * np.clip(1 + 1.6 * (np.roll(over, 1, 0) - np.roll(over, -1, 0)) * 0.22 + 0.9 * (np.roll(over, 1, 1) - np.roll(over, -1, 1)) * 0.18, 0.6, 1.5)[..., None]
-        for _ in range((1, 1, 2, 1, 2, 2, 3, 3)[k]):
-            a, e, long = r.choice((0.0, 1.0)), r.uniform(0.2, 0.8), r.uniform(0.25, 0.8)
-            s = np.abs(H - a) / long
+        for _ in range((1, 1, 1, 2)[k]):
+            a, e, long = r.uniform(0, 1), r.uniform(0.2, 0.8), r.uniform(0.15, 0.4)
+            s = ((H - a) % 1) / long
             path = e + 0.05 * np.sin(s * 4 + k) + 0.012 * np.sin(s * 19)
             b = mix(b, (0.055, 0.048, 0.042), np.clip(1.9 * np.sqrt(np.clip(1 - s, 0, 1)) - np.abs(V - path) * high, 0, 1) * (s < 1) * 0.9)
-        for a in (0.055, 0.945):
-            for e in (0.25, 0.75):
-                dx, dy = (H - a - r.normal(0, 0.006)) * half, (V - e - r.normal(0, 0.03)) * high
-                b = mix(b, (0.12, 0.085, 0.060), np.exp(-((dx / 15) ** 2 + (dy / 4.5) ** 2)) * 0.55)
-                b = np.where((np.hypot(dx, dy) < 4.2)[..., None], (0.10, 0.10, 0.095), b)
-                b = np.where((np.hypot(dx + 1, dy + 1) < 2.0)[..., None], (0.25, 0.26, 0.25), b)
         # Soot and hands have darkened it, more in the grain than on it.
         b = mix(b, (0.060, 0.072, 0.062), np.clip(0.02 + 0.42 * own(9, 3, 1, 3) * (1 - 0.6 * f), 0, 0.45))
         dark = np.clip(1.15 - rim / (2.2 + 2.5 * g), 0, 1)
@@ -187,7 +182,7 @@ def limed():
     hump = layers(1710, (7, 18, 60))
     grit = field(1720, 300)
     t = 0.5 + 0.125 * brush + 0.60 * (layers(1730, (3, 8, 24)) - 0.5) + 0.10 * (grit - 0.5)
-    c = mix((0.500, 0.505, 0.460), (0.700, 0.700, 0.650), t) * lit(hump * 0.75 + 0.010 * brush + 0.03 * grit, 1.2)[..., None]
+    c = mix((0.500, 0.505, 0.460), (0.700, 0.700, 0.650), t) * lit(hump * 0.48 + 0.009 * brush + 0.03 * grit, 1.1)[..., None]
     # The coat under it, which is paler and warmer, in scales with an edge.
     off = field(1740, 9) * 0.55 + field(1741, 34) * 0.30 + field(1742, 90) * 0.15
     here = np.clip((off - 0.815) * 42, 0, 1) * 0.85
@@ -253,8 +248,8 @@ def wool():
 
 def black():
     grain = layers(480, (9, 34, 120))
-    c = mix((0.30, 0.295, 0.29), (0.56, 0.54, 0.52), grain) * lit(layers(490, (20, 55)), 1.0)[..., None]
-    return calm(mix(c, (0.56, 0.33, 0.20), np.clip(layers(500, (6, 24, 90)) * 2.5 - 1.55, 0, 0.55)), 0.55)
+    c = mix((0.40, 0.395, 0.39), (0.50, 0.49, 0.48), grain) * lit(layers(490, (14, 36)), 0.8)[..., None]
+    return calm(mix(c, (0.52, 0.36, 0.25), np.clip(layers(500, (5, 18, 90)) * 2.5 - 1.5, 0, 0.55)), 0.75)
 
 
 def pewter():
@@ -307,35 +302,59 @@ def food():
     return calm(np.clip(c * np.clip(0.62 + crack * 2.4, 0, 1)[..., None], 0, 1), 0.50)
 
 
+def fine(paint_it):
+    """Paint it in 1024 points, and not in 512."""
+    def whole():
+        global X, Y
+        keep = paint.N, X, Y
+        paint.N = LONG
+        Y, X = np.mgrid[0:LONG, 0:LONG] / LONG
+        try:
+            return paint_it()
+        finally:
+            paint.N, X, Y = keep
+    whole.__name__, whole.__doc__ = paint_it.__name__, paint_it.__doc__
+    return whole
+
+
+@fine
 def baize():
-    """The horse blanket on the table for dice. It was grey, with dark stripes near its ends. Now it is bare where the dice fall, with a
-    burn, a patch from another cloth, and what was spilt. It is seen once, half as long again as it is broad."""
-    fluff = layers(700, (70, 160))
-    rows, cols = field(701, 200, stretch=(18, 1)), field(702, 200, stretch=(1, 12))
-    c = mix((0.335, 0.315, 0.255), (0.545, 0.505, 0.400), 0.30 * fluff + 0.35 * layers(710, (3, 9)) + 0.20 * rows + 0.15 * cols)
-    bend = X + 0.006 * np.sin(Y * 9) + (field(703, 4) - 0.5) * 0.02
-    for at, wide, tone in ((0.105, 0.030, (0.115, 0.150, 0.185)), (0.155, 0.009, (0.115, 0.150, 0.185)), (0.895, 0.030, (0.115, 0.150, 0.185)), (0.845, 0.009, (0.115, 0.150, 0.185)), (0.190, 0.007, (0.335, 0.125, 0.085)), (0.810, 0.007, (0.335, 0.125, 0.085))):
-        t = np.clip((wide - np.abs(bend - at)) / 0.004 + 0.5, 0, 1)
-        c = mix(c, np.array(tone) * (0.75 + 0.5 * rows + 0.25 * fluff)[..., None], t * (0.80 - 0.35 * field(704, 12)))
-    bare = np.clip(1.30 - np.hypot((X - 0.50) / 0.30, (Y - 0.52) / 0.34) + (layers(730, (7, 20)) - 0.5) * 1.2, 0, 1)
-    thread = 0.5 + 0.35 * (rows - cols)
-    c = mix(c, mix((0.43, 0.37, 0.27), (0.63, 0.56, 0.42), thread), bare * 0.55)
-    dirt = np.clip(layers(735, (5, 17, 60)) * 1.2 - 0.55, 0, 0.28)
-    c = mix(c, (0.24, 0.200, 0.145), dirt)
-    for a, b, r, much in ((0.72, 0.30, 0.085, 0.34), (0.20, 0.70, 0.055, 0.30), (0.37, 0.20, 0.10, 0.20)):
-        e = np.hypot((X - a) * 1.5, Y - b) / r + (layers(740 + int(100 * r), (5, 14)) - 0.5) * 0.9
-        c = mix(c, (0.205, 0.145, 0.085), np.clip((1 - e) * 4, 0, 1) * much + np.exp(-(((e - 0.95) / 0.10) ** 2)) * much * 0.5)
-    for a, b, r in ((0.80, 0.66, 0.011), (0.41, 0.83, 0.008), (0.53, 0.33, 0.006)):
-        e = np.hypot((X - a) * 1.5, Y - b) / r + (field(760, 40) - 0.5) * 0.5
-        c = mix(c, (0.055, 0.04, 0.03), np.clip((1.5 - e) * 2, 0, 1))
-        c = mix(c, (0.26, 0.19, 0.11), np.exp(-(((e - 1.8) / 0.5) ** 2)) * 0.7)
+    """The horse blanket on the table for dice. It was grey, with dark stripes near its ends. Now it is bare where the dice fall, with
+    burns, a patch from another cloth, and what was spilt. It is seen once, half as long again as it is broad."""
+    fluff = layers(700, (160, 400))
+    a, b = X * 300 + (field(705, 9) - 0.5) * 1.2, Y * 200 + (field(706, 9) - 0.5) * 1.2
+    r = np.random.default_rng(707)
+    thick, thin = r.uniform(0.72, 1.2, 400), r.uniform(0.72, 1.2, 400)
+    half = lambda t: np.sqrt(np.clip(1 - (2 * (t % 1) - 1) ** 2, 0, 1))
+    over = ((np.floor(a) + np.floor(b)) % 4) < 2
+    twill = np.where(over, half(a) * thick[np.floor(a).astype(int) % 400], 0.82 * half(b) * thin[np.floor(b).astype(int) % 400])
+    nap = 0.45 * twill + 0.55 * fluff
+    c = mix((0.235, 0.225, 0.190), (0.480, 0.450, 0.370), 0.15 + 0.62 * nap + 0.30 * (layers(710, (3, 9)) - 0.5))
+    bend = X + 0.0022 * np.sin(Y * 7) + (field(703, 5) - 0.5) * 0.005
+    for at, wide, tone in ((0.105, 0.030, (0.105, 0.135, 0.165)), (0.155, 0.009, (0.105, 0.135, 0.165)), (0.895, 0.030, (0.105, 0.135, 0.165)), (0.845, 0.009, (0.105, 0.135, 0.165)), (0.190, 0.007, (0.300, 0.115, 0.080)), (0.810, 0.007, (0.300, 0.115, 0.080))):
+        t = np.clip((wide - np.abs(bend - at)) / 0.0022 + 0.5 + 0.8 * (twill - 0.5), 0, 1)
+        c = mix(c, np.array(tone) * (0.55 + 0.9 * nap)[..., None], t * (0.90 - 0.35 * field(704, 14)))
+    # Where the dice fall the nap is gone, and the threads are bare.
+    bare = np.clip(1.25 - np.hypot((X - 0.50) / 0.30, (Y - 0.52) / 0.34) + (layers(730, (7, 20, 60)) - 0.5) * 1.3, 0, 1)
+    c = mix(c, mix((0.300, 0.255, 0.185), (0.600, 0.530, 0.400), 0.15 + 0.85 * twill), bare * 0.60)
+    c = mix(c, (0.20, 0.170, 0.125), np.clip(layers(735, (5, 17, 60)) * 1.2 - 0.58, 0, 0.22))
+    for a, b, r_, much in ((0.72, 0.30, 0.085, 0.30), (0.20, 0.70, 0.055, 0.28), (0.37, 0.20, 0.10, 0.16)):
+        e = np.hypot((X - a) * 1.5, Y - b) / r_ + (layers(740 + int(100 * r_), (5, 14, 40)) - 0.5) * 0.8
+        c = mix(c, c * (0.62, 0.52, 0.40), np.clip((1 - e) * 5, 0, 1) * much * 2 + np.exp(-(((e - 0.97) / 0.06) ** 2)) * much * 1.6)
+    for a, b, r_ in ((0.80, 0.66, 0.0095), (0.41, 0.83, 0.007), (0.53, 0.33, 0.005), (0.66, 0.82, 0.004)):
+        # A spark from a pipe of clay, or a candle that fell: the planks are seen through the hole, and round it the wool is brown.
+        e = np.hypot((X - a) * 1.5, Y - b) / r_ + (field(760, 60) - 0.5) * 1.3
+        c = mix(c, (0.235, 0.150, 0.080), np.clip((2.1 - e) * 1.4, 0, 1) * 0.85)
+        c = mix(c, (0.105, 0.062, 0.036), np.clip((1.25 - e) * 6, 0, 1))
     # A patch of brown stuff, sewn on with long stitches.
     a, b = (X - 0.285 + 0.05 * (Y - 0.4)) / 0.070, (Y - 0.40 - 0.04 * X) / 0.088
-    inside = np.clip((1 - np.maximum(np.abs(a), np.abs(b))) / 0.03, 0, 1)
-    c = mix(c, mix((0.255, 0.165, 0.105), (0.400, 0.275, 0.180), 0.5 * fluff + 0.3 * rows + 0.2 * layers(770, (9,))), inside * 0.95)
-    edge = np.abs(np.maximum(np.abs(a), np.abs(b)) - 0.96)
-    way = np.where(np.abs(a) > np.abs(b), Y, X * 1.5)
-    c = np.where(((edge < 0.10) & ((way * 46) % 1 < 0.42))[..., None], (0.62, 0.55, 0.41), c)
+    far = np.maximum(np.abs(a), np.abs(b)) + (field(771, 50) - 0.5) * 0.05
+    inside = np.clip((1 - far) / 0.02, 0, 1)
+    c = c * (1 - 0.45 * np.clip(1 - np.abs(far - 1.02) / 0.06, 0, 1))[..., None]
+    c = mix(c, mix((0.170, 0.095, 0.060), (0.360, 0.225, 0.140), 0.35 * fluff + 0.55 * twill + 0.2 * layers(770, (9,))), inside)
+    edge, way = np.abs(far - 0.97), np.where(np.abs(a) > np.abs(b), Y, X * 1.5)
+    stitch = (edge < 0.11) & (((way * 52 + 0.35 * np.where(np.abs(a) > np.abs(b), a, b)) % 1) < 0.30)
+    c = np.where(stitch[..., None], np.array((0.56, 0.50, 0.37)) * (0.7 + 0.5 * fluff)[..., None], c)
     return np.clip(c, 0, 1)
 
 
@@ -369,21 +388,22 @@ def bone():
             for j in range(16):
                 a = 2 * pi * j / 16
                 d.ellipse((x0 + (19 * cos(a) - 1) * s, y0 + (19 * sin(a) - 1) * s, x0 + (19 * cos(a) + 1) * s, y0 + (19 * sin(a) + 1) * s), fill=(90, 86, 80))
-    c = np.asarray(im.resize((64, 400), Image.LANCZOS), float) / 255
-    grime = layers(780, (9, 30, 90))[:400, :64]
+    c = np.asarray(im.resize((128, 800), Image.LANCZOS), float) / 255
+    grime = np.tile(layers(780, (9, 30, 90)), (2, 1))[:800, :128]
     return np.clip(c * (0.72 + 0.5 * grime)[..., None], 0, 1)
 
 
+@fine
 def wheel():
     """The painted cloth. Whoever painted the sign and the doors of the house had size, ochre, red lead, verdigris and soot, and a
     week in which it rained."""
     from PIL import Image, ImageChops, ImageDraw
 
-    s, n = 3, 560
-    size = n * s
+    s, n = 4, 1120
+    size = 560 * s
     r = np.random.default_rng(811)
-    ink = (38, 26, 20)
-    ground = Image.new("RGB", (size, size), (196, 158, 98))
+    ink = (56, 38, 26)
+    ground = Image.new("RGB", (size, size), (176, 148, 104))
     d = ImageDraw.Draw(ground)
 
     def shape(points, fill, line=2.2, wobble=1.6, closed=True):
@@ -398,24 +418,29 @@ def wheel():
         if fill is not None:
             d.polygon(out, fill=fill)
         if line:
-            d.line(out + (out[:1] if closed else []), fill=ink, width=max(1, int(line * s)), joint="curve")
+            # A brush that is pressed and lifted, and runs dry.
+            way = out + (out[:1] if closed else [])
+            for j, (p, q) in enumerate(zip(way, way[1:])):
+                w = line * s * (0.55 + 0.55 * (0.5 + 0.5 * np.sin(j * 0.9 + len(out))) + r.uniform(-0.12, 0.12))
+                d.line((p, q), fill=ink, width=max(1, int(w)))
+                d.ellipse((q[0] - w / 2, q[1] - w / 2, q[0] + w / 2, q[1] + w / 2), fill=ink)
 
     round_ = lambda x, y, a, b=None, k=28, turn=0.0: [(x + a * cos(t) * cos(turn) - (b or a) * sin(t) * sin(turn), y + a * cos(t) * sin(turn) + (b or a) * sin(t) * cos(turn)) for t in np.linspace(0, 2 * pi, k + 1)[:-1]]
-    red, blue, green, bone_, gold, brown, skin, white = (158, 44, 28), (48, 74, 104), (66, 98, 58), (222, 205, 164), (214, 160, 44), (104, 62, 36), (214, 166, 122), (226, 214, 184)
+    red, blue, green, bone_, gold, brown, skin, white = (122, 50, 38), (56, 72, 92), (78, 92, 62), (206, 190, 154), (178, 138, 66), (98, 64, 42), (206, 168, 130), (212, 198, 168)
     # The border: red, with a running branch in it.
     d.rectangle((0, 0, size, size), fill=red)
-    d.rectangle((44 * s, 44 * s, size - 44 * s, size - 44 * s), fill=(206, 170, 108))
+    d.rectangle((44 * s, 44 * s, size - 44 * s, size - 44 * s), fill=(186, 158, 110))
     for side in range(4):
+        at = lambda t, o: ((t, 22 + o), (560 - 22 - o, t), (560 - t, 560 - 22 - o), (22 + o, 560 - t))[side]
+        shape([at(22 + 516 * t, 8.5 * np.sin(t * 2 * pi * 5.5)) for t in np.linspace(0, 1, 90)], None, 2.0, 0.6, closed=False)
         for k in range(11):
-            t = 44 + 472 * (k + 0.5) / 11
-            x, y = ((t, 22), (n - 22, t), (n - t, n - 22), (22, n - t))[side]
-            up = 7 if k % 2 else -7
-            x2, y2 = (x, y + up) if side % 2 == 0 else (x + up, y)
-            a = pi / 2 * side + (0.7 if k % 2 else -0.7)
-            shape(round_(x2 + 7 * cos(a), y2 + 7 * sin(a), 13, 5, 12, a), (196, 176, 112), 1.2, 0.8)
-            shape(round_(x2 - 9 * cos(a), y2 - 9 * sin(a), 4.5, 4.5, 8), gold, 1.0, 0.5)
+            t, up = 22 + 516 * (k + 0.5) / 11, 1 if k % 2 else -1
+            for lean, big in ((-0.75, 9), (0.0, 11), (0.75, 9)):
+                x, y = at(t + 9 * np.sin(lean), up * (1 - 9 * cos(lean)))
+                x2, y2 = at(t + 20 * np.sin(lean), up * (1 - 20 * cos(lean)))
+                shape(round_((x + x2) / 2, (y + y2) / 2, big * 0.72, big * 0.34, 10, np.arctan2(y2 - y, x2 - x)), (168, 142, 88) if k % 3 else (128, 124, 78), 1.0, 0.5)
     for k in (40, 47):
-        d.rectangle((k * s, k * s, size - k * s, size - k * s), outline=ink if k == 40 else gold, width=3 * s)
+        d.rectangle((k * s, k * s, size - k * s, size - k * s), outline=ink if k == 40 else gold, width=2 * s)
     # Hills, and a river with a boat in it.
     shape([(50, 420), (110, 392), (190, 408), (260, 388), (360, 410), (450, 384), (510, 404), (510, 510), (50, 510)], (116, 124, 66), 2)
     shape([(50, 470), (150, 456), (280, 472), (400, 454), (510, 468), (510, 510), (50, 510)], (72, 104, 112), 2)
@@ -424,13 +449,16 @@ def wheel():
         shape([(x, 484 + 6 * (k % 2)), (x + 12, 480 + 6 * (k % 2)), (x + 26, 485 + 6 * (k % 2))], None, 1.6, closed=False)
     # Fortune stands behind her wheel. She has a band over her eyes, and one hand on a spoke.
     cx, cy, big = 280, 296, 138
-    shape([(246, 252), (314, 252), (346, 350), (366, 474), (194, 474), (214, 350)], blue, 2.6)
-    for x0, x1 in ((256, 226), (280, 280), (304, 334)):
-        shape([(x0, 290), ((x0 + x1) / 2 + 4, 380), (x1, 468)], None, 2, closed=False)
-    shape(round_(280, 222, 22, 27), skin, 2.4)
-    shape([(255, 214), (260, 192), (280, 184), (300, 192), (305, 214), (316, 264), (303, 256), (299, 222), (261, 222), (257, 256), (244, 264)], (176, 122, 52), 2)
-    shape([(256, 212), (304, 212), (304, 223), (256, 223)], white, 1.8, 0.8)
-    shape([(273, 238), (287, 237)], None, 2, 0.5, closed=False)
+    shape([(254, 246), (306, 246), (322, 300), (338, 372), (372, 478), (340, 486), (300, 482), (262, 488), (222, 483), (190, 478), (224, 372), (240, 300)], blue, 2.2)
+    for x0, x1, y in ((258, 212, 300), (266, 240, 318), (276, 270, 306), (288, 296, 320), (297, 322, 304), (304, 350, 322)):
+        shape([(x0, y), ((x0 * 2 + x1) / 3 + 3, y + 60), ((x0 + 2 * x1) / 3 - 2, y + 112), (x1, 476)], None, 1.5, closed=False)
+    shape([(262, 222), (256, 196), (268, 178), (281, 174), (294, 178), (304, 196), (300, 224), (312, 258), (298, 252), (262, 252), (248, 258)], (142, 104, 58), 1.8)
+    shape([(272, 232), (290, 232), (292, 250), (281, 256), (270, 250)], skin, 1.6)
+    shape(round_(281, 212, 14.5, 20, 22), skin, 1.8)
+    shape([(265, 203), (297, 202), (298, 212), (265, 213)], white, 1.5, 0.6)
+    shape([(298, 206), (312, 214), (308, 220), (298, 212)], white, 1.3, 0.6)
+    shape([(281, 213), (278, 220), (282, 221)], None, 1.1, 0.3, closed=False)
+    shape([(276, 226), (281, 227.5), (286, 226)], None, 1.3, 0.3, closed=False)
     # The wheel.
     for a, b, tone in ((big + 11, big - 11, gold), (big + 2, big - 3, red)):
         ring = Image.new("L", (size, size), 0)
@@ -447,38 +475,45 @@ def wheel():
         shape([(cx + 20 * c - w * e, cy + 20 * e + w * c), (cx + 126 * c - w * e, cy + 126 * e + w * c), (cx + 126 * c + w * e, cy + 126 * e - w * c), (cx + 20 * c + w * e, cy + 20 * e - w * c)], gold, 1.8, 0.8)
     shape(round_(cx, cy, 23, 23), red, 2.4)
     shape(round_(cx, cy, 9, 9, 14), gold, 1.8)
-    shape([(240, 262), (206, 276), (178, 262), (174, 274), (206, 294), (248, 286)], blue, 2.4)
-    shape(round_(171, 264, 9, 9, 12), skin, 1.8)
-    shape([(320, 262), (354, 284), (386, 306), (380, 318), (344, 302), (312, 286)], blue, 2.4)
-    shape(round_(390, 314, 9, 9, 12), skin, 1.8)
+    shape([(252, 252), (222, 268), (182, 258), (178, 270), (196, 282), (202, 306), (222, 292), (250, 286)], blue, 1.9)
+    shape(round_(172, 263, 8, 5.5, 12, 0.3), skin, 1.5)
+    shape([(308, 252), (342, 272), (386, 302), (381, 314), (362, 312), (346, 330), (338, 306), (310, 286)], blue, 1.9)
+    shape(round_(391, 311, 8, 5.5, 12, 0.6), skin, 1.5)
 
-    def man(x, y, turn, coat, legs, size=1.0, arms=(1.0, -0.8)):
-        """Somebody of four strokes: a head, a coat, two legs and two arms."""
+    def man(x, y, turn, coat, legs, size=1.0, arms=(1.0, -0.8), hat=brown):
+        """Somebody in a long gown with a belt, and wide sleeves. His shoes have points."""
         c, e = cos(turn), sin(turn)
         at = lambda a, b: (x + size * (a * c - b * e), y + size * (a * e + b * c))
         for side in (-1, 1):
-            shape([at(side * 5 - 5, 24), at(side * 5 + 5, 24), at(side * 15 + 5, 66), at(side * 15 + 17 * side, 70), at(side * 13 - 5, 70)], legs, 2)
+            shape([at(side * 7 - 3.5, 44), at(side * 7 + 3.5, 44), at(side * 7 + 3, 66), at(side * 7 + 15, 71), at(side * 7 - 4, 72)], legs, 1.5, 0.6)
+        shape([at(-9, -24), at(9, -24), at(14, -14), at(10, 6), at(16, 30), at(22, 54), at(8, 58), at(-6, 55), at(-20, 57), at(-15, 30), at(-10, 6), at(-14, -14)], coat, 1.9)
+        for a, b in ((-6, -13), (0, -2), (6, 11)):
+            shape([at(a * 0.7, 10), at(a, 30), at(b, 54)], None, 1.2, 0.8, closed=False)
+        shape([at(-11, 3), at(11, 3), at(11, 8), at(-11, 8)], ink, 0)
         for side, lift in zip((-1, 1), arms):
-            shape([at(side * 10, -16), at(side * 15, -8), at(side * 40, -12 - 30 * lift), at(side * 37, -20 - 30 * lift)], coat, 2)
-            shape(round_(*at(side * 40, -17 - 30 * lift), 5.5 * size, 5.5 * size, 10), skin, 1.5)
-        shape([at(-14, -20), at(14, -20), at(20, 30), at(-20, 30)], coat, 2.2)
-        shape([at(-17, 6), at(17, 6), at(18, 11), at(-18, 11)], ink, 0)
-        shape(round_(*at(0, -36), 12.5 * size, 14 * size, 16, turn), skin, 2)
-        shape([at(-13, -38), at(-9, -52), at(6, -54), at(14, -40), at(0, -46)], brown, 1.6)
+            shape([at(side * 9, -22), at(side * 24, -20 - 14 * lift), at(side * 37, -19 - 30 * lift), at(side * 40, -9 - 28 * lift), at(side * 34, 8 - 16 * lift), at(side * 24, -4 - 8 * lift), at(side * 11, -6)], coat, 1.6)
+            shape(round_(*at(side * 42, -16 - 31 * lift), 4.6 * size, 3.6 * size, 10), skin, 1.2, 0.5)
+        shape([at(-3.5, -33), at(3.5, -33), at(4, -24), at(-4, -24)], skin, 1.1, 0.4)
+        shape(round_(*at(0, -41), 8.5 * size, 10.5 * size, 16, turn), skin, 1.5, 0.7)
+        shape([at(-10, -40), at(-11, -50), at(-3, -57), at(8, -55), at(12, -46), at(9, -41), at(5, -48), at(-5, -47)], hat, 1.5, 0.8)
         for side in (-1, 1):
-            shape(round_(*at(side * 4.5, -37), 1.2, 1.2, 6), ink, 0)
+            shape([at(side * 3.4 - 1.5, -42), at(side * 3.4 + 1.5, -42)], None, 1.3, 0.2, closed=False)
+        shape([at(0, -41), at(-1.5, -37), at(1, -37)], None, 0.9, 0.2, closed=False)
+        shape([at(-2.5, -34), at(2.5, -34)], None, 1.1, 0.2, closed=False)
 
-    man(108, 306, 0.35, green, brown, 1.0, (1.2, 0.4))
-    man(454, 284, pi - 0.30, (178, 92, 40), blue, 1.0, (0.9, 1.3))
-    man(286, 470, pi / 2 + 0.08, (150, 128, 96), brown, 0.92, (0.3, -0.2))
+    man(106, 306, 0.35, green, brown, 1.0, (1.2, 0.4))
+    man(454, 284, pi - 0.30, (150, 92, 56), blue, 1.0, (0.9, 1.3), (70, 66, 62))
+    man(286, 474, pi / 2 + 0.08, (150, 130, 100), brown, 0.86, (0.3, -0.2))
     # His crown comes after him.
     shape([(482, 372), (510, 380), (508, 358), (500, 368), (497, 354), (490, 366), (484, 352)], gold, 1.8, 0.8)
-    # The ox sits on top of it all with a mug.
-    shape([(226, 142), (236, 92), (262, 76), (304, 78), (330, 96), (338, 142), (318, 152), (248, 152)], (132, 58, 34), 2.6)
+    # The ox sits on top of it all with a sceptre.
+    shape([(226, 142), (236, 92), (262, 76), (304, 78), (330, 96), (338, 142), (318, 152), (248, 152)], (118, 62, 42), 2.0)
     shape([(232, 150), (222, 122), (238, 112), (252, 146)], (120, 50, 30), 2.2)
     shape([(324, 128), (352, 118), (360, 92), (350, 88), (340, 104), (316, 108)], (120, 50, 30), 2.2)
-    shape([(344, 66), (366, 66), (364, 92), (346, 92)], bone_, 2)
-    shape([(366, 70), (376, 74), (374, 86), (365, 88)], None, 2.2)
+    shape([(350, 126), (355, 126), (369, 52), (364, 51)], gold, 1.4, 0.5)
+    shape(round_(368, 45, 8, 8, 12), gold, 1.6, 0.6)
+    shape([(248, 100), (256, 124), (254, 148)], None, 1.5, closed=False)
+    shape([(312, 96), (306, 122), (310, 148)], None, 1.5, closed=False)
     shape([(258, 78), (256, 50), (268, 36), (294, 36), (306, 50), (304, 78), (294, 92), (268, 92)], (142, 64, 38), 2.4)
     shape([(264, 72), (298, 72), (294, 92), (268, 92)], (208, 178, 136), 1.8)
     for side in (-1, 1):
@@ -504,13 +539,14 @@ def wheel():
     c = mix(c, c * np.array((0.66, 0.56, 0.42)), np.clip((1 - tide) * 6, 0, 1) * 0.55)
     c = mix(c, c * np.array((0.42, 0.32, 0.22)), np.exp(-(((tide - 1.0) / 0.035) ** 2)) * 0.8)
     c = mix(c, c * 0.5, np.clip(take(layers(860, (40, 130))) * 3 - 2.1, 0, 1) * 0.5)
-    c = c * (1 - 0.42 * np.clip(1 - yy / 0.35, 0, 1) ** 1.5 - 0.20 * np.clip((yy - 0.8) / 0.2, 0, 1))[..., None]
+    c = mix(c, c.mean(-1, keepdims=True) * np.array((1.10, 1.0, 0.84)), np.full(c.shape[:2], 0.16))
+    c = c * (1 - 0.62 * np.clip(1 - yy / 0.42, 0, 1) ** 1.5 - 0.20 * np.clip((yy - 0.8) / 0.2, 0, 1))[..., None]
     return np.clip(c * np.array((0.95, 0.89, 0.76)), 0, 1)
 
 
 def linen_threads():
     """Threads of linen, a little thicker than the picture can show."""
-    return 0.5 * field(870, 130, stretch=(1, 7)) + 0.5 * field(871, 130, stretch=(7, 1)) + 0.25 * field(872, 30, stretch=(1, 5)) - 0.05
+    return 0.5 * field(870, 300, stretch=(1, 7)) + 0.5 * field(871, 300, stretch=(7, 1)) + 0.25 * field(872, 50, stretch=(1, 5)) - 0.05
 
 
 def fit(c, wide, high, whole=False):
