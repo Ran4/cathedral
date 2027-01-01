@@ -133,11 +133,11 @@ def loaf(w, h):
     x, y = plane(w, h)
     d, a = np.hypot(x - 0.5, y - 0.5) * 2, np.arctan2(y - 0.5, x - 0.5)
     base = clouds(50, (h, w), (4, 12, 40))
-    c = mix((0.60, 0.37, 0.175), (0.36, 0.185, 0.085), base * 1.25 - 0.20)
-    c = mix(c, (0.20, 0.085, 0.035), step(0.58, 0.85, cloud(53, (h, w), 7, 1.6)) * 0.6)
+    c = mix((0.55, 0.39, 0.225), (0.37, 0.235, 0.125), base * 1.2 - 0.15)
+    c = mix(c, (0.23, 0.125, 0.065), step(0.55, 0.95, cloud(53, (h, w), 4, 1.2)) * 0.5)
     bubble = cloud(54, (h, w), 60)
-    c = c * lit(bubble, 0.7) * (0.85 + 0.3 * clouds(56, (h, w), (90,)))[..., None]
-    flour = step(0.45, 0.8, clouds(57, (h, w), (8, 30, 120))) * (1 - step(0.55, 0.95, d)) * 0.75
+    c = c * lit(bubble, 0.35) * (0.85 + 0.3 * clouds(56, (h, w), (90,)))[..., None]
+    flour = step(0.36, 0.85, clouds(57, (h, w), (4, 14, 60))) * (1 - step(0.50, 0.90, d)) * 0.72
     c = mix(c, (0.86, 0.79, 0.66), flour)
     for turn, off in ((0.35, 0.02), (0.35 + pi / 2, -0.03)):
         u, v = (x - 0.5) * cos(turn) + (y - 0.5) * sin(turn), -(x - 0.5) * sin(turn) + (y - 0.5) * cos(turn) - off
@@ -160,21 +160,15 @@ def crumb(w, h):
 
 
 def ham(w, h):
-    """Round it goes across, and from the hock at the top to the thick end down. The smoke has made the skin brown."""
+    """Round it goes across, and from the hock at the top to the thick end down: a rind that the smoke made brown, and pale fat where the knife trimmed it."""
     x, y = plane(w, h)
-    c = mix((0.50, 0.28, 0.135), (0.30, 0.145, 0.075), clouds(80, (h, w), (4, 14, 50)) * 1.4 - 0.2)
-    c = c * lit(clouds(83, (h, w), (16, 60)), 0.9)
-    wrinkle = np.abs(cloud(85, (h, w), 9, 1.0, (0.5, 2.2)) - 0.5) * 2
-    c = c * (0.72 + 0.30 * np.clip(wrinkle * 5, 0, 1))[..., None]
-    fat = step(0.60, 0.80, y + 0.18 * (cloud(86, (h, w), 5) - 0.5)) * (0.5 + 0.5 * np.cos(2 * pi * (x - 0.3)))
-    c = mix(c, mix((0.80, 0.62, 0.38), (0.62, 0.38, 0.19), clouds(87, (h, w), (9, 40))), fat * 0.85)
-    c = mix(c, (0.09, 0.055, 0.04), step(0.62, 0.82, clouds(89, (h, w), (30, 90))) * 0.5)
-    for k in range(5):
-        # Where the net lay.
-        for s in (1, -1):
-            v = (x * 3 + s * (y * 3.4) + k / 5 * 3) % 3
-            c = c * (1 - 0.22 * np.exp(-(((v - 1.5) * 26) ** 2)))[..., None]
-    return c
+    c = mix((0.46, 0.29, 0.155), (0.33, 0.19, 0.10), clouds(80, (h, w), (3, 9, 30)))
+    c = c * lit(clouds(83, (h, w), (7, 20)), 0.7)
+    fat = step(0.60, 0.74, y + 0.14 * (cloud(86, (h, w), 5) - 0.5)) * step(0.35, 0.6, 0.5 + 0.5 * np.cos(2 * pi * (x - 0.3)))
+    c = mix(c, mix((0.76, 0.64, 0.43), (0.66, 0.50, 0.30), clouds(87, (h, w), (4, 18))), fat * 0.9)
+    edge = np.exp(-(((y + 0.14 * (cloud(86, (h, w), 5) - 0.5) - 0.67) * 26) ** 2)) * step(0.35, 0.6, 0.5 + 0.5 * np.cos(2 * pi * (x - 0.3)))
+    c = mix(c, (0.34, 0.14, 0.09), edge * 0.6)
+    return mix(c, (0.13, 0.08, 0.05), step(0.30, 0.0, y) * 0.6 + step(0.68, 0.9, clouds(89, (h, w), (6, 30))) * 0.35)
 
 
 def hamcut(w, h):
@@ -190,17 +184,18 @@ def hamcut(w, h):
 
 
 def bacon(w, h):
-    """A side of a pig, the inner side: salted, smoked and hard. The fat went yellow and the lean nearly black, and the marks of the ribs go across it."""
+    """A side of a pig, the inner side: salted, smoked and hard. Most of it is fat that went yellow, with dark lean along it and the marks of the ribs across."""
     x, y = plane(w, h)
-    wave = 0.16 * (cloud(100, (h, w), 3) - 0.5) + 0.03 * np.sin(x * 7)
-    band = 0.5 + 0.5 * np.sin((y + wave) * 2 * pi * 1.6 + 1.0)
-    c = mix((0.60, 0.47, 0.30), (0.36, 0.185, 0.11), step(0.30, 0.95, band + 0.5 * (clouds(101, (h, w), (7, 30)) - 0.5)) * 0.75)
-    rib = np.exp(-((((x * 8 + 0.9 * y) % 1 - 0.5) * 4) ** 2)) * (1 - step(0.45, 0.62, y))
-    c = c * (1 - 0.28 * rib)[..., None]
-    c = mix(c, (0.27, 0.155, 0.08), step(0.35, 0.85, clouds(103, (h, w), (3, 12, 40))) * 0.55)
-    salt = step(0.62, 0.85, clouds(104, (h, w), (30, 110)))
-    c = mix(c, (0.70, 0.62, 0.48), salt * 0.25)
-    return c * lit(clouds(105, (h, w), (20, 70)), 0.6)
+    wave = 0.035 * np.sin(x * 5 + 1) + 0.03 * np.sin(x * 11) + 0.02 * (cloud(100, (h, w), 5) - 0.5)
+    c = mix((0.72, 0.61, 0.42), (0.62, 0.48, 0.29), clouds(106, (h, w), (3, 12)))
+    for at, wide in ((0.20, 0.085), (0.43, 0.035), (0.80, 0.060)):
+        lean = step(1.25, 0.75, np.abs(y + wave - at) / (wide * (0.7 + 0.7 * cloud(107 + int(at * 10), (h, w), 6))))
+        c = mix(c, mix((0.42, 0.17, 0.11), (0.28, 0.11, 0.075), clouds(101, (h, w), (7, 30))), lean * 0.9)
+    rib = np.exp(-((((x * 7 + 0.7 * y) % 1 - 0.5) * 4.5) ** 2)) * step(0.55, 0.42, y) * step(0.05, 0.12, y)
+    c = c * (1 - 0.30 * rib)[..., None]
+    c = mix(c, (0.36, 0.23, 0.12), step(0.42, 0.9, clouds(103, (h, w), (3, 12))) * 0.45)
+    c = mix(c, (0.27, 0.16, 0.085), np.clip(1 - np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) / 0.05, 0, 1) * 0.7)
+    return c * lit(clouds(105, (h, w), (12, 40)), 0.45)
 
 
 def cheese(w, h):
@@ -293,7 +288,7 @@ def onion(w, h):
     vein = cloud(180, (h, w), 30, 1.0, (1, 0.06))
     c = mix((0.70, 0.50, 0.265), (0.58, 0.375, 0.18), clouds(181, (h, w), (3, 9)))
     c = c * (0.90 + 0.18 * vein)[..., None]
-    c = mix(c, (0.80, 0.66, 0.42), step(0.60, 0.9, cloud(183, (h, w), 5, 1.2, (1, 0.5))) * 0.6)
+    c = mix(c, (0.78, 0.62, 0.38), step(0.35, 1.0, cloud(183, (h, w), 3, 1.0, (1, 0.5))) * 0.4)
     c = mix(c, (0.47, 0.33, 0.18), 1 - step(0.02, 0.18, y))
     return mix(c, (0.36, 0.27, 0.17), step(0.90, 0.98, y))
 
@@ -644,9 +639,9 @@ def rope(w, h):
 def blade(w, h):
     """Steel that is whetted now and then: bright along its edge, which is at the right."""
     x, y = plane(w, h)
-    c = mix((0.30, 0.295, 0.285), (0.48, 0.475, 0.46), clouds(600, (h, w), (8, 40), stretch=(1, 0.3)))
+    c = mix((0.24, 0.235, 0.225), (0.36, 0.355, 0.345), clouds(600, (h, w), (8, 40), stretch=(1, 0.3)))
     c = mix(c, (0.34, 0.20, 0.12), step(0.66, 0.84, clouds(602, (h, w), (8, 40))) * 0.6)
-    return mix(c, (0.80, 0.79, 0.76), step(0.74, 0.90, x + 0.05 * (cloud(604, (h, w), 20) - 0.5)) * 0.85)
+    return mix(c, (0.80, 0.79, 0.76), step(0.84, 0.95, x + 0.05 * (cloud(604, (h, w), 20) - 0.5)) * 0.75)
 
 
 def steel(w, h):
@@ -756,8 +751,8 @@ def brick(w, h):
             base = np.array([(0.47, 0.305, 0.22), (0.52, 0.355, 0.26), (0.41, 0.255, 0.185), (0.51, 0.375, 0.285)][r.integers(4)]) * r.uniform(0.88, 1.1)
             c = mix(base, base * (0.80, 0.74, 0.72), clouds(710 + 9 * n, size, (3, 9, 30)))
             c = mix(c, base * (1.16, 1.22, 1.25), step(0.60, 0.9, clouds(712 + 9 * n, size, (5, 18))) * 0.6)
-            sand = cloud(714 + 9 * n, size, 52)
-            c = c * (0.90 + 0.20 * sand)[..., None] * lit(cloud(715 + 9 * n, size, 13), 0.5)
+            sand = cloud(714 + 9 * n, size, 40, 1.0, (1, 0.3))
+            c = c * (0.96 + 0.08 * sand)[..., None] * lit(cloud(715 + 9 * n, size, 9, 1.0, (1, 0.35)), 0.3)
             c = mix(c, (0.20, 0.13, 0.11), step(0.80, 0.92, cloud(716 + 9 * n, size, 20, 1.3)) * 0.55)
             if r.random() < 0.3:
                 # The end that lay nearest the fire.
@@ -779,23 +774,17 @@ def limewash(w, h):
     brush = one * where + two * (1 - where)
     c = c * (0.98 + 0.035 * brush)[..., None]
     # The clay below was laid with a hand, and swells.
-    c = c * lit(cloud(806, at, 6), 2.0) * lit(cloud(807, at, 17), 0.35) * lit(cloud(808, at, 90), 0.045)
+    c = c * lit(cloud(806, at, 5), 1.5) * lit(cloud(807, at, 17), 0.22) * lit(cloud(808, at, 90), 0.045)
     # Where a coat let go one sees the one before, which was yellower.
     gone = step(-0.10, 0.16, clouds(810, at, (5, 14, 40, 110)) - 0.60)
     c = mix(c, c * (0.94, 0.88, 0.78), gone * 0.55)
-    # Cracks as thin as a hair.
-    for k, size in ((820, 7), (822, 12)):
-        d = np.abs(cloud(k, at, size, 1.0) - 0.5)
-        gy, gx = np.gradient(cloud(k, at, size, 1.0))
-        thin = np.clip(1 - d / np.maximum(np.hypot(gx, gy) * 0.75, 1e-5), 0, 1) * step(0.52, 0.75, cloud(k + 1, at, 5))
-        c = mix(c, c * 0.62, thin * 0.30)
     return c
 
 
 # How much is left of the contrast of each: in the light of one fire what is strong here is far too strong there.
-CALM = dict(split=0.6, dough=0.6, loaf=0.72, roast=0.85, onion=0.9, bacon=0.85, bark=0.72, birch=0.72, endgrain=0.6, block=0.62, ham=0.8, ash=0.7, raw=0.9, copper=0.9, straw=0.7, garlic=0.7, turnip=0.8,
+CALM = dict(split=0.6, dough=0.6, loaf=0.72, roast=0.85, onion=0.9, bacon=0.85, bark=0.5, birch=0.72, endgrain=0.6, block=0.62, ham=0.9, ash=0.7, raw=0.9, copper=0.9, straw=0.7, garlic=0.7, turnip=0.8,
             cheese=0.7, apple=0.8, cabbage=0.72, stock=0.85, crumb=0.7, hamcut=0.8, fowl=0.7, wood=0.55, iron=0.8, stave=0.66, buff=0.72, soot=0.72, slip=0.85, pewter=0.7, tinned=0.7, steel=0.7,
-            wicker=0.75, brick=0.9, apron=0.85, towel=0.9, border=0.75, sacking=0.75, glaze=0.85, green=0.85, leather=0.7, rope=0.7)
+            wicker=0.75, brick=0.6, apron=0.85, towel=0.9, border=0.75, sacking=0.75, glaze=0.85, green=0.85, leather=0.7, rope=0.7)
 
 
 def sheet(table):
