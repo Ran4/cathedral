@@ -66,7 +66,8 @@ def clooak():
     c = c * (0.91 + 0.18 * layers(691, (2, 6, 15), stretch=(1, 3.5)))[..., None]
     c = mix(c, (0.20, 0.135, 0.085), np.clip(layers(695, (4, 11), stretch=(1, 5)) * 1.2 - 0.62, 0, 0.24))
     check = np.clip(field(697, 90, 2.0, stretch=(1, 34)) * 12 - 11.35, 0, 1)
-    c = mix(c, (0.115, 0.075, 0.045), check * 0.32)
+    c = mix(c, (0.115, 0.075, 0.045), check * 0.50)
+    c = c * (1 + 0.16 * (field(699, 250, stretch=(1, 11)) - 0.5) + 0.05 * (field(700, 170, stretch=(7, 1)) - 0.5))[..., None]  # The fibres, and across them the saw.
     worn = np.clip(field(698, 150, 1.1, stretch=(1.5, 9)) * 9 - 8.3, 0, 1)
     return np.clip(mix(c, (0.72, 0.58, 0.42), worn * 0.25), 0, 1)
 
@@ -75,7 +76,7 @@ def clobee():
     """Beech, lime and willow, which has no pores to speak of: pale, even, with the short dark flecks of beech, and brown where hands hold it."""
     c, dark = grain(760, 13, (0.80, 0.665, 0.480), (0.66, 0.505, 0.335), 0.10, 0.22, 0.30)
     fleck = np.clip(field(770, 200, 1.5, stretch=(1.4, 9)) * 7 - 5.6, 0, 1)
-    c = mix(c, c * (0.78, 0.69, 0.60), fleck * 0.30)
+    c = mix(c, c * (0.78, 0.69, 0.60), fleck * 0.14)
     c = c * (0.90 + 0.20 * layers(771, (3, 8), stretch=(1, 4)))[..., None]
     hand = np.clip(layers(775, (3, 7, 20), stretch=(1, 1.6)) * 2.6 - 1.35, 0, 1)
     c = mix(c, c * (0.78, 0.69, 0.58), hand * 0.40)
@@ -90,7 +91,19 @@ def clopot():
     cloud = layers(804, (2, 5, 11))
     run = layers(808, (16, 40), stretch=(1, 7)) - 0.5
     c = mix((0.69, 0.63, 0.545), (0.81, 0.76, 0.67), np.clip(cloud * 1.5 - 0.25, 0, 1))
-    c = c * (1 + 0.13 * rings + 0.09 * run)[..., None]
+    c = c * (1 + 0.045 * rings + 0.08 * run)[..., None]
+    # Where it was thick it has parted in a net as fine as the veins of a leaf.
+    spots = np.random.default_rng(820).uniform(0, 1, (800, 2)).astype(np.float32)
+    wx, wy = (X + 0.012 * (field(822, 14) - 0.5)).astype(np.float32), (Y + 0.012 * (field(823, 14) - 0.5)).astype(np.float32)
+    near = np.full((2, N, N), 9.0, np.float32)
+    for px, py in spots:
+        d = np.hypot(np.abs((wx - px + 0.5) % 1 - 0.5), np.abs((wy - py + 0.5) % 1 - 0.5))
+        near[1] = np.minimum(near[1], np.maximum(near[0], d))
+        near[0] = np.minimum(near[0], d)
+    veins = np.clip(1 - (near[1] - near[0]) * 380, 0, 1)
+    c = mix(c, c * (0.50, 0.42, 0.34), veins * 0.42 * np.clip(cloud * 2.4 - 0.7, 0.15, 1))
+    pool = np.clip(layers(818, (3, 8), stretch=(1, 2.5)) * 3.2 - 1.7, 0, 1)
+    c = mix(c, c * (0.62, 0.60, 0.56), pool * 0.32)
     speck = np.clip(field(812, 150, 1.3) * 12 - 11.55, 0, 1)
     c = mix(c, c * (0.42, 0.36, 0.32), speck * 0.5)
     pale = np.clip(field(816, 60, 1.4) * 10 - 9.2, 0, 1)
