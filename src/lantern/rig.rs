@@ -23,7 +23,7 @@ use crate::map::rig as hands;
 
 /// How much what is held before the eye is drawn together towards it. The body of the player keeps the
 /// eye 35 cm from a wall, and all of the lantern is to be nearer than that.
-pub const SCALE: f32 = 0.40;
+pub const SCALE: f32 = 0.385;
 
 /// The wick, from the grip.
 pub const WICK: Vec3 = Vec3::new(0.0, -0.240, 0.0);

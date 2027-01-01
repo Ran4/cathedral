@@ -664,7 +664,8 @@ mod tests {
         for drop in &all {
             let from = drop.middle - flame;
             assert!(from.abs().cmple(ROUND_M + 1.0e-3).all(), "{from}");
-            assert!(drop.light >= 0.0 && drop.light < 2.3);
+            assert!(drop.light >= 0.0 && drop.light < 3.5);
+            assert!(drop.light < 0.2 || from.length() < 1.0, "{from}");
         }
         assert!(falling(flame, 0.1, Vec3::ZERO, 0.0).count() < 100);
     }

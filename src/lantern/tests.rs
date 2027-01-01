@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use bevy::{
-    asset::AssetPlugin, mesh::VertexAttributeValues, time::TimeUpdateStrategy,
+    asset::AssetPlugin, input::mouse::AccumulatedMouseMotion, mesh::VertexAttributeValues, time::TimeUpdateStrategy,
     window::CursorOptions,
 };
 use cathedral_sim::{ActorId as SimActorId, Office, Weekday, player_lantern::LightGiven};
@@ -44,6 +44,7 @@ impl Street {
                 FRAME,
             )))
             .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<AccumulatedMouseMotion>()
             .init_resource::<MapState>()
             .init_resource::<CollisionWorld>()
             .init_resource::<SmoothedWeather>()
@@ -526,7 +527,7 @@ fn the_hand_holds_the_grip() {
         let off = p.yz().length();
         if p.x.abs() < 0.040 && off < 0.032 {
             round[usize::from(p.y > 0.0) * 2 + usize::from(p.z > 0.0)] = true;
-            inside += usize::from(off < 0.0085);
+            inside += usize::from(off < 0.006);
         }
     }
     assert!(
