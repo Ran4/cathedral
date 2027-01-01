@@ -118,13 +118,13 @@ def strokes(n, seed, count, long, wide):
 def lillin():
     """Linen that has been washed for years. Its threads are too fine to be seen from where one stands: what one sees is the slubs, and that it has
     never been ironed."""
-    p, x, y = size(512)
-    slub = (p.field(73, 200, 1.0, (1.0, 22.0)) - 0.5) * 0.055 + (p.field(74, 200, 1.0, (22.0, 1.0)) - 0.5) * 0.065
-    weave = (p.field(76, 250, 1.0) - 0.5) * 0.05
-    crease = p.layers(75, (4, 9)) - 0.5
-    fold = np.clip(1 - np.abs(p.layers(79, (4, 9)) - 0.5) / 0.03, 0, 1) * p.field(81, 5, 1.6)
-    v = 0.66 + slub + weave + 0.07 * crease
-    v = v * p.lit(crease * 0.55 + fold * 0.035, 1.5)
+    p, x, y = size(1024)
+    slub = (p.field(73, 330, 1.0, (1.0, 26.0)) - 0.5) * 0.075 + (p.field(74, 330, 1.0, (26.0, 1.0)) - 0.5) * 0.085
+    weave = (p.field(76, 500, 1.0) - 0.5) * 0.05
+    # It was wrung, and folded wet: flat places with a sharp bend between them, one kind over the other.
+    bent = sum(a * np.abs(p.layers(75 + 5 * k, (n, 2 * n)) - 0.5) for k, (n, a) in enumerate(((3, 0.55), (4, 0.50), (6, 0.26), (11, 0.08))))
+    v = 0.66 + slub + weave + 0.03 * (p.layers(91, (4, 9)) - 0.5)
+    v = v * np.clip(p.lit(bent, 5.2), 0.78, 1.18)
     c = np.stack([v, v * 0.98, v * 0.94], -1)
     return grey(p.mix(c, (0.68, 0.60, 0.47), np.clip(p.layers(82, (3, 10)) * 1.2 - 0.72, 0, 0.18)), 0.46)
 
@@ -437,8 +437,8 @@ def window():
     # It is lime paint on a wall: dull, and the wall shows in it, with the years over all of it.
     p, x, y = size(1024)
     cut = lambda f: f[:448, :640]
-    c = c * 0.70 + 0.30 * c.mean(-1, keepdims=True)
-    c = p.mix(c, (0.62, 0.55, 0.52), cut(np.clip(p.layers(101, (3, 9, 40)) * 0.7 - 0.20, 0.05, 0.22)))
+    c = c * 0.64 + 0.36 * c.mean(-1, keepdims=True)
+    c = p.mix(c, (0.62, 0.55, 0.52), cut(np.clip(p.layers(101, (3, 9, 40)) * 0.9 - 0.20, 0.12, 0.36)))
     c = c * cut(p.lit(p.layers(1, (7, 18, 40)) * 0.5, 0.6))[..., None]
     # Hands and the backs of chairs have rubbed it along the sill, and one large piece has come off high up, with a crack from it.
     rub = np.clip((cut(y) * 1024 - 330) / 90, 0, 1) * cut(p.layers(104, (6, 30, 120), stretch=(0.6, 1.0)))
@@ -453,8 +453,19 @@ def window():
     crack = np.clip(1.2 - np.abs(X - path) / 1.1, 0, 1) * (Y > 92) * np.clip((330 - Y) / 60, 0, 1)
     c = p.mix(c, (0.20, 0.14, 0.13), crack * 0.8)
     # What is left of it is what a brush laid on, stroke beside stroke, and it lies deep in the lime.
-    lime = np.clip(cut(p.layers(118, (12, 45, 150))) * 2.2 - 1.40, 0, 0.16)
-    return p.mix(c, (0.69, 0.63, 0.58), lime)
+    lime = np.clip(cut(p.layers(118, (12, 45, 150))) * 2.2 - 1.30, 0, 0.24)
+    c = p.mix(c, (0.69, 0.63, 0.58), lime)
+    # Damp has come up the wall on one side, and there and along the crack it has let go in scales. Elsewhere it has only worn thin.
+    spots = lambda a, b, e, h: np.exp(-(((X - a) / e) ** 2) - ((Y - b) / h) ** 2)
+    weak = np.clip(spots(40, 380, 170, 120) + 0.75 * spots(430, 185, 60, 90) + 0.8 * spots(600, 20, 90, 60) + 0.55 * spots(300, 440, 260, 30), 0, 1)
+    f = cut(0.62 * p.layers(119, (8, 19, 37)) + 0.38 * p.layers(120, (70, 160, 330)))
+    gone = np.clip((f - 0.735 + 0.19 * weak) * 17, 0, 1)
+    c = p.mix(c, (0.655, 0.615, 0.615), np.clip((f - 0.600 + 0.13 * weak) * 5, 0, 0.42))
+    bare = np.array((0.665, 0.615, 0.625)) * (0.93 + 0.20 * (cut(p.layers(125, (20, 90, 240))) - 0.5))[..., None]
+    c = p.mix(c, bare, gone * 0.86)
+    # What still holds stands up a little round the bare places: light below them and dark above.
+    step = np.roll(gone, 1, 0) + np.roll(gone, 1, 1) - np.roll(gone, -1, 0) - np.roll(gone, -1, 1)
+    return c * (1 + 0.115 * step)[..., None]
 
 
 def head():
@@ -518,7 +529,7 @@ def fleece():
 
 
 # The lilac wash as it lies on the walls, for what is painted on it lets it through.
-GROUND = tuple(int(255 * v ** (1 / 2.2)) for v in (0.53, 0.48, 0.74))
+GROUND = tuple(int(255 * v ** (1 / 2.2)) for v in (0.54, 0.495, 0.71))
 
 
 def spray_(name):
