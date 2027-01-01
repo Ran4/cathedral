@@ -25,10 +25,12 @@ use bevy::reflect::{TypeInfo, Typed};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::ui::UiSystems;
 use bevy::window::PrimaryWindow;
-use cathedral_sim::{StatusKind, WeatherKind};
+use cathedral_sim::{StatusKind, WeatherKind, tenancy::Staged};
 
 use crate::controller::{EYE_OFFSET, PlayerController, TeleportPlayer};
 use crate::ground::Land;
+use crate::lantern::LanternOrder;
+use crate::map::PointOnMap;
 use crate::opening::Opening;
 use crate::session_log;
 use crate::smart_actors::SmartActorRuntime;
@@ -152,6 +154,8 @@ impl Plugin for DrivePlugin {
         // cast disabled still parses and logs `save` and `load`.
         app.add_message::<SaveRequest>();
         app.add_message::<LoadRequest>();
+        app.add_message::<PointOnMap>();
+        app.add_message::<LanternOrder>();
         app.insert_resource(DriveState {
             last_framed: None,
             scheduler: Scheduler::new(self.actions.clone()),
@@ -215,6 +219,11 @@ enum Action {
     Click(String),
     Shot(String),
     Sleep(f64),
+    /// Lay the player's finger on the map in their hands, on a place by its name
+    /// or its `x z` in the plan, or lift it. Takes the map up if it is not.
+    Map(Option<String>),
+    /// Do with the player's lantern what Q would. `lit` lights it where there is no fire.
+    Lantern(LanternOrder),
     /// Wait on the existing virtual clock; never advance or unpause it.
     SleepSim(f64),
     WaitOnline,
@@ -278,6 +287,9 @@ enum Action {
     Commit {
         target: Option<String>,
     },
+    /// The room above the Ox, as it is after days (`features/eget_rum.md`): `let`,
+    /// `late <days>`, `licence` or `linen`.
+    Room(Staged),
     /// Force the sim-owned weather authority, or clear back to its timeline.
     Weather {
         kind: Option<WeatherKind>,
@@ -356,6 +368,12 @@ impl Action {
                 Some(target) => format!("commit {target}"),
                 None => "commit".into(),
             },
+            Self::Room(what) => match what {
+                Staged::Let => "room let".into(),
+                Staged::Late(days) => format!("room late {days}"),
+                Staged::Licence => "room licence".into(),
+                Staged::Linen => "room linen".into(),
+            },
             Self::Weather { kind: None, .. } => "weather timeline".into(),
             Self::Weather {
                 kind: Some(kind),
@@ -377,6 +395,9 @@ impl Action {
                 distance,
                 bearing_degrees,
             } => format!("frame {handle} {distance} {bearing_degrees}"),
+            Self::Map(Some(place)) => format!("map point {place}"),
+            Self::Map(None) => "map lift".into(),
+            Self::Lantern(order) => format!("lantern {order:?}").to_lowercase(),
             Self::Save(slot) => format!("save {slot}"),
             Self::Load(slot) => format!("load {slot}"),
             Self::Quit => "quit".into(),
@@ -480,6 +501,28 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
                 ))
             }
         }
+        "map" => match argument.split_once(char::is_whitespace) {
+            Some(("point", place)) => Ok(Action::Map(Some(place.trim().into()))),
+            None if argument == "lift" => Ok(Action::Map(None)),
+            _ => Err(format!(
+                "`map` needs `point <place>`, `point <x> <z>` or `lift`, got `{statement}`"
+            )),
+        },
+        "lantern" => {
+            let order = match argument {
+                "up" => LanternOrder::Up,
+                "lit" => LanternOrder::Lit,
+                "down" => LanternOrder::Down,
+                "out" => LanternOrder::Out,
+                "away" => LanternOrder::Away,
+                _ => {
+                    return Err(format!(
+                        "`lantern` needs `up`, `lit`, `down`, `out` or `away`, got `{statement}`"
+                    ));
+                }
+            };
+            Ok(Action::Lantern(order))
+        }
         "bell" => parse_bell(argument, statement),
         "status" => parse_status(argument, statement),
         "seize" => parse_seize(argument, statement),
@@ -498,6 +541,7 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
         "commit" => Ok(Action::Commit {
             target: (!argument.is_empty()).then(|| argument.to_string()),
         }),
+        "room" => parse_room(argument, statement).map(Action::Room),
         "weather" => parse_weather(argument, statement),
         "tp" => {
             let numbers = argument
@@ -525,6 +569,17 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
                     "`tp` needs `x y z [yaw_deg [pitch_deg]]`, got `{statement}`"
                 )),
             }
+        }
+        "stone" => {
+            let (position, yaw_degrees, pitch_degrees) = crate::city::over_the_stone(argument)
+                .ok_or_else(|| {
+                    format!("`stone` needs a point like `D2`, or `middle`, got `{statement}`")
+                })?;
+            Ok(Action::Tp {
+                position,
+                yaw_degrees,
+                pitch_degrees,
+            })
         }
         "frame" => parse_frame(argument, statement),
         "save" | "load"
@@ -647,6 +702,24 @@ fn parse_seize(argument: &str, statement: &str) -> Result<Action, String> {
 /// `bell curfew` / `bell summons` / `bell knell <years>`. The knell's count is
 /// the dead's age, so it is required and validated here: an unparseable or
 /// absurd count must fail before the run rather than ring a lie.
+fn parse_room(argument: &str, statement: &str) -> Result<Staged, String> {
+    match argument.split_once(' ').unwrap_or((argument, "")) {
+        ("let", "") => Ok(Staged::Let),
+        ("licence", "") => Ok(Staged::Licence),
+        ("linen", "") => Ok(Staged::Linen),
+        ("late", days) => days
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|days| (0.0..=30.0).contains(days))
+            .map(Staged::Late)
+            .ok_or_else(|| format!("`room late` needs 0 to 30 days in `{statement}`")),
+        _ => Err(format!(
+            "`room` needs let, late <days>, licence or linen in `{statement}`"
+        )),
+    }
+}
+
 fn parse_bell(argument: &str, statement: &str) -> Result<Action, String> {
     let mut tokens = argument.split_whitespace();
     let pattern = match (tokens.next(), tokens.next()) {
@@ -809,6 +882,8 @@ enum Directive {
     Type(String),
     Click(String),
     Shot(String),
+    Map(Option<String>),
+    Lantern(LanternOrder),
     Sound(String),
     Bell(BellPattern),
     Status {
@@ -839,6 +914,7 @@ enum Directive {
     Commit {
         target: Option<String>,
     },
+    Room(Staged),
     Weather {
         kind: Option<WeatherKind>,
         intensity: Option<f64>,
@@ -1008,6 +1084,7 @@ impl Scheduler {
             }
             Action::Scrub { anchor } => Some(Directive::Scrub { anchor }),
             Action::Commit { target } => Some(Directive::Commit { target }),
+            Action::Room(what) => Some(Directive::Room(what)),
             Action::Weather { kind, intensity } => Some(Directive::Weather { kind, intensity }),
             Action::Tp {
                 position,
@@ -1027,6 +1104,8 @@ impl Scheduler {
                 distance,
                 bearing_degrees,
             }),
+            Action::Map(place) => Some(Directive::Map(place)),
+            Action::Lantern(order) => Some(Directive::Lantern(order)),
             Action::Save(slot) => Some(Directive::Save(slot)),
             Action::Load(slot) => Some(Directive::Load(slot)),
             Action::Quit => {
@@ -1192,10 +1271,12 @@ fn run_drive_script(
     actors: Query<(&Name, &ActorId, &Transform), With<ActorView>>,
     mut interactions: Query<(&Name, &mut Interaction)>,
     mut teleports: MessageWriter<TeleportPlayer>,
-    (mut cues, mut saves, mut loads): (
+    (mut cues, mut saves, mut loads, mut points, mut lanterns): (
         MessageWriter<SoundscapeCue>,
         MessageWriter<SaveRequest>,
         MessageWriter<LoadRequest>,
+        MessageWriter<PointOnMap>,
+        MessageWriter<LanternOrder>,
     ),
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -1392,6 +1473,18 @@ fn run_drive_script(
                 "[drive] {now:.1}s warning: `status` needs smart actors"
             )),
         },
+        Some(Directive::Room(what)) => match bridge.as_deref() {
+            Some(bridge) => {
+                if let Err(error) = bridge.try_send(BridgeCommand::DebugRoom(*what)) {
+                    drive_log(&format!(
+                        "[drive] {now:.1}s warning: room not sent: {error}"
+                    ));
+                }
+            }
+            None => drive_log(&format!(
+                "[drive] {now:.1}s warning: `room` needs smart actors"
+            )),
+        },
         Some(Directive::Commit { target }) => match bridge.as_deref() {
             Some(bridge) => {
                 if let Err(error) = bridge.try_send(BridgeCommand::DebugCommit {
@@ -1498,6 +1591,12 @@ fn run_drive_script(
                 "[drive] {now:.1}s warning: `weather` needs the actor engine"
             )),
         },
+        Some(Directive::Map(place)) => {
+            points.write(PointOnMap(place));
+        }
+        Some(Directive::Lantern(order)) => {
+            lanterns.write(order);
+        }
         Some(Directive::Save(slot)) => {
             saves.write(SaveRequest { slot });
         }
@@ -1624,6 +1723,30 @@ mod tests {
     use crate::controller::{PhysicalPosition, PlayerCamera, apply_teleports};
 
     #[test]
+    fn the_room_above_the_ox_is_staged_in_words() {
+        let script = "room let; room late 2.5; room licence; room linen";
+        let actions = parse_script(script).unwrap();
+        let staged = [
+            Staged::Let,
+            Staged::Late(2.5),
+            Staged::Licence,
+            Staged::Linen,
+        ];
+        assert_eq!(actions, staged.map(Action::Room));
+        let said: Vec<String> = actions.iter().map(Action::describe).collect();
+        assert_eq!(said.join("; "), script);
+        for wrong in [
+            "room",
+            "room late",
+            "room late -1",
+            "room late soon",
+            "room let now",
+        ] {
+            assert!(parse_script(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
     fn journal_pokes_preserve_names_and_sentences_and_reject_missing_parts() {
         let actions = parse_script("seed-fact ashe.salt.short; seed-fact ashe.salt.short -> wick; raise-word Havise Ashe -> bed the reeve wife was at the Bellstand after curfew").unwrap();
         assert_eq!(
@@ -1668,6 +1791,23 @@ mod tests {
             scheduler.tick(ACTION_SPACING, Some(true), true),
             Some(Directive::SeedFact { ward: None, .. })
         ));
+    }
+
+    #[test]
+    fn a_finger_is_laid_on_the_map_and_lifted() {
+        let actions = parse_script("map point The Bellstand; map point -12.5 90; map lift").unwrap();
+        let place = |place: &str| Action::Map(Some(place.into()));
+        assert_eq!(
+            actions,
+            [place("The Bellstand"), place("-12.5 90"), Action::Map(None)]
+        );
+        for action in &actions {
+            let again = parse_script(&action.describe()).unwrap();
+            assert_eq!(again, [action.clone()]);
+        }
+        for bad in ["map", "map point", "map lift now", "map fold"] {
+            assert!(parse_script(bad).is_err(), "accepted {bad}");
+        }
     }
 
     #[test]

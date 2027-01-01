@@ -785,8 +785,10 @@ pub(super) fn chalk_hold(
     choice: Res<ChalkChoice>,
     mut hold: ResMut<ChalkHold>,
     handle: Option<Res<crate::smart_actors::bridge::BridgeHandle>>,
+    map: Option<Res<crate::map::MapState>>,
 ) {
-    let held = keyboard.pressed(CHALK_KEY);
+    // Both hands are on the map.
+    let held = keyboard.pressed(CHALK_KEY) && !map.is_some_and(|map| map.open);
     if !held {
         if hold.progress != 0.0 || hold.intent.is_some() {
             // Released early: nothing drawn, nothing scrubbed.
@@ -1887,6 +1889,17 @@ mod system_tests {
         let hold = app.world().resource::<ChalkHold>();
         assert_eq!(hold.intent, None, "released early: nothing drawn");
         assert_eq!(hold.progress, 0.0);
+
+        // The map has both hands, and its owner no chalk in them.
+        app.insert_resource(crate::map::MapState {
+            open: true,
+            ..default()
+        });
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(CHALK_KEY);
+        app.update();
+        assert_eq!(app.world().resource::<ChalkHold>().intent, None);
     }
 
     /// The whole point of the revision gate: a frame that changed nothing must

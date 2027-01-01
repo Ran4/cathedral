@@ -162,6 +162,9 @@ fn dispatch(
         "stop" => stop(world, actor_id, args),
         "set_round" => set_round(world, actor_id, args),
         "tell_way" => tell_way(world, actor_id, args),
+        "point_on_map" => point_on_map(world, actor_id, args),
+        "agree_to_meet" => agree_to_meet(world, actor_id, args),
+        "give_light" => give_light(world, actor_id, args),
         "raise_notice" => raise_notice(world, actor_id, args),
         "settle_notice" => settle_notice(world, actor_id, args),
         "summon" => summon(world, actor_id, args),
@@ -3274,6 +3277,42 @@ fn tell_way(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<Strin
         world.characters[actor_id].name(),
         world.characters[&target_id].name()
     ))
+}
+
+/// `point_on_map`: a finger on the map the player holds out
+/// ([`crate::city_map::point_on_map`]).
+fn point_on_map(
+    world: &mut World,
+    actor_id: &ActorId,
+    args: &Value,
+) -> Result<String, ActionError> {
+    let parsed = args_object(args, &["place_id"], &[])?;
+    let place_id = parse_place_id(&parsed["place_id"])?;
+    crate::city_map::point_on_map(world, actor_id, place_id)
+}
+
+/// `agree_to_meet`: a promise to be at a place when the player comes
+/// ([`crate::city_map::agree_to_meet`]).
+fn agree_to_meet(
+    world: &mut World,
+    actor_id: &ActorId,
+    args: &Value,
+) -> Result<String, ActionError> {
+    let parsed = args_object(args, &["place_id"], &["when"])?;
+    let place_id = parse_place_id(&parsed["place_id"])?;
+    let at = optional_arg(parsed, "when").map_or(Ok("now"), |at| {
+        at.as_str().ok_or_else(|| {
+            ActionError::new(ActionErrorCode::InvalidArguments, "when must be a string")
+        })
+    })?;
+    crate::city_map::agree_to_meet(world, actor_id, place_id, at)
+}
+
+/// `give_light`: their own flame to the wick of the player's lantern
+/// ([`crate::player_lantern::give_light`]).
+fn give_light(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
+    args_object(args, &[], &[])?;
+    crate::player_lantern::give_light(world, actor_id)
 }
 
 /// `raise_notice` (`law_and_order.md` M3): a law-cast actor puts a wrong on

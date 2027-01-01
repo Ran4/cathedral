@@ -615,6 +615,21 @@ fn conclude(world: &mut World, player: &ActorId, end: Outcome, time: WorldTime) 
     format!("[lodging] Clemence Pike goes away again: {end:?}")
 }
 
+/// For [`tenancy::stage`]: as when Bertran has bought it.
+pub(crate) fn stage_licence(world: &mut World, player: &ActorId, time: WorldTime) -> String {
+    let end = Outcome::Licensed;
+    if change(world).pike.outcome.replace(end).is_some() {
+        return "Clemence Pike has her answer already".into();
+    }
+    conclude(world, player, end, time)
+}
+
+/// For [`tenancy::stage`]: as when Nan has been, and has been asked for it.
+pub(crate) fn stage_washing(world: &mut World) {
+    let nan = &mut change(world).nan;
+    (nan.been, nan.washing) = (true, true);
+}
+
 /// Bertran tells the lodger of her, the next time they are by him.
 fn he_tells_of_her(world: &mut World, player: &ActorId) {
     let Some(callers) = callers(world) else {

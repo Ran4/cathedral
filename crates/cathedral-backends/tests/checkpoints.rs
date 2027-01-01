@@ -641,7 +641,7 @@ fn assert_same_world(a: &City, c: &City) {
         current_weather, shelters, nav, places, needle_claim, notices, custody, dogs, marks,
         mark_catalog, marks_enabled, mark_kinds, door_states, things, ward_moods, knowledge,
         fact_catalog, salience, knowledge_enabled, area_adjacency, household_doors, inquiries,
-        agreements, pollen_no_salience
+        agreements, merels, pollen_no_salience
     );
     panic!("the restored world differs in {fields:?} (empty: a crate-private field)");
 }
@@ -654,6 +654,7 @@ fn republished(message: &EngineMessage) -> bool {
             | EngineMessage::Dogs { .. }
             | EngineMessage::LawStanding { .. }
             | EngineMessage::ChalkStanding { .. }
+            | EngineMessage::Merels(_)
             | EngineMessage::WardHeat { .. }
             | EngineMessage::ResidentStates { .. }
             | EngineMessage::Case { .. }
@@ -7997,3 +7998,6 @@ mod whole_day;
 
 #[path = "checkpoints/night_in_bed.rs"]
 mod night_in_bed;
+
+#[path = "checkpoints/merels.rs"]
+mod merels;

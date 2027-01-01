@@ -2135,3 +2135,35 @@ fn nobody_comes_about_an_empty_room() {
         assert_eq!(tenancy::briefing(&ox.world, &ActorId::from_raw(who)), None);
     }
 }
+
+/// What a scripted run stages goes on as if the days had gone by.
+#[test]
+fn a_scripted_run_has_the_room_as_it_is_after_days() {
+    use tenancy::{Staged, stage};
+    let mut ox = Ox::with(0);
+    ox.place(&ox.you.clone(), OFF_DOWN_THE_CUT);
+    assert!(stage(&mut ox.world, Staged::Linen).is_err(), "not let");
+    stage(&mut ox.world, Staged::Let).expect("let from afar");
+    assert!(stage(&mut ox.world, Staged::Let).is_err(), "let already");
+    assert_eq!((ox.keys().len(), ox.lease().owed), (1, RENT));
+
+    stage(&mut ox.world, Staged::Linen).expect("washed");
+    stage(&mut ox.world, Staged::Licence).expect("licensed");
+    assert!(callers::is_washed(&ox.world) && callers::is_licensed(&ox.world));
+    assert_eq!(ox.lease().rent, RENT + 1);
+    stage(&mut ox.world, Staged::Licence).expect("no second one");
+    assert_eq!(ox.lease().rent, RENT + 1);
+
+    ox.at(3, 0.5);
+    stage(&mut ox.world, Staged::Late(2.5)).expect("late");
+    ox.at(3, 0.5);
+    assert_eq!(ox.lease().late, Some(1.0));
+    assert!(arrears::chalked(&ox.world).is_some_and(|line| line.contains("25 OWED")));
+    stage(&mut ox.world, Staged::Late(3.5)).expect("later");
+    for minute in 0..3 {
+        ox.at(3, 0.5 + f64::from(minute) / 1440.0);
+    }
+    assert!(arrears::chalked(&ox.world).is_some_and(|line| line.contains("LOCK CHANGED")));
+    assert_eq!(ox.keys().len(), 0, "the key fits no more");
+    ox.world.assert_invariants();
+}

@@ -53,7 +53,8 @@ fn each_has_a_bed_of_their_own_length() {
         assert!((0.0..0.75).contains(&out), "{}: {beside}", one.id);
         assert!((0.0..bed.long).contains(&beside.x), "{}: {beside}", one.id);
 
-        for stature in [0.94, 1.0, 1.06] {
+        // Nobody is taller than 1 (`AppearanceSnapshot::stature`).
+        for stature in [0.90, 0.95, 1.0] {
             let hips = Bed::hips(stature);
             let soles = hips.transform_point(Vec3::Y * GROUND_Y * stature);
             assert!(soles.x < bed.long - 0.03, "{}: {soles}", one.id);

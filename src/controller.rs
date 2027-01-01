@@ -10,11 +10,11 @@
 //!    ┌───┬───┬───┬───┬───┬───┬───┬───┬───┬───┬───┐
 //!    │   │   │   │   │   │   │   │   │   │   │ 0 │   ` = screenshot, 1-9 = inventory
 //!    └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┘
-//!      │ Q │   │ E │   │ T │   │   │ I │ O │ P │     W=fwd  R=retract  Y=accept  U=look in  P=the room above the Ox, its bed
+//!      │ Q │   │ E │   │ T │   │   │ I │ O │ P │     W=fwd  E=hand on the scratched board  Q=lantern  R=retract  Y=accept  U=look in  P=the room above the Ox, its bed
 //!      └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┘
 //!        │   │   │   │   │ G │   │ J │ K │ L │       A/S/D=move  F=fart  H=ask leave  ;=style (ö on sv-SE)  '=fly (ä on sv-SE)
 //!        └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴───┴───┘
-//!          │   │   │ C │   │ B │   │ M │             Z=STT  X=TTS  V=mic  N=decline
+//!          │   │   │ C │   │ B │   │ M │             M=map  Z=STT  X=TTS  V=mic  N=decline
 //!          └───┴───┴───┴───┴───┴───┴───┘
 
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -163,6 +163,7 @@ impl Plugin for ControllerPlugin {
                         collect_input,
                         mouse_look.run_if(not(opening::is_up).and_then(sleep::looks_about)),
                         apply_teleports,
+                        look_down_at_the_map,
                     )
                         .chain()
                         .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
@@ -203,6 +204,11 @@ impl PlayerController {
             velocity,
             ..Self::default()
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_yaw_for_tests(&mut self, yaw: f32) {
+        self.yaw = yaw;
     }
 }
 
@@ -745,7 +751,6 @@ fn collect_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     menu: Res<ConfigMenuState>,
-    map: Res<MapState>,
     inventory: Option<Res<InventoryUiState>>,
     journal: Option<Res<crate::smart_actors::JournalUiState>>,
     (opening, sleep): (Option<Res<opening::Opening>>, Option<Res<sleep::Sleep>>),
@@ -753,15 +758,15 @@ fn collect_input(
     mut controller: Single<&mut PlayerController>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
-    // While the map, inventory or journal is open the cursor is released for
+    // While the inventory or journal is open the cursor is released for
     // clicking; that overlay owns the cursor, and the player holds
     // still (movement, jump, the fly toggle, and click-to-recapture all pause).
-    // Mouse-look already stops on its own once the cursor is unlocked.
+    // Mouse-look already stops on its own once the cursor is unlocked. The map
+    // is in the player's hands, and they walk with it.
     // Nor does anybody walk before the city is seen, not even who holds a key down
     // while a load brings the opening picture back. Nor does anybody who lies in bed.
     if opening::is_up(opening)
         || !sleep::is_up(sleep)
-        || map.fullscreen_open
         || inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
     {
@@ -809,6 +814,8 @@ fn collect_input(
 
 fn mouse_look(
     mouse_motion: Res<AccumulatedMouseMotion>,
+    mouse_buttons: Option<Res<ButtonInput<MouseButton>>>,
+    map: Option<Res<MapState>>,
     window: Single<(&Window, &CursorOptions), With<PrimaryWindow>>,
     player: Single<(&mut PlayerController, &mut Transform), Without<PlayerCamera>>,
     mut camera: Single<&mut Transform, (With<PlayerCamera>, Without<PlayerController>)>,
@@ -825,6 +832,13 @@ fn mouse_look(
     {
         return;
     }
+    // With the map up the mouse moves the finger on it (`map::held`), and the head
+    // only while the right button is down.
+    if map.is_some_and(|map| map.open)
+        && !mouse_buttons.is_some_and(|buttons| buttons.pressed(MouseButton::Right))
+    {
+        return;
+    }
 
     let (mut controller, mut player_transform) = player.into_inner();
     // Mouse right turns the view right. Increasing yaw turns *left* (the
@@ -838,6 +852,28 @@ fn mouse_look(
 
     player_transform.rotation = Quat::from_rotation_y(controller.yaw);
     camera.rotation = Quat::from_rotation_x(controller.pitch);
+}
+
+/// The eyes go down to the map in the hands. Where the player looks stays what it
+/// was, [`PlayerController::pitch`], and that is where they look when it is put away.
+fn look_down_at_the_map(
+    map: Option<Res<MapState>>,
+    controller: Single<&PlayerController>,
+    mut camera: Single<&mut Transform, (With<PlayerCamera>, Without<PlayerController>)>,
+    mut tilted: Local<bool>,
+) {
+    let tilt = map.map_or(0.0, |map| map.tilt);
+    if tilt == 0.0 && !*tilted {
+        return;
+    }
+    *tilted = tilt != 0.0;
+    camera.rotation = Quat::from_rotation_x((controller.pitch + tilt).max(-PITCH_LIMIT));
+}
+
+/// The head alone, for a test of what moves the finger on the map in its place.
+#[cfg(test)]
+pub(crate) fn look_for_tests(app: &mut App) {
+    app.add_systems(PreUpdate, (mouse_look, look_down_at_the_map).chain());
 }
 
 fn fixed_player_movement(

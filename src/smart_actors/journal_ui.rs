@@ -325,7 +325,7 @@ pub(super) fn toggle_journal(
 ) {
     let menu_open = menu.is_some_and(|menu| menu.open);
     let chat_open = chat.is_some_and(|chat| chat.open);
-    let map_open = map.is_some_and(|map| map.fullscreen_open);
+    let map_open = map.is_some_and(|map| map.open);
     let inventory_open = inventory.is_some_and(|inventory| inventory.open);
     if menu_open && journal.open {
         journal.open = false;

@@ -279,6 +279,17 @@ pub struct World {
     /// ([`crate::sleep`]).
     #[serde(skip)]
     pub rouse: Option<crate::sleep::Waking>,
+    /// The game scratched in the stone where the Cut leaves the Tallage
+    /// ([`crate::merels`]): how the men lie, and who is on the way to answer
+    /// the player. Saved, and published on its own channel when it changes.
+    pub merels: crate::merels::Merels,
+    /// The map in the player's hand ([`crate::city_map`]): where their finger
+    /// lies, who sees it, and the meetings agreed over it. Only the meetings
+    /// and who has seen the map within the hour are saved.
+    pub city_map: crate::city_map::CityMap,
+    /// The player's own lantern ([`crate::player_lantern`]): where it is and
+    /// whether it burns.
+    pub player_lantern: crate::player_lantern::PlayerLantern,
     /// Measurement lever, not gameplay: run the pickup roll and the deposit gate
     /// with the salience factor **deleted from the expression**, which is the
     /// baseline `--pollen-flat` has to reproduce. Never in `config.ron`; set only
@@ -366,6 +377,9 @@ impl Default for World {
             household_doors: Arc::new(BTreeMap::new()),
             inquiries: Vec::new(),
             agreements: Vec::new(),
+            merels: crate::merels::Merels::default(),
+            city_map: crate::city_map::CityMap::default(),
+            player_lantern: crate::player_lantern::PlayerLantern::default(),
             pollen_no_salience: false,
             events: Vec::new(),
             copies: crate::work::CountsCopies,

@@ -43,6 +43,7 @@ mod sound;
 mod speech;
 pub(crate) mod targeting;
 
+pub(crate) use body::lanterns::Pool as CarriedLight;
 #[cfg(test)]
 pub(crate) use body::lanterns::hang_for_pictures;
 
@@ -494,7 +495,7 @@ pub struct SmartActorRuntime {
 }
 
 impl SmartActorRuntime {
-    fn starting(fake_backend: bool) -> Self {
+    pub(crate) fn starting(fake_backend: bool) -> Self {
         Self {
             connected: false,
             ready: false,
@@ -516,6 +517,16 @@ impl SmartActorRuntime {
 
     pub fn interactions_enabled(&self) -> bool {
         self.connected && self.ready
+    }
+
+    /// An engine that is there and hears what it is told.
+    #[cfg(test)]
+    pub(crate) fn ready_for_tests() -> Self {
+        Self {
+            connected: true,
+            ready: true,
+            ..Self::starting(true)
+        }
     }
 
     fn thinking_actor(&self) -> Option<&model::ActorId> {
@@ -668,6 +679,8 @@ impl Plugin for SmartActorsPlugin {
             // the engine's own registration below.
             .add_message::<saving::WorldLoaded>()
             .init_resource::<crate::map::WardHeatState>()
+            .init_resource::<crate::map::CityMapState>()
+            .init_resource::<crate::lantern::LanternNews>()
             .add_systems(Startup, journal_ui::spawn_journal_ui)
             .add_systems(
                 Update,
@@ -683,7 +696,7 @@ impl Plugin for SmartActorsPlugin {
                     .chain()
                     .after(config_menu::update_config_menu)
                     .after(inventory_ui::toggle_inventory)
-                    .after(crate::map::toggle_fullscreen_map),
+                    .after(crate::map::toggle_map),
             );
 
         if !self.config.enabled {
@@ -722,6 +735,8 @@ impl Plugin for SmartActorsPlugin {
             // it — and a headless test app that runs the drain without the city
             // must not panic for the want of a resource it never reads.
             .init_resource::<crate::city::ChalkStanding>()
+            .init_resource::<crate::city::MerelsBoard>()
+            .init_resource::<crate::city::MerelsHand>()
             .insert_resource(SmartActorRuntime::starting(self.config.fake_backend))
             .init_resource::<area_debug::AreaDebugState>()
             .init_resource::<actor_sheet::InspectedActor>()
@@ -957,6 +972,7 @@ impl Plugin for SmartActorsPlugin {
                     interaction::collect_furniture_input,
                     (lodging::collect_lodging_input, lodging::ask_for_sleep)
                         .chain_ignore_deferred(),
+                    interaction::collect_merels_input,
                     interaction::update_microphone_toggle,
                     update_tts_backend_toggle,
                     collect_injected_transcripts,
@@ -1191,9 +1207,13 @@ struct HotChannels<'w, 's> {
     /// What the player's hand could chalk (`chalking_the_walls.md` M3). Hot
     /// because it changes with every step taken near a door.
     chalk: ResMut<'w, crate::city::ChalkStanding>,
+    /// What lies on the stone by the Cut (`features/kvarnspelet.md`).
+    merels: ResMut<'w, crate::city::MerelsBoard>,
     journal: ResMut<'w, journal_ui::PlayerJournal>,
     case: ResMut<'w, case_ui::PlayerCase>,
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
+    city_map: ResMut<'w, crate::map::CityMapState>,
+    lantern: ResMut<'w, crate::lantern::LanternNews>,
     things: ResMut<'w, inventory_ui::PlayerThings>,
     lodging: ResMut<'w, lodging::PlayerLodging>,
     keepsakes: ResMut<'w, keepsakes::Keepsakes>,
@@ -1259,6 +1279,9 @@ fn soundscape_route(sound_id: &str, position: Vec3) -> SoundscapeRoute {
         },
     }
 }
+
+/// The first messages of a loaded city come within this time, and the meetings in them are no news.
+const MEETINGS_OF_A_SAVE_SECONDS: f64 = 2.0;
 
 #[allow(clippy::too_many_arguments)]
 fn drain_bridge_messages(
@@ -1412,9 +1435,12 @@ fn drain_bridge_messages(
                     &mut hot.lightning,
                     &mut hot.law,
                     &mut hot.chalk,
+                    &mut hot.merels,
                     &mut hot.journal,
                     &mut hot.case,
                     &mut hot.ward_heat,
+                    &mut hot.city_map,
+                    &mut hot.lantern,
                     &mut hot.things,
                     &mut hot.lodging,
                     &mut hot.keepsakes,
@@ -1568,9 +1594,15 @@ fn forget_the_world(
     hot.dogs.0.clear();
     *hot.weather = WorldWeatherState::default();
     *hot.chalk = default();
+    *hot.merels = default();
     *hot.journal = default();
     *hot.case = default();
     *hot.ward_heat = default();
+    *hot.city_map = crate::map::CityMapState {
+        quiet_until: hot.time.elapsed_secs_f64() + MEETINGS_OF_A_SAVE_SECONDS,
+        ..default()
+    };
+    *hot.lantern = default();
     *hot.things = default();
     *hot.lodging = default();
     hot.keepsakes.forget();
@@ -1628,9 +1660,12 @@ fn process_engine_message(
     // picker resets on this resource's change flag, so it must be flagged when
     // what is within reach moves and not merely when a message arrives.
     chalk: &mut ResMut<crate::city::ChalkStanding>,
+    merels: &mut ResMut<crate::city::MerelsBoard>,
     journal: &mut ResMut<journal_ui::PlayerJournal>,
     case: &mut ResMut<case_ui::PlayerCase>,
     ward_heat: &mut ResMut<crate::map::WardHeatState>,
+    city_map: &mut ResMut<crate::map::CityMapState>,
+    lantern: &mut ResMut<crate::lantern::LanternNews>,
     things: &mut ResMut<inventory_ui::PlayerThings>,
     lodging: &mut ResMut<lodging::PlayerLodging>,
     keepsakes: &mut ResMut<keepsakes::Keepsakes>,
@@ -1642,6 +1677,7 @@ fn process_engine_message(
             snapshot,
         } => {
             runtime.thinking_actor_id = None;
+            city_map.quiet_until = received_at_seconds + MEETINGS_OF_A_SAVE_SECONDS;
             // A rejected first snapshot means the seeded world itself is
             // unrenderable — a sim bug, not a lost message, and there is no
             // resync left to ask for. The handshake simply never completes and
@@ -2107,6 +2143,9 @@ fn process_engine_message(
                 **chalk = next;
             }
         }
+        EngineMessage::Merels(view) => {
+            merels.0 = Some(view);
+        }
         EngineMessage::Journal { entries, standing } => {
             // Keep the wrapper intact until this arm: a Clock or Weather
             // message must never mark the player's receipts changed.
@@ -2174,6 +2213,12 @@ fn process_engine_message(
                 ward_heat.wards = wards;
             }
         }
+        EngineMessage::CityMap(view) => {
+            if let Some(promise) = city_map.take(view, received_at_seconds) {
+                hud.toast(promise);
+            }
+        }
+        EngineMessage::PlayerLantern(view) => lantern.0 = view,
         EngineMessage::Things {
             papers,
             here,
@@ -3108,6 +3153,17 @@ fn intent_to_command(intent: &interaction::PlayerIntent) -> Result<bridge::Bridg
             position_m: position(*value)?,
             spatial_seq: *spatial_seq,
         },
+        interaction::PlayerIntent::Merels {
+            request_id,
+            hand,
+            spatial_seq,
+            position: value,
+        } => bridge::BridgeCommand::PlayerMerels {
+            request_id: request_id.clone(),
+            hand: *hand,
+            position_m: position(*value)?,
+            spatial_seq: *spatial_seq,
+        },
         interaction::PlayerIntent::Furniture {
             request_id,
             furniture,
@@ -3167,6 +3223,7 @@ fn intent_request_id(intent: &interaction::PlayerIntent) -> Option<&str> {
         | interaction::PlayerIntent::DebugSay { request_id, .. }
         | interaction::PlayerIntent::Say { request_id, .. }
         | interaction::PlayerIntent::Door { request_id, .. }
+        | interaction::PlayerIntent::Merels { request_id, .. }
         | interaction::PlayerIntent::Furniture { request_id, .. }
         | interaction::PlayerIntent::Lodging { request_id, .. }
         | interaction::PlayerIntent::Sleep { request_id, .. } => Some(request_id),
@@ -4281,6 +4338,33 @@ mod tests {
         };
 
         let place = in_the_ox(19.1, 4.64, 23.85);
+        // With the map in both hands nobody sets a thing down.
+        let map = |open| crate::map::MapState { open, ..default() };
+        app.insert_resource(map(true));
+        look(&mut app, place);
+        app.world_mut()
+            .resource_mut::<interaction::InteractionState>()
+            .selected_item = Some(loaf.clone());
+        app.update();
+        app.update();
+        let hint = &app.world().resource::<hud::SmartActorHudState>().focus_hint;
+        assert!(!hint.contains("Right click"), "{hint}");
+        app.insert_resource(map(false));
+        // Nan's linen comes and goes with what the engine says of it.
+        for is_washed in [true, false] {
+            app.world_mut()
+                .resource_mut::<lodging::PlayerLodging>()
+                .is_washed = is_washed;
+            app.update();
+            app.update();
+            let mut linen = app.world_mut().query::<(&keepsakes::Linen, &Transform)>();
+            let linen: Vec<_> = linen.iter(app.world()).map(|(_, at)| *at).collect();
+            assert_eq!(linen.len(), usize::from(is_washed));
+            if let [at] = linen[..] {
+                let stool = in_the_ox(18.42, 4.36, 24.15).as_vec3();
+                assert!(at.translation.distance(stool) < 0.05, "{at:?}");
+            }
+        }
         set_down(&mut app, &loaf, place);
         let selected = app
             .world()
@@ -5560,6 +5644,108 @@ mod tests {
         assert_eq!(mirrored_doors(&app)[2], Locked);
     }
 
+    /// The E key over the scratched board (`features/kvarnspelet.md`), from the
+    /// eye to the engine and back: a tile that is not for taking stays where it
+    /// is and the toast says no rule, the stone is swept, a pebble is laid from
+    /// the heap, and a load puts back the game that was saved.
+    #[test]
+    fn the_e_key_plays_on_the_scratched_board() {
+        use crate::city::MerelsBoard;
+        use cathedral_sim::merels::{MerelsView, Now, Place, Point};
+        let saves = test_saves_dir();
+        let mut app = ready_fake_plugin_app_saving_to(saves.clone());
+        crate::city::lay_the_scratched_board(&mut app);
+        let view = |app: &App| app.world().resource::<MerelsBoard>().0.clone();
+        let hint = |app: &App| {
+            app.world()
+                .resource::<hud::SmartActorHudState>()
+                .focus_hint
+                .clone()
+        };
+        let look = |app: &mut App, what: &str| {
+            let (body, yaw, pitch) = crate::city::over_the_stone(what).unwrap();
+            stand_player_at(app, body, 0.0);
+            let world = app.world_mut();
+            let mut cameras =
+                world.query_filtered::<&mut Transform, With<crate::controller::PlayerCamera>>();
+            cameras.single_mut(world).unwrap().rotation = Quat::from_euler(
+                EulerRot::YXZ,
+                yaw.to_radians(),
+                pitch.to_radians(),
+                0.0,
+            );
+            app.update();
+            app.update();
+        };
+        let on = |view: &MerelsView, side: usize| -> Vec<Point> {
+            let men = view.men.iter().skip(side).step_by(2);
+            men.filter_map(|man| match man {
+                Place::On(point) => Some(*point),
+                _ => None,
+            })
+            .collect()
+        };
+
+        update_until(&mut app, "the game of the street", |app| {
+            view(app).is_some()
+        });
+        let street = view(&app).unwrap();
+        assert_eq!(street.now, Now::Pebbles);
+        let tile = on(&street, 1)[0];
+        look(&mut app, &format!("{tile:?}"));
+        assert_eq!(hint(&app), "E: take the tile");
+        tap_overlay_key(&mut app, KeyCode::KeyE);
+        update_until(&mut app, "the refusal", |app| {
+            toast(app).as_deref()
+                == Some(
+                    "That is no move in this game. Somebody hereabouts can tell you how it goes.",
+                )
+        });
+        assert_eq!(view(&app), Some(street));
+
+        look(&mut app, "middle");
+        assert!(hint(&app).ends_with("Hold E to sweep the stone"));
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyE);
+        update_until(&mut app, "a bare stone", |app| {
+            view(app).unwrap().men == [Place::Hand; 18]
+        });
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+
+        look(&mut app, "D6");
+        assert_eq!(hint(&app), "E: lay a pebble");
+        tap_overlay_key(&mut app, KeyCode::KeyE);
+        update_until(&mut app, "the pebble on its point", |app| {
+            on(&view(app).unwrap(), 0) == [Point::D6]
+        });
+        app.update();
+        assert_eq!(view(&app).unwrap().now, Now::Tiles);
+        assert_eq!(
+            hint(&app),
+            "It is the tiles' turn, and nobody answers while you stand here."
+        );
+
+        save(&mut app, "pebble");
+        look(&mut app, "middle");
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyE);
+        update_until(&mut app, "a bare stone again", |app| {
+            view(app).unwrap().men == [Place::Hand; 18]
+        });
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        load(&mut app, "pebble");
+        update_until(&mut app, "the saved game", |app| {
+            view(app).is_some_and(|view| on(&view, 0) == [Point::D6])
+        });
+        let _ = std::fs::remove_dir_all(&saves);
+    }
+
     /// A shut leaf hides who stands behind it, as a wall does. From the hall a
     /// metre short of the locked inner door, a body just inside the inner room
     /// is not in focus, for a name or for an item, and the focus line keeps
@@ -5723,6 +5909,14 @@ mod tests {
         reach(&mut app, "dev_shelf", Ok(vec!["letter to the hall", PACKET]));
         assert_eq!(focus_line(&app), "U: look in the shelf");
 
+        // Nothing opens over the map, which has both hands and leaves the cursor where it is.
+        let map = |app: &mut App, open| {
+            app.insert_resource(crate::map::MapState { open, ..default() });
+        };
+        map(&mut app, true);
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        assert!(!inventory_open(&app));
+        map(&mut app, false);
         tap_overlay_key(&mut app, KeyCode::KeyU);
         assert!(inventory_open(&app));
         let mut windows = app
@@ -7490,7 +7684,7 @@ mod tests {
         assert!(
             !app.world()
                 .resource::<crate::map::MapState>()
-                .fullscreen_open
+                .open
         );
         tap_overlay_key(&mut app, KeyCode::KeyI);
         assert!(!app.world().resource::<InventoryUiState>().open);
@@ -7509,7 +7703,7 @@ mod tests {
         assert!(
             app.world()
                 .resource::<crate::map::MapState>()
-                .fullscreen_open
+                .open
         );
         tap_overlay_key(&mut app, j);
         assert!(!app.world().resource::<JournalUiState>().open);
@@ -7608,7 +7802,7 @@ mod tests {
                 world.resource::<InventoryUiState>().open
             }),
             ("map", KeyCode::KeyM, KeyCode::KeyM, |world: &World| {
-                world.resource::<crate::map::MapState>().fullscreen_open
+                world.resource::<crate::map::MapState>().open
             }),
             ("settings", KeyCode::Escape, KeyCode::Escape, |world: &World| {
                 world.resource::<ConfigMenuState>().open
@@ -7673,7 +7867,6 @@ mod tests {
             ("journal", journal_key(), journal_key()),
             ("chat", KeyCode::Enter, KeyCode::Escape),
             ("inventory", KeyCode::KeyI, KeyCode::KeyI),
-            ("map", KeyCode::KeyM, KeyCode::KeyM),
             ("settings", KeyCode::Escape, KeyCode::Escape),
         ] {
             tap_overlay_key(&mut app, open);

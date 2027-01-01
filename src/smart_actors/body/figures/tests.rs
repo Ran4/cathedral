@@ -635,6 +635,34 @@ fn the_neck_in_the_collar_is_dyed_as_the_nape() {
     }
 }
 
+/// A sleeve on its own, over the edge of the map that the player holds, is of the cloth that they wear.
+#[test]
+fn a_sleeve_is_of_the_coat_of_its_other_colour_or_of_the_shirt() {
+    let mut found = [0; 3];
+    for look in looks() {
+        let mut cuts = HashSet::new();
+        for seed in 0..200_u32 {
+            let look = AppearanceSnapshot {
+                palette_seed: seed.wrapping_mul(0x9E37_79B9),
+                ..look.clone()
+            };
+            if !cuts.insert(BodyForm::of(&look, Tailoring::of(&look)).cut) {
+                continue;
+            }
+            let class = class_index(look.outfit);
+            let cloths = [
+                COATS[class][tint_index(look.palette_seed)],
+                LEGS[class][hose_index(look.palette_seed)],
+                LINEN[linen(&look) - FIRST_LINEN],
+            ];
+            let of = cloths.map(|[r, g, b]| Color::srgb_u8(r, g, b));
+            let which = of.iter().position(|&cloth| cloth == sleeve(&look));
+            found[which.unwrap_or_else(|| panic!("{look:?}: {:?}", sleeve(&look)))] += 1;
+        }
+    }
+    assert!(found.iter().all(|&count| count > 0), "{found:?}");
+}
+
 #[test]
 fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
     const { assert!(FIRST_NAPE + FACE_COUNT <= COLOURS && COLOURS <= 256) };

@@ -36,6 +36,7 @@ use crate::{
     controller::{EYE_OFFSET, PlayerCamera, PlayerController},
     fonts::CathedralFonts,
     ground::Land,
+    map::MapState,
     opening::Opening,
     smart_actors::{
         ChatInputSet, SmartActorRuntime, SmartActorSet, WorldClockState, keepsakes::Keepsakes,
@@ -196,6 +197,16 @@ impl Sleep {
         self.looks_about() && self.down >= 1.0
     }
 
+    /// The head is on the pillow.
+    #[cfg(test)]
+    pub(crate) fn in_bed() -> Self {
+        Self {
+            stage: Stage::Lying,
+            down: 1.0,
+            ..default()
+        }
+    }
+
     /// What the clock of the night says, if it runs.
     #[cfg(test)]
     pub(crate) fn hour(&self) -> Option<Hour> {
@@ -344,7 +355,7 @@ fn take_the_keys(
     cursor: Query<&CursorOptions, With<PrimaryWindow>>,
     runtime: Option<Res<SmartActorRuntime>>,
     lodging: Option<Res<PlayerLodging>>,
-    keepsakes: Option<Res<Keepsakes>>,
+    (keepsakes, map): (Option<Res<Keepsakes>>, Option<Res<MapState>>),
     clock: Option<Res<WorldClockState>>,
 ) {
     if sleep.held {
@@ -377,13 +388,19 @@ fn take_the_keys(
             let bed = lodging.is_some_and(|lodging| lodging.bed && lodging.chance.is_none());
             // A candle by the bed is put out with the same key.
             let candle = keepsakes.is_some_and(|keepsakes| keepsakes.burns().is_some());
-            if bed && !candle && keys.clear_just_pressed(KeyCode::KeyP) {
+            // And with the map in both hands nobody lies down.
+            let map = map.is_some_and(|map| map.open);
+            if bed && !candle && !map && keys.clear_just_pressed(KeyCode::KeyP) {
                 sleep.stage = Stage::Lying;
                 sleep.until = usual_bell(now);
                 sleep.word = None;
             }
         }
         Stage::Lying => {
+            // The hands are under the blanket.
+            for hand in [KeyCode::KeyM, KeyCode::KeyQ, KeyCode::KeyE] {
+                keys.clear_just_pressed(hand);
+            }
             let walk = [
                 KeyCode::KeyW,
                 KeyCode::KeyA,

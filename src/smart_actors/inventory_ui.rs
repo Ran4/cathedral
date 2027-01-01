@@ -645,7 +645,7 @@ pub(super) fn toggle_inventory(
 ) {
     let menu_open = menu.is_some_and(|menu| menu.open);
     let chat_open = chat.is_some_and(|chat| chat.open);
-    let map_open = map.is_some_and(|map| map.fullscreen_open);
+    let map_open = map.is_some_and(|map| map.open);
     let journal_open = journal.is_some_and(|journal| journal.open);
 
     // The settings menu takes over the cursor; yield to it without touching

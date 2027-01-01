@@ -61,6 +61,12 @@ const REPLY_PAY_TAB: &str = concat!(
     r#"pay_tab {"sparks": 1}"#,
 );
 
+const REPLY_LIGHT: &str = concat!(
+    r#"say {"target": "player", "text": "Hold it still, then. There."}"#,
+    "\n",
+    "give_light {}",
+);
+
 const REPLY_RAISE_WORD: &str = concat!(
     r#"say {"target": "player", "text": "Is that so. I had not heard it."}"#,
     "\n",
@@ -72,13 +78,20 @@ const REPLY_RAISE_WORD: &str = concat!(
 /// Rules, in order (any parse failure falls through to the no-op):
 /// 1. Ilse, asked her name → she introduces herself.
 /// 2. Ilse, asked to offer her coin → she says so and offers `c0prs`.
-/// 3. anyone asked `… fetch the reeve?` → they say they will, and do nothing.
-/// 4. anyone **asked a question** who holds something → they say their first
+/// 3. anyone asked about the game scratched by the Cut → they say the rule that
+///    bears on it, verbatim off the sheet.
+/// 4. anyone asked `… fetch the reeve?` → they say they will, and do nothing.
+///    With a map before them, anyone asked `where …?` of a place they know
+///    points at it, and anyone asked to `meet …?` promises to come to where
+///    the finger rests (`features/fysisk_karta.md`).
+///    With a lantern before them that has gone out, and a flame of their own,
+///    anyone asked for a light gives it (`features/egen_lykta.md`).
+/// 5. anyone **asked a question** who holds something → they say their first
 ///    `what_you_know` bullet back, verbatim (`features/knowledge_and_rumor/`),
 ///    and `recount` it when the sheet lists that verb.
-/// 5. anyone asked to dance or wave → they say so and do it.
-/// 6. an offered word and the scripted salt assertion → a claim.
-/// 7. the keeper of a room to let, asked about it → a price.
+/// 6. anyone asked to dance or wave → they say so and do it.
+/// 7. an offered word and the scripted salt assertion → a claim.
+///    The keeper of a room to let, asked about it → a price.
 /// 8. anyone else → a no-op turn.
 pub fn fake_reply(prompt: &str) -> String {
     let Some(name) = sheet_name(prompt) else {
@@ -92,10 +105,31 @@ pub fn fake_reply(prompt: &str) -> String {
     if name == "Ilse" && history.contains("offer") && history.contains("coin") {
         return REPLY_OFFER_COIN.to_string();
     }
+    // Whoever saw a move that is none says the rule that it broke, and whoever
+    // is asked says the first one, in the words of the sheet.
+    if (history.contains("game") && history.contains('?') || history.contains("that is no move"))
+        && let Some(rule) = scratched_board_rule(prompt)
+    {
+        return format!(
+            r#"say {{"target": "player", "text": {}}}"#,
+            serde_json::to_string(rule).unwrap_or_else(|_| "\"\"".to_string())
+        );
+    }
     // Keyed on the question, mark and all. The promise itself has no question
     // mark, so somebody who only hears it promised does not promise in turn.
     if history.contains("fetch the reeve?") {
         return REPLY_PROMISE.to_string();
+    }
+    if let Some(reply) = map_reply(prompt, &history) {
+        return reply;
+    }
+    if prompt.contains("give_light {")
+        && history.contains('?')
+        && ["light", "flame", "fire"]
+            .iter()
+            .any(|word| history.contains(word))
+    {
+        return REPLY_LIGHT.to_string();
     }
     // A holder who is asked something says the thing they hold, in the exact
     // words the sheet gave them. Read off the *rendered* block, which is the
@@ -134,6 +168,46 @@ pub fn fake_reply(prompt: &str) -> String {
         return REPLY_PAY_TAB.to_string();
     }
     REPLY_NOOP.to_string()
+}
+
+/// What somebody with a map held out to them answers, read off the sheet as
+/// the rest is: the finger's place from `map_before_you`, and the places they
+/// know from their list.
+fn map_reply(prompt: &str, history: &str) -> Option<String> {
+    let line = |label: &str| prompt.lines().find(|line| line.starts_with(label));
+    let map = line("**map_before_you** — ")?;
+    let question = history.rsplit('\n').find(|line| line.contains('?'))?;
+    if prompt.contains("agree_to_meet {") && question.contains("meet") {
+        let (_, after) = map.split_once("(pl_")?;
+        let id = after.split(')').next()?;
+        let bells = ["Kindling", "Dayspring", "High Wick", "Waning", "Lamplight"];
+        let named = bells
+            .iter()
+            .find(|bell| question.contains(&bell.to_lowercase()));
+        let (when, said) = match named {
+            Some(bell) => (*bell, format!("I will be there at {bell}.")),
+            None => ("now", "I will go there now.".to_string()),
+        };
+        return Some(format!(
+            "say {{\"target\": \"player\", \"text\": \"{said}\"}}\nagree_to_meet {{\"place_id\": \"pl_{id}\", \"when\": \"{when}\"}}"
+        ));
+    }
+    if !question.contains("where ") {
+        return None;
+    }
+    let known = prompt.lines().filter_map(|line| {
+        let (id, rest) = line.strip_prefix("- ")?.split_once(" — ")?;
+        let name = rest.split(" — ").next()?;
+        id.starts_with("pl_").then_some((id, name))
+    });
+    let asked = |name: &str| {
+        let name = name.to_lowercase();
+        question.contains(name.strip_prefix("the ").unwrap_or(&name))
+    };
+    let (id, name) = known.into_iter().find(|(_, name)| asked(name))?;
+    Some(format!(
+        "say {{\"target\": \"player\", \"text\": \"{name} is here.\"}}\npoint_on_map {{\"place_id\": \"{id}\"}}"
+    ))
 }
 
 /// The scripted **Night Office** reflection (movement M6). Like every other
@@ -218,6 +292,16 @@ fn known_bullets(prompt: &str) -> impl Iterator<Item = &str> {
         .take_while(move |line| found && !line.starts_with("**"))
         .filter_map(|line| line.strip_prefix("- "))
         .map(str::trim)
+}
+
+/// What whoever knows the game scratched by the Cut has to say of it: the rule
+/// that the last move broke, when the sheet has one, and else the first rule.
+fn scratched_board_rule(prompt: &str) -> Option<&str> {
+    let lines: Vec<&str> = section_bullets(prompt, "**the_scratched_board**").collect();
+    lines
+        .iter()
+        .find_map(|line| line.split_once("That is no move: ").map(|(_, rule)| rule))
+        .or(lines.first().copied())
 }
 
 /// The `- ` bullets under one markdown section header, empty when the section

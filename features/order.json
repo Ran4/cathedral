@@ -64,6 +64,9 @@
             "path": "features/eget_rum.md"
         },
         {
+            "path": "features/fysisk_karta.md"
+        },
+        {
             "path": "features/the_cut_improvements/"
         },
         {
@@ -116,6 +119,15 @@
         },
         {
             "path": "features/alltid_ett_tecken.md"
+        },
+        {
+            "path": "features/kvarnspelet.md"
+        },
+        {
+            "path": "features/egen_lykta.md"
+        },
+        {
+            "path": "features/uppe_pa_stadsmuren.md"
         }
     ],
     "finished": [
