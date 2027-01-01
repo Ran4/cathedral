@@ -218,7 +218,12 @@ fn order_of<'w>(world: &'w World, id: &str) -> &'w notices::WardNotice {
 }
 
 fn bit(world: &World, id: &str, who: &str) -> Option<bool> {
-    order_of(world, id).order.as_ref()?.received.get(&actor(who)).copied()
+    order_of(world, id)
+        .order
+        .as_ref()?
+        .received
+        .get(&actor(who))
+        .copied()
 }
 
 fn told(world: &World, who: &str, words: &str) -> bool {
@@ -273,7 +278,11 @@ fn a_full_finding_issues_one_order_only_its_reviewer_holds() {
         "{}",
         notice.line()
     );
-    assert!(told(&world, "rev", "your finding orders it: a carter in a red hood"));
+    assert!(told(
+        &world,
+        "rev",
+        "your finding orders it: a carter in a red hood"
+    ));
 
     assert!(orders::holds(&world, notice, &actor("rev")));
     assert!(!orders::holds(&world, notice, &actor("srgnt")));
@@ -286,7 +295,10 @@ fn a_full_finding_issues_one_order_only_its_reviewer_holds() {
             .unwrap_or_default()
     };
     assert_eq!(words("rev").len(), 1, "the reviewer carries the order");
-    assert!(words("srgnt").is_empty(), "a sergeant who has not had it does not");
+    assert!(
+        words("srgnt").is_empty(),
+        "a sergeant who has not had it does not"
+    );
     assert!(!told(&world, "srgnt", "a carter in a red hood"));
 
     world.inquiries[0].review_due = Some(0.0);
@@ -320,7 +332,10 @@ fn a_full_finding_issues_one_order_only_its_reviewer_holds() {
     );
     let ward = cathedral_sim::prompt::render_ward_prompt(&world, PlanningWard::Fabric, &env)
         .expect("the ward prompt renders");
-    assert!(ward.contains("a boy in a blue cap — took a spark"), "{ward}");
+    assert!(
+        ward.contains("a boy in a blue cap — took a spark"),
+        "{ward}"
+    );
     assert!(!ward.contains("a carter in a red hood"), "{ward}");
 }
 
@@ -347,7 +362,9 @@ fn a_full_ward_still_gets_a_findings_order() {
                 None,
             )
             .expect("room on the ward");
-        world.notices.summon(id, actor("rev"), Office::Watch, Some(0.0));
+        world
+            .notices
+            .summon(id, actor("rev"), Office::Watch, Some(0.0));
     }
     world.notices.issue_warrants(today(&world));
     assert!(
@@ -370,7 +387,11 @@ fn a_full_ward_still_gets_a_findings_order() {
     let notice = order_of(&world, "test_cart");
     assert_eq!(notice.accused.as_ref(), Some(&actor("subj")));
     assert!(orders::holds(&world, notice, &actor("rev")));
-    assert!(told(&world, "rev", "your finding orders it: a carter in a red hood"));
+    assert!(told(
+        &world,
+        "rev",
+        "your finding orders it: a carter in a red hood"
+    ));
     assert!(!told(&world, "rev", "as many warrants"));
 
     world.inquiries[0].review_due = Some(0.0);
@@ -393,15 +414,16 @@ fn a_recall_found_first_or_alongside_gives_no_order() {
         world.add_character(body("keeper", street(2.0), Some("civic_officer")));
         world.add_character(body("srgnt", street(1.0), Some("bailiff_and_gaoler")));
         world.add_character(body("subj", street(50.0), None));
-        world.inquiries.push(recalling("test_found", "keeper", "test_cart"));
+        world
+            .inquiries
+            .push(recalling("test_found", "keeper", "test_cart"));
         world.inquiries.push(Inquiry {
             review_due: due,
             ..ordering("test_cart", "rev", "subj")
         });
         world
     };
-    let refused =
-        "[orders] the finding on 'test_cart' gives no order: the finding on The matter of \
+    let refused = "[orders] the finding on 'test_cart' gives no order: the finding on The matter of \
          test_found recalls it";
 
     // Both reviewed in the one poll, the recall listed first.
@@ -454,7 +476,9 @@ fn an_order_and_its_recall_travel_by_earshot_and_never_revert() {
     let mut world = World::new();
     world.nav = Some(Arc::clone(&ROOMS_NAV));
     world.door_states = ROOMS_NAV.rooms().initial_states();
-    world.door_states.insert("dev_door_c".into(), DoorState::Closed);
+    world
+        .door_states
+        .insert("dev_door_c".into(), DoorState::Closed);
     world.current_time = Some(at(0.0));
     world.add_character(body("rev", HALL_POST, Some("civic_officer")));
     world.add_character(body("near", HALL_A, Some("bailiff_and_gaoler")));
@@ -477,30 +501,68 @@ fn an_order_and_its_recall_travel_by_earshot_and_never_revert() {
         "an order reaches you: a carter in a red hood is to be found and taken to the Stone House \
          — took a cart from the ford"
     ));
-    let order = order_of(&world, "test_cart").order.as_ref().expect("an order");
+    let order = order_of(&world, "test_cart")
+        .order
+        .as_ref()
+        .expect("an order");
     assert_eq!(order.state(), OrderState::Received);
     assert!(INNER_POST.distance(HALL_POST) < cathedral_sim::HEARING_RADIUS_M);
-    assert_eq!(bit(&world, "test_cart", "inner"), None, "a shut door between them");
-    assert_eq!(bit(&world, "test_cart", "baker"), None, "the baker is no officer");
+    assert_eq!(
+        bit(&world, "test_cart", "inner"),
+        None,
+        "a shut door between them"
+    );
+    assert_eq!(
+        bit(&world, "test_cart", "baker"),
+        None,
+        "the baker is no officer"
+    );
     assert_eq!(bit(&world, "test_cart", "keeper"), None, "out of earshot");
     assert_eq!(bit(&world, "test_cart", "subj"), None, "never its subject");
-    assert!(orders::relay(&mut world, gd).is_empty(), "nothing new to say");
+    assert!(
+        orders::relay(&mut world, gd).is_empty(),
+        "nothing new to say"
+    );
 
-    world.door_states.insert("dev_door_c".into(), DoorState::Open);
-    assert!(orders::relay(&mut world, gd).is_empty(), "received is logged once");
-    assert_eq!(bit(&world, "test_cart", "inner"), Some(false), "through the open door");
+    world
+        .door_states
+        .insert("dev_door_c".into(), DoorState::Open);
+    assert!(
+        orders::relay(&mut world, gd).is_empty(),
+        "received is logged once"
+    );
+    assert_eq!(
+        bit(&world, "test_cart", "inner"),
+        Some(false),
+        "through the open door"
+    );
     assert!(told(&world, "inner", "an order reaches you"));
-    world.door_states.insert("dev_door_c".into(), DoorState::Closed);
+    world
+        .door_states
+        .insert("dev_door_c".into(), DoorState::Closed);
 
     // The keeper's finding recalls it, far from everybody who has it.
-    world.inquiries.push(recalling("test_found", "keeper", "test_cart"));
+    world
+        .inquiries
+        .push(recalling("test_found", "keeper", "test_cart"));
     let lines = inquiry::hold_reviews(&mut world);
-    let recalled = "[orders] notice 1 RECEIVED — recalled by the finding on The matter of test_found";
+    let recalled =
+        "[orders] notice 1 RECEIVED — recalled by the finding on The matter of test_found";
     assert!(lines.iter().any(|line| line == recalled), "{lines:?}");
     assert_eq!(bit(&world, "test_cart", "keeper"), Some(true));
-    assert!(order_of(&world, "test_cart").order.as_ref().unwrap().recalled());
+    assert!(
+        order_of(&world, "test_cart")
+            .order
+            .as_ref()
+            .unwrap()
+            .recalled()
+    );
     orders::relay(&mut world, gd);
-    assert_eq!(bit(&world, "test_cart", "near"), Some(false), "not yet heard");
+    assert_eq!(
+        bit(&world, "test_cart", "near"),
+        Some(false),
+        "not yet heard"
+    );
 
     // In the hall the recall reaches the two who are there, not the officer
     // behind the shut door and not the subject.
@@ -524,14 +586,24 @@ fn an_order_and_its_recall_travel_by_earshot_and_never_revert() {
     place(&mut world, "late", INNER_WEST);
     orders::relay(&mut world, gd);
     assert_eq!(bit(&world, "test_cart", "inner"), Some(true));
-    assert_eq!(bit(&world, "test_cart", "near"), Some(true), "never reverts");
+    assert_eq!(
+        bit(&world, "test_cart", "near"),
+        Some(true),
+        "never reverts"
+    );
     assert_eq!(bit(&world, "test_cart", "late"), Some(true));
     assert!(told(&world, "late", "is recalled"));
     assert!(!told(&world, "late", "an order reaches you"));
     let notice = order_of(&world, "test_cart");
     for who in ["rev", "near", "inner", "late", "keeper"] {
-        assert!(!orders::holds(&world, notice, &actor(who)), "{who} holds nothing");
-        assert!(!notices::carries(&world, &actor(who), notice.id), "{who} carries nothing");
+        assert!(
+            !orders::holds(&world, notice, &actor(who)),
+            "{who} holds nothing"
+        );
+        assert!(
+            !notices::carries(&world, &actor(who), notice.id),
+            "{who} carries nothing"
+        );
     }
 }
 
@@ -706,10 +778,18 @@ fn a_hardened_summons_carries_a_cried_order_and_is_never_rewarranted() {
             .line()
             .ends_with("; a warrant stands, and any who serve the law may take them")
     );
-    for (who, holds) in [("srgnt", true), ("wrdn", true), ("gossp", false), ("tamrd", false)] {
+    for (who, holds) in [
+        ("srgnt", true),
+        ("wrdn", true),
+        ("gossp", false),
+        ("tamrd", false),
+    ] {
         assert_eq!(orders::holds(&world, notice, &actor(who)), holds, "{who}");
     }
-    assert!(world.notices.issue_warrants(gd + 1.0).is_empty(), "warranted once");
+    assert!(
+        world.notices.issue_warrants(gd + 1.0).is_empty(),
+        "warranted once"
+    );
 
     world
         .notices
@@ -717,7 +797,10 @@ fn a_hardened_summons_carries_a_cried_order_and_is_never_rewarranted() {
         .and_then(|notice| notice.order.as_mut())
         .expect("the order")
         .push(OrderState::Discharged, gd, "let go".into());
-    assert!(world.notices.issue_warrants(gd + 2.0).is_empty(), "and never again");
+    assert!(
+        world.notices.issue_warrants(gd + 2.0).is_empty(),
+        "and never again"
+    );
     // Discharged, the warrant is over: not even the verb takes them on it.
     let notice = world.notices.get(id).expect("live");
     assert!(notice.answered());
@@ -898,8 +981,7 @@ const SCHOLAR: &str = "cb947";
 /// bell of the shipped clock, given their parts, with no cognition to take a
 /// turn. What the law knows of the scholar is her day and her home.
 fn pursuit_engine() -> Engine {
-    let seed = WorldSeed::from_json_str(&prompt_support::demo_seed())
-        .expect("the demo seed loads");
+    let seed = WorldSeed::from_json_str(&prompt_support::demo_seed()).expect("the demo seed loads");
     pursuit_engine_from(seed, Office::Dayspring)
 }
 
@@ -946,11 +1028,20 @@ fn stage_the_order(engine: &mut Engine) -> Vec<Lead> {
     let first = leads.first().expect("the round knows where her day is").at;
     let world = engine.world_mut();
     for who in [SCHOLAR, GAOLER] {
-        let needs = &mut world.characters.get_mut(&actor(who)).expect("in the seed").state.needs;
+        let needs = &mut world
+            .characters
+            .get_mut(&actor(who))
+            .expect("in the seed")
+            .state
+            .needs;
         needs.hunger = HUNGER_MAX;
         needs.thirst = THIRST_MAX;
     }
-    let scholar = &mut world.characters.get_mut(&actor(SCHOLAR)).expect("in the seed").state;
+    let scholar = &mut world
+        .characters
+        .get_mut(&actor(SCHOLAR))
+        .expect("in the seed")
+        .state;
     scholar.position_m = first;
     scholar.movement = None;
     world.inquiries.push(Inquiry {
@@ -1001,7 +1092,10 @@ fn poll_until(
     let mut said: Vec<String> = Vec::new();
     loop {
         *now += 0.25;
-        assert!(*now <= until, "{what} within {limit} s; the orders said {said:#?}");
+        assert!(
+            *now <= until,
+            "{what} within {limit} s; the orders said {said:#?}"
+        );
         let lines: Vec<String> = engine
             .poll(*now, Vec::new())
             .into_iter()
@@ -1028,31 +1122,47 @@ fn a_finding_order_is_searched_seized_escorted_committed_and_discharged_at_the_r
     let scholar = actor(SCHOLAR);
     let leads = stage_the_order(&mut engine);
     let labels: Vec<&str> = leads.iter().map(|lead| lead.label.as_str()).collect();
-    assert_eq!(labels, ["The Lanthorn", "their home"], "where her day has her, then home");
+    assert_eq!(
+        labels,
+        ["The Lanthorn", "their home"],
+        "where her day has her, then home"
+    );
     let gaoler_at = engine.world().characters[&actor(GAOLER)].position_m();
     assert!(gaoler_at.distance(leads[0].at) > 3.0 * HEARING_RADIUS_M);
 
     let mut now = 0.0;
-    poll_until(&mut engine, &mut now, 600.0, "the seizure", |engine, lines| {
-        let seized = lines.iter().any(|line| line.contains(" SEIZED — "));
-        if seized {
-            // Nobody is taken in silence: she heard the words before the hand.
-            let inbox = engine.world().characters[&actor(SCHOLAR)].inbox();
-            let said = inbox.iter().position(|line| line.contains(SEIZING_WORDS));
-            let taken = inbox
-                .iter()
-                .position(|line| line.contains("has taken you in charge for The Stone House"));
-            assert!(
-                matches!((said, taken), (Some(said), Some(taken)) if said < taken),
-                "{inbox:#?}"
-            );
-        }
-        seized
-    });
-    poll_until(&mut engine, &mut now, 600.0, "the commitment", |engine, _| {
-        engine.world().custody.is_confined(&actor(SCHOLAR))
-    });
-    let held_until = the_order(&engine).held_until.expect("held until the review");
+    poll_until(
+        &mut engine,
+        &mut now,
+        600.0,
+        "the seizure",
+        |engine, lines| {
+            let seized = lines.iter().any(|line| line.contains(" SEIZED — "));
+            if seized {
+                // Nobody is taken in silence: she heard the words before the hand.
+                let inbox = engine.world().characters[&actor(SCHOLAR)].inbox();
+                let said = inbox.iter().position(|line| line.contains(SEIZING_WORDS));
+                let taken = inbox
+                    .iter()
+                    .position(|line| line.contains("has taken you in charge for The Stone House"));
+                assert!(
+                    matches!((said, taken), (Some(said), Some(taken)) if said < taken),
+                    "{inbox:#?}"
+                );
+            }
+            seized
+        },
+    );
+    poll_until(
+        &mut engine,
+        &mut now,
+        600.0,
+        "the commitment",
+        |engine, _| engine.world().custody.is_confined(&actor(SCHOLAR)),
+    );
+    let held_until = the_order(&engine)
+        .held_until
+        .expect("held until the review");
     let record = engine.world().custody.get(&scholar).expect("committed");
     let committed_at = engine.world().current_time.expect("a clock");
     assert_eq!(record.sentence_office, Some(Office::Kindling));
@@ -1112,8 +1222,8 @@ const TENANT: &str = "p004s";
 /// the Stone House.
 #[test]
 fn an_order_is_served_up_in_the_pawnshop_loft_and_she_is_led_down() {
-    let mut seed = WorldSeed::from_json_str(&prompt_support::demo_seed())
-        .expect("the demo seed loads");
+    let mut seed =
+        WorldSeed::from_json_str(&prompt_support::demo_seed()).expect("the demo seed loads");
     let mut tenant = seed
         .character(&actor(SCHOLAR))
         .expect("in the demo seed")
@@ -1139,7 +1249,11 @@ fn an_order_is_served_up_in_the_pawnshop_loft_and_she_is_led_down() {
     let beside = gaunt + Vec3::new(1.0, 0.0, 0.0);
     let world = engine.world_mut();
     for (who, at) in [(TENANT, loft), (GAOLER, gaunt), (BENCHER, beside)] {
-        let state = &mut world.characters.get_mut(&actor(who)).expect("in the seed").state;
+        let state = &mut world
+            .characters
+            .get_mut(&actor(who))
+            .expect("in the seed")
+            .state;
         state.position_m = at;
         state.movement = None;
         state.needs.hunger = HUNGER_MAX;
@@ -1159,7 +1273,10 @@ fn an_order_is_served_up_in_the_pawnshop_loft_and_she_is_led_down() {
         world.characters[&actor(GAOLER)].position_m(),
         world.characters[&actor(TENANT)].position_m(),
     );
-    assert!(tenant.distance(loft) <= 0.05, "taken where she works, not at {tenant:?}");
+    assert!(
+        tenant.distance(loft) <= 0.05,
+        "taken where she works, not at {tenant:?}"
+    );
     assert!(
         rooms.space_of(gaoler) == Some(house) && gaoler.y > 4.0,
         "the gaoler is up in the loft with her, not at {gaoler:?}"
@@ -1167,13 +1284,20 @@ fn an_order_is_served_up_in_the_pawnshop_loft_and_she_is_led_down() {
 
     poll_until(&mut engine, &mut now, 120.0, "the street", |engine, _| {
         let world = engine.world();
-        assert!(world.custody.holds(&actor(TENANT)), "let go on the way down");
+        assert!(
+            world.custody.holds(&actor(TENANT)),
+            "let go on the way down"
+        );
         let p = world.characters[&actor(TENANT)].position_m();
         !off_plane(p) && rooms.space_of(p).is_none()
     });
-    poll_until(&mut engine, &mut now, 900.0, "the commitment", |engine, _| {
-        engine.world().custody.is_confined(&actor(TENANT))
-    });
+    poll_until(
+        &mut engine,
+        &mut now,
+        900.0,
+        "the commitment",
+        |engine, _| engine.world().custody.is_confined(&actor(TENANT)),
+    );
     let order = the_order(&engine);
     assert_eq!(
         states(&order),
@@ -1212,9 +1336,13 @@ fn every_lead_failing_waits_for_the_next_bell() {
 
     // Her day and her home are each some seven hundred metres of street on.
     let mut now = 0.0;
-    poll_until(&mut engine, &mut now, 1500.0, "the search's end", |engine, _| {
-        the_order(engine).state() == OrderState::Suspended
-    });
+    poll_until(
+        &mut engine,
+        &mut now,
+        1500.0,
+        "the search's end",
+        |engine, _| the_order(engine).state() == OrderState::Suspended,
+    );
     let suspended = the_order(&engine);
     let (bell, due) = engine.world().current_time.expect("a clock").next_bell();
     for lead in &leads {
@@ -1234,7 +1362,10 @@ fn every_lead_failing_waits_for_the_next_bell() {
         last_steps(&suspended, 1),
         [step(
             OrderState::Suspended,
-            &format!("not found where the law knows to look; again at {}", bell.label())
+            &format!(
+                "not found where the law knows to look; again at {}",
+                bell.label()
+            )
         )]
     );
     assert_eq!((&suspended.officer, suspended.retry_at), (&None, Some(due)));
@@ -1245,11 +1376,18 @@ fn every_lead_failing_waits_for_the_next_bell() {
         engine.poll(now, Vec::new());
         let order = the_order(&engine);
         if today(engine.world()) < due {
-            assert_eq!(order.log, suspended.log, "nobody is sent before {}", bell.label());
+            assert_eq!(
+                order.log,
+                suspended.log,
+                "nobody is sent before {}",
+                bell.label()
+            );
             continue;
         }
         let time = engine.world().current_time.expect("a clock");
-        let first = engine.round().leads_of(&actor(SCHOLAR), time)[0].label.clone();
+        let first = engine.round().leads_of(&actor(SCHOLAR), time)[0]
+            .label
+            .clone();
         // Where the gaoler waited can be the first of the places, which is then over at once.
         let since = last_steps(&order, order.log.len() - suspended.log.len());
         assert_eq!(
@@ -1302,9 +1440,13 @@ fn a_lead_without_them_is_passed_over_for_the_next() {
             },
         );
 
-    poll_until(&mut engine, &mut now, 600.0, "the encounter", |engine, _| {
-        the_order(engine).state() == OrderState::Encountered
-    });
+    poll_until(
+        &mut engine,
+        &mut now,
+        600.0,
+        "the encounter",
+        |engine, _| the_order(engine).state() == OrderState::Encountered,
+    );
     let order = the_order(&engine);
     assert_eq!(
         last_steps(&order, 4)[..3],
@@ -1316,7 +1458,11 @@ fn a_lead_without_them_is_passed_over_for_the_next() {
         "{:#?}",
         order.log
     );
-    assert!(told(engine.world(), GAOLER, "a carter in a red hood is not at the Gradine"));
+    assert!(told(
+        engine.world(),
+        GAOLER,
+        "a carter in a red hood is not at the Gradine"
+    ));
 }
 
 // --------------------------------------------------------------- D07 on the street
@@ -1348,7 +1494,10 @@ fn street_order() -> World {
 
 /// The order the street's matter gave.
 fn street_order_of(world: &World) -> Order {
-    order_of(world, "test_cart").order.clone().expect("an order")
+    order_of(world, "test_cart")
+        .order
+        .clone()
+        .expect("an order")
 }
 
 /// One poll of the orders at `now` engine seconds. Nobody has a round, so
@@ -1372,7 +1521,10 @@ fn escort(world: &mut World, prisoner: &str, officer: &str) {
 fn commit_at_the_gaol(world: &mut World, held_until: f64) {
     place(world, "subj", street(0.0));
     place(world, "srgnt", street(0.5));
-    world.custody.commit(&actor("subj"), 1.0).expect("in charge");
+    world
+        .custody
+        .commit(&actor("subj"), 1.0)
+        .expect("in charge");
     let record = world.custody.get_mut(&actor("subj")).expect("held");
     record.sentence_office = Some(Office::HighWick);
     record.sentence_due_game_days = Some(held_until);
@@ -1394,7 +1546,11 @@ fn a_lapsed_walk_and_a_parted_escort_go_back_to_searching() {
     );
     let due = street_order_of(&world).lead_due.expect("due at the ford");
     poll_orders(&mut world, due - 1.0);
-    assert_eq!(street_order_of(&world).leads[0].label, "the ford", "still on his way");
+    assert_eq!(
+        street_order_of(&world).leads[0].label,
+        "the ford",
+        "still on his way"
+    );
 
     // He never gets there.
     poll_orders(&mut world, due + 1.0);
@@ -1408,14 +1564,21 @@ fn a_lapsed_walk_and_a_parted_escort_go_back_to_searching() {
     );
     assert_eq!(order.officer, Some(actor("srgnt")));
     assert!(told(&world, "srgnt", "you never reached the ford"));
-    assert!(told(&world, "srgnt", "you are sent to look for a carter in a red hood at the mill"));
+    assert!(told(
+        &world,
+        "srgnt",
+        "you are sent to look for a carter in a red hood at the mill"
+    ));
 
     // He comes upon the subject on the way and takes them; then the escort
     // comes apart and they are off, out of his earshot.
     place(&mut world, "srgnt", street(49.0));
     poll_orders(&mut world, due + 2.0);
     assert_eq!(street_order_of(&world).state(), OrderState::Escorting);
-    world.custody.release(&actor("subj")).expect("in his charge");
+    world
+        .custody
+        .release(&actor("subj"))
+        .expect("in his charge");
     place(&mut world, "subj", street(22.0));
     poll_orders(&mut world, due + 3.0);
     let (bell, again) = world.current_time.expect("a clock").next_bell();
@@ -1522,12 +1685,22 @@ fn a_cried_order_is_pursued_taken_and_discharged_when_their_time_is_served() {
     poll_orders(&mut world, 0.5);
     let order = cried(&world);
     assert_eq!(order.state(), OrderState::Escorting, "{:#?}", order.log);
-    assert!(world.custody.get(&actor("tamrd")).expect("in charge").station.stone_house);
+    assert!(
+        world
+            .custody
+            .get(&actor("tamrd"))
+            .expect("in charge")
+            .station
+            .stone_house
+    );
 
     // Brought there, and kept until the next bell, as the engine stamps it.
     place(&mut world, "tamrd", street(0.0));
     place(&mut world, "srgnt", street(0.5));
-    world.custody.commit(&actor("tamrd"), 1.0).expect("in charge");
+    world
+        .custody
+        .commit(&actor("tamrd"), 1.0)
+        .expect("in charge");
     let (bell, due) = world.current_time.expect("a clock").next_bell();
     let record = world.custody.get_mut(&actor("tamrd")).expect("held");
     record.sentence_office = Some(bell);
@@ -1600,7 +1773,11 @@ fn an_escort_elsewhere_hands_the_order_back() {
     world.add_character(body("thief", street(3.0), None));
     world.add_character(body("drunk", street(3.5), None));
     poll_orders(&mut world, 0.25);
-    assert_eq!(street_order_of(&world).officer, Some(actor("srgnt")), "nearer the ford");
+    assert_eq!(
+        street_order_of(&world).officer,
+        Some(actor("srgnt")),
+        "nearer the ford"
+    );
 
     escort(&mut world, "thief", "srgnt");
     poll_orders(&mut world, 0.5);
@@ -1632,7 +1809,10 @@ fn an_escort_elsewhere_hands_the_order_back() {
     );
     assert_eq!(order.officer, None);
 
-    world.custody.release(&actor("thief")).expect("in his charge");
+    world
+        .custody
+        .release(&actor("thief"))
+        .expect("in his charge");
     poll_orders(&mut world, 1.0);
     let order = street_order_of(&world);
     assert_eq!(
@@ -1663,7 +1843,10 @@ fn no_free_officer_or_a_full_city_suspends_with_the_reason() {
         ]
     );
     assert_eq!(order.officer, None);
-    world.custody.release(&actor("thief")).expect("in his charge");
+    world
+        .custody
+        .release(&actor("thief"))
+        .expect("in his charge");
     poll_orders(&mut world, 0.5);
     assert_eq!(
         last_steps(&street_order_of(&world), 2),
@@ -1682,7 +1865,10 @@ fn no_free_officer_or_a_full_city_suspends_with_the_reason() {
     let order = street_order_of(&world);
     assert_eq!(
         last_steps(&order, 1),
-        [step(OrderState::Suspended, "the law holds as many as it can")]
+        [step(
+            OrderState::Suspended,
+            "the law holds as many as it can"
+        )]
     );
     assert_eq!(order.officer, None);
     assert!(told(
@@ -1718,15 +1904,24 @@ fn a_recall_stands_down_the_near_guard_while_a_distant_one_acts_on_it() {
     place(&mut world, "wtch", street(28.0));
 
     world.add_character(body("keeper", street(2.0), Some("civic_officer")));
-    world.inquiries.push(recalling("test_found", "keeper", "test_cart"));
+    world
+        .inquiries
+        .push(recalling("test_found", "keeper", "test_cart"));
     inquiry::hold_reviews(&mut world);
     poll_orders(&mut world, 0.5);
     assert_eq!(bit(&world, "test_cart", "srgnt"), Some(true));
-    assert_eq!(bit(&world, "test_cart", "wtch"), Some(false), "out of earshot");
+    assert_eq!(
+        bit(&world, "test_cart", "wtch"),
+        Some(false),
+        "out of earshot"
+    );
     let order = street_order_of(&world);
     assert_eq!(
         last_steps(&order, 1),
-        [step(OrderState::Suspended, "stood down: the order is recalled")]
+        [step(
+            OrderState::Suspended,
+            "stood down: the order is recalled"
+        )]
     );
     assert_eq!(order.officer, None);
     assert!(told(
@@ -1737,7 +1932,11 @@ fn a_recall_stands_down_the_near_guard_while_a_distant_one_acts_on_it() {
     for n in 1..=4_u32 {
         poll_orders(&mut world, 0.5 + f64::from(n));
     }
-    assert_eq!(street_order_of(&world).log, order.log, "nobody is sent in his place");
+    assert_eq!(
+        street_order_of(&world).log,
+        order.log,
+        "nobody is sent in his place"
+    );
 
     place(&mut world, "subj", street(38.0));
     poll_orders(&mut world, 5.0);
@@ -1747,7 +1946,11 @@ fn a_recall_stands_down_the_near_guard_while_a_distant_one_acts_on_it() {
         [step(OrderState::Encountered, "seen near the streets")]
     );
     assert_eq!(order.officer, Some(actor("wtch")));
-    assert!(told(&world, "wtch", "you have found a carter in a red hood"));
+    assert!(told(
+        &world,
+        "wtch",
+        "you have found a carter in a red hood"
+    ));
     assert!(
         world.characters[&actor("wtch")].state.intent.is_some(),
         "he goes after them"
@@ -1783,7 +1986,9 @@ fn a_recall_reaching_a_held_subject_frees_them() {
     let mut world = street_order();
     poll_orders(&mut world, 0.25);
     world.add_character(body("keeper", street(25.0), Some("civic_officer")));
-    world.inquiries.push(recalling("test_found", "keeper", "test_cart"));
+    world
+        .inquiries
+        .push(recalling("test_found", "keeper", "test_cart"));
     inquiry::hold_reviews(&mut world);
     assert!(street_order_of(&world).recalled());
 
@@ -1811,7 +2016,11 @@ fn a_recall_reaching_a_held_subject_frees_them() {
         "subj",
         "lets you go: the order against you is recalled"
     ));
-    assert!(told(&world, "srgnt", "go: the order against them is recalled"));
+    assert!(told(
+        &world,
+        "srgnt",
+        "go: the order against them is recalled"
+    ));
 }
 
 /// D07, already held: somebody else has the subject in charge on another
@@ -1844,7 +2053,10 @@ fn a_subject_held_for_another_matter_waits_until_released() {
     }
     assert_eq!(street_order_of(&world).log, order.log);
     let record = world.custody.get(&actor("subj")).expect("still held");
-    assert_eq!((record.officer.clone(), record.notice_id), (Some(actor("wrdn")), None));
+    assert_eq!(
+        (record.officer.clone(), record.notice_id),
+        (Some(actor("wrdn")), None)
+    );
 
     world.custody.release(&actor("subj")).expect("held");
     poll_orders(&mut world, 5.0);
@@ -1856,7 +2068,10 @@ fn a_subject_held_for_another_matter_waits_until_released() {
             step(OrderState::Escorting, "to The Stone House"),
         ]
     );
-    let record = world.custody.get(&actor("subj")).expect("taken on the order");
+    let record = world
+        .custody
+        .get(&actor("subj"))
+        .expect("taken on the order");
     assert_eq!(
         (record.officer.clone(), record.notice_id),
         (Some(actor("srgnt")), Some(order_of(&world, "test_cart").id))
@@ -1876,11 +2091,17 @@ fn one_who_breaks_free_is_not_retaken_before_the_next_bell() {
     assert_eq!(street_order_of(&world).state(), OrderState::Escorting);
 
     // They tear free at his side, and stay there.
-    world.custody.release(&actor("subj")).expect("in his charge");
+    world
+        .custody
+        .release(&actor("subj"))
+        .expect("in his charge");
     for n in 1..=8_u32 {
         poll_orders(&mut world, 0.5 + f64::from(n) * 0.25);
     }
-    assert!(!world.custody.holds(&actor("subj")), "not taken again at once");
+    assert!(
+        !world.custody.holds(&actor("subj")),
+        "not taken again at once"
+    );
     let (bell, due) = world.current_time.expect("a clock").next_bell();
     let order = street_order_of(&world);
     assert_eq!(order.retry_at, Some(due));
@@ -1931,7 +2152,11 @@ fn a_chase_at_the_edge_of_earshot_is_one_encounter_until_it_ends() {
     let mut world = street_order();
     let (_, nudged) = orders::tick(&mut world, &Round::new(), 0.25);
     assert!(nudged.is_empty(), "being sent is read on his next turn");
-    assert!(told(&world, "srgnt", "you are sent to look for a carter in a red hood at the ford"));
+    assert!(told(
+        &world,
+        "srgnt",
+        "you are sent to look for a carter in a red hood at the ford"
+    ));
 
     place(&mut world, "srgnt", street(28.0));
     place(&mut world, "subj", street(38.0));
@@ -1948,7 +2173,10 @@ fn a_chase_at_the_edge_of_earshot_is_one_encounter_until_it_ends() {
         poll_orders(&mut world, 1.0 + n as f64 * 0.25);
     }
     let order = street_order_of(&world);
-    assert_eq!(order.log, found.log, "one encounter, however the gap swings");
+    assert_eq!(
+        order.log, found.log,
+        "one encounter, however the gap swings"
+    );
     assert_eq!(order.leads[0].at, street(47.0), "where he last had them");
 
     // His walk after them ends at the spot, and they are not there.
@@ -2017,7 +2245,10 @@ fn one_officer_walks_after_the_subject_at_a_time() {
     poll_orders(&mut world, 1.0);
     assert_eq!(street_order_of(&world).officer, Some(actor("wtch")));
     assert!(following(&world, "wtch"));
-    assert!(!following(&world, "srgnt"), "the sergeant's chase is called off");
+    assert!(
+        !following(&world, "srgnt"),
+        "the sergeant's chase is called off"
+    );
 }
 
 /// D07's report: a holder who sees the subject but has somebody else in
@@ -2039,14 +2270,20 @@ fn a_busy_holder_who_sees_the_subject_reports_where() {
     place(&mut world, "thief", street(45.5));
     poll_orders(&mut world, 0.5);
     let order = street_order_of(&world);
-    assert_eq!(order.leads[0].label, "the ford", "44 m off, the watchman hears nothing");
+    assert_eq!(
+        order.leads[0].label, "the ford",
+        "44 m off, the watchman hears nothing"
+    );
     assert!(!told(&world, "wtch", "reported near"));
 
     place(&mut world, "wtch", street(28.0));
     poll_orders(&mut world, 0.75);
     let order = street_order_of(&world);
     let reported = "reported near the streets";
-    assert_eq!(last_steps(&order, 1), [step(OrderState::Searching, reported)]);
+    assert_eq!(
+        last_steps(&order, 1),
+        [step(OrderState::Searching, reported)]
+    );
     assert_eq!(
         order.leads[0],
         Lead {
@@ -2064,7 +2301,11 @@ fn a_busy_holder_who_sees_the_subject_reports_where() {
     place(&mut world, "subj", street(53.0));
     poll_orders(&mut world, 1.0);
     let moved = street_order_of(&world);
-    assert_eq!(moved.leads[0].at, street(50.0), "where he said, not where they are");
+    assert_eq!(
+        moved.leads[0].at,
+        street(50.0),
+        "where he said, not where they are"
+    );
     assert_eq!(moved.log, order.log);
 }
 
@@ -2186,7 +2427,10 @@ fn a_keeper_at_his_post_is_not_sent() {
     let order = street_order_of(&world);
     assert_eq!(order.officer, Some(actor("wtch")));
     let reported = "reported near the streets";
-    assert_eq!(last_steps(&order, 1), [step(OrderState::Searching, reported)]);
+    assert_eq!(
+        last_steps(&order, 1),
+        [step(OrderState::Searching, reported)]
+    );
     assert!(!told(&world, "srgnt", "you have found"));
     assert!(world.characters[&actor("srgnt")].state.intent.is_none());
 }
@@ -2267,7 +2511,10 @@ fn the_issuer_settling_a_standing_order_recalls_it() {
         &json!({"notice_id": id}),
     )
     .expect("his own finding");
-    assert!(world.notices.get(id).is_some(), "the word and its record stay");
+    assert!(
+        world.notices.get(id).is_some(),
+        "the word and its record stay"
+    );
     assert_eq!(bit(&world, "test_cart", "rev"), Some(true));
     assert_eq!(
         last_steps(&street_order_of(&world), 1),
@@ -2401,7 +2648,12 @@ fn a_standing_order_outlives_the_wards_talk() {
     let gone = gd + notices::NOTICE_LIFE_GAME_DAYS + 1.0;
     world.notices.expire(gone);
     assert_eq!(
-        world.notices.live().iter().map(|notice| notice.id).collect::<Vec<_>>(),
+        world
+            .notices
+            .live()
+            .iter()
+            .map(|notice| notice.id)
+            .collect::<Vec<_>>(),
         [id],
         "the word died down, the order did not"
     );
@@ -2472,7 +2724,10 @@ fn held_street() -> World {
 
 /// The order the held matter gave.
 fn held_order(world: &World) -> Order {
-    order_of(world, "test_held").order.clone().expect("an order")
+    order_of(world, "test_held")
+        .order
+        .clone()
+        .expect("an order")
 }
 
 /// A hold the world begins with is a finding's: read before the opening from
@@ -2487,8 +2742,16 @@ fn a_held_matter_is_freed_by_a_recall_heard_in_earshot() {
     let pack = held_pack("rev", "subj", "high_wick");
     inquiry::install(&mut world, &pack.to_string()).expect("the pack installs");
     let subj = actor("subj");
-    let record = world.custody.get(&subj).expect("held from the opening").clone();
-    let toll = world.places.named("Tallage toll-house").expect("a station").point;
+    let record = world
+        .custody
+        .get(&subj)
+        .expect("held from the opening")
+        .clone();
+    let toll = world
+        .places
+        .named("Tallage toll-house")
+        .expect("a station")
+        .point;
     assert_eq!(
         (
             record.state,
@@ -2513,8 +2776,16 @@ fn a_held_matter_is_freed_by_a_recall_heard_in_earshot() {
     let notice = order_of(&world, "test_held");
     assert_eq!(record.notice_id, Some(notice.id));
     assert_eq!(
-        (notice.raised_game_days, notice.since.as_deref(), notice.rung()),
-        (Some(since.game_days()), Some("Seventh's the Waning"), Rung::Warranted)
+        (
+            notice.raised_game_days,
+            notice.since.as_deref(),
+            notice.rung()
+        ),
+        (
+            Some(since.game_days()),
+            Some("Seventh's the Waning"),
+            Rung::Warranted
+        )
     );
     let order = held_order(&world);
     assert_eq!(
@@ -2543,14 +2814,22 @@ fn a_held_matter_is_freed_by_a_recall_heard_in_earshot() {
     for n in 1..=3_u32 {
         poll_orders(&mut world, f64::from(n));
     }
-    assert!(world.custody.is_confined(&subj), "its own reviewer keeps them");
+    assert!(
+        world.custody.is_confined(&subj),
+        "its own reviewer keeps them"
+    );
     assert_eq!(held_order(&world).log, order.log);
 
-    world.inquiries.push(recalling("test_found", "keeper", "test_held"));
+    world
+        .inquiries
+        .push(recalling("test_found", "keeper", "test_held"));
     inquiry::hold_reviews(&mut world);
     assert!(held_order(&world).recalled());
     poll_orders(&mut world, 4.0);
-    assert!(world.custody.is_confined(&subj), "the recall is out of earshot");
+    assert!(
+        world.custody.is_confined(&subj),
+        "the recall is out of earshot"
+    );
 
     place(&mut world, "keeper", street(25.0));
     poll_orders(&mut world, 5.0);
@@ -2580,8 +2859,15 @@ fn a_held_matter_seats_its_subject_until_its_own_date() {
     inquiry::install(engine.world_mut(), &pack.to_string()).expect("the pack installs");
     let world = engine.world();
     let record = world.custody.get(&scholar).expect("held from the opening");
-    let toll = world.places.named("Tallage toll-house").expect("the toll-house").point;
-    assert_eq!((record.state, record.authored), (Confinement::Committed, true));
+    let toll = world
+        .places
+        .named("Tallage toll-house")
+        .expect("the toll-house")
+        .point;
+    assert_eq!(
+        (record.state, record.authored),
+        (Confinement::Committed, true)
+    );
     assert_eq!(world.characters[&scholar].position_m(), toll);
     assert!(world.characters[&scholar].state.movement.is_none());
     assert_eq!(
@@ -2719,7 +3005,10 @@ fn a_held_matter_the_world_cannot_seat_is_refused_and_changes_nothing() {
          back to someone who was there."
     );
     assert_eq!(
-        refused(held_street(), &set("/inquiries/0/held/until/office", "waning".into())),
+        refused(
+            held_street(),
+            &set("/inquiries/0/held/until/office", "waning".into())
+        ),
         "inquiries[0].held.until of 'test_held' falls at the Waning, and a hold on a finding \
          lasts until its review at High Wick"
     );
@@ -2730,19 +3019,28 @@ fn a_held_matter_the_world_cannot_seat_is_refused_and_changes_nothing() {
          ended"
     );
     assert_eq!(
-        refused(held_street(), &set("/inquiries/0/held/until/day", (-1).into())),
+        refused(
+            held_street(),
+            &set("/inquiries/0/held/until/day", (-1).into())
+        ),
         "inquiries[0].held of 'test_held' runs from the Waning, day -1 to High Wick, day -1, and \
          the world opens at the Watch, day 0: a hold the world begins with has begun and not yet \
          ended"
     );
     assert_eq!(
-        refused(held_street(), &set("/inquiries/0/held/since/office", "dusk".into())),
+        refused(
+            held_street(),
+            &set("/inquiries/0/held/since/office", "dusk".into())
+        ),
         "inquiries[0].held.since.office 'dusk' is not an office: try watch, kindling, dayspring, \
          high_wick, waning, lamplight or snuffing"
     );
     for elsewhere in ["Coswald's Yard", "The River Gate"] {
         assert_eq!(
-            refused(held_street(), &set("/inquiries/0/held/at", elsewhere.into())),
+            refused(
+                held_street(),
+                &set("/inquiries/0/held/at", elsewhere.into())
+            ),
             format!("inquiries[0].held.at '{elsewhere}' is not a station of this world")
         );
     }
@@ -2756,7 +3054,10 @@ fn a_held_matter_the_world_cannot_seat_is_refused_and_changes_nothing() {
     let error = refused(held_street(), &|pack| {
         pack["inquiries"][0]["held"]["for"] = "ever".into();
     });
-    assert!(error.starts_with("does not parse: unknown field `for`"), "{error}");
+    assert!(
+        error.starts_with("does not parse: unknown field `for`"),
+        "{error}"
+    );
 
     // Somebody else stands surety, on terms that name nobody.
     let surety = |by: &'static str, terms: &'static str| {
@@ -2779,7 +3080,10 @@ fn a_held_matter_the_world_cannot_seat_is_refused_and_changes_nothing() {
         "inquiries[0].held.surety.terms of 'test_held' is empty: a surety stands on terms"
     );
     assert_eq!(
-        refused(held_street(), &surety("keeper", "to report to REV at the toll-house")),
+        refused(
+            held_street(),
+            &surety("keeper", "to report to REV at the toll-house")
+        ),
         "inquiries[0].held.surety.terms of 'test_held' names REV: each of the two hears them \
          with the other named as they know them"
     );
@@ -2794,7 +3098,10 @@ fn a_held_matter_the_world_cannot_seat_is_refused_and_changes_nothing() {
     let twice = |pack: &mut Value| {
         let mut again = pack["inquiries"][0].clone();
         again["id"] = "test_held_again".into();
-        pack["inquiries"].as_array_mut().expect("inquiries").push(again);
+        pack["inquiries"]
+            .as_array_mut()
+            .expect("inquiries")
+            .push(again);
     };
     assert_eq!(
         refused(held_street(), &twice),
@@ -2826,7 +3133,10 @@ fn a_held_order_reaches_new_listeners_as_held() {
 
     let gd = today(&world);
     let lines = orders::relay(&mut world, gd);
-    assert!(lines.is_empty(), "nothing to log of an order carried out: {lines:?}");
+    assert!(
+        lines.is_empty(),
+        "nothing to log of an order carried out: {lines:?}"
+    );
     assert_eq!(bit(&world, "test_held", "srgnt"), Some(false));
     assert!(told(
         &world,
@@ -2887,12 +3197,19 @@ fn the_law_at_the_post_does_not_keep_a_grounded_hold() {
     let mut world = held_street();
     let pack = held_pack("rev", "subj", "high_wick");
     inquiry::install(&mut world, &pack.to_string()).expect("the pack installs");
-    let toll = world.places.named("Tallage toll-house").expect("a station").point;
+    let toll = world
+        .places
+        .named("Tallage toll-house")
+        .expect("a station")
+        .point;
     place(&mut world, "keeper", toll);
     let (keeper, subj) = (actor("keeper"), actor("subj"));
     assert!(cathedral_sim::custody::kept_by(&world, &keeper).is_empty());
     assert!(!cathedral_sim::custody::keeps(&world, &keeper, &subj));
-    assert_eq!(cathedral_sim::custody::kept_by(&world, &actor("rev")), [subj]);
+    assert_eq!(
+        cathedral_sim::custody::kept_by(&world, &actor("rev")),
+        [subj]
+    );
     let env = prompt_env();
     let prompt = cathedral_sim::prompt::render_prompt(&world, &keeper, None, &env)
         .expect("the keeper renders");

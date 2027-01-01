@@ -486,9 +486,8 @@ mod tests {
 
     #[test]
     fn the_loader_rejects_unknown_kinds() {
-        let error =
-            WorldSeed::from_json_str(r#"{"items": [{"id": "x1", "kind": "unobtanium"}]}"#)
-                .unwrap_err();
+        let error = WorldSeed::from_json_str(r#"{"items": [{"id": "x1", "kind": "unobtanium"}]}"#)
+            .unwrap_err();
         assert!(error.message.contains("unknown kind"), "{}", error.message);
     }
 

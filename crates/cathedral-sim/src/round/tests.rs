@@ -17,6 +17,9 @@ mod bread_line_tests;
 #[path = "knowledge_tests.rs"]
 mod knowledge_tests;
 
+#[path = "meeting_tests.rs"]
+mod meeting_tests;
+
 #[path = "motion_tests.rs"]
 mod motion_tests;
 
@@ -311,12 +314,9 @@ fn the_round_content_parses_and_every_destination_resolves() {
         // stair, and the hoist's two tenders.
         "p004s", "fc2hb", "p000s", "p000r",
         // The treadwheel operator in Coswald's Yard.
-        "b0nll",
-        // Petronel's swine round, River Gate to Chain Well.
-        "p007x",
-        // Gile of Harne's evening at the Bell and Ladle.
-        "hgiha",
-        // Ewart Alder and Renn of the Slip, regulars at the Hungry Ox.
+        "b0nll", // Petronel's swine round, River Gate to Chain Well.
+        "p007x", // Gile of Harne's evening at the Bell and Ladle.
+        "hgiha", // Ewart Alder and Renn of the Slip, regulars at the Hungry Ox.
         "g4ewt", "g8rnn",
         // Idonea Pell sells her pies at the Wickmarket on both market days.
         "p0013",
@@ -373,13 +373,21 @@ fn the_round_content_parses_and_every_destination_resolves() {
             .nearest_node(node.at.x, node.at.z)
             .expect("the street graph has nodes");
         assert!(
-            at_post(&nav, nav.node_point(nearest), node.at, ROUND_ARRIVE_RADIUS_M),
+            at_post(
+                &nav,
+                nav.node_point(nearest),
+                node.at,
+                ROUND_ARRIVE_RADIUS_M
+            ),
             "the street post {} is {:.1} m from its nearest street node",
             node.id,
             nav.node_point(nearest).distance(node.at)
         );
         if let Some(other) = stood_at.insert(nearest, &node.id) {
-            panic!("the street posts {other} and {} share street node {nearest}", node.id);
+            panic!(
+                "the street posts {other} and {} share street node {nearest}",
+                node.id
+            );
         }
     }
 }
@@ -1075,7 +1083,10 @@ fn a_set_round_edit_moves_one_leg_and_rewrites_only_its_sheet_line() {
         world.characters[&mason].state.round_edit.is_none(),
         "the edit is consumed, not re-applied every tick"
     );
-    assert_eq!(round.people[&mason].leash_m, leash, "set_round leaves the leash");
+    assert_eq!(
+        round.people[&mason].leash_m, leash,
+        "set_round leaves the leash"
+    );
 
     let after = &world.characters[&mason].state.daily_round;
     assert_eq!(after.len(), before.len(), "no leg was added or removed");
@@ -2515,8 +2526,16 @@ fn a_bell_that_starts_no_new_leg_does_not_break_the_talk() {
         !world.characters[&id].is_walking() && !round.people[&id].excused,
         "the High Wick bell owes him nothing new"
     );
-    assert_eq!(system_lines(&world), 0, "and nobody is told to excuse themselves");
-    assert_eq!(round.owed_at_hold[&id].leg, Some(yard), "the hold keeps what it owed");
+    assert_eq!(
+        system_lines(&world),
+        0,
+        "and nobody is told to excuse themselves"
+    );
+    assert_eq!(
+        round.owed_at_hold[&id].leg,
+        Some(yard),
+        "the hold keeps what it owed"
+    );
 
     // The Waning bell does start a leg: the excuse turn, then the walk. The
     // afternoon's thirst is decayed in up to the bell and then slaked.
@@ -2872,7 +2891,10 @@ fn a_carrier_does_not_eat_the_stew_his_errand_carries() {
         due: time.game_days(),
         ends: time.game_days() + 0.25,
     });
-    for hunger in [HUNGER_FAMISHED / 2.0, (HUNGER_FAMISHED + HUNGER_HUNGRY) / 2.0] {
+    for hunger in [
+        HUNGER_FAMISHED / 2.0,
+        (HUNGER_FAMISHED + HUNGER_HUNGRY) / 2.0,
+    ] {
         world
             .characters
             .get_mut(&id)
@@ -4763,7 +4785,9 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
         "every square is on an authored beat"
     );
     let belwyns = |round: &Round| -> Vec<usize> {
-        (0..total).filter(|&index| round.is_belwyns_lamp(index)).collect()
+        (0..total)
+            .filter(|&index| round.is_belwyns_lamp(index))
+            .collect()
     };
     assert!(belwyns(&round).is_empty(), "none before the bell");
     let squares: BTreeSet<String> = round
@@ -6309,7 +6333,7 @@ fn exact_office_bootstrap_stages_and_enters_only_the_scheduled_party_once() {
 #[test]
 fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
     let party = PartyId::from_raw("brede_wool_gate");
-        let nav = nav();
+    let nav = nav();
     let drive = |rule: bool| {
         let mut world = road_party_world();
         let mut round = Round::new();
@@ -6357,7 +6381,10 @@ fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
     // A trace, which no save has.
     round.drain_food_log();
     println!("WAGON_CITY blind={blind} hit={hit} waited={waited}");
-    assert!(blind > 20 && hit == 0 && waited > 0, "{blind} {hit} {waited}");
+    assert!(
+        blind > 20 && hit == 0 && waited > 0,
+        "{blind} {hit} {waited}"
+    );
 
     // As the engine loads it: a save leaves out the places before the bread board.
     let load = |saved: serde_json::Value| {
@@ -6382,7 +6409,7 @@ fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
 #[test]
 fn a_team_waits_for_the_player_before_the_horse_and_goes_on_after_ten_seconds() {
     let party = PartyId::from_raw("brede_wool_gate");
-        let nav = nav();
+    let nav = nav();
     // Where the player is when the team has stood for so many steps. How many it stands in
     // all, how near the merchant is then, and where he is after three quarters of a minute.
     let drive = |player: &dyn Fn(usize) -> Option<Vec3>| {
@@ -6458,7 +6485,7 @@ fn the_lantern_cart_stands_at_the_tallage_on_the_lowmarket() {
 /// climbs. Ewart is at his counter on both days here.
 #[test]
 fn the_lantern_merchant_buys_where_the_cart_stands_and_goes_to_no_counter() {
-        let nav = nav();
+    let nav = nav();
     for (day, stand, buys) in [(5, "The Tallage", false), (4, "The Draper's Reach", true)] {
         let mut world = road_party_world();
         let draper = person("e1skl", Vec3::ZERO, Some("merchant"), Significance::Minor);
@@ -9209,7 +9236,15 @@ fn the_refusal_stamp_lifts_on_its_own() {
             let now = refused_at + half_a_day * share;
             world.current_time = Some(clock.at(now));
             let quiet = BTreeSet::new();
-            tick(&mut round, &mut world, &nav(), &clock, now, &player(), &quiet);
+            tick(
+                &mut round,
+                &mut world,
+                &nav(),
+                &clock,
+                now,
+                &player(),
+                &quiet,
+            );
             assert_eq!(
                 round.chalk_refused_until.contains_key(&buyer),
                 refused,
@@ -9995,11 +10030,15 @@ fn whoever_stands_in_somebody_steps_aside() {
         world.characters.get_mut(id).unwrap().state.position_m = at;
     }
     let anywhere = |_: Vec3| true;
-    let aside = round.step_out_of(&world, &nav, &one, at, anywhere).expect("room beside");
+    let aside = round
+        .step_out_of(&world, &nav, &one, at, anywhere)
+        .expect("room beside");
     assert!((0.6..=2.0).contains(&aside.distance(at)), "{aside:?}");
     // Not to where Gile has his three metres.
     let elsewhere = |p: Vec3| p.distance(aside) > 0.5;
-    let other_side = round.step_out_of(&world, &nav, &one, at, elsewhere).unwrap();
+    let other_side = round
+        .step_out_of(&world, &nav, &one, at, elsewhere)
+        .unwrap();
     assert!(other_side.distance(aside) > 0.5, "{other_side:?}");
     // No walk ends where somebody stands.
     assert!(round.is_taken(&world, &one, at) && !round.is_taken(&world, &one, aside));
@@ -10327,17 +10366,32 @@ fn a_leg_naming_a_rooms_node_goes_there() {
     .expect("a rounds document");
     let legs = |nav: &NavData| {
         let (resolver, id) = (PlaceResolver::new(nav), ActorId::from_raw("p0001"));
-        build_legs(&rounds, &resolver, &BTreeMap::new(), &id, None, None, Vec3::ZERO).0
+        build_legs(
+            &rounds,
+            &resolver,
+            &BTreeMap::new(),
+            &id,
+            None,
+            None,
+            Vec3::ZERO,
+        )
+        .0
     };
     let nav = nav();
-    assert!(legs(&nav).is_empty(), "the streets alone have no such place");
+    assert!(
+        legs(&nav).is_empty(),
+        "the streets alone have no such place"
+    );
 
     let nav = nav
         .with_rooms(crate::rooms::ROOMS_JSON)
         .expect("the rooms layer attaches");
     let legs = legs(&nav);
     assert_eq!(legs.len(), 1);
-    assert_eq!((legs[0].at, legs[0].label.as_str()), (HALL_POST, "hall_post"));
+    assert_eq!(
+        (legs[0].at, legs[0].label.as_str()),
+        (HALL_POST, "hall_post")
+    );
 }
 
 /// Sent from the hall post upstairs to an off-graph spot in the yard below, a
@@ -10507,7 +10561,12 @@ impl Hall {
             .position_m = HALL_POST;
         crate::inquiry::install(&mut world, &hall_pack()).expect("the pack installs");
         for id in [&keeper, &witness] {
-            let needs = &mut world.characters.get_mut(id).expect("in the hall").state.needs;
+            let needs = &mut world
+                .characters
+                .get_mut(id)
+                .expect("in the hall")
+                .state
+                .needs;
             needs.thirst = THIRST_MAX;
             needs.hunger = HUNGER_MAX;
             let townsperson = round.people.get_mut(id).expect("enrolled");
@@ -10559,7 +10618,11 @@ impl Hall {
 
     /// The piece the packet lies in, or `None` while somebody holds it.
     fn lies_in(&self) -> Option<&str> {
-        self.world.things.placed.get(&self.packet).map(String::as_str)
+        self.world
+            .things
+            .placed
+            .get(&self.packet)
+            .map(String::as_str)
     }
 
     fn put_away(&self) -> bool {
@@ -10610,7 +10673,11 @@ fn at_lamplight_the_keeper_carries_the_packet_from_the_shelf_to_the_desk() {
     let idle = BTreeSet::new();
     while hall.now < LAMPLIGHT_BELL - 0.5 {
         hall.beat(&idle);
-        assert_eq!(hall.lies_in(), Some("dev_shelf"), "nothing is due in the Waning");
+        assert_eq!(
+            hall.lies_in(),
+            Some("dev_shelf"),
+            "nothing is due in the Waning"
+        );
     }
     hall.until(&idle, "the packet taken", Hall::carried);
     assert_eq!(hall.clock.at(hall.now).office, Office::Lamplight);
@@ -10636,8 +10703,8 @@ fn told_the_warning_the_keeper_puts_the_packet_in_the_chest() {
     let mut hall = Hall::new();
     hall.ask_the_witness();
     let pick = hall.the_warning();
-    let told = crate::inquiry::tell(&mut hall.world, &hall.keeper, &[pick])
-        .expect("the keeper is told");
+    let told =
+        crate::inquiry::tell(&mut hall.world, &hall.keeper, &[pick]).expect("the keeper is told");
     let word = "\"somebody watches the hall's shelf from the yard\"";
     assert_eq!(told, format!("You tell KEEPER: {word}"));
     assert!(
@@ -10671,7 +10738,12 @@ fn a_warning_only_in_the_players_notes_changes_nothing() {
     let mut hall = Hall::new();
     hall.ask_the_witness();
     let notes = &hall.world.knowledge.player_learned[&hall.the_warning().0];
-    assert!(notes.accounts.iter().any(|account| account.speaker == hall.witness));
+    assert!(
+        notes
+            .accounts
+            .iter()
+            .any(|account| account.speaker == hall.witness)
+    );
     assert!(!hall.keeper_holds_the_warning());
     hall.until(&BTreeSet::new(), "the packet put away", Hall::put_away);
     assert_eq!(hall.lies_in(), Some("dev_desk"));
@@ -10720,7 +10792,10 @@ fn a_told_warning_outlasts_a_crowd_of_fresh_words() {
         crate::knowledge::HOLDINGS_MAX,
         "she could not keep them all"
     );
-    assert!(hall.keeper_holds_the_warning(), "and the telling is not what went");
+    assert!(
+        hall.keeper_holds_the_warning(),
+        "and the telling is not what went"
+    );
     hall.until(&BTreeSet::new(), "the packet put away", Hall::put_away);
     assert_eq!(hall.lies_in(), Some("dev_chest"));
 }
@@ -10743,7 +10818,9 @@ fn a_packet_already_taken_ends_the_errand_at_the_empty_shelf() {
         hall.world.things.errands.is_empty()
     });
     let rooms = hall.nav.rooms();
-    let shelf = rooms.furniture("dev_shelf").expect("rooms.json has a shelf");
+    let shelf = rooms
+        .furniture("dev_shelf")
+        .expect("rooms.json has a shelf");
     let at = hall.world.characters[&hall.keeper].position_m();
     assert!(
         at.distance(HALL_WEST) > 1.0 && rooms.reaches(shelf, at),
@@ -10753,7 +10830,9 @@ fn a_packet_already_taken_ends_the_errand_at_the_empty_shelf() {
         "You went to the shelf for the packet sealed with a red cross, and it was not there."
     ));
     assert!(
-        hall.world.characters[&player()].holds().contains(&hall.packet),
+        hall.world.characters[&player()]
+            .holds()
+            .contains(&hall.packet),
         "nothing moved"
     );
     assert!(!hall.carried());
@@ -10822,7 +10901,10 @@ fn an_errand_left_undone_ends_with_its_office() {
         "You did not get the packet sealed with a red cross into the desk in time."
     ));
     hall.beat(&BTreeSet::new());
-    assert!(hall.carried(), "the packet stays where her last move left it");
+    assert!(
+        hall.carried(),
+        "the packet stays where her last move left it"
+    );
     assert_eq!(hall.lies_in(), None);
 }
 
@@ -10891,7 +10973,9 @@ fn a_keeper_who_reaches_the_shelf_mid_walk_stops_there() {
     }
     hall.until(&idle, "the packet taken", Hall::carried);
     let at = hall.world.characters[&hall.keeper].position_m();
-    let shelf = rooms.furniture("dev_shelf").expect("rooms.json has a shelf");
+    let shelf = rooms
+        .furniture("dev_shelf")
+        .expect("rooms.json has a shelf");
     assert!(rooms.reaches(shelf, at), "{at:?}");
     assert!(
         at.distance(HALL_POST) > 0.5 && at.distance(node("hall_b")) > 0.5,
@@ -10986,17 +11070,20 @@ impl Bench {
             .needs;
         needs.thirst = THIRST_MAX;
         needs.hunger = HUNGER_MAX;
-        let [letter, deed] =
-            [("letter", "letter to the hall"), ("deed", "deed of the yard")].map(|(kind, display)| {
-                let paper = StockSpec {
-                    kind: kind.into(),
-                    metadata: BTreeMap::from([("display".to_string(), display.to_string())]),
-                    quantity: 1,
-                };
-                world
-                    .add_stock(&player(), &paper, &format!("test:{kind}"))
-                    .expect("in the player's hands")
-            });
+        let [letter, deed] = [
+            ("letter", "letter to the hall"),
+            ("deed", "deed of the yard"),
+        ]
+        .map(|(kind, display)| {
+            let paper = StockSpec {
+                kind: kind.into(),
+                metadata: BTreeMap::from([("display".to_string(), display.to_string())]),
+                quantity: 1,
+            };
+            world
+                .add_stock(&player(), &paper, &format!("test:{kind}"))
+                .expect("in the player's hands")
+        });
         Self {
             world,
             round,
@@ -11073,7 +11160,10 @@ fn a_comparison_is_held_once_at_its_due_time_with_the_examiners_account() {
          15:04 on day 1"
     );
     assert_eq!(
-        bench.world.characters[&bench.warden].inbox().last().map(String::as_str),
+        bench.world.characters[&bench.warden]
+            .inbox()
+            .last()
+            .map(String::as_str),
         Some(
             "A stranger (id player) asked you to compare the letter to the hall and the deed of \
              the yard, and you will be done at about 15:04 on day 1."
@@ -11085,7 +11175,10 @@ fn a_comparison_is_held_once_at_its_due_time_with_the_examiners_account() {
     while bench.clock.at(bench.now + Bench::BEAT).game_days() < due {
         bench.beat();
         assert_eq!(bench.end(), None, "under way until it is due");
-        assert!(!bench.found_anything(), "nothing is found before it is done");
+        assert!(
+            !bench.found_anything(),
+            "nothing is found before it is done"
+        );
     }
     bench.beat();
     let held = bench.world.current_time.expect("a clocked world");
@@ -11099,7 +11192,9 @@ fn a_comparison_is_held_once_at_its_due_time_with_the_examiners_account() {
         .expect("the finding is installed");
     assert_eq!(fact.seeded, BTreeSet::from([bench.warden.clone()]));
     assert!(!fact.decays, "a standing fact");
-    let accounts = bench.world.knowledge.player_learned[&hands].accounts.clone();
+    let accounts = bench.world.knowledge.player_learned[&hands]
+        .accounts
+        .clone();
     assert_eq!(accounts.len(), 1);
     assert_eq!(
         (
@@ -11125,10 +11220,13 @@ fn a_comparison_is_held_once_at_its_due_time_with_the_examiners_account() {
     for _ in 0..80 {
         bench.beat();
     }
-    assert_eq!(bench.end(), Some(&crate::things::End::Held(held)), "held once");
     assert_eq!(
-        bench.world.knowledge.player_learned[&hands].accounts,
-        accounts,
+        bench.end(),
+        Some(&crate::things::End::Held(held)),
+        "held once"
+    );
+    assert_eq!(
+        bench.world.knowledge.player_learned[&hands].accounts, accounts,
         "and recorded once"
     );
 }
@@ -11227,7 +11325,11 @@ fn an_examiner_who_goes_to_somewhere_mid_comparison_finishes_first() {
 #[test]
 fn a_comparison_broken_off_finds_nothing() {
     let player_away = |bench: &mut Bench| {
-        let you = bench.world.characters.get_mut(&player()).expect("the player");
+        let you = bench
+            .world
+            .characters
+            .get_mut(&player())
+            .expect("the player");
         you.state.position_m = FORECOURT + Vec3::new(10.0, 0.0, 0.0);
     };
     let deed_given = |bench: &mut Bench| {
@@ -11242,7 +11344,11 @@ fn a_comparison_broken_off_finds_nothing() {
             .expect("into the cheek");
     };
     let warden_gone = |bench: &mut Bench| {
-        let warden = bench.world.characters.get_mut(&bench.warden).expect("the warden");
+        let warden = bench
+            .world
+            .characters
+            .get_mut(&bench.warden)
+            .expect("the warden");
         warden.state.presence = crate::Presence::BeyondTheWalls;
     };
     let cases: [(&str, &dyn Fn(&mut Bench)); 4] = [
@@ -11538,7 +11644,10 @@ fn the_assistant_crosses_the_service_door_at_the_waning_and_leaves_by_the_shop()
     district.until(120.0, "down in the street", |d| {
         back_through |= d.in_doorway("tallage_service_door", "p004s");
         out_at_the_street_door |= d.in_doorway("tallage_shop_door", "p004s");
-        assert!(!d.in_doorway("tallage_court_door", "p004s"), "out by the court");
+        assert!(
+            !d.in_doorway("tallage_court_door", "p004s"),
+            "out by the court"
+        );
         !crate::nav::off_plane(d.at("p004s"))
     });
     assert!(back_through, "back through the service door");
@@ -11552,7 +11661,9 @@ fn the_assistant_crosses_the_service_door_at_the_waning_and_leaves_by_the_shop()
 fn the_porter_climbs_the_court_stair_and_never_enters_the_shop() {
     let dayspring = Office::Kindling.span_days() * 3600.0;
     let streets = nav();
-    let gaunt = streets.place("Gaunt Passage").expect("Gaunt Passage is a place");
+    let gaunt = streets
+        .place("Gaunt Passage")
+        .expect("Gaunt Passage is a place");
     let gaunt = streets.node_point(gaunt.node);
     let mut district = District::new(
         clock_on(Office::Kindling, 1),
@@ -11567,14 +11678,21 @@ fn the_porter_climbs_the_court_stair_and_never_enters_the_shop() {
     let mut in_at_the_court_door = false;
     district.until(120.0, "the comparison room reached", |d| {
         let p = d.at("fc2hb");
-        assert_ne!(d.space_of("fc2hb"), Some("tallage_house"), "into the shop at {p:?}");
+        assert_ne!(
+            d.space_of("fc2hb"),
+            Some("tallage_house"),
+            "into the shop at {p:?}"
+        );
         climbed |= crate::nav::off_plane(p) && d.space_of("fc2hb").is_none();
         in_at_the_court_door |= d.in_doorway("tallage_court_door", "fc2hb");
         p.distance(room) <= 0.05
     });
     assert!(climbed, "up the court stair");
     assert!(in_at_the_court_door, "in at the court door");
-    assert_eq!(district.world.current_time.unwrap().office, Office::Dayspring);
+    assert_eq!(
+        district.world.current_time.unwrap().office,
+        Office::Dayspring
+    );
 }
 
 /// Acceptance 4: the pawnbroker, sent from home to her counter, comes in at
@@ -11622,7 +11740,11 @@ fn the_hoist_tenders_are_at_their_posts_before_the_first_lift() {
             let him = &d.world.characters[&ActorId::from_raw(id)];
             !him.is_walking() && him.position_m().distance(post) <= ROUND_ARRIVE_RADIUS_M
         });
-        assert_eq!(district.world.current_time.unwrap().office, Office::Kindling, "{id}");
+        assert_eq!(
+            district.world.current_time.unwrap().office,
+            Office::Kindling,
+            "{id}"
+        );
     }
 }
 
@@ -11648,16 +11770,24 @@ fn a_body_whose_nearest_junction_is_behind_a_block_still_walks_its_round() {
     let nav = &district.nav;
     let junction = nav.nearest_node(x, z).expect("a junction");
     assert!(
-        nav.local_route(start, nav.node_point(junction), crate::nav::LocalPathBudget::VISIT)
-            .is_none(),
+        nav.local_route(
+            start,
+            nav.node_point(junction),
+            crate::nav::LocalPathBudget::VISIT
+        )
+        .is_none(),
         "the junction nearest his start is reached by a local walk: this test has lost its \
          subject"
     );
     let limit = 1.5 * Office::Kindling.span_days() * 3600.0;
-    district.until(limit, "p000r's walk from his start to the loading stone", |d| {
-        let him = &d.world.characters[&ActorId::from_raw("p000r")];
-        !him.is_walking() && him.position_m().distance(post) <= ROUND_ARRIVE_RADIUS_M
-    });
+    district.until(
+        limit,
+        "p000r's walk from his start to the loading stone",
+        |d| {
+            let him = &d.world.characters[&ActorId::from_raw("p000r")];
+            !him.is_walking() && him.position_m().distance(post) <= ROUND_ARRIVE_RADIUS_M
+        },
+    );
 }
 
 #[test]
@@ -11770,7 +11900,12 @@ struct Demo {
 impl Demo {
     /// At the counter's end at [`MID_LIFT`], knowing the walk through `stops`.
     fn new(stops: &[&str]) -> Self {
-        Self::at(clock_on(Office::Dayspring, 1), MID_LIFT, stops, "the counter's end")
+        Self::at(
+            clock_on(Office::Dayspring, 1),
+            MID_LIFT,
+            stops,
+            "the counter's end",
+        )
     }
 
     fn at(clock: WorldClock, now: f64, stops: &[&str], standing: &str) -> Self {
@@ -11823,11 +11958,21 @@ impl Demo {
     fn found_anything(&self) -> bool {
         let walked = crate::ids::FactId::from_raw(WALKED);
         self.district.world.knowledge.key_of(&walked).is_some()
-            || self.district.world.knowledge.player_learned.contains_key(&walked)
+            || self
+                .district
+                .world
+                .knowledge
+                .player_learned
+                .contains_key(&walked)
     }
 
     fn move_player(&mut self, to: Vec3) {
-        let you = self.district.world.characters.get_mut(&player()).expect("the player");
+        let you = self
+            .district
+            .world
+            .characters
+            .get_mut(&player())
+            .expect("the player");
         you.state.position_m = to;
     }
 
@@ -11883,7 +12028,10 @@ fn the_assistant_walks_the_upper_way_inside_a_lift_and_it_is_held_once() {
         "P004S will walk the upper way and back when the hoist next lifts"
     );
     assert_eq!(
-        demo.district.world.characters[&demo.assistant].inbox().last().map(String::as_str),
+        demo.district.world.characters[&demo.assistant]
+            .inbox()
+            .last()
+            .map(String::as_str),
         Some(
             "A stranger (id player) asked you to walk the upper way and back while the hoist \
              lifts. You set off when the next load leaves the ground, and are to be back before \
@@ -11902,7 +12050,10 @@ fn the_assistant_walks_the_upper_way_inside_a_lift_and_it_is_held_once() {
     });
     let held = demo.district.world.current_time.expect("a clocked world");
     assert_eq!(end, crate::things::End::Held(held));
-    assert!(through && in_the_room, "up through the service door to the room");
+    assert!(
+        through && in_the_room,
+        "up through the service door to the room"
+    );
     assert!(
         demo.at_now().distance(layer_point("the counter's end")) <= 1.0,
         "and back at the counter"
@@ -11915,13 +12066,20 @@ fn the_assistant_walks_the_upper_way_inside_a_lift_and_it_is_held_once() {
 
     let walked = crate::ids::FactId::from_raw(WALKED);
     let world = &demo.district.world;
-    let fact = world.knowledge.fact_by_id(&walked).expect("the finding is installed");
+    let fact = world
+        .knowledge
+        .fact_by_id(&walked)
+        .expect("the finding is installed");
     assert_eq!(fact.seeded, BTreeSet::from([demo.assistant.clone()]));
     let accounts = world.knowledge.player_learned[&walked].accounts.clone();
     assert_eq!(
         accounts
             .iter()
-            .map(|account| (&account.speaker, account.origin.as_ref(), account.word.as_str()))
+            .map(|account| (
+                &account.speaker,
+                account.origin.as_ref(),
+                account.word.as_str()
+            ))
             .collect::<Vec<_>>(),
         [(
             &demo.assistant,
@@ -11934,10 +12092,13 @@ fn the_assistant_walks_the_upper_way_inside_a_lift_and_it_is_held_once() {
     for _ in 0..240 {
         demo.district.beat();
     }
-    assert_eq!(demo.end(), Some(&crate::things::End::Held(held)), "held once");
     assert_eq!(
-        demo.district.world.knowledge.player_learned[&walked].accounts,
-        accounts,
+        demo.end(),
+        Some(&crate::things::End::Held(held)),
+        "held once"
+    );
+    assert_eq!(
+        demo.district.world.knowledge.player_learned[&walked].accounts, accounts,
         "and recorded once"
     );
 }
@@ -11948,10 +12109,10 @@ fn the_assistant_walks_the_upper_way_inside_a_lift_and_it_is_held_once() {
 #[test]
 fn a_locked_service_door_turns_the_walk_back_and_it_finds_nothing() {
     let mut demo = Demo::new(&UPPER_WAY);
-    demo.district
-        .world
-        .door_states
-        .insert("tallage_service_door".into(), crate::rooms::DoorState::Locked);
+    demo.district.world.door_states.insert(
+        "tallage_service_door".into(),
+        crate::rooms::DoorState::Locked,
+    );
     demo.ask().expect("she will walk it");
     demo.wait_for_the_lift();
     let mut in_the_room = false;
@@ -11979,7 +12140,11 @@ fn a_stop_never_passed_is_never_a_walk_done() {
         demo.district.beat();
     }
     let counter = layer_point("the counter's end");
-    let back = demo.district.nav.route_between(demo.at_now(), counter).expect("a way back");
+    let back = demo
+        .district
+        .nav
+        .route_between(demo.at_now(), counter)
+        .expect("a way back");
     demo.district
         .world
         .characters
@@ -11992,7 +12157,10 @@ fn a_stop_never_passed_is_never_a_walk_done() {
         .path = back.points;
     let end = demo.until_end(|_| {});
     assert_eq!(end, demo.broken_off_now("they turned back before the end"));
-    assert!(demo.at_now().distance(counter) <= 1.0, "she is back where it ends");
+    assert!(
+        demo.at_now().distance(counter) <= 1.0,
+        "she is back where it ends"
+    );
     assert!(!demo.found_anything());
 }
 
@@ -12012,7 +12180,10 @@ fn a_walk_still_under_way_as_the_load_nears_the_hatch_is_late() {
             beat_before = demo.district.world.current_time;
         }
     });
-    assert_eq!(end, demo.broken_off_now("the load was nearly up before they were back"));
+    assert_eq!(
+        end,
+        demo.broken_off_now("the load was nearly up before they were back")
+    );
     let late = demo.district.world.current_time.expect("a clocked world");
     let up = crate::hoist::lift(late.fraction).expect("the load still rising");
     assert!(up > spare_begins, "not a beat early: {up} minutes up");
@@ -12024,9 +12195,10 @@ fn a_walk_still_under_way_as_the_load_nears_the_hatch_is_late() {
     assert!(matches!(demo.passed(), Some(1..6)), "{:?}", demo.passed());
     assert!(!demo.found_anything());
     let counter = layer_point("the counter's end");
-    demo.district.until(60.0, "back at the counter", |district| {
-        district.at("p004s").distance(counter) <= ROUND_ARRIVE_RADIUS_M
-    });
+    demo.district
+        .until(60.0, "back at the counter", |district| {
+            district.at("p004s").distance(counter) <= ROUND_ARRIVE_RADIUS_M
+        });
 }
 
 /// Called away while she waits for the hoist: taken in charge by the law, or
@@ -12052,7 +12224,10 @@ fn seized_or_sent_to_the_well_while_waiting_breaks_the_walk_off() {
         now,
     );
     demo.district.beat();
-    assert_eq!(demo.end(), Some(&demo.broken_off_now("they were called away")));
+    assert_eq!(
+        demo.end(),
+        Some(&demo.broken_off_now("they were called away"))
+    );
     assert!(!demo.found_anything());
 
     let mut demo = Demo::new(&UPPER_WAY);
@@ -12085,8 +12260,14 @@ fn seized_or_sent_to_the_well_while_waiting_breaks_the_walk_off() {
         assert!(demo.district.now < limit, "the walk was never broken off");
         demo.district.unfed_beat();
     }
-    assert_eq!(demo.end(), Some(&demo.broken_off_now("they were called away")));
-    assert!(demo.district.now < SECOND_LIFT, "before the load left the ground");
+    assert_eq!(
+        demo.end(),
+        Some(&demo.broken_off_now("they were called away"))
+    );
+    assert!(
+        demo.district.now < SECOND_LIFT,
+        "before the load left the ground"
+    );
     assert!(demo.walking(), "on her way to the well");
     assert!(!demo.found_anything());
 
@@ -12098,24 +12279,43 @@ fn seized_or_sent_to_the_well_while_waiting_breaks_the_walk_off() {
     while demo.district.now < SECOND_LIFT - 0.5 {
         demo.district.beat();
     }
-    let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+    let person = demo
+        .district
+        .round
+        .people
+        .get_mut(&demo.assistant)
+        .expect("enrolled");
     person.source = Some(well);
     person.next_decision = demo.district.now;
-    let her = demo.district.world.characters.get_mut(&demo.assistant).expect("the assistant");
+    let her = demo
+        .district
+        .world
+        .characters
+        .get_mut(&demo.assistant)
+        .expect("the assistant");
     her.state.needs.thirst = 0.0;
     demo.district.unfed_beat();
     assert_eq!(demo.end(), None, "still waiting");
     assert!(demo.walking(), "sent to the well");
     demo.district.unfed_beat();
-    assert_eq!(demo.district.now, SECOND_LIFT, "as the load leaves the ground");
+    assert_eq!(
+        demo.district.now, SECOND_LIFT,
+        "as the load leaves the ground"
+    );
     let counter = layer_point("the counter's end");
     assert!(
         demo.at_now().distance(counter) <= ROUND_ARRIVE_RADIUS_M,
         "still by the counter's end"
     );
-    assert_eq!(demo.end(), Some(&demo.broken_off_now("they were called away")));
+    assert_eq!(
+        demo.end(),
+        Some(&demo.broken_off_now("they were called away"))
+    );
     assert_eq!(demo.passed(), None, "she never set off");
-    assert_eq!(demo.district.round.people[&demo.assistant].phase, Phase::Approaching);
+    assert_eq!(
+        demo.district.round.people[&demo.assistant].phase,
+        Phase::Approaching
+    );
     assert!(demo.walking(), "on her way to the well");
     assert!(!demo.found_anything());
 }
@@ -12133,7 +12333,12 @@ fn a_walk_set_off_while_her_round_has_her_travelling_is_walked() {
         demo.district.beat();
     }
     let now = demo.district.now;
-    let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+    let person = demo
+        .district
+        .round
+        .people
+        .get_mut(&demo.assistant)
+        .expect("enrolled");
     person.phase = Phase::Travelling;
     person.travel_target = Some(layer_point("the counter's end"));
     person.next_decision = now;
@@ -12157,13 +12362,23 @@ fn a_line_or_a_lapsed_errand_on_the_way_leaves_her_to_her_walk() {
     let errand_point = counter + Vec3::new(60.0, 0.0, 0.0);
     let at_rest = |_: &mut Demo| {};
     let on_a_leg = |demo: &mut Demo| {
-        let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+        let person = demo
+            .district
+            .round
+            .people
+            .get_mut(&demo.assistant)
+            .expect("enrolled");
         person.phase = Phase::Travelling;
         person.travel_target = Some(counter);
     };
     let on_an_errand = |demo: &mut Demo| {
         let now = demo.district.now;
-        let her = demo.district.world.characters.get_mut(&demo.assistant).expect("her");
+        let her = demo
+            .district
+            .world
+            .characters
+            .get_mut(&demo.assistant)
+            .expect("her");
         her.state.intent = Some(TravelIntent {
             target: IntentTarget::Place {
                 place_id: PlaceId::from_raw("pl_test_errand"),
@@ -12173,13 +12388,23 @@ fn a_line_or_a_lapsed_errand_on_the_way_leaves_her_to_her_walk() {
             budget_seconds: 600.0,
             deadline: Some(now + 600.0),
         });
-        let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+        let person = demo
+            .district
+            .round
+            .people
+            .get_mut(&demo.assistant)
+            .expect("enrolled");
         person.phase = Phase::Travelling;
         person.travel_target = Some(errand_point);
         person.travel_for_intent = true;
     };
     let to_a_pitch = |demo: &mut Demo| {
-        let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+        let person = demo
+            .district
+            .round
+            .people
+            .get_mut(&demo.assistant)
+            .expect("enrolled");
         person.food = Some(FoodErrand {
             stall: 0,
             phase: FoodPhase::Approaching,
@@ -12194,8 +12419,17 @@ fn a_line_or_a_lapsed_errand_on_the_way_leaves_her_to_her_walk() {
     };
     let a_lapse = |demo: &mut Demo| {
         let now = demo.district.now;
-        let her = demo.district.world.characters.get_mut(&demo.assistant).expect("her");
-        her.state.intent.as_mut().expect("her errand is live").deadline = Some(now);
+        let her = demo
+            .district
+            .world
+            .characters
+            .get_mut(&demo.assistant)
+            .expect("her");
+        her.state
+            .intent
+            .as_mut()
+            .expect("her errand is live")
+            .deadline = Some(now);
     };
     let at_rest_to_the_round = |demo: &Demo, case: &str| {
         let person = &demo.district.round.people[&demo.assistant];
@@ -12225,20 +12459,33 @@ fn a_line_or_a_lapsed_errand_on_the_way_leaves_her_to_her_walk() {
         set_off_from(&mut demo);
         demo.district.beat();
         assert_eq!(demo.passed(), Some(0), "{case}");
-        assert!(demo.walking(), "{case}: she sets off as the load leaves the ground");
+        assert!(
+            demo.walking(),
+            "{case}: she sets off as the load leaves the ground"
+        );
         at_rest_to_the_round(&demo, case);
         let limit = demo.district.now + 60.0;
         while demo.passed() == Some(0) {
-            assert!(demo.district.now < limit, "{case}: she never reached the room");
+            assert!(
+                demo.district.now < limit,
+                "{case}: she never reached the room"
+            );
             demo.district.beat();
         }
-        assert_eq!(demo.passed(), Some(1), "{case}: at the room, on her way back");
+        assert_eq!(
+            demo.passed(),
+            Some(1),
+            "{case}: at the room, on her way back"
+        );
         assert!(demo.walking(), "{case}: on her way back");
         on_the_way(&mut demo);
         demo.district.beat();
         assert!(demo.walking(), "{case}: she walks on");
         let end = demo.until_end(|_| {});
-        assert!(matches!(end, crate::things::End::Held(_)), "{case}: {end:?}");
+        assert!(
+            matches!(end, crate::things::End::Held(_)),
+            "{case}: {end:?}"
+        );
     }
 
     // Set off by a poll whose round tick is not yet due, and spoken to in it.
@@ -12253,7 +12500,10 @@ fn a_line_or_a_lapsed_errand_on_the_way_leaves_her_to_her_walk() {
     a_line(&mut demo);
     at_rest_to_the_round(&demo, "spoken to before the round ticks");
     demo.district.beat();
-    assert!(demo.walking(), "spoken to before the round ticks, she walks on");
+    assert!(
+        demo.walking(),
+        "spoken to before the round ticks, she walks on"
+    );
     let end = demo.until_end(|_| {});
     assert!(matches!(end, crate::things::End::Held(_)), "{end:?}");
 }
@@ -12269,8 +12519,14 @@ fn a_walk_the_player_did_not_see_begin_or_end_counts_for_nothing() {
     demo.ask().expect("she will walk it");
     demo.move_player(yard);
     let end = demo.until_end(|demo| assert!(!demo.walking(), "she never sets off"));
-    assert_eq!(end, demo.broken_off_now("you were not there to see them set off"));
-    assert_eq!(demo.district.now, SECOND_LIFT, "as the load left the ground");
+    assert_eq!(
+        end,
+        demo.broken_off_now("you were not there to see them set off")
+    );
+    assert_eq!(
+        demo.district.now, SECOND_LIFT,
+        "as the load left the ground"
+    );
     assert!(!demo.found_anything());
 
     let mut demo = Demo::new(&UPPER_WAY);
@@ -12279,7 +12535,10 @@ fn a_walk_the_player_did_not_see_begin_or_end_counts_for_nothing() {
     assert_eq!(demo.passed(), Some(0));
     demo.move_player(yard);
     let end = demo.until_end(|_| {});
-    assert_eq!(end, demo.broken_off_now("you were not there to see them come back"));
+    assert_eq!(
+        end,
+        demo.broken_off_now("you were not there to see them come back")
+    );
     assert_eq!(demo.passed(), Some(1), "she was back, all the same");
     assert!(!demo.found_anything());
 }
@@ -12298,16 +12557,32 @@ fn a_walk_is_refused_before_seven_after_the_last_lift_or_away_from_its_start() {
     }
     let refusal = |code: ActionErrorCode, message: &str| (code, message.to_string());
     // 06:00, an hour into the Kindling, which also has her at the counter.
-    let mut demo = Demo::at(clock_on(Office::Kindling, 1), 150.0, &UPPER_WAY, "the counter's end");
+    let mut demo = Demo::at(
+        clock_on(Office::Kindling, 1),
+        150.0,
+        &UPPER_WAY,
+        "the counter's end",
+    );
     assert_eq!(
         refused(&mut demo),
-        refusal(ActionErrorCode::InvalidAction, "the hoist does not lift before 07:00")
+        refusal(
+            ActionErrorCode::InvalidAction,
+            "the hoist does not lift before 07:00"
+        )
     );
     // 17:40, two minutes after the last load left the ground.
-    let mut demo = Demo::at(clock_on(Office::Waning, 1), 400.0, &UPPER_WAY, "the counter's end");
+    let mut demo = Demo::at(
+        clock_on(Office::Waning, 1),
+        400.0,
+        &UPPER_WAY,
+        "the counter's end",
+    );
     assert_eq!(
         refused(&mut demo),
-        refusal(ActionErrorCode::InvalidAction, "the hoist has made its last lift today")
+        refusal(
+            ActionErrorCode::InvalidAction,
+            "the hoist has made its last lift today"
+        )
     );
     let dayspring = clock_on(Office::Dayspring, 1);
     let mut demo = Demo::at(dayspring, MID_LIFT, &UPPER_WAY, "the pledge loft");
@@ -12339,7 +12614,11 @@ fn a_walk_is_asked_wherever_her_round_counts_her_at_its_start() {
         assert_eq!(demo.end(), None, "waiting at {}", demo.district.now);
     }
     demo.district.beat();
-    assert_eq!(demo.passed(), Some(0), "she sets off as the load leaves the ground");
+    assert_eq!(
+        demo.passed(),
+        Some(0),
+        "she sets off as the load leaves the ground"
+    );
     let room = layer_point("the comparison room");
     let mut down_first = false;
     let end = demo.until_end(|demo| {
@@ -12357,11 +12636,17 @@ fn a_walk_is_asked_wherever_her_round_counts_her_at_its_start() {
 /// same strike startles a tender out on the square before it.
 #[test]
 fn nobody_flinches_at_the_lightning_indoors() {
-    let (counter, yard) = (layer_point("the pawn counter"), layer_point("the hoist yard"));
+    let (counter, yard) = (
+        layer_point("the pawn counter"),
+        layer_point("the hoist yard"),
+    );
     let mut district = District::new(
         clock_on(Office::HighWick, 1),
         10.0,
-        &[("fl5cp", "money_dealer", counter), ("p000s", "cargo_worker", yard)],
+        &[
+            ("fl5cp", "money_dealer", counter),
+            ("p000s", "cargo_worker", yard),
+        ],
     );
     district.world.current_weather = Some(test_weather(WeatherKind::Thunderstorm, 0.9));
     let strike = crate::LightningStrike {
@@ -12370,7 +12655,9 @@ fn nobody_flinches_at_the_lightning_indoors() {
         origin_m: [counter.x, 520.0, counter.z],
         strength: 0.8,
     };
-    district.round.note_lightning(&district.world, &strike, district.now);
+    district
+        .round
+        .note_lightning(&district.world, &strike, district.now);
     let flinched = |id: &str| {
         district
             .round
@@ -12480,7 +12767,11 @@ mod waiting_ground {
             for col in 0..3 {
                 let key = format!("guest-{row}-{col}");
                 // Farther in the baskets and the crate stand along the wall.
-                let x = if row < 3 { 35.625 + 1.5 * col as f64 } else { 36.5 + 1.25 * col as f64 };
+                let x = if row < 3 {
+                    35.625 + 1.5 * col as f64
+                } else {
+                    36.5 + 1.25 * col as f64
+                };
                 let p = if row == 0 && col == 2 {
                     edge
                 } else {
@@ -12503,10 +12794,17 @@ mod waiting_ground {
         for (id, before) in old {
             let after = round.weather_shelter_intents[&id];
             assert_eq!(world.characters[&id].position_m(), before.target);
-            assert_eq!(after, WeatherShelterIntent {
-                target: if before.target == edge { wanted } else { before.target },
-                ..before
-            });
+            assert_eq!(
+                after,
+                WeatherShelterIntent {
+                    target: if before.target == edge {
+                        wanted
+                    } else {
+                        before.target
+                    },
+                    ..before
+                }
+            );
         }
         assert_eq!(world.characters[&passing].position_m(), visitor);
         assert!(waiting::candidate(&round, &world, &nav, &passing, index).is_none());

@@ -247,7 +247,10 @@ fn nobody_stands_in_anybody_on_a_square() {
         });
         together
     };
-    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [
+        ("level", NavData::level()),
+        ("terraced", NavData::terraced().unwrap()),
+    ] {
         let leashes = [DEFAULT_ROUND_LEASH_M, 0.0];
         let [free, pinned] = leashes.map(|leash_m| half_seconds_together(&nav, leash_m));
         eprintln!("CITY_TOGETHER {city} free={free} pinned={pinned}");
@@ -279,7 +282,10 @@ fn the_cast(nav: &NavData) -> (World, Round) {
 /// places of their own.
 #[test]
 fn the_cast_stand_apart_at_their_posts() {
-    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [
+        ("level", NavData::level()),
+        ("terraced", NavData::terraced().unwrap()),
+    ] {
         let (world, round) = the_cast(&nav);
 
         let mut stand = [Vec::new(), Vec::new()];
@@ -344,7 +350,10 @@ fn the_cast_stand_apart_at_their_posts() {
 /// Whoever sells at a counter still stands near enough to it.
 #[test]
 fn nobody_has_their_place_in_the_way_of_the_wagons() {
-    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [
+        ("level", NavData::level()),
+        ("terraced", NavData::terraced().unwrap()),
+    ] {
         let (world, round) = the_cast(&nav);
         let clear = |at: Vec3| cart_road::leaves_room(&nav, at);
         let (mut places, mut in_the_way, mut sellers) = (0, 0, 0);
@@ -390,7 +399,10 @@ fn nobody_has_their_place_in_the_way_of_the_wagons() {
 /// when they stretch their legs, within a minute or two, and do not come back to it.
 #[test]
 fn whoever_stands_in_the_way_of_the_wagons_soon_leaves_it() {
-    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [
+        ("level", NavData::level()),
+        ("terraced", NavData::terraced().unwrap()),
+    ] {
         let work = "The Draper's Reach";
         let post = nav.node_point(nav.place(work).unwrap().node);
         let starts = std::iter::repeat(post);
@@ -477,7 +489,10 @@ fn the_congregation_comes_in_from_the_corner_and_leaves_a_row_at_a_time() {
         .collect();
     let visitor = ActorId::from_raw("c5tbo");
     let has_a_home = |id: &ActorId| id.as_str().ends_with(['1', '3', '5', '7', '9']);
-    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [
+        ("level", NavData::level()),
+        ("terraced", NavData::terraced().unwrap()),
+    ] {
         let corner = Vec3::new(-48.0, WALK_Y, -1.0);
         assert!(nav.is_walkable(corner.x, corner.z));
         let mut world = base_world();
@@ -694,14 +709,19 @@ fn the_watch_leave_the_middle_of_a_station_to_whoever_is_kept() {
 #[test]
 fn nobody_has_their_place_in_the_leaves_of_a_gate() {
     use crate::{custody, gate_leaves};
-    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [
+        ("level", NavData::level()),
+        ("terraced", NavData::terraced().unwrap()),
+    ] {
         let (mut world, round) = the_cast(&nav);
         world.nav = Some(std::sync::Arc::new(nav.clone()));
         let mut keepers = BTreeSet::new();
         let mut faults = Vec::new();
         for (id, person) in &round.people {
             for leg in &person.legs {
-                let gate = gate_leaves::LEAVES.iter().find(|gate| gate.place == leg.label);
+                let gate = gate_leaves::LEAVES
+                    .iter()
+                    .find(|gate| gate.place == leg.label);
                 let pinned = person.leash_m <= 0.0;
                 if let Some(gate) = gate.filter(|_| !pinned) {
                     keepers.insert(id.as_str());
@@ -729,7 +749,11 @@ fn nobody_has_their_place_in_the_leaves_of_a_gate() {
             }
         }
         assert!(faults.is_empty(), "{city}: {faults:#?}");
-        assert_eq!(keepers, BTreeSet::from(["p00a7", "p00ad", "p00ae", "p00ag"]), "{city}");
+        assert_eq!(
+            keepers,
+            BTreeSet::from(["p00a7", "p00ad", "p00ae", "p00ag"]),
+            "{city}"
+        );
 
         let guard = ActorId::from_raw("p00ae");
         for gate in &gate_leaves::LEAVES {
@@ -737,17 +761,29 @@ fn nobody_has_their_place_in_the_leaves_of_a_gate() {
             let node = nav.node_point(nav.place(gate.place).unwrap().node);
             assert!(!gate_leaves::leave_room(node) && gate_leaves::leave_room(gate.post));
             assert!(!round.is_free(&world, &nav, &guard, node));
-            assert!(world.shelters.waiting_cover(gate.post), "{city} {}", gate.place);
+            assert!(
+                world.shelters.waiting_cover(gate.post),
+                "{city} {}",
+                gate.place
+            );
             // Whoever is held there, and whoever walks there, is within.
             let station = custody::station_named(&world.places, gate.place).expect("a station");
             assert_eq!(station.point, gate.post);
             let kept = custody::cell_standings(&world, station.point, custody::CUSTODY_MAX_ARRESTS);
-            assert_eq!(kept.len(), custody::CUSTODY_MAX_ARRESTS, "{city} {}", gate.place);
+            assert_eq!(
+                kept.len(),
+                custody::CUSTODY_MAX_ARRESTS,
+                "{city} {}",
+                gate.place
+            );
             assert!(kept.into_iter().all(gate_leaves::leave_room));
             // The way there from the street is open.
             let way = route_path_to_point(&nav, &guard, nav.node_point(464), gate.post);
             let end = way.expect("a way").last().copied();
-            assert!(end.is_some_and(|end| end.distance(gate.post) < 0.01), "{city}");
+            assert!(
+                end.is_some_and(|end| end.distance(gate.post) < 0.01),
+                "{city}"
+            );
         }
         // The wagons and the swine still go by the place itself.
         assert!(gate_leaves::is_post(gate_leaves::LEAVES[0].post));
@@ -826,17 +862,34 @@ fn nobody_sets_out_through_leaves_that_are_shut() {
     for office in [Office::Snuffing, Office::Watch, Office::Kindling] {
         let refused = go(&mut world, office, &wharves.0).unwrap_err();
         assert_eq!(refused.code, crate::ActionErrorCode::NoRoute);
-        assert!(refused.message.contains("shut until Dayspring"), "{refused}");
+        assert!(
+            refused.message.contains("shut until Dayspring"),
+            "{refused}"
+        );
         go(&mut world, office, &gate.0).expect("the gate itself is within");
     }
     go(&mut world, Office::Lamplight, &wharves.0).expect("by day it is open");
     let mut round = Round::new();
     round.people.insert(id.clone(), weather_person(from));
     let mut nudges = Vec::new();
-    tick_intents(&mut round, &mut world, &nav, 0.0, &BTreeSet::new(), &mut nudges);
+    tick_intents(
+        &mut round,
+        &mut world,
+        &nav,
+        0.0,
+        &BTreeSet::new(),
+        &mut nudges,
+    );
     assert!(world.characters[&id].state.intent.is_some());
     world.current_time = Some(at_office(Office::Snuffing, Weekday::Second));
-    tick_intents(&mut round, &mut world, &nav, 1.0, &BTreeSet::new(), &mut nudges);
+    tick_intents(
+        &mut round,
+        &mut world,
+        &nav,
+        1.0,
+        &BTreeSet::new(),
+        &mut nudges,
+    );
     assert!(world.characters[&id].state.intent.is_none());
     let mut heard = world.characters[&id].state.inbox.iter();
     assert!(heard.any(|line| line.contains("shut for the night")));
@@ -942,7 +995,10 @@ fn gile_sleeps_beside_the_way_through_bellfoot_passage() {
 
 /// Both cities, with the doors and the rooms that the game has.
 fn cities_with_rooms() -> [(&'static str, NavData); 2] {
-    let cities = [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())];
+    let cities = [
+        ("level", NavData::level()),
+        ("terraced", NavData::terraced().unwrap()),
+    ];
     cities.map(|(city, nav)| (city, nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap()))
 }
 
@@ -1724,7 +1780,11 @@ fn the_nearest_station_and_well_are_not_behind_a_wall() {
         let mean = |k: usize| walks.iter().map(|walk| walk[k]).sum::<f64>() / walks.len() as f64;
         let longest = walks.iter().map(|walk| walk[0]).fold(0.0, f64::max);
         let round_about = walks.iter().filter(|[own, best]| own - best > 60.0).count();
-        let found = (mean(0) - mean(1), longest, round_about as f64 / walks.len() as f64);
+        let found = (
+            mean(0) - mean(1),
+            longest,
+            round_about as f64 / walks.len() as f64,
+        );
         println!("CITY_NEAREST {name} n={} {found:.3?}", walks.len());
         found
     };
@@ -1746,13 +1806,20 @@ fn the_nearest_station_and_well_are_not_behind_a_wall() {
     let (more, longest, round_about) = sum_up("station", walks.collect());
     assert!(more < 6.0 && longest < 550.0 && round_about < 0.02);
 
-    let wells: Vec<_> = round.sources.iter().map(|well| ways(well.draw_point)).collect();
+    let wells: Vec<_> = round
+        .sources
+        .iter()
+        .map(|well| ways(well.draw_point))
+        .collect();
     assert!(round.sources.iter().all(|well| well.keeper.is_some()));
     let walks = round.people.iter().filter_map(|(id, person)| {
         let from = person.home.unwrap_or(world.characters[id].position_m());
         let node = nav.nearest_node(from.x, from.z)?;
         let all = wells.iter().map(|ways| ways[node].unwrap());
-        Some([wells[person.source?][node]?, all.fold(f64::INFINITY, f64::min)])
+        Some([
+            wells[person.source?][node]?,
+            all.fold(f64::INFINITY, f64::min),
+        ])
     });
     let (more, longest, round_about) = sum_up("well", walks.collect());
     assert!(more < 15.0 && longest < 550.0 && round_about == 0.0);

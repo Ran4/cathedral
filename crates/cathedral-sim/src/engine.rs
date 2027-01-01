@@ -700,6 +700,13 @@ pub enum EngineCommand {
     },
     /// Direct sunlight on the player's projected head, observed by the renderer.
     PlayerShadow(Option<round::one_shadow::Shadow>),
+    /// The player takes their map up before them, or puts it away
+    /// ([`crate::city_map`]). Fire-and-forget, like the finger on it.
+    PlayerMap {
+        held: bool,
+    },
+    /// The player lays a finger on the map at this place of the plan, or lifts it.
+    PlayerMapFinger(Option<(f64, f64)>),
     /// CATHEDRAL_DRIVE `commit` (`law_and_order.md` M5): finish the escort at
     /// the Stone House, so a scripted run can look at the inside of the gaol —
     /// the booking, the posted fee, the bell, and what walking out costs.
@@ -1089,6 +1096,10 @@ pub enum EngineMessage {
         /// good, which H asks leave of (M10).
         door_leave: Option<String>,
     },
+    /// The map in the player's hand ([`crate::city_map`]): what their finger
+    /// means, who sees it, where somebody else has laid theirs, and the
+    /// meetings agreed. On the hot channel, and never sent while it is empty.
+    CityMap(crate::city_map::CityMapView),
     /// A former `[smart actors] …` stderr line; the host logs it.
     Diagnostic(String),
 }
@@ -1490,6 +1501,8 @@ pub struct Engine {
     /// The last [`EngineMessage::Things`] built, so it is resent exactly when
     /// what the player reads or reaches changes.
     last_things: Option<EngineMessage>,
+    /// The last [`EngineMessage::CityMap`] sent.
+    last_city_map: crate::city_map::CityMapView,
 }
 
 /// The part of an [`Engine`] a checkpoint carries: its fields minus the
@@ -1582,6 +1595,7 @@ impl Engine {
             last_journal_at: _,
             last_case: _,
             last_things: _,
+            last_city_map: _,
         } = self;
         let time = clock.at(now);
         let area = world
@@ -1803,6 +1817,7 @@ impl Engine {
             last_journal_at: f64::NEG_INFINITY,
             last_case: None,
             last_things: None,
+            last_city_map: crate::city_map::CityMapView::default(),
         }
     }
 
@@ -1882,7 +1897,10 @@ impl Checkpoint {
             return Err(format!("the player '{player_id}' is missing"));
         }
         if world.roster.len() != world.characters.len()
-            || world.roster.iter().any(|id| !world.characters.contains_key(id))
+            || world
+                .roster
+                .iter()
+                .any(|id| !world.characters.contains_key(id))
         {
             return Err("the roster does not match the characters".to_string());
         }
@@ -2132,6 +2150,7 @@ impl Engine {
             last_journal_at: f64::NEG_INFINITY,
             last_case: None,
             last_things: None,
+            last_city_map: crate::city_map::CityMapView::default(),
         })
     }
 
@@ -2418,6 +2437,25 @@ impl Engine {
             self.apply_command(now, command, &mut completions, &mut out);
         }
 
+        // The map, after the commands that lay a finger on it: who sees it, and
+        // the meetings agreed over it. Nothing at all before the first map.
+        let speaks = self.speech_router.player_composing();
+        let turned_to = self.conversation.turned_to(now, &self.world).cloned();
+        let told = crate::city_map::tick(
+            &mut self.world,
+            &self.clock,
+            now,
+            turned_to.as_ref(),
+            speaks,
+        );
+        for line in told.lines {
+            out.push(EngineMessage::Diagnostic(line));
+        }
+        for actor in told.turns {
+            self.scheduler
+                .prioritize_player_reaction(&self.world, &actor, now);
+        }
+
         // A promise nobody can answer is not a promise: a targeted offer whose
         // two parties have drifted past `OFFER_LAPSE_RADIUS_M` ends here. After
         // the commands, so the player's own position update this poll counts;
@@ -2620,6 +2658,7 @@ impl Engine {
         self.publish_journal(now, &mut out);
         self.publish_case(&mut out);
         self.publish_things(&mut out);
+        self.publish_city_map(&mut out);
         self.publish_ward_heat(&mut out);
         done(PollPart::Publishing);
         out
@@ -3297,8 +3336,8 @@ impl Engine {
                 request_id,
                 examiner,
             } => {
-                let result = crate::things::examine(&mut self.world, &examiner)
-                    .map_err(CommandError::from);
+                let result =
+                    crate::things::examine(&mut self.world, &examiner).map_err(CommandError::from);
                 self.finish_player_action(now, &request_id, result, out);
             }
 
@@ -3371,6 +3410,16 @@ impl Engine {
             }
 
             EngineCommand::PlayerShadow(shadow) => self.round.observe_shadow(now, shadow),
+
+            EngineCommand::PlayerMap { held } => crate::city_map::hold(&mut self.world, held),
+
+            EngineCommand::PlayerMapFinger(Some((x, z))) => {
+                crate::city_map::lay_finger(&mut self.world, now, x, z);
+            }
+
+            EngineCommand::PlayerMapFinger(None) => {
+                crate::city_map::lift_finger(&mut self.world);
+            }
             EngineCommand::PlayerSight { actor_id, sighting } => {
                 if let Some(line) = crate::things::sighted(&mut self.world, &actor_id, sighting) {
                     out.push(EngineMessage::Diagnostic(line));
@@ -5453,7 +5502,9 @@ impl Engine {
             && prisoner.control().is_llm()
         {
             let line = match held_on_a_finding {
-                Some(held) => format!("you have been brought to {station}, and here you are {held}"),
+                Some(held) => {
+                    format!("you have been brought to {station}, and here you are {held}")
+                }
                 None => {
                     let mut line = format!(
                         "you have been brought to {station}, and here you are kept until the word against you is settled or the law lets you go"
@@ -6129,8 +6180,11 @@ impl Engine {
                         text: crate::inquiry::finding_text(inquiry, finding),
                         held: crate::inquiry::stamp(finding.held.office, finding.held.day),
                     }),
-                    warrant: inquiry.search.as_ref().zip(crate::things::leave_of(inquiry)).map(
-                        |(search, until)| CaseWarrant {
+                    warrant: inquiry
+                        .search
+                        .as_ref()
+                        .zip(crate::things::leave_of(inquiry))
+                        .map(|(search, until)| CaseWarrant {
                             what: match &search.scope {
                                 crate::inquiry::Scope::Piece(id) => {
                                     crate::things::piece_name(world, id)
@@ -6141,8 +6195,7 @@ impl Engine {
                             },
                             until: crate::things::clock_stamp(until),
                             live: crate::things::live(world, until),
-                        },
-                    ),
+                        }),
                     accounts: accounts
                         .into_iter()
                         .map(|(fact, account)| CaseAccount {
@@ -6263,7 +6316,11 @@ impl Engine {
                     format!("{payer} pays you — {}", agreement.terms)
                 } else {
                     let payer = cap_first(&name(&agreement.payer));
-                    format!("{payer} pays {} — {}", name(&agreement.payee), agreement.terms)
+                    format!(
+                        "{payer} pays {} — {}",
+                        name(&agreement.payee),
+                        agreement.terms
+                    )
                 },
                 other_party: if agreement.payer == *player {
                     Some(name(&agreement.payee))
@@ -6389,8 +6446,7 @@ impl Engine {
                 })
                 .map(|door| door.id.clone())
         });
-        let empty =
-            papers.is_empty() && here.is_none() && watch.is_none() && door_leave.is_none();
+        let empty = papers.is_empty() && here.is_none() && watch.is_none() && door_leave.is_none();
         let message = EngineMessage::Things {
             papers,
             here,
@@ -6404,6 +6460,15 @@ impl Engine {
                 out.push(message.clone());
             }
             self.last_things = Some(message);
+        }
+    }
+
+    /// The map, when anything on it has changed.
+    fn publish_city_map(&mut self, out: &mut Vec<EngineMessage>) {
+        let view = crate::city_map::view(&self.world, &self.config.player_id);
+        if view != self.last_city_map {
+            self.last_city_map = view.clone();
+            out.push(EngineMessage::CityMap(view));
         }
     }
 

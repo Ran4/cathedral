@@ -1038,10 +1038,10 @@ mod tests {
         let spec = spec();
         assert_eq!(spec.faint_below, 0.35, "the boundary these cases probe");
         for (strength, expect_faint) in [
-            (0.3449, true),  // 34% on the wire — faint everywhere
-            (0.345, false),  // rounds up to 35% — binding everywhere
-            (0.349, false),  // the old disagreement: raw-faint, wire-fresh
-            (0.35, false),   // 35% exactly
+            (0.3449, true), // 34% on the wire — faint everywhere
+            (0.345, false), // rounds up to 35% — binding everywhere
+            (0.349, false), // the old disagreement: raw-faint, wire-fresh
+            (0.35, false),  // 35% exactly
         ] {
             let mark = Mark {
                 kind: MarkKind::ChalkCross,

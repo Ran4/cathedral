@@ -387,7 +387,10 @@ fn layer_edges(nav: &NavData) -> Vec<(Vec3, Vec3)> {
 /// On the walk plane inside the stair's footprint: in the solid treads, which
 /// rise from the ground beside the stair's nodes from its bottom to its top.
 fn in_the_stair(rooms: &Rooms, p: Vec3) -> bool {
-    let (low, top) = (layer_point(rooms, "stair_low"), layer_point(rooms, "stair_top"));
+    let (low, top) = (
+        layer_point(rooms, "stair_low"),
+        layer_point(rooms, "stair_top"),
+    );
     !off_plane(p) && (low.x..=top.x).contains(&p.x) && (p.z - low.z).abs() < 0.65
 }
 
@@ -1537,7 +1540,10 @@ fn the_street_joins_no_two_buildings() {
         world
             .door_states
             .insert("tallage_service_door".into(), state);
-        assert!(!rooms.hands_meet(loft, room, &world.door_states), "{state:?}");
+        assert!(
+            !rooms.hands_meet(loft, room, &world.door_states),
+            "{state:?}"
+        );
         assert!(!world.hears_between(loft, room), "{state:?}");
         assert!(!world.hears_between(room, loft), "{state:?}");
         assert!(!world.hears_between(table, counter), "{state:?}");
@@ -1556,7 +1562,10 @@ fn the_street_joins_no_two_buildings() {
     world.add_character(body(&at_the_beam, beam));
     world.add_character(body(&at_the_hoist, yard));
     assert!(table.distance(yard) < HEARING_RADIUS_M);
-    assert_eq!(world.characters_within(table, HEARING_RADIUS_M, None), [at_the_beam]);
+    assert_eq!(
+        world.characters_within(table, HEARING_RADIUS_M, None),
+        [at_the_beam]
+    );
 
     world
         .door_states
@@ -1582,16 +1591,34 @@ fn a_hand_reaches_indoors_only_by_the_doorway() {
     assert!(front.distance(counter) < ITEM_INTERACTION_RADIUS_M);
 
     doors.insert("tallage_shop_door".into(), DoorState::Open);
-    assert!(!rooms.hands_meet(front, counter, &doors), "in through the front");
-    assert!(!rooms.hands_meet(counter, front, &doors), "out through the front");
-    assert!(rooms.hands_meet(at("shop_foot"), at("shop_in"), &doors), "in at the door");
-    assert!(rooms.hands_meet(at("shop_in"), at("shop_foot"), &doors), "out at the door");
+    assert!(
+        !rooms.hands_meet(front, counter, &doors),
+        "in through the front"
+    );
+    assert!(
+        !rooms.hands_meet(counter, front, &doors),
+        "out through the front"
+    );
+    assert!(
+        rooms.hands_meet(at("shop_foot"), at("shop_in"), &doors),
+        "in at the door"
+    );
+    assert!(
+        rooms.hands_meet(at("shop_in"), at("shop_foot"), &doors),
+        "out at the door"
+    );
 
     doors.insert("tallage_shop_door".into(), DoorState::Closed);
     doors.insert("tallage_service_door".into(), DoorState::Open);
     assert_eq!(doors["tallage_court_door"], DoorState::Open);
-    assert!(!rooms.hands_meet(front, counter, &doors), "round by the court");
-    assert!(!rooms.hands_meet(counter, front, &doors), "round by the court");
+    assert!(
+        !rooms.hands_meet(front, counter, &doors),
+        "round by the court"
+    );
+    assert!(
+        !rooms.hands_meet(counter, front, &doors),
+        "round by the court"
+    );
 }
 
 /// M7, hearsay case 4: a word an officer of the law puts to the ward against
@@ -1720,16 +1747,28 @@ fn an_offer_is_not_on_the_table_through_a_shut_door_or_a_floor() {
     };
     let table = |world: &World, who: &ActorId| {
         let sheet = render_sheet_value(world, who, None, &env).expect("a sheet");
-        (sheet.get("offered_to_you").is_some(), context_hash(world, who))
+        (
+            sheet.get("offered_to_you").is_some(),
+            context_hash(world, who),
+        )
     };
 
     let (hall_before, yard_before) = (table(&world, &hall), table(&world, &yard));
     offer(&mut world);
-    assert_eq!(table(&world, &hall), hall_before, "behind the shut gallery door");
+    assert_eq!(
+        table(&world, &hall),
+        hall_before,
+        "behind the shut gallery door"
+    );
     assert_eq!(table(&world, &yard), yard_before, "a storey down");
 
-    apply_action(&mut world, &giver, "retract_offer", &json!({"item_id": "trink"}))
-        .expect("taken back");
+    apply_action(
+        &mut world,
+        &giver,
+        "retract_offer",
+        &json!({"item_id": "trink"}),
+    )
+    .expect("taken back");
     world
         .door_states
         .insert("dev_door_a".into(), DoorState::Open);
@@ -1842,7 +1881,12 @@ fn an_officer_with_the_order_passes_a_locked_door_and_it_stays_locked() {
     let gaoler = ActorId::from_raw("gaoler");
     let subject = ActorId::from_raw("subj");
     world.add_character(sworn(&reviewer, street_start(&nav), "civic_officer"));
-    world.add_character(law_walker(&nav, &gaoler, "bailiff_and_gaoler", "inner_post"));
+    world.add_character(law_walker(
+        &nav,
+        &gaoler,
+        "bailiff_and_gaoler",
+        "inner_post",
+    ));
     world.add_character(body(&subject, Vec3::new(182.5, 4.06, -461.5)));
     let fact = FactId::from_raw("test.cart");
     let witness = ActorId::from_raw("wit");
@@ -2045,7 +2089,10 @@ fn an_owned_door_opens_to_the_player_only_on_live_leave() {
     let door_b = |world: &mut World, op: DoorOp| operate_door(world, &you, "dev_door_b", op);
     assert_eq!(
         refusal(door_b(&mut world, DoorOp::Open)),
-        (NotOwner, "the north gallery door is OWNER's; ask leave".into()),
+        (
+            NotOwner,
+            "the north gallery door is OWNER's; ask leave".into()
+        ),
         "never asked"
     );
     assert_eq!(world.door_states["dev_door_b"], DoorState::Closed);
@@ -2086,7 +2133,11 @@ fn an_owned_door_opens_to_the_player_only_on_live_leave() {
         Ok("OWNER gives you leave to pass the north gallery door until 10:01 on day 3".into())
     );
     assert_eq!(
-        world.characters[&owner].state.inbox.last().map(String::as_str),
+        world.characters[&owner]
+            .state
+            .inbox
+            .last()
+            .map(String::as_str),
         Some(
             "A stranger (id you) asked you for leave to pass the north gallery door, and you \
              gave it until 10:01 on day 3."
@@ -2176,9 +2227,8 @@ fn a_withdrawn_leave_refuses_the_door_and_the_asking() {
             ),
         )
     };
-    let open = |world: &mut World, you: &ActorId| {
-        operate_door(world, you, "dev_door_b", DoorOp::Open)
-    };
+    let open =
+        |world: &mut World, you: &ActorId| operate_door(world, you, "dev_door_b", DoorOp::Open);
 
     // Asked, and then the owner is told.
     let (mut world, you, owner) = withdrawing_doors();
@@ -2190,7 +2240,10 @@ fn a_withdrawn_leave_refuses_the_door_and_the_asking() {
     assert!(open(&mut world, &you).is_ok());
     operate_door(&mut world, &you, "dev_door_b", DoorOp::Close).expect("shut again");
     world.current_time = Some(door_clock().at(30.0));
-    assert!(things::tick(&mut world).is_empty(), "nothing known, nothing withdrawn");
+    assert!(
+        things::tick(&mut world).is_empty(),
+        "nothing known, nothing withdrawn"
+    );
     told_of_the_forcing(&mut world, &owner);
     assert_eq!(
         things::tick(&mut world),
@@ -2206,7 +2259,11 @@ fn a_withdrawn_leave_refuses_the_door_and_the_asking() {
         }]
     );
     assert_eq!(
-        world.characters[&owner].state.recent_history.last().map(String::as_str),
+        world.characters[&owner]
+            .state
+            .recent_history
+            .last()
+            .map(String::as_str),
         Some(
             "You withdrew your leave for a stranger (id you) to pass the north gallery door, \
              for good."
@@ -2221,7 +2278,11 @@ fn a_withdrawn_leave_refuses_the_door_and_the_asking() {
     );
     world.current_time = Some(door_clock().at(600.0));
     assert!(things::tick(&mut world).is_empty(), "withdrawn once");
-    assert_eq!(refusal(open(&mut world, &you)), withdrawn("07:30 on day 3"), "for good");
+    assert_eq!(
+        refusal(open(&mut world, &you)),
+        withdrawn("07:30 on day 3"),
+        "for good"
+    );
 
     // Told before the player ever asked, with the owner across the yard.
     let (mut world, you, owner) = withdrawing_doors();
@@ -2282,7 +2343,10 @@ fn an_open_owned_door_is_shut_when_leave_ends_unless_someone_stands_in_it() {
     world.current_time = Some(door_clock().at(61.0));
     let aside = world.characters[&owner].position_m();
     stand(&mut world, &owner, layer_point(rooms, "door_b"));
-    assert!(things::tick(&mut world).is_empty(), "not shut on somebody in it");
+    assert!(
+        things::tick(&mut world).is_empty(),
+        "not shut on somebody in it"
+    );
     assert_eq!(world.door_states["dev_door_b"], DoorState::Open);
 
     stand(&mut world, &owner, aside);
@@ -2336,7 +2400,12 @@ fn npcs_and_orders_pass_an_owned_door() {
     let gaoler = ActorId::from_raw("gaoler");
     let subject = ActorId::from_raw("subj");
     world.add_character(sworn(&reviewer, street_start(&nav), "civic_officer"));
-    world.add_character(law_walker(&nav, &gaoler, "bailiff_and_gaoler", "inner_post"));
+    world.add_character(law_walker(
+        &nav,
+        &gaoler,
+        "bailiff_and_gaoler",
+        "inner_post",
+    ));
     world.add_character(body(&subject, Vec3::new(182.5, 4.06, -461.5)));
     let fact = FactId::from_raw("test.cart");
     let witness = ActorId::from_raw("wit");
@@ -2401,10 +2470,15 @@ fn npcs_and_orders_pass_an_owned_door() {
         .expect("the finding's order")
         .log;
     assert!(
-        log.iter().any(|(_, _, note)| note == "through the inner door, under the order"),
+        log.iter()
+            .any(|(_, _, note)| note == "through the inner door, under the order"),
         "{log:#?}"
     );
     assert!(world.custody.holds(&subject));
-    assert_eq!(world.door_states["dev_door_c"], DoorState::Locked, "locked behind him");
+    assert_eq!(
+        world.door_states["dev_door_c"],
+        DoorState::Locked,
+        "locked behind him"
+    );
     assert_eq!(world.door_states["dev_door_a"], DoorState::Locked);
 }

@@ -462,9 +462,7 @@ impl ItemCatalog {
             // mouth or a shared lower slot can stamp anything palmable
             // (`extra_pockets.md` M2). A kind's own declared conditions (the
             // apple's `bruised`) still pass through the declared check below.
-            if key == CONDITION_METADATA_KEY
-                && UNIVERSAL_CONDITIONS.contains(&value.as_str())
-            {
+            if key == CONDITION_METADATA_KEY && UNIVERSAL_CONDITIONS.contains(&value.as_str()) {
                 continue;
             }
             let Some(allowed) = def.metadata.get(key) else {
@@ -528,9 +526,21 @@ mod tests {
     fn the_embedded_catalog_loads_and_has_the_core_kinds() {
         let catalog = catalog();
         for kind in [
-            "spark", "loaf", "herring", "smoked_eel", "stew", "generic",
+            "spark",
+            "loaf",
+            "herring",
+            "smoked_eel",
+            "stew",
+            "generic",
             // A sample of the lore wave (`add_items_described_in_the_lore.md`):
-            "ale", "water", "candle", "apple", "badge", "rope", "keepsake", "letter",
+            "ale",
+            "water",
+            "candle",
+            "apple",
+            "badge",
+            "rope",
+            "keepsake",
+            "letter",
         ] {
             assert!(
                 catalog.get(&ItemKind::from_raw(kind)).is_some(),
@@ -552,7 +562,10 @@ mod tests {
 
         let broadcloth =
             Item::new(ItemId::from_raw("cl001"), "cloth").with_metadata("grade", "broadcloth");
-        assert_eq!(catalog.display_name(&broadcloth), "broadcloth bolt of cloth");
+        assert_eq!(
+            catalog.display_name(&broadcloth),
+            "broadcloth bolt of cloth"
+        );
 
         let eel = Item::new(ItemId::from_raw("fz001"), "smoked_eel");
         assert_eq!(catalog.display_name(&eel), "smoked eel");

@@ -270,6 +270,10 @@ pub struct World {
     /// never part of the public snapshot: an accepted one's put-by sparks are
     /// a commitment ([`Self::agreed_quantity`]), which no stack shows.
     pub agreements: Vec<crate::agreements::Agreement>,
+    /// The map in the player's hand ([`crate::city_map`]): where their finger
+    /// lies, who sees it, and the meetings agreed over it. Only the meetings
+    /// and who has seen the map within the hour are saved.
+    pub city_map: crate::city_map::CityMap,
     /// Measurement lever, not gameplay: run the pickup roll and the deposit gate
     /// with the salience factor **deleted from the expression**, which is the
     /// baseline `--pollen-flat` has to reproduce. Never in `config.ron`; set only
@@ -355,6 +359,7 @@ impl Default for World {
             household_doors: Arc::new(BTreeMap::new()),
             inquiries: Vec::new(),
             agreements: Vec::new(),
+            city_map: crate::city_map::CityMap::default(),
             pollen_no_salience: false,
             events: Vec::new(),
             copies: crate::work::CountsCopies,
@@ -477,11 +482,7 @@ impl World {
     }
 
     /// Every key of `pattern` that `actor` holds, promised away or not.
-    pub fn fitting_keys(
-        &self,
-        actor: &ActorId,
-        pattern: &str,
-    ) -> impl Iterator<Item = &ItemId> {
+    pub fn fitting_keys(&self, actor: &ActorId, pattern: &str) -> impl Iterator<Item = &ItemId> {
         self.characters
             .get(actor)
             .into_iter()
@@ -1660,8 +1661,7 @@ impl World {
             // legitimately appear twice.
             if self.item_catalog.stackable(item) {
                 for (other_id, other_meta) in &seen_stuff {
-                    if self.items[*other_id].kind == item.kind && *other_meta == &item.metadata
-                    {
+                    if self.items[*other_id].kind == item.kind && *other_meta == &item.metadata {
                         return Err(format!(
                             "actor {} holds two same-stuff stacks {other_id} and {item_id} \
                              that should have merged",
@@ -1886,8 +1886,12 @@ impl World {
                 "an examination by {} runs by another kind of method",
                 examination.examiner
             );
-            if let (Run::Walk { passed: Some(passed) }, How::Walk { stops, .. }) =
-                (&examination.run, &method.how)
+            if let (
+                Run::Walk {
+                    passed: Some(passed),
+                },
+                How::Walk { stops, .. },
+            ) = (&examination.run, &method.how)
             {
                 ensure!(
                     *passed < stops.len(),

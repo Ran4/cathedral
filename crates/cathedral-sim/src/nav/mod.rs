@@ -1408,8 +1408,8 @@ impl Ord for HeapEntry {
 }
 
 #[cfg(test)]
-mod navigation_tests;
-#[cfg(test)]
 #[path = "navigation_tests.rs"]
 #[allow(clippy::duplicate_mod)] // the same tests in the other city
 mod climbing_navigation_tests;
+#[cfg(test)]
+mod navigation_tests;

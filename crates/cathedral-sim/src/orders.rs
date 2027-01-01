@@ -182,7 +182,9 @@ impl Order {
 
     /// The last state logged.
     pub fn state(&self) -> OrderState {
-        self.log.last().map_or(OrderState::Issued, |(state, ..)| *state)
+        self.log
+            .last()
+            .map_or(OrderState::Issued, |(state, ..)| *state)
     }
 
     /// Whether anybody holding it has heard it recalled.
@@ -235,7 +237,10 @@ pub fn is_pursuer(character: &Character) -> bool {
 /// nowhere. `None` for any other notice.
 pub fn grounds_of(world: &World, notice: &WardNotice) -> Option<(ActorId, Office)> {
     let inquiry_id = notice.order.as_ref()?.inquiry.as_ref()?;
-    let inquiry = world.inquiries.iter().find(|inquiry| inquiry.id == *inquiry_id)?;
+    let inquiry = world
+        .inquiries
+        .iter()
+        .find(|inquiry| inquiry.id == *inquiry_id)?;
     Some((inquiry.reviewer.clone(), inquiry.review_office))
 }
 
@@ -369,7 +374,12 @@ pub fn recall(world: &mut World, index: usize, game_days: f64) -> Option<String>
             "[orders] the finding on {title} recalls '{target}', which has no live order"
         ));
     };
-    let about = world.notices.get(notice_id).expect("just found").about.clone();
+    let about = world
+        .notices
+        .get(notice_id)
+        .expect("just found")
+        .about
+        .clone();
     let line = recall_on(
         world,
         notice_id,
@@ -448,7 +458,11 @@ pub fn tick(world: &mut World, round: &Round, now: f64) -> (Vec<String>, Vec<Act
     };
     out.lines = relay(world, time.game_days());
     for notice_id in live {
-        let Some(about) = world.notices.get(notice_id).map(|notice| notice.about.clone()) else {
+        let Some(about) = world
+            .notices
+            .get(notice_id)
+            .map(|notice| notice.about.clone())
+        else {
             continue;
         };
         let chase = Chase {
@@ -465,8 +479,7 @@ pub fn tick(world: &mut World, round: &Round, now: f64) -> (Vec<String>, Vec<Act
 
 /// What an officer says to an order's subject as they take them: nobody is
 /// taken in silence.
-pub const SEIZING_WORDS: &str =
-    "Stand where you are. By the city's order you are coming with me.";
+pub const SEIZING_WORDS: &str = "Stand where you are. By the city's order you are coming with me.";
 
 /// The lead an encounter keeps at the front, where the subject was last
 /// sensed.
@@ -680,7 +693,10 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
     // review comes with that, but its surety does.
     if order.state() == OrderState::Committed {
         let served = order.held_until.is_some_and(|until| game_days >= until);
-        let taken_here = order.log.iter().any(|(state, ..)| *state == OrderState::Seized);
+        let taken_here = order
+            .log
+            .iter()
+            .any(|(state, ..)| *state == OrderState::Seized);
         let note = match (served, order.inquiry.is_some(), taken_here) {
             (true, true, true) => "the review came",
             (true, true, false) => "the hold ran out",
@@ -719,7 +735,11 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
             chase.log(world, OrderState::Suspended, note, Some((&officer, told)));
         }
         let notice = world.notices.get(chase.notice_id).expect("a live order");
-        if !order.received.keys().any(|holder| holds(world, notice, holder)) {
+        if !order
+            .received
+            .keys()
+            .any(|holder| holds(world, notice, holder))
+        {
             chase.log(world, OrderState::Discharged, "recalled", None);
             return;
         }
@@ -734,7 +754,10 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
     // well still be standing.
     let order = chase.order(world);
     if matches!(order.state(), OrderState::Seized | OrderState::Escorting) {
-        let officer = order.officer.clone().filter(|officer| world.is_present(officer));
+        let officer = order
+            .officer
+            .clone()
+            .filter(|officer| world.is_present(officer));
         let mut leads: Vec<Lead> = officer
             .iter()
             .map(|officer| Lead {
@@ -821,7 +844,11 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
         .unwrap_or_default();
     // An officer still walking after them keeps the chase out of his sense:
     // nobody else who sees them takes it from him meanwhile.
-    let finder = match order.officer.as_ref().filter(|officer| free.contains(officer)) {
+    let finder = match order
+        .officer
+        .as_ref()
+        .filter(|officer| free.contains(officer))
+    {
         _ if !room || !retry_due => None,
         Some(officer) if sensing.contains(officer) => Some(officer.clone()),
         Some(officer) if follows(world, officer, &subject) => None,
@@ -855,7 +882,10 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
         && let Some(officer) = order.officer.clone()
         && !follows(world, &officer, &subject)
     {
-        let label = order.leads.first().map_or(WHERE_SEEN, |lead| lead.label.as_str());
+        let label = order
+            .leads
+            .first()
+            .map_or(WHERE_SEEN, |lead| lead.label.as_str());
         let lost = format!("you have lost sight of {}; you look {label}", chase.about);
         chase.search(world, order.leads.clone(), Some(&officer));
         chase.log(world, OrderState::Searching, label, Some((&officer, lost)));
@@ -867,7 +897,10 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
     // the very spot, and find them "not at" it.
     let order = chase.order(world);
     if let Some(at) = subject_at
-        && let Some(officer) = order.officer.as_ref().filter(|officer| free.contains(officer))
+        && let Some(officer) = order
+            .officer
+            .as_ref()
+            .filter(|officer| free.contains(officer))
         && let Some(officer_at) = world.characters.get(officer).map(Character::position_m)
         && sensing.iter().any(|id| {
             !free.contains(id)
@@ -896,7 +929,12 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
         call_off(world, &officer, &subject);
         if room {
             let told = format!("you are called away from the order against {}", chase.about);
-            chase.log(world, OrderState::Suspended, "called away", Some((&officer, told)));
+            chase.log(
+                world,
+                OrderState::Suspended,
+                "called away",
+                Some((&officer, told)),
+            );
         } else {
             let told = format!(
                 "you are stood down from the order against {}: the law holds as many as it can",
@@ -924,9 +962,12 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
             .min_by(|a, b| planar(a).total_cmp(&planar(b)).then_with(|| a.cmp(b)))
             .cloned();
         match nearest {
-            _ if !room => {
-                chase.log(world, OrderState::Suspended, "the law holds as many as it can", None)
-            }
+            _ if !room => chase.log(
+                world,
+                OrderState::Suspended,
+                "the law holds as many as it can",
+                None,
+            ),
             Some(officer) => {
                 chase.search(world, order.leads.clone(), Some(&officer));
                 chase.order_mut(world).officer = Some(officer.clone());
@@ -1139,7 +1180,10 @@ impl Chase<'_> {
                 "{who} lets you go: the order against you is recalled"
             ));
         }
-        if let Some(officer) = record.officer.as_ref().filter(|officer| **officer != releaser)
+        if let Some(officer) = record
+            .officer
+            .as_ref()
+            .filter(|officer| **officer != releaser)
             && let Some(character) = world.characters.get_mut(officer)
         {
             character.notify_percept(format!(
@@ -1150,7 +1194,12 @@ impl Chase<'_> {
         }
         world.touch_public_state();
         let told = format!("you let {whom} go: the order against them is recalled");
-        self.log(world, OrderState::Discharged, "recalled", Some((&releaser, told)));
+        self.log(
+            world,
+            OrderState::Discharged,
+            "recalled",
+            Some((&releaser, told)),
+        );
         true
     }
 
@@ -1159,7 +1208,10 @@ impl Chase<'_> {
     fn encounter(&mut self, world: &mut World, officer: &ActorId, subject: &ActorId, at: Vec3) {
         let area = near(world, at);
         let order = self.order_mut(world);
-        let replaced = order.officer.replace(officer.clone()).filter(|prev| prev != officer);
+        let replaced = order
+            .officer
+            .replace(officer.clone())
+            .filter(|prev| prev != officer);
         order.lead_due = None;
         // One sighting at the front, the latest: seeing them for himself
         // overtakes any report of where they were.
@@ -1211,7 +1263,12 @@ impl Chase<'_> {
                     order.retry_at = Some(self.time.next_bell().1);
                     call_off(world, officer, subject);
                     let told = refused.message.clone();
-                    self.log(world, OrderState::Suspended, refused.message, Some((officer, told)));
+                    self.log(
+                        world,
+                        OrderState::Suspended,
+                        refused.message,
+                        Some((officer, told)),
+                    );
                 }
             }
             return;
@@ -1335,9 +1392,15 @@ pub fn relay(world: &mut World, game_days: f64) -> Vec<String> {
         let order = notice.order.as_mut().expect("collected by its order");
         order.received.insert(listener.clone(), recalled);
         let percept = if recalled {
-            format!("word reaches you that the order against {} is recalled", notice.about)
+            format!(
+                "word reaches you that the order against {} is recalled",
+                notice.about
+            )
         } else if order.state() == OrderState::Committed {
-            format!("word reaches you: {} is held on a finding — {}", notice.about, notice.deed)
+            format!(
+                "word reaches you: {} is held on a finding — {}",
+                notice.about, notice.deed
+            )
         } else {
             format!(
                 "an order reaches you: {} is to be found and taken to the Stone House — {}",

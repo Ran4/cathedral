@@ -899,10 +899,10 @@ const FEATURES: &[&str] = &[
     "You walk with a short step, favouring one foot",
 ];
 
-#[cfg(test)]
-mod tests;
 /// The same tests, in the city that climbs.
 #[cfg(test)]
 #[path = "crowd/tests.rs"]
 #[allow(clippy::duplicate_mod)] // the same tests in the other city
 mod climbing_tests;
+#[cfg(test)]
+mod tests;

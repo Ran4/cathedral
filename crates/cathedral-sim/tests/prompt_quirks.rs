@@ -127,7 +127,10 @@ fn non_ascii_history_renders_verbatim() {
         .recent_history = vec!["I\u{2019}ll go \u{1F41F}".into()];
 
     let rendered = render_prompt(&world, &actor("sv3n1"), None, &env).unwrap();
-    assert!(rendered.contains("- I\u{2019}ll go \u{1F41F}"), "{rendered}");
+    assert!(
+        rendered.contains("- I\u{2019}ll go \u{1F41F}"),
+        "{rendered}"
+    );
     assert!(!rendered.contains("\\u2019"), "{rendered}");
 }
 

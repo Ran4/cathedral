@@ -1824,8 +1824,16 @@ fn a_line_without_a_word_in_it_is_only_read() {
         .build();
     harness.npc("k0fb1", "say", json!({"text": "…"}));
     let messages = harness.poll();
-    assert!(messages.iter().any(|message| matches!(message, EngineMessage::Speech { .. })));
-    assert!(!messages.iter().any(|message| matches!(message, EngineMessage::TtsFailed { .. })));
+    assert!(
+        messages
+            .iter()
+            .any(|message| matches!(message, EngineMessage::Speech { .. }))
+    );
+    assert!(
+        !messages
+            .iter()
+            .any(|message| matches!(message, EngineMessage::TtsFailed { .. }))
+    );
     assert!(tts.submitted().is_empty());
     harness.advance(speech_reading_seconds("…") + 0.01);
     assert!(!harness.engine.floor_busy(harness.now));
