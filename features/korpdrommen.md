@@ -1,88 +1,70 @@
-Status: 2027-01-01 · **UTREDNING, VÄNTAR PÅ RASMUS VAL.** Inget är byggt. Rasmus väljer bland förslagen nedan innan något byggs, och får frågan en gång till innan bygget görs klart.
+Status: 2027-01-01 · **BYGGS, till bygge 60** ovanpå 59 (`037416e1`). Rasmus har valt vad man gör i drömmen. Hen får frågan en gång till,
+med film eller bilder ur spelet och en mätning från luften, innan bygget görs klart.
 
 # Korpdrömmen
 
-När man sover i sitt eget rum kan man drömma. Då är man en korp som flyger över staden i 3–4 minuter, och har något att göra
-innan det ljusnar.
+När man sover i sitt eget rum kan man drömma. Då är man en korp som flyger över staden i 3–4 minuter. Det finns tre saker att göra, och man
+väljer själv i luften.
 
 **Rasmus ord (röstsamtal 2027-01-01):** "om man går och lägger sig och sover så kan man ju då drömma. Och det hade ju varit coolt om
 man då kan ha en scen som är liksom att man är korpen som flyger runt ... måste det vara tydligt då att det är en drömscen ...
 Och så har man typ så här kanske 3-4 minuter på sig som korp att göra någonting."
 
-**Gränser från Rasmus:** att se genom en korps ögon i vaket tillstånd blir det inte ("lite väl magi"). Om något i drömmen ska vara sant
-när man vaknar vet hen inte än. Det ska utredas, se "Är något sant när man vaknar?".
+## Vad Rasmus har bestämt
 
-## Det här är lika i alla förslag
+* **En och samma dröm**, inte tre olika. "men så får man välja vad man ska göra i drömmen då."
+* **Tre saker att göra:** riva tornet innan klockan slår, stjäla till boet, och flyga med flocken.
+* **Det är realistiskt.** "Ingenting här är ju omöjligt att det skulle kunna hända." Tornet bygger sig inte självt. "däremot ska du ju kunna då
+  plocka ut delarna på tornet och då faller det ner."
+* **Flocken slutar i rosfönstret.** Alla korpar flyger in i katedralens stora fönster. Man ser dem före en slå i, falla ihop och dö. Målet är
+  att man också flyger in i det. Man faller i första person, med blicken mot marken, och vaknar precis när man slår i den.
+* Att se genom en korps ögon i vaket tillstånd blir det inte ("lite väl magi").
+* **Inte avgjort:** om något i drömmen ska vara sant när man vaknar. Frågan är ställd, se nedan.
 
-1. **Man somnar i sin säng.** Det blir mörkt. Man hör klor mot trä, och sitter på räcket högst upp på det norra tornet, där korparna bor.
+## Drömmen, från säng till säng
+
+1. **Man somnar i sin säng.** Det blir mörkt. Man hör klor mot trä, och sitter på räcket högst upp på ställningen runt det norra tornet, där
+   korparna bor.
 2. **Man flyger.** Musen styr, W slår med vingarna, och släpper man glider man. Man dyker fort och stiger långsamt. Röken ur skorstenarna
    lyfter den som flyger genom den. Man ser sin näbb och sina vingspetsar i bildens kanter.
-3. **Det syns direkt att det är en dröm.** Staden är gjord av glas, gatorna ligger under en vit dimma så att bara tak och torn sticker upp,
-   och det är tyst så när som på vinden och vingarna. Ingen text och inga mätare syns.
-4. **Ett enda fönster i staden lyser, och det är ditt.** Landar man på fönsterblecket ser man in på sig själv, som ligger och sover. Då vaknar
-   man. Så kan man sluta när man vill, och den som inte vill drömma flyger raka vägen hem. Esc väcker också.
-5. **Annars slutar den när morgonen kommer.** Ljuset stiger över taken, klockan slår, och man vaknar i sängen.
+3. **Det syns direkt att det är en dröm**, på ljuset, färgerna och tystnaden. Gatorna ligger under en vit dimma så att bara tak och torn sticker
+   upp, och bilden är som målat glas. Man hör bara vinden och vingarna. Ingen text och inga mätare syns. Det som händer är sådant som kan hända.
+4. **Från räcket syns allt man kan göra, utan någon meny:** något glimmar nere i dimman, flocken lyfter, och kilarna i ställningen sitter
+   löst precis bredvid en.
+5. **Ett enda fönster i staden lyser, och det är ditt.** Landar man på fönsterblecket ser man in på sig själv, som ligger och sover. Då vaknar
+   man. Så kan man sluta när man vill. Esc väcker också.
+6. **Annars slutar den när morgonen kommer.** Ljuset stiger över taken, klockan slår, och man vaknar i sängen.
 
-Allt detta byggs först, vad som än väljs. Valet gäller vad man gör i luften.
+### Riv ställningen innan klockan slår
 
-## Förslagen
+Runt det norra tornet står en träställning sedan fyrtio år, och korparna bor i den. Den hålls ihop av kilar och rep. Med näbben drar man ut
+kilarna och repar upp knutarna, en i taget. Det som satt fast där lossnar och faller. Det knakar, och hela ställningen lutar mer och mer. När
+tillräckligt är borta rasar den ner över torget. Hinner man inte innan klockan slår står den kvar.
 
-### 1. Stjäl till boet (rekommenderas)
+Det är trä och inte sten som rasar: en korp rår inte på murverket (mitt val, sagt till Rasmus). En ställning som rasar finns redan i stadens
+minne (F.132, sju murare och en pojke, `lore/core_lore/calendar_and_history.md`).
 
-Tre saker glimmar upp genom dimman, långt från varandra. Man dyker, tar en i näbben och bär den till boet i tornet. Den är tung, så man
-sjunker och får leta upp rök att stiga på. Sakerna kommer ur ens egen dag: myntet man betalade med, limpan man köpte, nyckeln till rummet,
-hatten på någon man pratade med. De ligger där man var när det hände. Boet minns. Efter tio nätter är det fullt av saker ur ens tid i
-staden. När man vaknar är ingenting stulet på riktigt.
+### Stjäl till boet
 
-*För:* ett tydligt mål, det går att misslyckas lite, och det blir olika varje natt eftersom dagarna är olika. Korpar samlar på saker.
-*Emot:* det är det vanligaste greppet av de fyra. Det behöver flygningen för att kännas.
-*Storlek:* mellan. Nytt: att välja tre saker ur dagen, bära dem, och ett bo som sparas.
+Tre saker glimmar genom dimman, långt från varandra. Man dyker, tar en i näbben och bär den till boet i ställningen. Den är tung, så man
+sjunker och får leta upp rök att stiga på. Sakerna kommer ur ens egen dag: myntet man betalade med, nyckeln till rummet. Boet minns från
+natt till natt. När man vaknar är ingenting stulet på riktigt.
 
-### 2. Riv tornet innan klockan slår
+### Flyg med flocken
 
-I staden säger man att korparna som bor i byggställningen på det norra tornet håller tornet oavslutat, och att något värre blir färdigt om de
-ger sig av (`lore/second_sun/08_folk_culture.md`, punkt 19). I drömmen har de andra korparna flugit, och tornet bygger sig självt. Stenar
-stiger ur dimman och lägger sig till rätta, högre och högre över staden, och ingen syns. Man drar ut kilar och rep med näbben, så att
-bitar av det glider isär och faller ljudlöst ner i dimman. Klockan räknar. Hinner man inte blir tornet klart, och dess skugga lägger sig över
-ens fönster.
-
-*För:* det mest spännande och det mest Ombreval. Ett enda stort bygge i bild, inte många småsaker. Folktron varken bekräftas eller förlöjligas.
-*Emot:* samma sak varje gång, så den passar som en sällsynt dröm. Kusligare än de andra.
-*Storlek:* mellan till stor. Nytt: ett torn i många delar som växer och rasar, och ljudet.
-
-### 3. Följ din egen dag
-
-Nere på gatorna går en liten figur som är du. Den går samma väg som du gick i dag, stannar där du stannade, och orden som folk sade till dig
-hörs igen, lågt. Du följer efter över taken. Till sist går figuren uppför trappan till ditt rum, och du landar på fönsterblecket.
-
-*För:* lugnt och vackert, och man minns vad man har på gång.
-*Emot:* man tittar mer än man gör, och en lång dag måste kortas ner. Dimman måste öppna sig runt figuren.
-*Storlek:* stor. Nytt: spelet måste spara vägen man gick och vad som sades var, och välja ut det viktiga.
-
-### 4. Flyg med flocken
-
-Åtta korpar lyfter och du flyger med, genom portvalv, under broar och mellan skorstenar. Flocken flyger fortare och fortare. Tappar du bort
-den vaknar du.
-
-*För:* ren flygglädje, och det minsta bygget. Korparna och deras väg finns.
-*Emot:* inget att ta med sig därifrån, och samma bana tröttar efter några gånger.
-*Storlek:* liten. Nytt: banor genom staden och en flock som väntar lagom.
-
-### Rekommendation
-
-**Börja med 1.** Flygningen, utseendet och slutet vid fönstret är lika i alla fyra, så inget av det är bortkastat om ettan inte håller. Ta
-sedan 2 som en dröm man får sällan, till exempel natten före en stor dag. 3:ans slut, där man ser sig själv sova, är redan med i alla.
+Korparna lyfter, och man flyger med dem genom staden. De flyger fortare och fortare, och vänder till sist hemåt mot katedralen, rakt mot rosen.
+Den första slår i glaset och faller, sedan nästa. Den som följer efter in i glaset faller också, landar, och vaknar. Den som viker av lever,
+och får flyga vidare bland dem som inte är kvar.
 
 ## Är något sant när man vaknar?
 
 | | Vad det betyder | Omdöme |
 |---|---|---|
-| **A. Bara sådant du redan har hört (rekommenderas)** | Drömmen vet det du vet. När man lyfter en sak hör man igen vad någon sade om den, till exempel "Ashe mäter kort med saltet". Orden är hämtade ur din egen journal. När man vaknar har man blivit påmind om något man hade glömt. | Det är minne och inte magi, precis som drömmar fungerar. Man får nytta av att drömma, men den som aldrig drömmer går inte miste om något. |
-| **B. Inget** | Drömmen är bara en dröm. | Enklast. Då är den bara till för nöjet, och det kan räcka. |
-| **C. Ibland något du inte visste** | Man ser till exempel vem som smög i gränden i natt, och det stämmer. | Det är korpens ögon igen, fast med stängda ögon. Rasmus har sagt nej till det. Det gör också drömmen till ett måste för den som löser ett fall. |
+| **A. Bara sådant du redan har hört (rekommenderas)** | När man lyfter en sak ur dimman hör man igen vad någon sade om den, hämtat ur ens egen journal. | Det är minne och inte magi. Man får nytta av att drömma, men den som aldrig drömmer går inte miste om något. |
+| **B. Inget** | Drömmen är bara en dröm. | Enklast, och det kan räcka. |
+| **C. Ibland något du inte visste** | Man ser till exempel vem som smög i gränden i natt, och det stämmer. | Det är korpens ögon igen, som Rasmus har sagt nej till. |
 
-Oavsett val: ingen i staden vet vad man har drömt om man inte berättar det. Berättar man det för någon avgör språkmodellen vad hen säger om
-det, som med allt annat. Det kostar inget att bygga.
+Oavsett val: ingen i staden vet vad man har drömt om man inte berättar det.
 
 ## Vad som redan finns och vad som går
 
@@ -109,8 +91,10 @@ Läst i koden i bygge 59 (`037416e1`), inte provkört i spelet.
 
 ## Så hakar den i sömnen
 
-Sömnen byggs i "Bygg ett eget rum att hyra" till bygge 60. Drömmen ligger mellan "det blir mörkt" och "natten går". Den frågar sömnen om tre saker:
-när man har somnat, var ens säng och fönster är, och att natten väntar tills drömmen är slut. Den tråden är tillfrågad.
+Sömnen byggs i "Bygg ett eget rum att hyra" till bygge 60 (`features/eget_rum.md` på dess gren). Rummet ligger en trappa upp i The Hungry Ox, med
+fönstret mot The Cut vid x −226,8, z −329,2, mot +x, 4,52 m över husets golv. Spelet får en resurs för hur man sover: vaken, ligger, somnar,
+mörkt, natten går, vaknar. Drömmen håller kvar i "mörkt" och släpper när den är slut. Tills den finns startas drömmen med ett ord i
+`CATHEDRAL_DRIVE`.
 
 **Hur ofta** (lätt att ändra, avgörs när den går att spela): första natten i eget rum alltid, sedan ungefär var tredje natt och aldrig två i rad.
 Man kan inte spara eller ladda mitt i en dröm.
@@ -118,18 +102,18 @@ Man kan inte spara eller ladda mitt i en dröm.
 ## Gränser från berättelsens värld
 
 * **Ingen andra sol på drömmens himmel.** Den syns bara genom rosfönstret inifrån katedralen, aldrig utifrån, och spelet får aldrig
-  avslöja vad den är (`lore/second_sun/00_canon.md`, 2 och 3f). Två solar över staden är precis vad kättarna tror på. I en dröm vore det inget
-  bevis, men det tar udden av den riktiga, som inte är byggd än.
-* **Folktron om korparna** får synas men inte bekräftas: inget i den vakna staden ändras av vad man gör i drömmen.
-* **Inga nya personer.** De som syns eller hörs är sådana man har träffat.
+  avslöja vad den är (`lore/second_sun/00_canon.md`, 2 och 3f).
+* **Folktron om korparna** (`lore/second_sun/08_folk_culture.md`, punkt 19) får anas men inte bekräftas: inget i den vakna staden ändras av vad man
+  gör i drömmen.
+* **Inga nya personer.**
 
-## Etapper, när Rasmus har valt
+## Etapper
 
 | | Vad | Klar när |
 |---|---|---|
 | D1 | Korpens flygning och kamera, taken som den kan landa på | Den går att flyga från tornet till Wickmarket och landa, med prov för farten och taken |
 | D2 | Drömmens utseende och ljud, somna och vakna, det ljusa fönstret | Man ser på en bild att det är en dröm, och staden är densamma efteråt |
-| D3 | Det som valdes ovan | En dröm går att spela från säng till säng på 3–4 minuter |
-| D4 | **Fråga Rasmus igen**, med film eller bilder ur spelet, och mätningen från luften | Rasmus säger ja |
-
-D1 kräver inget av sömnen. D2 väntar på att rummet är klart.
+| D3 | Flocken och rosfönstret | Den som följer med till slutet slår i, faller och vaknar |
+| D4 | Ställningen som man plockar isär | Den rasar när tillräckligt är borta, och står kvar annars |
+| D5 | Boet och de tre sakerna | Det som man burit hem ligger kvar nästa natt |
+| D6 | **Fråga Rasmus igen**, med film eller bilder ur spelet, och mätningen från luften | Rasmus säger ja |
