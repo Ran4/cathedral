@@ -4,6 +4,7 @@ use super::*;
 use crate::{
     city::{built_level, built_terraces, laid_floors},
     ground::{City, Ground},
+    lantern::{Lantern, LanternOrder, LanternPlugin, is_seen_for_tests},
     weather::PrecipitationOcclusionMap,
 };
 use bevy::{
@@ -373,6 +374,54 @@ fn a_sleeper_dreams_in_the_dark_before_the_night() {
     app.update();
     app.update();
     assert!(!dreams(&app) && !sleep(&app).is_held() && sleep(&app).is_dark());
+}
+
+/// The one who sleeps had the map before them and a lantern that burns.
+#[test]
+fn a_raven_has_neither_the_map_nor_the_lantern() {
+    let mut app = town_with(true, |app| {
+        app.init_resource::<MapState>()
+            .init_asset::<Font>()
+            .init_asset::<StandardMaterial>()
+            .add_systems(Update, crate::map::toggle_map)
+            .add_plugins(LanternPlugin);
+    });
+    let frames = |app: &mut App, n: u32| (0..n).for_each(|_| app.update());
+    let map = |app: &App| app.world().resource::<MapState>().open;
+    let lantern = |app: &App| {
+        let lit = app.world().resource::<Lantern>().is_lit();
+        (lit, is_seen_for_tests(app.world()))
+    };
+    app.world_mut().write_message(LanternOrder::Lit);
+    frames(&mut app, 30);
+    assert_eq!(lantern(&app), (true, true));
+    app.world_mut().resource_mut::<MapState>().open = true;
+    frames(&mut app, 2);
+    assert!(map(&app));
+
+    app.world_mut().write_message(FallAsleep);
+    frames(&mut app, 2);
+    assert!(!map(&app));
+    for key in [KeyCode::KeyM, KeyCode::KeyQ] {
+        app.world_mut().write_message(KeyboardInput {
+            key_code: key,
+            logical_key: Key::Space,
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        frames(&mut app, 30);
+        assert!(!map(&app));
+        assert_eq!(lantern(&app), (true, false));
+    }
+
+    // It burns as it did when one wakes.
+    let mut dream = app.world_mut().resource_mut::<Dream>();
+    dream.night.as_deref_mut().unwrap().stage = Stage::Ends(Woke::Called, CALLED_S);
+    frames(&mut app, 3);
+    assert!(app.world().resource::<Dream>().night.is_none());
+    assert_eq!(lantern(&app), (true, true));
 }
 
 mod slow {

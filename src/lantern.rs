@@ -29,6 +29,7 @@ use self::{
 use crate::{
     city::{MerelsHand, hungry_ox, is_on_the_stone},
     controller::{CollisionWorld, PlayerCamera, PlayerController},
+    dream,
     fonts::CathedralFonts,
     ground::{Ground, Land},
     map::MapState,
@@ -136,6 +137,13 @@ impl Lantern {
     }
 }
 
+/// Whether any of it, or of its light, is before the eye.
+#[cfg(test)]
+pub fn is_seen_for_tests(world: &World) -> bool {
+    let picture: &Picture = world.resource();
+    picture.place != Where::Away || picture.power > 0.0
+}
+
 /// The player's own light is not a fire to light the lantern at.
 #[derive(Component)]
 struct OwnLight;
@@ -159,18 +167,35 @@ impl Plugin for LanternPlugin {
             )
             .add_systems(
                 Update,
-                (hear, use_it, burn, say_what_q_does)
+                (
+                    hear,
+                    use_it,
+                    // Nor is it blown out or dropped by who lies asleep and flies about in a dream.
+                    burn.run_if(not(dream::is_on)),
+                    say_what_q_does,
+                )
                     .chain()
                     .after(crate::map::toggle_map),
             )
             .add_systems(
                 PostUpdate,
-                (look, show::show, show::drops)
+                (
+                    look,
+                    put_away_in_a_dream.run_if(dream::is_on),
+                    show::show,
+                    show::drops,
+                )
                     .chain()
                     .before(TransformSystems::Propagate)
                     .run_if(resource_exists::<Shown>),
             );
     }
+}
+
+/// A raven carries no lantern, and the one that stands in a street of the city throws no light in the city
+/// of a dream.
+fn put_away_in_a_dream(mut picture: ResMut<Picture>) {
+    picture.set_if_neq(Picture::default());
 }
 
 /// The parts hang on the camera from the start, so that what draws them is built behind the opening picture.

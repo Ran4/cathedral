@@ -57,6 +57,7 @@ use crate::{
     },
     controller::{MOUSE_SENSITIVITY, PlayerCamera, PlayerController},
     fonts::CathedralFonts,
+    map::MapState,
     sleep::Sleep,
     smart_actors::{ChatInputSet, DreamHour, WorldClockState},
     weather::SmoothedWeather,
@@ -224,7 +225,8 @@ struct Cover {
 #[derive(Component)]
 struct Told;
 
-const TOLD: &str = "The mouse steers.   W beats your wings.   S comes down.   The left button is your bill.";
+const TOLD: &str =
+    "The mouse steers.   W beats your wings.   S comes down.   The left button is your bill.";
 /// Until it goes by itself, if the raven stays on the rail.
 const TOLD_S: f32 = 16.0;
 
@@ -388,6 +390,7 @@ struct Stand<'w, 's> {
     commands: Commands<'w, 's>,
     meshes: ResMut<'w, Assets<Mesh>>,
     materials: ResMut<'w, Assets<StandardMaterial>>,
+    map: Option<ResMut<'w, MapState>>,
     named: Query<
         'w,
         's,
@@ -423,6 +426,10 @@ fn fall_asleep(
 ) {
     if dream.night.is_some() {
         return;
+    }
+    // A raven has no hands for it.
+    if let Some(map) = stand.map.as_mut().filter(|map| map.open) {
+        map.open = false;
     }
     let church = air.church();
     let up = Vec3::Y * church;
@@ -771,7 +778,10 @@ fn dream(
         for (n, thing) in night.hoard.things.iter().enumerate() {
             let (strong, hue) = nest::glint(thing.kind, night.time);
             let lies = f32::from(thing.place == Place::Lies);
-            look.glow(n + 1, thing.at + Vec3::Y * 0.15, strong * lies, hue);
+            let at = thing.at + Vec3::Y * 0.15;
+            // It calls from across the town, and close by one sees what it is.
+            let far = (night.raven.at.distance(at) / 14.0).min(1.0).powf(1.5);
+            look.glow(n + 1, at, strong * lies * far, hue);
         }
     }
     sounds.wind(&night.raven, night.stage);

@@ -56,7 +56,8 @@ innan bygget görs klart. Katedralen i den vakna staden är oförändrad. Loren 
 Tre saker glimmar genom dimman: en nära, en över taken och en långt bort. Man dyker, tar en i näbben och bär den till boet, som är en
 hög av pinnar på ställningens översta brädor, tre meter från den plats där man vaknar som korp. Det går att ta den i flykten, om man håller
 ner vänster musknapp och stryker förbi. Med något i näbben stiger man långsammare, och röken ur skorstenarna lyfter en. Det finns sex
-olika saker: ett mynt, nyckeln till rummet, en bit blått glas, en sked, en ring och en fingerborg. Först kommer de som boet saknar. Boet minns från
+olika saker: ett mynt, nyckeln till rummet, en bit blått glas, en sked, en ring och en fingerborg. Först kommer de som boet saknar. Glimten syns över halva staden och
+svalnar när man är framme, så att man ser vad det är man tar. Boet minns från
 natt till natt, och det sparas med staden. När man vaknar är ingenting stulet på riktigt.
 
 ### Flyg med flocken
@@ -126,7 +127,7 @@ i rad. Den som lägger sig mellan 04:30 och 20:00 drömmer inte. Man kan inte sp
 | D3 | Flocken och rosfönstret | Byggd. I prov följer den med till slutet, slår i, faller och vaknar |
 | D4 | Det spruckna tornet, stöttorna och kilarna | Byggd. I prov rasar det 30 sekunder efter starten om man går raka vägen, och står kvar om två stöttor är kvar |
 | D5 | Boet och de tre sakerna | Byggd. I prov bärs alla tre hem i tolv drömmar efter varandra, i båda städerna, och de ligger kvar nästa natt |
-| D6 | **Fråga Rasmus igen**, med film av raset, och en mätning från luften | Filmen ritas. Mätningen väntar på datorn |
+| D6 | **Fråga Rasmus igen**, med film av raset, och en mätning från luften | Hen fick filmen och frågan 2027-01-01 (`korpdrommen/korpdrommen.mp4` i projektets filer, ritad utanför spelet) och har inte svarat än. Mätningen väntar på datorn |
 
 ## Att mäta från luften, på datorn
 
