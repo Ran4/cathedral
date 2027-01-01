@@ -1,5 +1,5 @@
-Status: 2027-01-01 · **BYGGS, till bygge 60** ovanpå 59 (`037416e1`). Rasmus har valt vad man gör i drömmen. Hen får frågan en gång till,
-med film eller bilder ur spelet och en mätning från luften, innan bygget görs klart.
+Status: 2027-01-01 · **I develop.** Rasmus valde vad man gör i drömmen, fick se filmen och sa ja den 1 januari 17:04. Inte sedd i
+spelet än, och mätningen från luften väntar på datorn.
 
 # Korpdrömmen
 

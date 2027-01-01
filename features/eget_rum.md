@@ -1,4 +1,4 @@
-Status: 2027-01-01 · **Alla åtta etapperna byggda och provade i molnet, ingen sedd i spelet.** Ligger på grenen `claude/project-thread-uxrpne`, ovanpå 59 med kvarnspelet, kartan och lyktan inslagna (`ac3f6c85`), och går in i bygge 60. Vad som ska ses och höras på datorn står sist.
+Status: 2027-01-01 · **Alla åtta etapperna byggda och provade i molnet, ingen sedd i spelet.** I develop. Vad som ska ses och höras på datorn står sist.
 
 # Ett eget rum att hyra
 
