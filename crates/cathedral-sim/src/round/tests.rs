@@ -10015,6 +10015,13 @@ fn whoever_stands_in_somebody_steps_aside() {
     first.state.movement = None;
     first.state.position_m = aside;
     assert_eq!(round.step_out_of(&world, &nav, &other, at, anywhere), None);
+    // Whoever lacks a centimetre, or less, goes where there is more than enough.
+    for short in [0.59, 0.598] {
+        let close = at + (aside - at) * (short / aside.distance(at));
+        world.characters.get_mut(&one).unwrap().state.position_m = close;
+        let roomy = round.step_out_of(&world, &nav, &other, at, anywhere).expect("room beside");
+        assert!(roomy.distance(close) >= 0.65, "{roomy:?}");
+    }
 }
 
 /// The payoff, pinned where it actually happens: with a bed, `build_legs` stops
