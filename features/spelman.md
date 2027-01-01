@@ -1,4 +1,5 @@
-Status: 2027-01-01 · Specen är skriven, bygget pågår ovanpå bygge 59 på grenen `claude/project-thread-yx52bf`.
+Status: 2027-01-01 · Byggs ovanpå bygge 59 på grenen `claude/project-thread-yx52bf`. Allt är på plats utom de sjungna orden, som spelas in
+när Rasmus har godkänt rösten. Inte hört eller sett i spelet.
 
 # Fler spelmän
 
@@ -8,8 +9,8 @@ kunna be dem spela olika låtar.
 I dag har staden en enda som spelar, den dåliga fiolspelaren ovanför Crookneck Lane (`implemented/…/049_the_bad_fiddler_of_crookneck_lane.md`).
 Hen hörs bara genom ett fönster. De musiker som finns i rollistan sitter på The Hungry Ox hela kvällen utan instrument.
 
-**Gränser:** inga nya personer i rollistan. Ingen betald tjänst: musiken skrivs som noter och görs till ljud av spelets egen kod. Ingen ny
-bakning av gångvägarna. Den stora värdshusfeaturen som Rasmus nämnde är något annat och byggs inte här.
+**Gränser:** inga nya personer i rollistan. Musiken skrivs som noter och görs till ljud av spelets egen kod. Spelet ringer aldrig någon
+tjänst för den. Rösterna är undantaget, se nedan. Ingen ny bakning av gångvägarna. Den stora värdshusfeaturen som Rasmus nämnde är något annat och byggs inte här.
 
 ## När staden utspelar sig, och hur spelmän fungerade då
 
@@ -66,18 +67,25 @@ Sju stycken, 40 till 90 sekunder. Skrivna för spelet, i kyrkotonarter och med l
 ## Så fungerar det
 
 - **De spelar i omgångar:** en låt, en paus på 20 till 45 sekunder, nästa låt. Ordningen växlar från kväll till kväll.
-- **Man ber dem om en låt** genom att prata med dem, som med alla andra. Språkmodellen avgör, och har för det verbet `play_tune`. Bandet spelar
-  färdigt sin vers, tystnar, och börjar på den man bad om. De kan säga nej, vara sura eller vilja ha betalt. En gnista räcker man fram som i
+- **Man ber dem om en låt** genom att prata med dem, som med alla andra. Språkmodellen avgör, och har för det verbet `play_tune`. Bandet
+  bryter av, låter tonen dö ut, och börjar på den man bad om inom tio sekunder. De kan säga nej, vara sura eller vilja ha betalt. En gnista räcker man fram som i
   dag.
 - **Pratar man med en av dem slutar just den att spela** och vänder sig om, medan de andra fortsätter.
 - **Alla som hör vet vad som spelas.** Den som står inom 20 m har en rad om det i sin prompt, så att man kan tala om musiken med vem som helst.
   En rad säger också åt spelmannen vad hen spelar, med vilka och vilka låtar de kan, även på dagen: då kan hen svara "kom till Oxen i kväll".
-- **Folk samlas.** På Wickmarket går några i taget fram till Colm och lyssnar en stund. På krogarna vrider gästerna på huvudet, och
-  de applåderar när låten är slut.
+- **Folk samlas.** På Wickmarket går ljusstöparna och Sibbe Rusk, högst tre åt gången, fram till Colm och lyssnar i en halvtimme av stadens
+  tid, och går sedan tillbaka till sitt. Tobin dansar i takt så länge vevliran går. På The Hungry Ox sitter gästerna redan där. De applåderar
+  när låten är slut.
 - **Grå rockar:** går någon av dem förbi The Hungry Ox medan The Water Knows One sjungs, sjunger de högre.
 
 ## Ljud och rörelse
 
+- **Varje ljud går att byta ut för sig, och noterna är kvar.** `cathedral_music::Instruments` har ett ljud för varje instrument, för var och en som
+  sjunger, för klapparna och för tamburinen. `Instruments::default().with(Instrument::Fiddle, …)` sätter in ett annat: något som räknar fram
+  tonerna (`Sound`) eller en färdig inspelning av varje låt (`Recorded`). Rörelserna går efter noterna och märker inget.
+- Fiolen består av riktiga stråk, samma som den dåliga fiolspelaren lär sig på (`akta_fiol.md`). De andra instrumenten räknas fram.
+- **Rösterna:** de som räknas fram låter dåligt (Rasmus 2027-01-01). I stället sjunger ElevenLabs Music orden utan band, och varje stavelse flyttas
+  till sin not. Tagningarna läggs i spelet som ljudfiler, så att ingen nyckel och inga krediter behövs när man spelar.
 - Ny liten crate, `crates/cathedral-music`: noterna, och det som gör dem till ljud. Den känner varken till spelet eller simuleringen, så att
   låtarna går att skriva ut som ljudfiler på några sekunder.
 - Varje instrument har ett eget ljud, som kommer från den som spelar. Det räknas ut på en egen tråd innan låten börjar, så att ingen bildruta väntar.

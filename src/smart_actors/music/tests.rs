@@ -45,7 +45,10 @@ fn what_strikes_is_down_on_every_beat() {
         let hands: [(&Strokes, &dyn Fn(f32) -> f32); 2] =
             [(&score.drum, &|t| score.stick(t)), (&score.shakes, &|t| score.tap(t))];
         for (strokes, high) in hands {
-            assert!(strokes.0.len() > 20, "{tune:?}");
+            // The lament has only a few of the drum, and the timbrel rests.
+            if tune != Tune::RainOnTheReeds {
+                assert!(strokes.0.len() > 20, "{tune:?}: {}", strokes.0.len());
+            }
             for pair in strokes.0.windows(2) {
                 assert!(high(pair[0].at) < 0.05, "{tune:?} at {}", pair[0].at);
                 // Two at almost the same time are one stroke of the arm.

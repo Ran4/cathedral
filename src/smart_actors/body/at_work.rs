@@ -285,12 +285,24 @@ fn follow_round(
     }
 }
 
-/// The hands of those who play go by the same notes as what one hears.
-fn hand_out_the_notes(now: Option<Res<NowPlaying>>, mut workers: Query<(&ActorId, &mut Worker)>) {
+/// The hands of those who play go by the same notes as what one hears, and so does the boy who
+/// dances to them.
+fn hand_out_the_notes(
+    time: Res<Time>,
+    now: Option<Res<NowPlaying>>,
+    mut workers: Query<(&ActorId, &mut Worker, &mut BodyPoseState)>,
+) {
     let Some(now) = now else {
         return;
     };
-    for (id, mut worker) in &mut workers {
+    for (id, mut worker, mut pose) in &mut workers {
+        if worker.place.craft == Craft::Dance {
+            let elapsed = time.elapsed_secs_f64();
+            let piece = now.danced_to().filter(|piece| worker.busy && piece.is_on(elapsed));
+            let bar = piece.map(|piece| f64::from(piece.score.bar(piece.at(elapsed).1)));
+            pose.danced = bar.map(|bar| bar * std::f64::consts::TAU);
+            continue;
+        }
         let same = |a: &Piece, b: &Piece| (a.tune, a.began, a.cut) == (b.tune, b.began, b.cut);
         if let Some(piece) = now.of(id)
             && worker.place.craft.is_music()

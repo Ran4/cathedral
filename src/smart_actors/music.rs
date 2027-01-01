@@ -78,6 +78,12 @@ impl NowPlaying {
         self.pieces[company as usize].as_ref()
     }
 
+    /// The tune to which the boy on the market dances, while Colm Sedge plays.
+    pub(crate) fn danced_to(&self) -> Option<&Piece> {
+        let wheel = ActorId(cathedral_sim::round::players::WHEEL.into());
+        self.of(&wheel)
+    }
+
     /// The tune that this one plays now.
     pub(crate) fn of(&self, id: &ActorId) -> Option<&Piece> {
         let company = Company::of(&cathedral_sim::ActorId::from_raw(&*id.0))?;
@@ -130,6 +136,20 @@ struct Strokes(Vec<Event>);
 impl Strokes {
     fn of(part: &[Event], is: impl Fn(Stroke) -> bool) -> Self {
         Self(part.iter().filter(|event| is(event.stroke)).copied().collect())
+    }
+
+    /// The strings of a chord sound one after the other, but the hand goes over them once.
+    fn of_the_hand(mut self) -> Self {
+        const APART_S: f32 = 0.11;
+        let mut last = f32::NEG_INFINITY;
+        self.0.retain(|event| {
+            let own = event.at - last >= APART_S;
+            if own {
+                last = event.at;
+            }
+            own
+        });
+        self
     }
 
     /// The last one that has begun, and the next.
@@ -208,7 +228,7 @@ impl Score {
         Self {
             bow: bow_path(&bowed.0),
             drum: Strokes::of(drums, |stroke| stroke == Stroke::Drum),
-            plucked: Strokes::of(gittern, |stroke| stroke == Stroke::Pluck),
+            plucked: Strokes::of(gittern, |stroke| stroke == Stroke::Pluck).of_the_hand(),
             shakes: Strokes::of(singer, |stroke| stroke == Stroke::Shake),
             sung: Strokes::of(singer, |stroke| stroke == Stroke::Sing),
             jerks: Strokes::of(lead, |stroke| stroke == Stroke::Jerk),
@@ -304,11 +324,11 @@ impl Score {
         t / self.round * std::f32::consts::TAU + ahead
     }
 
-    /// From -1 to 1 and back in two bars, for whoever moves with it.
-    pub(crate) fn sway(&self, t: f32) -> f32 {
+    /// How many bars of it have been played.
+    pub(crate) fn bar(&self, t: f32) -> f32 {
         let bars = &self.notes.bars;
         let next = bars.partition_point(|at| *at <= t);
-        let bar = match (next.checked_sub(1), bars.get(next)) {
+        match (next.checked_sub(1), bars.get(next)) {
             (Some(last), Some(to)) => {
                 last as f32 + (t - bars[last]) / (to - bars[last]).max(1e-3)
             }
@@ -318,23 +338,31 @@ impl Score {
                 last as f32 + ((t - bars[last]) / long.max(0.5)).min(1.0)
             }
             (None, _) => 0.0,
-        };
-        (bar * std::f32::consts::PI).cos()
+        }
+    }
+
+    /// From -1 to 1 and back in two bars, for whoever moves with it.
+    pub(crate) fn sway(&self, t: f32) -> f32 {
+        (self.bar(t) * std::f32::consts::PI).cos()
     }
 }
 
-/// Every note that is not tied turns the bow. A long one takes more of it, and it comes back to
-/// the middle when it can.
+/// Every note that is not tied turns the bow, and two at once are one stroke over two strings. A
+/// long one takes more of it, and it comes back to the middle when it can.
 fn bow_path(strokes: &[Event]) -> Vec<[f32; 2]> {
     const END: f32 = 0.95;
+    const AT_ONCE_S: f32 = 0.02;
+    let turns = |now: &Event, before: f32| {
+        now.stroke != (Stroke::Bow { tied: true }) && now.at - before > AT_ONCE_S
+    };
     let mut path: Vec<[f32; 2]> = Vec::new();
     let (mut place, mut way) = (0.75, -1.0);
     for (k, event) in strokes.iter().enumerate() {
-        if k > 0 && event.stroke == (Stroke::Bow { tied: true }) {
+        if path.last().is_some_and(|[before, _]| !turns(event, *before)) {
             continue;
         }
         let rest = &strokes[k + 1..];
-        let next = rest.iter().find(|event| event.stroke != (Stroke::Bow { tied: true }));
+        let next = rest.iter().find(|next| turns(next, event.at));
         let long = next.map_or(event.len, |next| next.at - event.at).clamp(0.05, 2.5);
         path.push([event.at, place]);
         let travel = (0.30 + 0.85 * long).min(1.8);

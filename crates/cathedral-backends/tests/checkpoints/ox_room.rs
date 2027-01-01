@@ -2,13 +2,19 @@
 use super::*;
 use cathedral_sim::{
     HUNGER_MAX, WALK_Y,
-    round::ox_room::{FREE, HOUSE, LANE, SEATS, SITTING, STANDING, Seat, Spot},
+    round::{
+        ox_room::{FREE, HOUSE, LANE, SEATS, SITTING, STANDING, Seat, Spot},
+        players::{FIDDLER, GITTERN, PIPER, PLACES, SINGER},
+    },
 };
 
 /// More than there are seats for.
 const GUESTS: usize = 10;
 /// Those of the house who sit there and have no bed anywhere.
 const BEDLESS: [&str; 5] = ["p00ak", "p00al", "p00am", "p00an", "p00ao"];
+
+/// They have a place of their own by day, and stand before the hatch and play all evening.
+const PLAYERS: [&str; 4] = [FIDDLER, SINGER, GITTERN, PIPER];
 
 /// How far a place is along the front of the house, and into it.
 fn own(x: f64, z: f64) -> [f64; 2] {
@@ -174,12 +180,20 @@ fn the_ox_fills_in_the_evening_and_empties_at_night() {
 
 fn an_evening_at_the_ox(nav: &Arc<NavData>) {
     let (mut a, people) = gathered(nav);
-    let full = [SITTING.len(), FREE.len()];
+    let sit = SITTING.iter().filter(|(who, _)| !PLAYERS.contains(who));
+    let full = [sit.count(), FREE.len()];
+    let others = STANDING.iter().filter(|(who, _)| !PLAYERS.contains(who));
+    let others = others.map(|(who, spot)| (*who, spot.at));
+    let players = PLACES.iter().filter(|place| PLAYERS.contains(&place.who));
+    let standing: Vec<(&str, Vec3)> = others
+        .chain(players.map(|place| (place.who, place.at)))
+        .collect();
+    assert_eq!(standing.len(), STANDING.len() + 3);
     let mut at_work = BTreeSet::new();
     a.step_until(700, "a full room", none, |city, _| {
-        let there = |(who, spot): &&(&str, Spot)| city.position_of(who).distance(spot.at) < 0.12;
-        at_work.extend(STANDING.iter().filter(there).map(|(who, _)| *who));
-        count(city) == full && at_work.len() == STANDING.len()
+        let there = |(who, at): &&(&str, Vec3)| city.position_of(who).distance(*at) < 0.12;
+        at_work.extend(standing.iter().filter(there).map(|(who, _)| *who));
+        count(city) == full && at_work.len() == standing.len()
     });
     println!("full after {:.0} s", a.now);
     let seated = sitters(&a);
@@ -222,7 +236,7 @@ fn an_evening_at_the_ox(nav: &Arc<NavData>) {
     }
 
     // The guests go home at the curfew, and most of the house in the small hours.
-    let house = SITTING.len();
+    let [house, _] = full;
     a.step_until(200, "the guests gone", sixty_times, |city, _| {
         count(city) == [house, 0]
     });

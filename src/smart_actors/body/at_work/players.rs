@@ -223,9 +223,9 @@ fn pipe(played: Played, sway: f32) -> Moment {
         (score.stick(t), score.drum_rests(t))
     });
     let pipe = along(
-        vec3(0.0, 0.630, -0.118),
-        vec3(-0.10, -0.62, -0.78),
-        vec3(0.0, 0.78, -0.62),
+        vec3(0.010, 0.578, -0.096),
+        vec3(-0.10, -0.50, -0.86),
+        vec3(0.0, 0.86, -0.50),
     );
     let looks = pipe.rotation * TABOR_LOOKS.normalize();
     let skin = pipe.transform_point(TABOR) + looks * (SKIN_M + 0.012);
@@ -293,7 +293,7 @@ const RIM: Hold = Hold::Tool {
 /// other hand comes from.
 fn ring(rim: Vec3, middle: Vec3) -> Transform {
     let x = middle.normalize();
-    let z = vec3(0.78, -0.36, 0.50).reject_from_normalized(x).normalize();
+    let z = vec3(0.85, -0.3, 0.45).reject_from_normalized(x).normalize();
     let turned = Mat3::from_cols(x, z.cross(x), z);
     Transform::from_translation(rim).with_rotation(Quat::from_mat3(&turned))
 }
@@ -304,7 +304,7 @@ fn on_the_skin(ring: Transform, over: f32) -> Hold {
     Hold::Flat {
         at: ring.transform_point(vec3(0.125, 0.0, 0.024)) + up * over,
         up,
-        fingers: vec3(-0.55, 0.35, -0.75),
+        fingers: vec3(-0.45, 0.35, -0.8),
     }
 }
 
@@ -312,14 +312,14 @@ fn timbrel(played: Played, sway: f32) -> Moment {
     let (tap, shake, sings) = played.map_or((0.0, 0.0, 0.0), |(score, t)| {
         (score.tap(t), score.shake(t), score.sings(t))
     });
-    let mut ring = ring(vec3(-0.165, 0.265, -0.320), vec3(0.22, 0.96, -0.05));
+    let mut ring = ring(vec3(-0.17, 0.235, -0.27), vec3(0.10, 0.60, -0.79));
     let forth = ring.rotation * Vec3::Z;
     ring.translation += forth * 0.016 * shake;
     ring.rotation = Quat::from_axis_angle(ring.rotation * Vec3::Y, 0.16 * shake) * ring.rotation;
     with_the_chest(Moment {
         tools: [ring, NOTHING],
         hands: [RIM, on_the_skin(ring, 0.085 * tap)],
-        elbows: [vec3(0.7, -1.0, 0.1), vec3(0.9, -0.8, 0.2)],
+        elbows: [vec3(0.7, -1.0, 0.1), vec3(0.4, -1.0, 0.6)],
         stands: swaying(sway, 0.022),
         lean: 0.01 - 0.02 * sings,
         twist: 0.05 * sway,
@@ -335,8 +335,8 @@ fn hurdy_gurdy(played: Played, sway: f32) -> Moment {
     let (round, note, rests) = played.map_or((0.0, 69.0, 1.0), |(score, t)| {
         (score.crank(t), score.fingered(t), score.bow_rests(t))
     });
-    let end = vec3(0.175, 0.090, -0.255);
-    let wheel = along(end, vec3(-1.0, 0.14, -0.06), vec3(0.0, 0.66, -0.75));
+    let end = vec3(0.229, 0.095, -0.248);
+    let wheel = along(end, vec3(-1.000, 0.305, 0.320), vec3(0.0, 0.66, -0.75));
     // The crank goes on from the end of it, to the right.
     let turned = wheel.rotation * Quat::from_rotation_y(round);
     let axle = wheel.transform_point(vec3(0.0, 0.002, -0.036));
@@ -350,8 +350,8 @@ fn hurdy_gurdy(played: Played, sway: f32) -> Moment {
         hands: [
             Hold::Flat {
                 at: wheel.transform_point(keys + Vec3::X * 0.012 * rests),
-                up: wheel.rotation * vec3(1.0, 0.0, 0.25),
-                fingers: wheel.rotation * vec3(0.0, -1.0, 0.30),
+                up: wheel.rotation * vec3(0.914, 0.000, 0.406),
+                fingers: wheel.rotation * vec3(0.099, -0.970, -0.223),
             },
             Hold::Tool {
                 which: 1,
@@ -359,7 +359,7 @@ fn hurdy_gurdy(played: Played, sway: f32) -> Moment {
                 thumb: -1.0,
             },
         ],
-        elbows: [vec3(0.9, -0.8, -0.1), vec3(0.8, -0.9, 0.5)],
+        elbows: [vec3(0.653, -0.538, -0.779), vec3(0.8, -0.9, 0.5)],
         stands: swaying(sway, 0.012),
         lean: 0.03,
         twist: 0.025 * sway,

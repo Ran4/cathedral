@@ -189,10 +189,10 @@ impl Workshop {
         points.as_float3().unwrap().iter().map(here).collect()
     }
 
-    /// How high the lowest part of a hand is.
-    fn lowest(&self, palm: Entity) -> f32 {
+    /// How far over `at` a hand is, where it comes nearest. `up` is the way out of what it lies on.
+    fn over(&self, palm: Entity, at: Vec3, up: Vec3) -> f32 {
         let points = self.corners(palm).into_iter();
-        points.map(|p| p.y).fold(f32::MAX, f32::min)
+        points.map(|p| (p - at).dot(up)).fold(f32::MAX, f32::min)
     }
 
     fn hand_is_flat(&self, palm: Entity) -> bool {
@@ -273,11 +273,12 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
                         tool.transform_point3(hand.transform_point3(PALM))
                             .distance(at)
                     }
-                    Hold::Flat { at, .. } => {
+                    Hold::Flat { at, up, .. } => {
                         assert!(shop.hand_is_flat(palm), "{who}");
                         let at = frame.transform_point3(at);
                         // What counts is the hand that is drawn. It is on it and not in it.
-                        let over = shop.lowest(palm) - at.y;
+                        let up = frame.transform_vector3(up).normalize();
+                        let over = shop.over(palm, at, up);
                         assert!(over.abs() < 0.008, "{who}: hand {k} is {over} m over it");
                         hand.transform_point3(FINGERTIPS).distance(at)
                     }
@@ -294,7 +295,12 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
                 let turned = thumb
                     .reject_from(fore)
                     .angle_between((-upper).reject_from(fore));
-                assert!(turned < 1.9, "{who}: thumb {k} is turned {turned}");
+                // Who fingers a neck from below turns that hand as far as it goes.
+                let most = match place.craft {
+                    Craft::Fiddle if k == 0 => 2.8,
+                    _ => 1.9,
+                };
+                assert!(turned < most, "{who}: thumb {k} is turned {turned}");
                 let at = hand.translation;
                 if let Some(before) = before[k].replace(at) {
                     moved[k] += at.distance(before);
