@@ -55,6 +55,9 @@
             "path": "features/portarna_pa_natten.md"
         },
         {
+            "path": "features/roster_regi.md"
+        },
+        {
             "path": "features/folk_i_de_stangda_bladen.md"
         },
         {
@@ -110,9 +113,6 @@
         },
         {
             "path": "features/alltid_ett_tecken.md"
-        },
-        {
-            "path": "features/roster_regi.md"
         }
     ],
     "finished": [

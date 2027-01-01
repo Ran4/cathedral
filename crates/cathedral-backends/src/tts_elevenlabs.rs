@@ -336,6 +336,15 @@ pub enum Spoken {
     Over(Result<StreamCompletion, SpeechError>),
 }
 
+/// What the provider is given to say. It takes a word between brackets as a
+/// direction and does not read it aloud.
+fn directed(request: &TtsRequest) -> String {
+    match request.how {
+        Some(how) => format!("[{}] {}", how.word(), request.text),
+        None => request.text.clone(),
+    }
+}
+
 // --------------------------------------------------------------------- client
 
 /// The cloud TTS client.
@@ -501,6 +510,7 @@ impl ElevenLabsTts {
         sounds: mpsc::UnboundedSender<PcmChunk>,
     ) -> Result<StreamCompletion, SpeechError> {
         validate_tts_text(&request.text)?;
+        let words = directed(request);
         let Some(key) = &self.api_key else {
             return Err(SpeechError::new(NO_VOICE_KEY));
         };
@@ -520,7 +530,7 @@ impl ElevenLabsTts {
         let outcome = loop {
             attempts += 1;
             let began = Instant::now();
-            match self.perform(key, voice, &request.text, &mut take).await {
+            match self.perform(key, voice, &words, &mut take).await {
                 Ok(()) => break Ok(()),
                 // What was heard once is not said again.
                 Err(fault) if take.first_sound.is_some() => break Err(fault),
@@ -558,11 +568,14 @@ impl ElevenLabsTts {
                     "tts",
                     &format!(
                         "{spoken}, first sound after {} ms, {} ms of them to connect; {:.1} s of \
-                         speech, {} characters",
+                         speech, {} characters{}",
                         first_sound.as_millis(),
                         take.connecting.as_millis(),
                         take.seconds(),
-                        request.text.chars().count(),
+                        words.chars().count(),
+                        request
+                            .how
+                            .map_or(String::new(), |how| format!(", {}", how.word())),
                     ),
                 );
                 Ok(StreamCompletion {
@@ -783,7 +796,7 @@ mod tests {
         runtime::BackendRuntime,
         testing::{MockVoices, VoiceScript, audio},
     };
-    use cathedral_sim::{ActorId, SpeechEventId, TtsBackendKind, TtsSpeaker};
+    use cathedral_sim::{ActorId, Delivery, SpeechEventId, TtsBackendKind, TtsSpeaker};
     use serde_json::Value;
     use std::{collections::BTreeMap, path::PathBuf};
 
@@ -812,6 +825,7 @@ mod tests {
         TtsRequest {
             event_id: SpeechEventId("speech-1".to_string()),
             text: text.to_string(),
+            how: None,
             voice_key: "ilse".to_string(),
             speaker: TtsSpeaker {
                 actor_id: ActorId::from_raw("gr8tp"),
@@ -880,6 +894,25 @@ mod tests {
             ],
             "the voice first, one line, and the sound at once"
         );
+    }
+
+    /// The direction goes first, between brackets, and costs no second message.
+    #[test]
+    fn a_direction_stands_before_the_words() {
+        for how in Delivery::ALL {
+            let server = MockVoices::start(vec![VoiceScript::speaking(&[1_000])]);
+            let runtime = BackendRuntime::new().expect("runtime");
+            let client = client(&server.url(), &[]);
+            let line = TtsRequest {
+                how: Some(how),
+                ..line("Not here.")
+            };
+            runtime.block_on(client.speak(&line, Instant::now(), |_| {}));
+            assert_eq!(
+                server.conversations()[0].messages[1]["inputs"][0]["text"],
+                format!("[{}] Not here. ", how.word())
+            );
+        }
     }
 
     /// Poppy is recorded 2 dB too loud, by the roster.

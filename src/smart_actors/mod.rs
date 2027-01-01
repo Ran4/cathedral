@@ -92,6 +92,10 @@ pub struct SmartActorsConfig {
     /// NPC voices at startup: "cloud" (ElevenLabs), "local" (Pocket TTS) or
     /// "off".
     pub tts_backend: String,
+    /// Whether the cloud voices may whisper, be tired or shout when the language
+    /// model asks for it (`cathedral_sim::delivery`).
+    /// `CATHEDRAL_NO_VOICE_DIRECTIONS=1` turns it off for one run.
+    pub voice_directions: bool,
     /// Player transcription at startup: "cloud" (OpenAI) or "local"
     /// (Canary-Qwen FP16).
     pub stt_backend: String,
@@ -393,6 +397,7 @@ impl Default for SmartActorsConfig {
             fake_backend: false,
             uv_binary: "uv".into(),
             tts_backend: "local".into(),
+            voice_directions: true,
             stt_backend: "cloud".into(),
             pause_microphone_during_npc_voice: true,
             stt_streaming: true,

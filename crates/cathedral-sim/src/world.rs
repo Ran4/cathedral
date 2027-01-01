@@ -118,6 +118,11 @@ pub struct World {
     pub spatial_sequence: i64,
     #[serde(skip)]
     pub sounds_enabled: bool,
+    /// Whether a line may be said in a voice of its own (`crate::delivery`): the
+    /// switch is on and the cloud speaks. Kept by the engine. Without it the
+    /// prompt says nothing about `how`, and a `how` that comes anyway is dropped.
+    #[serde(skip)]
+    pub voice_directions: bool,
     #[serde(skip)]
     pub view_cone_degrees: f64,
     /// The rows `make_sound` and the world-sound triggers resolve against.
@@ -321,6 +326,7 @@ impl Default for World {
             event_sequence: 0,
             spatial_sequence: -1,
             sounds_enabled: true,
+            voice_directions: false,
             view_cone_degrees: DEFAULT_VIEW_CONE_DEGREES,
             sound_catalog: SoundCatalog::empty(),
             current_time: None,

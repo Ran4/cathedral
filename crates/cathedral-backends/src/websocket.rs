@@ -190,6 +190,7 @@ mod tests {
         let line = TtsRequest {
             event_id: SpeechEventId("speech-1".to_string()),
             text: "Who goes there?".to_string(),
+            how: None,
             voice_key: "sven".to_string(),
             speaker: TtsSpeaker {
                 actor_id: ActorId::from_raw("sv3n1"),

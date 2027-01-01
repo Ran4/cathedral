@@ -771,6 +771,7 @@ fn build(
         sound_cooldown_seconds: f64::from(config.sounds.min_seconds_between_player_sounds),
         turn_delay_seconds,
         tts_selected: capabilities.tts_selected,
+        voice_directions: config.voice_directions,
         tts_startup_message,
         stt_stream_grace_seconds: backends.stream_grace_seconds(),
         // The microphone worker writes its WAVs here (D28); the router names

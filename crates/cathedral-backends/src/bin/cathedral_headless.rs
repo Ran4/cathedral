@@ -184,6 +184,13 @@ struct Args {
     #[arg(long, value_name = "TEXT")]
     say: Option<String>,
 
+    /// offer the model `how`, as the game does while the cloud voices speak
+    ///
+    /// Nothing is heard here: `-v` shows the prompt and what the model answers
+    /// (`features/roster_regi.md`).
+    #[arg(long)]
+    voice_directions: bool,
+
     /// set a body carriage status on a character after the world loads,
     /// repeatable: `--status Ilse=drunkenness:0.8` (`features/npc_bodies.md` §8)
     ///
@@ -720,6 +727,7 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
         println!("[visits] CATHEDRAL_NO_VISITS: the extra residents stay at their places");
         engine.keep_residents_home();
     }
+    engine.world_mut().voice_directions = args.voice_directions;
 
     let mut runner = Runner {
         engine,
@@ -880,6 +888,8 @@ fn engine_config(
         // The terminal has no speakers: `Off` also means the floor paces the
         // cast by the reading estimate rather than by audio (floor.rs).
         tts_selected: TtsBackendKind::Off,
+        // `--voice-directions` offers them without a voice, once the world is up.
+        voice_directions: false,
         // Silence was the plan, so there is nothing to apologize for.
         tts_startup_message: None,
         stt_stream_grace_seconds: DEFAULT_STT_STREAM_GRACE_SECONDS,

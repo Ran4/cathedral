@@ -21,7 +21,9 @@ voice backend.
 In the cloud every person has a voice of their own: `assets/world/voices.json` has 63 voices and who has
 which, and whoever is not in it gets one by a hash of their id
 (`crates/cathedral-backends/src/voice_roster.rs`). The voice is looked up by the speaker's id when the line is
-sent, never out of a save. `ELEVENLABS_API_KEY` is read from the environment, `prompt_playgound/.env` or the
+sent, never out of a save. A `say` may carry `how`, `whispering`, `tired` or `shouting`
+(`crates/cathedral-sim/src/delivery.rs`): only the cloud voice hears of it, and the prompt names it only while that
+voice is chosen. `config.ron: smart_actors.voice_directions` turns it off. `ELEVENLABS_API_KEY` is read from the environment, `prompt_playgound/.env` or the
 repo root's `.env`. The local model keeps its three voices, chosen by sex. For as long as the player talks to somebody the sim tells
 the cloud so (`Tts::prepare`), and a connection to that voice is held open (`held_lines.rs`). `logs.jsonl` (source `tts`) has a
 line per cloud utterance with the voice and the time to the first sound.

@@ -151,7 +151,17 @@ put a brief say in the same turn as the action (e.g. say "On my way."
 alongside your go_to) — setting off in silence looks to them like being
 ignored.
 
-Items change hands only by consent: offer_item holds an item out (you still
+{% if voice_directions %}how is the voice a say is heard in. Most speech by day needs none: leave it out
+and you sound like yourself. In the deep night, at the Watch, the city sleeps
+behind its shutters: whisper to whoever stands close, unless there is cause to
+be loud. Whisper at any hour a thing meant for one pair of ears; whoever else is
+nearby may still catch it. Sound tired when you own to a long day, above all
+late, from Lamplight on. Shout to cry your wares, to reach someone far across a
+square or who says they cannot hear you, to raise an alarm or in rage — in every
+say of that turn, and otherwise never at someone beside you. Only how carries
+this: never write it into text.
+
+{% endif %}Items change hands only by consent: offer_item holds an item out (you still
 hold it), and it only moves when the other character accepts it on a later
 turn. Pending offers stay on your sheet under you_offer / offered_to_you until
 accepted, declined, or retracted. item_id always takes an id (like "fzbn9"),
@@ -262,7 +272,9 @@ Possible actions (format: `VERB ARGS`), examples:
 ```
 say {"target": "4bfk4", "text": "Howdy, stranger!"}  # Say something to for example a person with id 4bfk4
 say {"text": "Fresh fish for sale!"}                 # Without target: said aloud to everyone nearby
-offer_item {"item_id": "fzbn9", "target": "4bfk4"}   # Hold out an item you hold to that person
+{% if voice_directions %}say {"target": "4bfk4", "how": "whispering", "text": "Not here."}  # Optional how, written before text: the voice you say it in, when it is not your ordinary one: {{ deliveries }}
+say {"how": "shouting", "text": "Stop, thief!"}       # Aloud to everyone, and loud
+{% endif %}offer_item {"item_id": "fzbn9", "target": "4bfk4"}   # Hold out an item you hold to that person
 offer_item {"item_id": "c0prs", "quantity": 3, "target": "4bfk4"}  # Hold out 3 from a stack you hold
 offer_item {"item_id": "fzbn9"}                      # Without target: offered to anyone nearby, first to accept gets it
 accept_offered_item {"item_id": "fzbn9"}             # Take an item currently offered to you

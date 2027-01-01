@@ -44,6 +44,9 @@
         // (ElevenLabs, a voice for every person; needs ELEVENLABS_API_KEY in the
         // repo root's .env), or "off".
         tts_backend: "local",
+        // The cloud voices may whisper, be tired or shout when whoever speaks has
+        // reason to. CATHEDRAL_NO_VOICE_DIRECTIONS=1 turns it off for one run.
+        voice_directions: true,
         // Player transcription: "cloud" (OpenAI gpt-4o-transcribe) or "local"
         // (Canary-Qwen FP16).
         stt_backend: "local",

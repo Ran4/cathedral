@@ -653,6 +653,7 @@ to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions
 before comparing two shots pixel for pixel),
 `CATHEDRAL_NO_ACTORS=1` / `CATHEDRAL_NO_WEATHER=1` (ablation),
+`CATHEDRAL_NO_VOICE_DIRECTIONS=1` (the cloud voices all speak in their ordinary tone, as before, and the prompt does not name `how`),
 `CATHEDRAL_PLAIN_MATERIALS=1` (for measuring only, and ugly: the streets, walls, roofs,
 Ilvane's flags and the turf of Saint Maren's keep the plain `StandardMaterial` they were built
 in, on the same shapes; `=2` leaves the kinds `Ground`, `Walls` and `Flags` unregistered as

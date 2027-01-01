@@ -20,12 +20,12 @@ features/vertikalitet/M15B_murens_fot_soder.md [inne i 55: samma gata i söder, 
 features/vertikalitet/M15C_mitt_emot_muren.md [inne i 55: tolv hus på andra sidan samma gata, med sina tak. Väntar på bilder och mätning]
 features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51–54). Grupperna vid bodarna i The Cut och sex ärenden till Wool Gate är inne i 55 och väntar på bilder]
 features/portarna_pa_natten.md ⟨solo⟩ [i bygge 56: Wool Gate och Harne Gate stängs på natten med fällgaller. Går in efter 55. Väntar på bilder, se scripts/bild/natten-56/KORPLAN.md]
+features/roster_regi.md [byggt ovanpå 58: folk kan viska, låta trötta och ropa med molnrösterna. Ljudproven är mätta men inte hörda. Väntar på att någon lyssnar, och på krediter hos ElevenLabs (fylls på 2027-01-24)]
 features/folk_i_de_stangda_bladen.md [rättat i bygge 56 med en ny bakning: ingen står i de stängda bladen i Stone Gate och River Gate. Sparningar från 55 nekas. Väntar på bilder]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 features/alltid_ett_tecken.md ⟨solo⟩ [den man tydligt talar till svarar alltid med ord eller en gest. Tidigast efter 53, prompten delas av alla]
-features/roster_regi.md ⟨solo⟩ [viskande, trött eller ropande röster. Prova först om det låter bättre]
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
 features/implemented/roster_strommat_svar.md [färdig: 2027-01-01 09:55, går in efter 58. Svaren kommer på 0,9 s i stället för 1,9. Väntar på att någon lyssnar i spelet]
