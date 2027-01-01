@@ -880,13 +880,20 @@ answers and the looking ahead (`merels::mind`) all go through it.
   if the player comes back first. `REGULARS` also says how many turns ahead each
   looks. Nobody plays on a schedule while the player is not in the game: then the
   stone shows a game from `merels::street` by the clock, free of charge.
-- **The rules are for people to tell.** `assets/prompts/strings.toml:
-  [merels]` has the text that a sheet gets as `the_scratched_board`, when
-  somebody has just mentioned the game in their hearing or when the player is at
-  the stone in their sight. It is the same for all who get it, and a test holds
-  it against the rules in the code. Whoever sees the stone also gets what stands
-  there, whose turn it is and what the player has just tried that was no move.
-  A sheet without it is as it was before, to the letter.
+- **The rules are for people to read, and how they explain them is up to
+  them.** `assets/prompts/strings.toml: [merels]` has the notes that a sheet
+  gets as `the_scratched_board`, when somebody has just mentioned the game in
+  their hearing or when the player is at the stone in their sight. They are the
+  same for all who get them, and a test holds them against the rules in the
+  code. They are written so that nobody can say them as they stand: a whole
+  sentence there comes back word for word out of the model. So give nobody a
+  line to say, a rule to begin with or the rule that a move broke. What the
+  sheet may have is what somebody would see: what stands on the stone, whose
+  turn it is, which men are free to take, and what the player has just tried
+  that did not count. The user has asked for this (2027-01-01). After a change
+  there, `cargo run -p cathedral-backends --example merels_told` hears a real
+  model explain the game, for some two cents. A sheet without the game is as it
+  was before, to the letter.
 - **The player is told no rule.** A refusal says only that it was no move, and
   the nearest who saw it gets a turn to say why, at most once in 30 seconds.
   Keep it so: the user has asked for it.

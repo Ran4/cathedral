@@ -57,9 +57,9 @@ impl Point {
         let place = [
             "corner by the bollard and the Cut",
             "side towards the bollard",
-            "corner by the bollard, away from the Cut",
-            "side away from the Cut",
-            "corner away from both the bollard and the Cut",
+            "corner by the bollard and the pawnshop",
+            "side towards the pawnshop",
+            "corner by the pawnshop, away from the bollard",
             "side away from the bollard",
             "corner by the Cut, away from the bollard",
             "side towards the Cut",
@@ -228,6 +228,11 @@ impl Pos {
             0 => men,
             loose => loose,
         }
+    }
+
+    /// Whether `side` may take the man on `point` for a mill.
+    pub fn may_be_taken(&self, side: Side, point: Point) -> bool {
+        self.takeable(side) & point.bit() != 0
     }
 
     /// Lay a man from the hand, or move one. `Ok(true)` when it made a mill,
