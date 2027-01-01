@@ -132,7 +132,7 @@ def lillin():
 def lilwool():
     """Fulled wool: a twill under a short nap that was brushed one way, and worn thin in streaks."""
     p, x, y = size(512)
-    n = 144
+    n = 176
     wob = (p.field(60, 6) - 0.5) * 0.7
     a, b = x * n + wob, y * n + (p.field(61, 6) - 0.5) * 0.7
     twill = 0.5 + 0.5 * np.sin(2 * np.pi * (a + b) / 4)
@@ -142,7 +142,7 @@ def lilwool():
     slub = uneven[0][np.floor(a).astype(int) % n] + uneven[1][np.floor(b).astype(int) % n]
     hair = p.field(66, 220, 1.0, (7.0, 1.0)) + p.field(65, 150, 1.0, (5.0, 1.0)) - 1
     thin = np.clip(p.layers(67, (5, 18)) * 2.4 - 0.9, 0, 1)
-    v = 0.62 + (0.085 * (twill - 0.5) + 0.06 * (thread * weft - 0.25)) * (0.75 + 0.5 * thin) + 0.17 * hair + 0.020 * slub
+    v = 0.62 + (0.055 * (twill - 0.5) + 0.06 * (thread * weft - 0.25)) * (0.75 + 0.5 * thin) + 0.17 * hair + 0.020 * slub
     c = np.stack([v, v * 0.985, v * 0.965], -1)
     pill = np.clip(p.field(68, 75, 1.0) * 8 - 7.3, 0, 0.35)
     return grey(p.mix(c, (0.86, 0.85, 0.83), pill), 0.42)
@@ -253,7 +253,7 @@ def painted(c, seed, sizes=(15, 8, 4, 2.2)):
     return np.asarray(canvas.resize((w, h), Image.LANCZOS), float) / 255
 
 
-def lined(c, lines, seed, colour=(70, 46, 48), wide=1.5):
+def lined(c, lines, seed, colour=(106, 78, 66), wide=1.25):
     """Lines of a thin brush on a picture: now wet, now dry, and not always where they should be."""
     from PIL import Image, ImageDraw
 
@@ -529,7 +529,7 @@ def spray_(name):
     r = b.r
     b.line([(w / 2, h - 2), (w / 2 + 3, h * 0.6), (w / 2, h * 0.2)], (92, 96, 74), 3.0)
     half = lambda t: w * 0.46 * sin(pi * min(1, t * 0.84 + 0.13)) ** 0.75 * (1 - 0.42 * t)
-    for tone, many, size_, in_ in (((92, 66, 138), 120, (7.5, 10.5), 1.0), ((134, 102, 180), 95, (6.5, 9.0), 0.92), ((196, 172, 226), 46, (4.0, 6.5), 0.75)):
+    for tone, many, size_, in_ in (((110, 86, 154), 120, (7.5, 10.5), 1.0), ((144, 114, 186), 95, (6.5, 9.0), 0.92), ((188, 166, 220), 46, (4.0, 6.5), 0.75)):
         for j in range(many):
             t = r.uniform(0, 1) ** 0.9
             q = r.uniform(-1, 1)
@@ -545,18 +545,18 @@ def leaf_(name):
     """A leaf in two strokes of a broad brush, the one from the lighter pot, and a vein along the middle. The later ones are more worn."""
     w, h = CELLS[name][2:]
     k = int(name[-1])
-    green = np.array(((88, 112, 74), (98, 120, 80), (106, 122, 92), (118, 124, 96))[k])
-    b = Board(w, h, tuple(int(v) for v in green * 0.84), 50 + k)
+    green = np.array(((100, 118, 86), (108, 124, 92), (116, 126, 102), (126, 130, 108))[k])
+    b = Board(w, h, tuple(int(v) for v in green * 0.91), 50 + k)
     r = b.r
-    b.shape([(0, 0), (w, 0), (w, h / 2), (0, h / 2)], green * 1.10)
+    b.shape([(0, 0), (w, 0), (w, h / 2), (0, h / 2)], green * 1.06)
     for s in (-1, 1):
         # The hairs of the brush, along the stroke.
         for j in range(13):
             v = h / 2 + s * (j + 0.5) / 13 * h / 2
             bend_ = lambda q: h / 2 + (v - h / 2) * sin(pi * min(1, 0.12 + 0.86 * q)) ** 0.8
-            base = green * (1.10 if s < 0 else 0.84) * r.uniform(0.86, 1.15)
+            base = green * (1.06 if s < 0 else 0.91) * r.uniform(0.90, 1.11)
             b.line([(w * q, bend_(q)) for q in (0, 0.15, 0.3, 0.5, 0.7, 0.88, 1.0)], base, r.uniform(1.5, 3.2))
-    b.line([(0, h / 2), (w * 0.5, h / 2 + 1), (w * 0.95, h / 2)], green * 0.55, 2.6)
+    b.line([(0, h / 2), (w * 0.5, h / 2 + 1), (w * 0.95, h / 2)], green * 0.70, 2.4)
     c = b.done(0.8, 0.14, 51 + k)
     p, x, y = size(1024)
     off = np.clip((p.layers(450 + k, (10, 30, 80, 200), stretch=(0.4, 1.0))[:h, :w] - (0.68, 0.58, 0.51, 0.44)[k]) * 6, 0.15, (0.6, 0.8, 0.88, 0.92)[k])
@@ -602,7 +602,7 @@ def glaze():
     ring = np.interp(y.ravel() * 256, np.arange(257), np.random.default_rng(341).normal(0, 1, 257)).reshape(y.shape)
     wide = sum(np.roll(ring, k, 0) for k in range(-3, 4)) / 7
     soft = lambda seed, n: 0.5 + 0.5 * np.sin(2 * pi * (x * n + y * (n // 2) + seed * 0.37)) * np.cos(2 * pi * (y * n - x * (n // 2) + seed * 0.61))
-    c = 0.70 + 0.030 * wide + 0.014 * ring + 0.035 * (soft(1, 1) - 0.5) + 0.03 * (soft(2, 2) - 0.5)
+    c = 0.70 + 0.016 * wide + 0.010 * ring + 0.035 * (soft(1, 1) - 0.5) + 0.03 * (soft(2, 2) - 0.5)
     c = np.stack([c, c * 0.99, c * 0.97], -1)
     c = p.mix(c, (0.90, 0.89, 0.86), specks(256, 347, 40, (0.8, 1.8)) * 0.22)
     return grey(p.mix(c, (0.34, 0.26, 0.20), specks(256, 348, 60, (0.6, 1.6)) * 0.5))
@@ -630,7 +630,7 @@ def leather():
     crease = np.abs(p.layers(360, (5, 16)) - 0.5) * 2
     c = p.mix((0.50, 0.44, 0.38), (0.80, 0.76, 0.70), p.layers(362, (3, 9, 26))) * p.lit(p.layers(366, (60, 110)), 0.11)[..., None]
     c = p.mix(c, (0.90, 0.84, 0.74), np.clip(p.layers(368, (4, 14)) * 2 - 1.3, 0, 0.4))
-    return grey(c * np.clip(0.72 + crease * 2.0, 0, 1)[..., None])
+    return grey(c * np.clip(0.84 + crease * 1.3, 0, 1)[..., None])
 
 
 def rush():
