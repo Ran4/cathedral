@@ -573,7 +573,9 @@ impl ElevenLabsTts {
                         take.connecting.as_millis(),
                         take.seconds(),
                         words.chars().count(),
-                        request.how.map_or(String::new(), |how| format!(", {}", how.word())),
+                        request
+                            .how
+                            .map_or(String::new(), |how| format!(", {}", how.word())),
                     ),
                 );
                 Ok(StreamCompletion {

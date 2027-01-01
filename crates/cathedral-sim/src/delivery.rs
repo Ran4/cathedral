@@ -46,7 +46,10 @@ mod tests {
         for how in Delivery::ALL {
             assert_eq!(Delivery::of_word(how.word()), Some(how));
         }
-        assert_eq!(Delivery::of_word(" Whispering "), Some(Delivery::Whispering));
+        assert_eq!(
+            Delivery::of_word(" Whispering "),
+            Some(Delivery::Whispering)
+        );
         for word in ["", "angry", "whispering] [gunshot", "[shouting]"] {
             assert_eq!(Delivery::of_word(word), None, "{word}");
         }

@@ -4747,7 +4747,11 @@ mod tests {
             let directed = said(true, args.clone());
             assert_eq!(directed.0, Some(how));
             assert_eq!((&directed.1, &directed.2), (&plain.1, &plain.2));
-            assert_eq!(said(false, args), plain, "with the switch off nothing is left of it");
+            assert_eq!(
+                said(false, args),
+                plain,
+                "with the switch off nothing is left of it"
+            );
         }
         for made_up in [json!("gunshot"), json!(""), json!(7), json!(null)] {
             let args = json!({"target": "target", "how": made_up, "text": "Not here."});
