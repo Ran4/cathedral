@@ -413,7 +413,7 @@ fn a_light_that_is_given_is_shown_and_an_old_word_is_not_heeded() {
 fn a_city_that_is_loaded_has_its_own_lantern() {
     let mut street = Street::with_the_lantern_lit();
     let stands = LanternPlace::Standing {
-        at: cathedral_sim::Vec3::new(3.0, 0.0, 4.0),
+        at: cathedral_sim::Vec3::new(3.0, WALK_Y, 4.0),
         yaw: 0.5,
         since: 2.0,
     };
@@ -471,6 +471,61 @@ fn it_is_set_on_a_table_and_never_through_a_wall() {
     let floor = Vec3::Y * 4.0;
     let up = ground_ahead(&land, None, floor, ahead).unwrap();
     assert!((up.y - 4.0).abs() < 0.01, "{up}");
+}
+
+/// In the city that climbs, on its own streets, stairs and terraces, and the same after a save.
+#[test]
+fn it_stands_on_the_streets_of_the_city_that_climbs() {
+    let mut app = crate::city::built_terraces();
+    app.update();
+    let land = &Ground::of(crate::ground::City::Terraces);
+    let walls: &CollisionWorld = app.world().resource();
+    let mut wrong = Vec::new();
+    // Up from the Wickmarket by the great stair, a lane, the Cut, and the yard of the Stone House.
+    let stair = (0..30).map(|k| Vec2::new(2.0, 245.0 - 5.0 * k as f32));
+    let others = [
+        (-17.4, 262.0),
+        (-126.3, -306.0),
+        (-215.5, -166.0),
+        (44.5, -207.2),
+        (-38.0, 108.0),
+    ];
+    let (mut tried, mut stands, mut heights) = (0, 0, Vec::new());
+    for plan in stair.chain(others.map(Vec2::from)) {
+        let feet = plan.extend(land.y(plan)).xzy();
+        if walls.contains_point(feet + Vec3::Y * 0.9) {
+            continue;
+        }
+        heights.push(feet.y);
+        for quarter in 0..8 {
+            let way = Quat::from_rotation_y(quarter as f32 * 0.785) * Vec3::NEG_Z;
+            tried += 1;
+            let Some(at) = [0.95, 0.72, 0.48]
+                .into_iter()
+                .find_map(|far| ground_ahead(land, Some(walls), feet, way * far))
+            else {
+                continue;
+            };
+            stands += 1;
+            let ground = land.tread(at.xz()).unwrap_or_else(|| land.y(at.xz()));
+            let solid = walls.nearest_ray_hit(at + Vec3::Y * 0.02, Vec3::NEG_Y, 0.06);
+            if (at.y - ground).abs() > 0.02 && solid.is_none() {
+                wrong.push(format!("{at} hangs over {ground}, from {feet}"));
+            }
+            if walls.contains_point(at + Vec3::Y * 0.1) {
+                wrong.push(format!("{at} is in a wall, from {feet}"));
+            }
+            let again = off_the_plan(land, Some(walls), on_the_plan(land, at));
+            if again.distance(at) > 0.02 {
+                wrong.push(format!("{at} comes back as {again}"));
+            }
+        }
+    }
+    let low = heights.iter().copied().fold(f32::MAX, f32::min);
+    let high = heights.iter().copied().fold(f32::MIN, f32::max);
+    assert!(wrong.is_empty(), "{} of {stands}: {wrong:#?}", wrong.len());
+    assert!(high - low > 15.0, "from {low} to {high}");
+    assert!(stands * 10 > tried * 9, "{stands} of {tried}");
 }
 
 /// Nothing that is held goes into a wall, however near the player stands and wherever they look, and the

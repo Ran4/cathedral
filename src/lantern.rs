@@ -18,7 +18,7 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 use cathedral_sim::{
-    GestureKind, WALK_Y,
+    GestureKind, Vec3 as SimVec3, WALK_Y,
     player_lantern::{LanternAct, LanternPlace, LanternView},
 };
 
@@ -239,6 +239,7 @@ fn hear(
     news: Res<LanternNews>,
     mut loads: MessageReader<WorldLoaded>,
     land: Land,
+    walls: Option<Res<CollisionWorld>>,
     mut gestures: MessageWriter<PresentGesture>,
     mut hud: Option<ResMut<SmartActorHudState>>,
     eye: Option<Single<&Transform, With<PlayerController>>>,
@@ -266,7 +267,7 @@ fn hear(
             // It is known better here where it was set down.
             Place::Standing { .. } => lantern.place,
             _ => Place::Standing {
-                at: land.raise(at).as_vec3(),
+                at: off_the_plan(&land, walls.as_deref(), at),
                 yaw: yaw as f32,
             },
         },
@@ -425,19 +426,38 @@ fn ground_ahead(
     if hit(over, over + way + way.normalize_or_zero() * 0.12).is_some() {
         return None;
     }
-    let plan = at.xz();
-    let street = land.tread(plan).unwrap_or_else(|| land.y(plan));
     let from = over + way;
     let top = hit(from, from - Vec3::Y * (HIGH_M + 0.15 + DEEP_M)).map(|down| from.y - down);
-    // Up in a house the street lies far below, and the floor is as high as the feet.
-    let street = if (street - feet.y).abs() <= DEEP_M {
-        street
-    } else if top.is_none() {
-        feet.y
+    let plan = at.xz();
+    let street = land.tread(plan).unwrap_or_else(|| land.y(plan));
+    // How far these feet would be over the street or the floor of a house at a place.
+    let over = |at: Vec3| land.level(at.with_y(feet.y + WALK_Y as f32)).y - WALK_Y as f32;
+    let ground = if (street - feet.y).abs() <= DEEP_M {
+        Some(street)
     } else {
-        f32::MIN
+        Some(over(at))
+            .filter(|over| over.abs() <= DEEP_M)
+            .map(|over| feet.y - over)
     };
-    Some(at.with_y(top.unwrap_or(f32::MIN).max(street)))
+    // A bridge or a gallery goes on as high as it is under the feet.
+    let bridge = (ground.or(top).is_none() && over(feet) > DEEP_M).then_some(feet.y);
+    let y = [ground, top, bridge]
+        .into_iter()
+        .flatten()
+        .reduce(f32::max)?;
+    Some(at.with_y(y))
+}
+
+/// Where the lantern stands, for the engine, which has the city flat. It is written down as a body that
+/// stands there would be.
+fn on_the_plan(land: &Ground, at: Vec3) -> SimVec3 {
+    land.lower((at + Vec3::Y * WALK_Y as f32).as_dvec3())
+}
+
+/// And back. The plan has it on the slope of a stair, and it stands on a tread.
+fn off_the_plan(land: &Ground, walls: Option<&CollisionWorld>, at: SimVec3) -> Vec3 {
+    let at = land.raise(at).as_vec3() - Vec3::Y * WALK_Y as f32;
+    ground_ahead(land, walls, at, Vec3::ZERO).unwrap_or(at)
 }
 
 #[derive(SystemParam)]
@@ -526,7 +546,7 @@ fn use_it(
         tell(
             lantern,
             LanternAct::SetDown {
-                at: around.land.lower(at.as_dvec3()),
+                at: on_the_plan(&around.land, at),
                 yaw: turn.into(),
             },
         );
