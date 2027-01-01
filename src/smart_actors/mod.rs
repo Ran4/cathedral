@@ -4350,20 +4350,21 @@ mod tests {
         let hint = &app.world().resource::<hud::SmartActorHudState>().focus_hint;
         assert!(!hint.contains("Right click"), "{hint}");
         app.insert_resource(map(false));
-        // Nan's linen comes and goes with what the engine says of it.
+        // Nan's linen comes and goes with what the engine says of it. Here it says nothing of it, so
+        // the word is given again in every frame, for any other news of the room takes it back.
         for is_washed in [true, false] {
-            app.world_mut()
-                .resource_mut::<lodging::PlayerLodging>()
-                .is_washed = is_washed;
-            app.update();
-            app.update();
-            let mut linen = app.world_mut().query::<(&keepsakes::Linen, &Transform)>();
-            let linen: Vec<_> = linen.iter(app.world()).map(|(_, at)| *at).collect();
-            assert_eq!(linen.len(), usize::from(is_washed));
-            if let [at] = linen[..] {
-                let stool = in_the_ox(18.42, 4.36, 24.15).as_vec3();
-                assert!(at.translation.distance(stool) < 0.05, "{at:?}");
-            }
+            update_until(&mut app, "the linen", |app| {
+                let mut linen = app.world_mut().query::<(&keepsakes::Linen, &Transform)>();
+                let linen: Vec<_> = linen.iter(app.world()).map(|(_, at)| *at).collect();
+                if let [at] = linen[..] {
+                    let stool = in_the_ox(18.42, 4.36, 24.15).as_vec3();
+                    assert!(at.translation.distance(stool) < 0.05, "{at:?}");
+                }
+                app.world_mut()
+                    .resource_mut::<lodging::PlayerLodging>()
+                    .is_washed = is_washed;
+                linen.len() == usize::from(is_washed)
+            });
         }
         set_down(&mut app, &loaf, place);
         let selected = app

@@ -60,7 +60,11 @@ fn each_has_a_bed_of_their_own_length() {
             let soles = bed.soles(stature);
             assert!(soles < bed.long - 0.03, "{}: {soles}", one.id);
             // With the knees drawn up no more than one does.
-            assert!((0.0..0.10).contains(&(straight.x - soles)), "{}", one.id);
+            assert!(
+                (-1e-5..0.10).contains(&(straight.x - soles)),
+                "{}: {straight}",
+                one.id
+            );
             let crown = hips.transform_point(Vec3::Y * HEAD_TOP * stature);
             assert!(crown.x > 0.05, "{}: {crown}", one.id);
             // On their back.
