@@ -63,38 +63,41 @@ def brmalt():
 
 
 def brbarm():
-    """Barm: a thick cream full of pores as fine as in a crumpet, with larger bubbles in nests, and smooth where it has run together."""
+    """Barm: bubbles of every size that press against each other, as fine as cream here and as wide as a thumb there, with brown scum between
+    the large ones and a hole where one has burst."""
     r = np.random.default_rng(302)
-    x, y = np.meshgrid(np.arange(N) + 0.5, np.arange(N) + 0.5)
-    lump = layers(330, (4, 9, 20))
-    out = mix((0.80, 0.715, 0.56), (0.92, 0.86, 0.735), layers(320, (4, 11, 34))) * (0.62 + 0.38 * lit(lump, 0.9))[..., None]
-    # Where the pores are: thick here, and hardly any there.
-    where = np.clip((layers(350, (4, 9, 22)) - 0.36) * 3.2, 0, 1)
-    shade = np.ones((N, N))
-    for k in range(9000):
+    high = np.full((N, N), -9.0)
+    coarse = np.clip((layers(350, (3, 7, 15, 40)) - 0.40) * 3.0, 0, 1)
+    warm = layers(320, (4, 11, 34))
+    # Where it is fine one sees no bubbles, only that it is not smooth.
+    fine = (0.78 + 0.16 * field(351, 170) + 0.22 * field(352, 330)) * (0.66 + 0.34 * lit(0.5 * layers(353, (60, 130, 260)) + layers(354, (14, 30)), 1.6))
+    out = mix(mix((0.84, 0.735, 0.555), (0.96, 0.905, 0.785), warm) * np.clip(fine, 0, 1.1)[..., None], np.array((0.50, 0.37, 0.22)) * np.ones((N, N, 3)), coarse)
+    e = N / 1024
+    for k in range(int(34_000)):
         a, b = r.uniform(0, N, 2)
-        if r.random() > where[int(b), int(a)]:
-            continue
-        size = 0.55 + 1.5 * r.random() ** 4
+        big = coarse[int(b), int(a)]
+        size = e * (1.0 + 1.6 * r.random() ** 2 + big * (1.0 + 2.5 * r.random() + 13.0 * r.random() ** 6))
         h = int(size + 2)
         j, i = np.mgrid[-h:h + 1, -h:h + 1]
-        d = np.hypot(i - a % 1 + 0.5, j - b % 1 + 0.5) / size
+        dx, dy = (i - a % 1 + 0.5) / size, (j - b % 1 + 0.5) / size
+        d = np.hypot(dx, dy * r.uniform(0.9, 1.1))
         q, w = (int(b) + j) % N, (int(a) + i) % N
-        shade[q, w] *= 1 - r.uniform(0.18, 0.46) * np.clip(1.5 - d, 0, 1)
-    # Nests of bubbles that one can count, each with a bright rim and a dark heart.
-    for k in range(34):
-        a0, b0 = r.uniform(0, N, 2)
-        for _ in range(int(r.integers(4, 16))):
-            a, b, size = a0 + r.normal(0, 11), b0 + r.normal(0, 11), r.uniform(2.0, 5.5)
-            h = int(size + 3)
-            j, i = np.mgrid[-h:h + 1, -h:h + 1]
-            dx, dy = i - a % 1 + 0.5, j - b % 1 + 0.5
-            d = np.hypot(dx, dy) / size
-            q, w = (int(b) + j) % N, (int(a) + i) % N
-            shade[q, w] *= np.where(d < 1, 0.80 + 0.16 * d**3, 1) * (1 + 0.16 * np.exp(-((d - 1) / 0.16) ** 2)) * (1 + 0.25 * np.exp(-((dx / size + 0.35) ** 2 + (dy / size + 0.35) ** 2) / 0.05))
-    out = out * np.clip(shade, 0.35, 1.25)[..., None]
-    dry = np.clip(layers(340, (3, 7, 18)) * 2.4 - 1.25, 0, 0.40)
-    return np.clip(mix(out, out * (0.74, 0.58, 0.40), dry), 0, 1)
+        dome = np.sqrt(np.clip(1 - d * d, 0, 1))
+        level = r.uniform(-1.5, 1.5) * e + size * (dome * 0.9 - 0.25)
+        on = (d < 1) & (level > high[q, w])
+        if not on.any():
+            continue
+        light = 0.63 + 0.30 * dome + 0.24 * np.clip(-(dx + dy) * 0.7, -1, 1) * np.sqrt(np.clip(d, 0, 1))
+        tone = mix((0.84, 0.735, 0.555), (0.96, 0.905, 0.785), np.array([warm[int(b), int(a)] + r.uniform(-0.25, 0.25)]))[0]
+        if size > 5 * e:  # One sees into a large one: its skin is thin, and its foot is a bright ring.
+            light = light * (0.80 + 0.20 * d**2) + 0.34 * np.exp(-((dx + 0.36) ** 2 + (dy + 0.36) ** 2) / 0.022)
+            if r.random() < 0.10:
+                light, tone = light * (0.55 + 0.42 * d**4), tone * (0.94, 0.84, 0.68)
+        c = tone * np.clip(light, 0.1, 1.15)[..., None]
+        out[q[on], w[on]], high[q[on], w[on]] = c[on], level[on]
+    out = out * (0.72 + 0.28 * lit(layers(330, (4, 9, 20)), 1.1))[..., None]
+    dry = np.clip(layers(340, (3, 7, 18, 50)) * 3.2 - 1.75, 0, 0.55)
+    return np.clip(mix(out, out * (0.72, 0.53, 0.34), dry), 0, 1)
 
 
 def brwood():
@@ -144,18 +147,42 @@ def brlime():
                 out[(b + i) % N, (a + j) % N] *= 0.74 if t < 0.55 else 1.07
         if t > 0.55:
             out[(b + wide) % N, (a + np.arange(wide)) % N] *= 0.78
-    # Hair cracks: long, thin and far apart, and only where it is thick.
-    gone = np.zeros((N, N))
-    for k in range(5):
-        x, y, way = r.uniform(0, N), r.uniform(0, N), r.uniform(0, 2 * np.pi)
-        for j in range(int(r.uniform(90, 260))):
-            way += r.normal(0, 0.16)
+    # Here the last coats of white have scaled off: an edge as thin as paper, with its shadow, and the older, yellower coat under it.
+    scale = layers(630, (4, 11, 26, 70, 150)) - 0.16 * np.clip(layers(632, (2, 3)) * 4 - 1.7, 0, 1)
+    off = np.clip((scale - 0.575) * 60, 0, 1)
+    rim = np.clip(1 - np.abs(scale - 0.575) / 0.0045, 0, 1)
+    out = mix(out, out * (0.86, 0.805, 0.72) * (0.92 + 0.18 * field(631, 260))[..., None], off * 0.66)
+    out = out * (1 - 0.34 * rim * (scale > 0.573))[..., None] * (1 + 0.10 * np.clip(1 - np.abs(scale - 0.566) / 0.006, 0, 1))[..., None]
+    # Where the float was lifted it has left a ridge, long and a little bent, bright on one side of it and dark on the other.
+    def line(x, y, way, long, turn, tone, wide=1):
+        for j in range(int(long)):
+            way += r.normal(0, turn)
             x, y = x + np.cos(way), y + np.sin(way)
-            gone[int(y) % N, int(x) % N] = max(gone[int(y) % N, int(x) % N], 0.30 + 0.18 * np.sin(j * 0.07))
-    out = mix(out, (0.30, 0.25, 0.19), gone * 0.75)
+            e = np.sin(np.pi * (j + 0.5) / long) ** 0.5
+            for q in range(wide):
+                i_, j_ = int(y + q) % N, int(x) % N
+                out[i_, j_] *= 1 + (tone - 1) * e
+        return x, y, way
+
+    for k in range(70):
+        x, y, way, long = r.uniform(0, N), r.uniform(0, N), r.normal(0.25, 0.55) + np.pi * (r.random() < 0.5), r.uniform(40, 190)
+        state, t = r.bit_generator.state, r.uniform(0.35, 1.0)
+        line(x, y, way, long, 0.012, 1 + 0.13 * t)
+        r.bit_generator.state = state
+        r.uniform(0.35, 1.0)
+        line(x + 0.3, y + 1.4, way, long, 0.012, 1 - 0.22 * t)
+    # Cracks: hair-thin, and here and there one wide enough for a finger-nail, with others that start from it.
+    for k in range(12):
+        x, y, way, long = r.uniform(0, N), r.uniform(0, N), r.uniform(0, 2 * np.pi), r.uniform(120, 420)
+        deep = 0.42 if k < 4 else 0.66
+        for part in range(4):
+            x, y, way = line(x, y, way, long / 4, 0.17, deep, 2 if k < 3 else 1)
+            way += r.normal(0, 0.35)
+            if r.random() < 0.6:
+                line(x, y, way + r.choice((-1, 1)) * r.uniform(0.8, 1.5), r.uniform(25, 110), 0.15, 0.68)
     stain = np.clip(layers(614, (2, 5, 12, 40), stretch=(1, 0.45)) * 2.2 - 1.0, 0, 0.22)
     out = mix(out, out * (0.80, 0.70, 0.57), stain)
-    return np.clip(out * (0.55 + 0.45 * lit(high, 1.7))[..., None], 0, 1)
+    return np.clip(out * (0.42 + 0.58 * lit(high, 2.1))[..., None], 0, 1)
 
 
 def brstone():
