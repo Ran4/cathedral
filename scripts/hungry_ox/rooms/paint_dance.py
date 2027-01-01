@@ -54,7 +54,9 @@ def boards():
         x0, x1 = round(j * across), round((j + 1) * across)
         part = (slice(None), slice(x0, x1))
         own = np.roll(oak, int(r.integers(M)), 0)[:, (np.arange(x0, x1) * (1 if r.random() < 0.5 else -1) + int(r.integers(M))) % M]
-        base = mixed((0.250, 0.180, 0.117), (0.262, 0.202, 0.140), r.uniform(0, 1)) * r.uniform(0.92, 1.08)
+        grey = own.mean(2, keepdims=True)
+        own = grey + (own - grey) * 0.55
+        base = mixed((0.252, 0.186, 0.124), (0.260, 0.198, 0.136), r.uniform(0, 1)) * r.uniform(0.95, 1.05)
         out[part] = base * own ** 1.15
         high[part] = np.clip(own.mean(2) * 0.55, 0, 1.2)
         # Its edges are rounded by feet, and dirt lies along them.
@@ -93,8 +95,8 @@ def boards():
     out = out * (1 + 0.55 * light)[..., None]
     dents = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(dents)
-    for _ in range(130):
-        x, y, s = r.uniform(4, M - 4), r.uniform(4, M - 4), r.uniform(0.7, 2.6)
+    for _ in range(46):
+        x, y, s = r.uniform(4, M - 4), r.uniform(4, M - 4), r.uniform(0.6, 1.9)
         draw.ellipse((x - s, y - s * r.uniform(0.6, 1.3), x + s, y + s), fill=int(r.uniform(60, 190)))
     out *= (1 - 0.62 * np.asarray(dents, float) / 255)[..., None]
     return np.clip(out * 1.5, 0, 1)
@@ -135,7 +137,7 @@ def lime():
     strokes = strokes + 0.55 * (np.asarray(image.filter(ImageFilter.GaussianBlur(0.8)), float) / 255 - 0.5)
     ridge = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(ridge)
-    for _ in range(13):
+    for _ in range(5):
         x, y, a, l, bend = r.uniform(0, M), r.uniform(0, M), r.uniform(-0.7, 0.7), r.uniform(50, 170), r.uniform(-0.9, 0.9)
         p = [(x + l * e * cos(a + bend * e), y + l * e * sin(a + bend * e)) for e in np.linspace(0, 1, 10)]
         for ox in (-M, 0, M):
@@ -145,13 +147,13 @@ def lime():
     hair = 0.6 * (paint.field(803, 330) - 0.5) + 0.4 * (paint.field(809, 140) - 0.5)
     c = np.full((M, M, 3), (0.60, 0.575, 0.53))
     c *= (1 + 0.34 * strokes + 0.13 * hair)[..., None]
-    c *= (1 + 0.20 * (ridge - np.roll(ridge, (3, 1), (0, 1))))[..., None]
-    c *= paint.lit(wave, 0.60)[..., None]
-    c *= (0.965 + 0.07 * paint.layers(804, (3, 8, 22)))[..., None]
+    c *= (1 + 0.12 * (ridge - np.roll(ridge, (3, 1), (0, 1))))[..., None]
+    c *= paint.lit(wave, 0.40)[..., None]
+    c *= (0.975 + 0.05 * paint.layers(804, (3, 8, 22)))[..., None]
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
     worn = paint.layers(805, (5, 17, 52, 130))
     gone = np.clip((worn - 0.66) * 7, 0, 1)
-    c = paint.mix(c, c * np.array([0.93, 0.90, 0.86]), gone * 0.55)
+    c = paint.mix(c, c * np.array([0.93, 0.90, 0.86]), gone * 0.38)
     # Here and there a flake has sprung off, and the daub shows with the edge of the lime over it.
     chips = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(chips)
@@ -295,16 +297,12 @@ def arm(b, a, c, tone, sag=0.0, by=1.0):
 def ox(b, x, y, s):
     """The ox of the house. It stands in the middle of them all and eats the garland."""
     at = lambda u, v: (x + s * u, y - s * v)
-    body = (192, 166, 122)
-    patch = (134, 76, 46)
+    body = (176, 112, 74)
     for u, near in ((-0.66, 0), (0.44, 0), (-0.82, 1), (0.26, 1)):
         c = body if near else darker(body, 0.75)
         b.shape([at(u - 0.10, 0.62), at(u + 0.12, 0.62), at(u + 0.07, 0.34), at(u + 0.055, 0.10), at(u - 0.055, 0.10), at(u - 0.05, 0.34)], c)
         b.shape([at(u - 0.065, 0.11), at(u + 0.065, 0.11), at(u + 0.085, 0.0), at(u - 0.075, 0.0)], INK, None, soft=False)
     b.shape([at(-1.0, 0.95), at(-0.90, 1.16), at(-0.55, 1.17), at(-0.1, 1.12), at(0.30, 1.22), at(0.58, 1.12), at(0.70, 0.80), at(0.52, 0.56), at(0.0, 0.46), at(-0.5, 0.47), at(-0.88, 0.56)], body)
-    b.shape([at(-0.52, 1.155), at(-0.30, 1.13), at(-0.16, 1.12), at(-0.19, 0.99), at(-0.05, 0.86), at(-0.20, 0.77), at(-0.33, 0.86), at(-0.50, 0.80), at(-0.44, 0.97), at(-0.58, 1.06)], patch, None)
-    b.shape([at(0.18, 1.19), at(0.40, 1.19), at(0.47, 1.00), at(0.36, 0.86), at(0.22, 0.95), at(0.10, 1.04)], patch, None)
-    b.shape([at(-0.95, 1.0), at(-0.83, 1.10), at(-0.74, 0.92), at(-0.82, 0.72), at(-0.92, 0.70)], patch, None)
     for k in range(7):
         b.line([at(-0.05 + 0.05 * k, 0.60 + 0.012 * k), at(0.0 + 0.05 * k, 0.70 + 0.01 * k)], darker(body, 0.7), 1.1, False)
     b.line([at(-0.98, 1.05), at(-1.09, 0.90), at(-1.08, 0.58), at(-1.13, 0.44)], darker(body, 0.7), 2.6)
@@ -470,7 +468,7 @@ def aged(a):
     n = 190
     x, y = np.meshgrid(np.arange(w) / M * n, np.arange(h) / M * n)
     wob = cut(paint.field(500, 9)) * 1.2
-    thread = 0.5 + 0.25 * np.cos(2 * pi * (x + wob)) + 0.25 * np.cos(2 * pi * (y + wob))
+    thread = 0.5 + 0.13 * np.cos(2 * pi * (x + wob)) + 0.13 * np.cos(2 * pi * (y + wob)) + 0.5 * (cut(paint.field(514, 300, 1.0, (6.0, 1.0))) - 0.5) + 0.5 * (cut(paint.field(515, 300, 1.0, (1.0, 6.0))) - 0.5)
     bare = np.array([0.66, 0.585, 0.45])
     worn = cut(paint.layers(510, (4, 14, 60, 220)))
     # The paint has come off the threads that stand highest, in specks, most where hands and backs have rubbed.
@@ -485,8 +483,8 @@ def aged(a):
     gone = np.clip(gone + 0.20 * (thread - 0.5) + 0.06, 0, 0.93)
     # The colours have gone dull together.
     grey = a.mean(2, keepdims=True)
-    a = grey + (a - grey) * 0.66
-    a = paint.mix(a, bare * 0.86, np.full(a.shape[:2], 0.30))
+    a = grey + (a - grey) * 0.60
+    a = paint.mix(a, bare * 0.86, 0.28 + 0.34 * np.clip(cut(paint.layers(516, (2, 6, 17))) * 2.2 - 0.75, 0, 1))
     a = paint.mix(a, bare, gone)
     a = a * (0.88 + 0.16 * thread * (0.5 + 1.0 * cut(paint.field(540, 120))) + 0.10 * (cut(paint.field(541, 200)) - 0.5))[..., None]
     soot = np.clip(1.16 - 0.34 * np.exp(-rows / 90) - 0.20 * np.exp(-(h - rows) / 60), 0, 1.1)
