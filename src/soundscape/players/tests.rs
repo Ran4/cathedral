@@ -29,7 +29,10 @@ fn the_band_is_bright_in_the_room_and_dull_in_the_loft_over_it() {
             assert_eq!(hears(fiddle, ear).0, 0.0, "{along} {into} {high}");
             let (gain, from) = hears(Part::Walls, ear);
             assert_eq!(gain, 1.0);
-            assert!(from.y < 0.0 && from.distance(ear) < THROUGH_WALLS_M, "{from}");
+            assert!(
+                from.y < 0.0 && from.distance(ear) < THROUGH_WALLS_M,
+                "{from}"
+            );
         }
     }
     // In the lane: dull, and a little of it past the door.
@@ -109,7 +112,10 @@ fn whoever_is_nearest_is_heard_most() {
             let (gain, _) = heard(one, Company::Ox, ear, Some(*place));
             let away = (*place + HEAD).distance(ear);
             assert!(gain <= own, "{other} before {k}: {gain} {own}");
-            assert!(away < 2.0 || gain < 0.5 * own, "{other} before {k}: {gain} {own}");
+            assert!(
+                away < 2.0 || gain < 0.5 * own,
+                "{other} before {k}: {gain} {own}"
+            );
             assert!(away < INDOORS_M * SPATIAL_FULL_VOLUME_FRACTION, "{away}");
         }
         assert_eq!(heard(Part::Walls, Company::Ox, ear, None).0, 0.0);
