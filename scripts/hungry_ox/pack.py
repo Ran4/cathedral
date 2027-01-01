@@ -1,6 +1,7 @@
 """Write the Hungry Ox for the game, one file for each city.
 
     uv run --no-project --with numpy python scripts/hungry_ox/pack.py ROOM-level.npz ROOM-terraces.npz [OUT]
+    uv run --no-project --with numpy python scripts/hungry_ox/pack.py --told   # hungry_ox.tsv alone
 
 The rooms come from bake.py. `src/city/pack.rs` reads the files; their batches are, in this order:
 
@@ -45,9 +46,28 @@ def some(a, faces):
     return {**{k: a[k][used] for k in ("p", "n", "uv", "c", "d")}, "i": i.reshape(-1, 3)}
 
 
+def told(out):
+    """What stands in the rooms, the lamps and the fires."""
+    rows = []
+    for city, drop in form.DROP.items():
+        _, _, inside, outside = form.build(city)
+        for ring, low, high in [*inside.solids, *outside.solids]:
+            numbers = [low + drop, high + drop, *np.asarray(ring, float).ravel()]
+            rows.append("\t".join([city, *(f"{n:.4f}" for n in numbers)]))
+        if city == "level":
+            for x, y, z, _, lumens, _ in outside.lights:
+                rows.append(f"light\t{x:.3f}\t{y:.3f}\t{z:.3f}\t{lumens:.0f}")
+            pot = min(inside.lights, key=lambda l: abs(l[4] - 300_000))
+            rows.append(f"light\t{pot[0]:.3f}\t{pot[1]:.3f}\t{pot[2]:.3f}\t{pot[4]:.0f}")
+            for (x, y, z), wide, high in inside.fires:
+                rows.append(f"fire\t{x:.3f}\t{y:.3f}\t{z:.3f}\t{wide:.3f}\t{high:.3f}")
+    (out / "hungry_ox.tsv").write_text("\n".join(rows) + "\n")
+
+
 def main():
     out = Path(sys.argv[3]) if len(sys.argv) > 3 else HERE.parents[1] / "assets/places"
-    lamps = []
+    if sys.argv[1:] == ["--told"]:
+        return told(HERE.parents[1] / "assets/places")
     for city, path in zip(("level", "terraces"), sys.argv[1:3]):
         drop, room = form.DROP[city], np.load(path)
         _, without, inside, outside = form.build(city)
@@ -69,21 +89,10 @@ def main():
         for name, a in without.items():
             tint = dict(oak=(1, 1, 1), iron=(1, 1, 1), apron=(1, 1, 1))[name]
             parts.append(batch(dict(oak="out oak", iron="out iron", apron="out ston")[name], a["p"] + up, a["n"], a["uv"], a["c"][:, :3] * tint, a["i"]))
-        solids = [*inside.solids, *outside.solids]
-        for ring, low, high in solids:
-            numbers = [low + drop, high + drop, *np.asarray(ring, float).ravel()]
-            lamps.append("\t".join([city, *(f"{n:.4f}" for n in numbers)]))
         data = b"".join([b"HUNGRYO1", struct.pack("<2I", len(parts), 0), *parts])
         (out / f"hungry_ox_{city}.bin").write_bytes(data)
-        print(f"{city}: {len(data)} bytes, {count[0]} corners and {count[1]} triangles, {count[2]} and {count[3]} again for the day, {len(solids)} solids")
-        if city == "level":
-            for x, y, z, _, lumens, _ in outside.lights:
-                lamps.append(f"light\t{x:.3f}\t{y:.3f}\t{z:.3f}\t{lumens:.0f}")
-            pot = min(inside.lights, key=lambda l: abs(l[4] - 300_000))
-            lamps.append(f"light\t{pot[0]:.3f}\t{pot[1]:.3f}\t{pot[2]:.3f}\t{pot[4]:.0f}")
-            for (x, y, z), wide, high in inside.fires:
-                lamps.append(f"fire\t{x:.3f}\t{y:.3f}\t{z:.3f}\t{wide:.3f}\t{high:.3f}")
-    (out / "hungry_ox.tsv").write_text("\n".join(lamps) + "\n")
+        print(f"{city}: {len(data)} bytes, {count[0]} corners and {count[1]} triangles, {count[2]} and {count[3]} again for the day")
+    told(out)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ use bevy::{
 use cathedral_sim::{
     FurnitureHere,
     neighbours::knocks,
-    rooms::{DOOR_REACH_M, DoorOp, DoorState, ROOMS_JSON, Rooms, Threshold},
+    rooms::{DoorOp, DoorState, ROOMS_JSON, Rooms, Threshold},
     things::FurnitureOp,
 };
 
@@ -1021,16 +1021,7 @@ pub(crate) static ROOMS: LazyLock<Rooms> =
 /// The door a hand at `at` works: the nearest one in reach on that floor. The rooms
 /// are level, so `at` is the `Ground::level` of where the player is.
 fn door_in_reach(at: Vec3) -> Option<&'static Threshold> {
-    let at = at.as_dvec3();
-    let across = |door: &Threshold| {
-        let [x, z] = door.midpoint();
-        (at.x - x).hypot(at.z - z)
-    };
-    ROOMS
-        .thresholds
-        .iter()
-        .filter(|door| door.is_near(at, DOOR_REACH_M))
-        .min_by(|a, b| across(a).total_cmp(&across(b)))
+    ROOMS.door_in_reach(at.as_dvec3())
 }
 
 /// What O and L would do at `door`, for the focus line, and H while its

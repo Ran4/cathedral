@@ -241,6 +241,13 @@ pub(crate) struct DoorLeaf {
     open: Transform,
 }
 
+impl DoorLeaf {
+    /// Whether it stands open, hanging so.
+    pub(crate) fn is_open(&self, hangs: &Transform) -> bool {
+        hangs.rotation == self.open.rotation
+    }
+}
+
 /// The barrier in a door's doorway, by the door's id. It is not on the leaf's
 /// entity, because a barrier stands at its own transform and a leaf swings
 /// open over a keyholder going through a locked door while the lock still
@@ -248,7 +255,7 @@ pub(crate) struct DoorLeaf {
 #[derive(Component, Debug)]
 pub(crate) struct DoorBarrier(pub(crate) String);
 
-/// Every rooms.json door as a leaf hanging shut, and the barrier in its
+/// Every rooms.json door that somebody can shut, as a leaf hanging shut, and the barrier in its
 /// doorway that stops the player while the door is shut: the doorway's width
 /// and height, the wall's depth.
 pub(crate) fn door_leaves() -> Vec<(
@@ -259,17 +266,23 @@ pub(crate) fn door_leaves() -> Vec<(
     rooms
         .thresholds
         .into_iter()
+        .filter(|door| !door.gap)
         .map(|door| {
             let [hinge, latch] = door
                 .jambs
                 .map(|[x, z]| Vec3::new(x as f32, door.floor_y as f32, z as f32));
             let width = hinge.distance(latch);
+            let hinge_y = door.floor_y as f32;
             let along = (latch - hinge) / width;
-            let high = hungry_ox::loft::doorway(&door.id).unwrap_or(DOOR_HEIGHT_M);
+            // Those of the new rooms of the Hungry Ox hang at the face of the wall.
+            let hung = hungry_ox::rooms::hung(&door.id);
+            let high = (hung.as_ref().map(|hung| hung.high))
+                .or_else(|| hungry_ox::loft::doorway(&door.id))
+                .unwrap_or(DOOR_HEIGHT_M);
             // `between[1]`'s side of the wall, where `Rooms::parse` probes
             // against the jamb line's normal.
             let inward = Vec3::new(along.z, 0.0, -along.x);
-            let hang = |direction: Vec3| {
+            let hang = |hinge: Vec3, direction: Vec3| {
                 Transform::from_translation(
                     hinge + direction * width * 0.5 + Vec3::Y * high * 0.5,
                 )
@@ -280,7 +293,16 @@ pub(crate) fn door_leaves() -> Vec<(
                     LEAF_M,
                 ))
             };
-            let (shut, open) = (hang(along), hang(inward));
+            let (shut, open) = match hung {
+                Some(hung) => {
+                    let hang = |[hinge, end]: [Vec2; 2]| {
+                        let [hinge, end] = [hinge, end].map(|at| at.extend(hinge_y).xzy());
+                        hang(hinge, (end - hinge).normalize())
+                    };
+                    (hang(hung.shut), hang(hung.open))
+                }
+                None => (hang(hinge, along), hang(hinge, inward)),
+            };
             let barrier = DynamicBarrier {
                 half_size: Vec3::new(
                     along.x.abs() * width + inward.x.abs() * WALL_M,
@@ -292,7 +314,7 @@ pub(crate) fn door_leaves() -> Vec<(
             let doorway = (
                 DoorBarrier(door.id.clone()),
                 barrier,
-                Transform::from_translation(shut.translation),
+                Transform::from_translation(hinge + along * width * 0.5 + Vec3::Y * high * 0.5),
             );
             ((DoorLeaf { door, shut, open }, shut), doorway)
         })
@@ -420,7 +442,11 @@ pub(super) fn build_dev_house(
         // The leaf keeps both its poses, for `sync_door_leaves` to hang it in.
         let ((leaf, transform), doorway) = {
             let up = match painted.of(&leaf.door.id) {
-                Some(_) => Vec3::Y * inn,
+                Some(_) => {
+                    let hung = hungry_ox::rooms::hung(&leaf.door.id);
+                    let up = hung.filter(|_| trial.is_some()).map_or(0., |hung| hung.up);
+                    Vec3::Y * (inn + up)
+                }
                 None => lift(transform.translation),
             };
             let raise = |pose: Transform| pose.with_translation(pose.translation + up);

@@ -409,7 +409,7 @@ impl Around<'_, '_> {
     /// Something burns near enough to light the lantern at: a fire, or a lantern in the street, and not one
     /// that somebody carries, for that one has to ask about.
     fn has_fire(&self, eye: Vec3) -> bool {
-        hungry_ox::below(self.land.level(eye))
+        hungry_ox::has_candles(self.land.level(eye))
             || self.lights.iter().any(|(light, at, seen)| {
                 seen.get() && is_fire(light) && at.translation().distance(eye) < FIRE_M
             })

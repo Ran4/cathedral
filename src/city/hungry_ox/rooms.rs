@@ -1,0 +1,929 @@
+//! The rooms that the Hungry Ox got in 2027 (`features/vardshuskvallen.md`, part 9): the kitchen, the store, the dancing
+//! floor, Ede Rook's room and the brewhouse round the public room, and on the loft a corridor to the west with five more.
+//!
+//! Where they are, with their doors and windows, stands in `scripts/hungry_ox/rooms/plan.py` alone, which writes
+//! `ox_rooms.tsv` for this file. Each room has a pack with its meshes, the light of its flames and its windows in their corners,
+//! in the three layers of the loft: what always burns, the daylight, and what somebody lights at dusk. Beside it is a list
+//! of what stands there, of its lamps and its fires.
+//!
+//! A room is drawn for whoever can look into it: from the eye through one doorway after the other ([`Sight`]). Only a door that
+//! stands open lets one look on.
+//!
+//! All counts as in `hungry_ox`: along the front, up from the floor of the house, and into it.
+
+#[cfg(test)]
+mod tests;
+
+use super::{
+    ALONG, CLEAR_M, CORNER, HOLES, HOUSE, Hole, INTO, LEAST, PASSAGE, RISE, ROOM, SIZE, Solid, WALL,
+    down_the_passage, fire, lit, loft, own,
+};
+use crate::{
+    city::{
+        FacadeOpening, MeshData, OpeningKind,
+        dev_house::DoorLeaf,
+        fronts,
+        pack::{self, Batch},
+        terrain_trial::View,
+        window_candles,
+    },
+    controller::PlayerCamera,
+    materials::load_repeating_texture,
+    smart_actors::WorldClockState,
+};
+use bevy::{light::NotShadowCaster, math::vec2, prelude::*, render::render_resource::Face};
+use cathedral_sim::Office;
+use std::{
+    collections::{HashMap, HashSet},
+    f32::consts::{PI, TAU},
+    sync::LazyLock,
+};
+
+pub(in crate::city) const ROOMS: usize = 11;
+/// What was there before: the passage, the public room, and the stair with the corridor over it.
+const OLD: usize = 3;
+const ALL: usize = ROOMS + OLD;
+const IN_PASSAGE: usize = ROOMS;
+const IN_TAPROOM: usize = ROOMS + 1;
+const IN_HALL: usize = ROOMS + 2;
+
+/// The floors of those on the ground lie so far over the one that they are on.
+pub(crate) const STEP: f32 = 0.12;
+
+const TOLD: &str = include_str!("../../../assets/places/ox_rooms.tsv");
+const MAGIC: &[u8] = b"OXROOM01";
+
+/// The meshes of a room, and what stands there.
+struct Made {
+    bin: &'static [u8],
+    told: &'static str,
+}
+
+macro_rules! made {
+    ($name:literal) => {
+        Made {
+            bin: include_bytes!(concat!("../../../assets/places/ox_rooms/", $name, ".bin")),
+            told: include_str!(concat!("../../../assets/places/ox_rooms/", $name, ".tsv")),
+        }
+    };
+}
+
+/// In the order of the plan. The store has steps up to the kitchen in the city that climbs.
+static MADE: [Made; ROOMS] = [
+    made!("kitchen"),
+    made!("store"),
+    made!("dance"),
+    made!("games"),
+    made!("brewhouse"),
+    made!("landing"),
+    made!("orange"),
+    made!("lilac"),
+    made!("dormitory"),
+    made!("brown"),
+    made!("closet"),
+];
+static STORE_ON_THE_HILL: Made = made!("store_terraces");
+const STORE: usize = 1;
+
+fn made(room: usize, climbs: bool) -> &'static Made {
+    if climbs && room == STORE {
+        &STORE_ON_THE_HILL
+    } else {
+        &MADE[room]
+    }
+}
+
+impl Made {
+    /// The numbers after a word, of every line that begins with it.
+    fn told(&self, what: &'static str) -> impl Iterator<Item = Vec<f32>> + use<'_> {
+        let lines = self.told.lines().map(|line| line.split('\t'));
+        let lines = lines.filter_map(move |mut line| (line.next() == Some(what)).then_some(line));
+        lines.map(|line| line.map(|n| n.parse().unwrap()).collect())
+    }
+}
+
+// ------------------------------------------------------------------ the plan
+
+pub(super) struct Room {
+    pub(super) name: &'static str,
+    /// Its floor, along the front and into the house. One goes round a corner.
+    boxes: Vec<Rect>,
+    /// 0 is the floor of the house, 1 that of the public room, and 2 the loft.
+    floor: usize,
+    high: f32,
+}
+
+/// A way from one room to another.
+pub(super) struct Way {
+    pub(super) id: &'static str,
+    rooms: [usize; 2],
+    /// The hole in the wall, along the front and into the house. It goes through the wall along `axis`.
+    hole: Rect,
+    axis: usize,
+    y: [f32; 2],
+    /// Whether a door hangs in it.
+    shuts: bool,
+}
+
+/// The leaf of a door: in which room it swings, where it hangs and where it ends when it stands open.
+pub(super) struct Leaf {
+    pub(super) id: &'static str,
+    open: [Vec2; 2],
+    /// Whether it hangs at the end of the hole that comes first.
+    low: bool,
+    paint: [f32; 3],
+}
+
+pub(super) struct Window {
+    room: usize,
+    /// Which wall: to the front, to the Cut, to the lane or to the yard.
+    edge: usize,
+    /// From where to where along the edge of the plan, as it goes round the house.
+    along: [f32; 2],
+    /// Over the floor of the room.
+    y: [f32; 2],
+}
+
+pub(super) struct Plan {
+    pub(super) rooms: Vec<Room>,
+    pub(super) ways: Vec<Way>,
+    pub(super) leaves: Vec<Leaf>,
+    windows: Vec<Window>,
+}
+
+pub(super) static PLAN: LazyLock<Plan> = LazyLock::new(Plan::read);
+
+impl Plan {
+    fn read() -> Self {
+        let mut plan = Self {
+            rooms: Vec::new(),
+            ways: Vec::new(),
+            leaves: Vec::new(),
+            windows: Vec::new(),
+        };
+        // The passage is -1, and the two others follow.
+        let place = |word: &str| match word.parse::<i32>().unwrap() {
+            old @ ..0 => ROOMS + (-1 - old) as usize,
+            new => new as usize,
+        };
+        for line in TOLD.lines().filter(|line| !line.starts_with('#')) {
+            let words: Vec<&'static str> = line.split('\t').collect();
+            let n = |k: usize| words[k].parse::<f32>().unwrap();
+            let rect = |k: usize| Rect::new(n(k), n(k + 2), n(k + 1), n(k + 3));
+            match words[0] {
+                "room" => plan.rooms.push(Room {
+                    name: words[1],
+                    boxes: vec![rect(2)],
+                    floor: n(6) as usize,
+                    high: n(7),
+                }),
+                "more" => plan.rooms[place(words[1])].boxes.push(rect(2)),
+                "door" => {
+                    let axis = n(4) as usize;
+                    let ([low, high], [from, to]) = ([n(5), n(6)], [n(7), n(8)]);
+                    let [a, b] = [[low, from], [high, to]].map(|[through, along]| {
+                        if axis == 0 { vec2(through, along) } else { vec2(along, through) }
+                    });
+                    plan.ways.push(Way {
+                        id: words[1],
+                        rooms: [place(words[2]), place(words[3])],
+                        hole: Rect::from_corners(a, b),
+                        axis,
+                        y: [n(9), n(10)],
+                        shuts: words[11] != "none",
+                    });
+                }
+                "leaf" => plan.leaves.push(Leaf {
+                    id: words[1],
+                    open: [vec2(n(3), n(4)), vec2(n(5), n(6))],
+                    low: words[7] == "low",
+                    paint: [n(9), n(10), n(11)],
+                }),
+                "window" => {
+                    let edge = n(2) as usize;
+                    let along = [n(3), n(4)];
+                    plan.windows.push(Window {
+                        room: place(words[1]),
+                        edge,
+                        along: match edge {
+                            0 | 1 => along,
+                            2 => [SIZE.x - along[1], SIZE.x - along[0]],
+                            _ => [SIZE.y - along[1], SIZE.y - along[0]],
+                        },
+                        y: [n(5), n(6)],
+                    });
+                }
+                other => panic!("{other} in ox_rooms.tsv"),
+            }
+        }
+        assert_eq!(plan.rooms.len(), ROOMS);
+        // And the two ways between the old ones.
+        plan.ways.extend([
+            Way {
+                id: "the end of the passage",
+                rooms: [IN_PASSAGE, IN_TAPROOM],
+                hole: Rect::new(9.35, 17.80, 10.65, 18.25),
+                axis: 1,
+                y: [0.0, 2.20],
+                shuts: false,
+            },
+            Way {
+                id: "ox_stair_door",
+                rooms: [IN_PASSAGE, IN_HALL],
+                hole: Rect::new(10.92, 3.30, 11.25, 4.40),
+                axis: 0,
+                y: [0.195, 2.395],
+                shuts: true,
+            },
+        ]);
+        plan
+    }
+}
+
+impl Room {
+    /// How high its floor lies over that of the house.
+    pub(super) fn lift(&self, climbs: bool) -> f32 {
+        match self.floor {
+            0 => STEP,
+            1 if climbs => RISE + STEP,
+            1 => STEP,
+            _ => loft::FLOOR,
+        }
+    }
+
+    fn holds(&self, plan: Vec2, by: f32) -> bool {
+        self.boxes.iter().any(|part| part.inflate(by).contains(plan))
+    }
+
+    fn middle(&self) -> Vec2 {
+        self.boxes[0].center()
+    }
+
+    fn is_upstairs(&self) -> bool {
+        self.floor == 2
+    }
+}
+
+impl Way {
+    /// On which side of the wall the first of its rooms is.
+    fn side(&self) -> f32 {
+        let axis = self.axis;
+        let middle = self.hole.center()[axis];
+        let [a, b] = self.rooms;
+        let of = |room: usize| (PLAN.rooms[room].middle()[axis] - middle).signum();
+        match (a < ROOMS, b < ROOMS) {
+            (true, _) => of(a),
+            (_, true) => -of(b),
+            // The passage is before the public room, and west of the stair.
+            _ => -1.0,
+        }
+    }
+
+    fn is_upstairs(&self) -> bool {
+        let new = self.rooms.iter().find(|room| **room < ROOMS);
+        new.is_some_and(|room| PLAN.rooms[*room].is_upstairs())
+    }
+}
+
+/// Whether an eye under the boards, in the coordinates of the house, is in one of the rooms on the ground or in a way between
+/// them, and clear of their walls.
+pub(super) fn holds(eye: Vec3, climbs: bool) -> bool {
+    let plan = eye.xz();
+    let over = |floor: f32, high: f32| (floor + 0.10..floor + high).contains(&eye.y);
+    let ground = || PLAN.rooms.iter().filter(|room| !room.is_upstairs());
+    if ground().any(|room| room.holds(plan, -0.1) && over(room.lift(climbs), room.high)) {
+        return true;
+    }
+    PLAN.ways.iter().filter(|way| !way.is_upstairs() && way.rooms[1] != IN_HALL).any(|way| {
+        let (mut gap, axis) = (way.hole, way.axis);
+        gap.min[axis] -= 0.12;
+        gap.max[axis] += 0.12;
+        gap.min[1 - axis] += 0.1;
+        gap.max[1 - axis] -= 0.1;
+        let floors = way.rooms.iter().filter(|room| **room < ROOMS);
+        let floor = floors.map(|room| PLAN.rooms[*room].lift(climbs)).fold(0.0, f32::max);
+        gap.contains(plan) && over(floor + way.y[0], way.y[1] - way.y[0] - 0.1)
+    })
+}
+
+/// Which of the new rooms somebody is in. The height is over the floor that they are on, and on the loft over that of the
+/// house. Whoever stands in a doorway is in the new room.
+pub(crate) fn room_at(at: Vec3) -> Option<usize> {
+    let plan = own(at.xz());
+    let up = at.y > loft::UP;
+    let rooms = || PLAN.rooms.iter().enumerate().filter(|(_, room)| room.is_upstairs() == up);
+    if !(-0.3..loft::FLOOR + 2.6).contains(&at.y) {
+        return None;
+    }
+    let found = rooms().find(|(_, room)| room.holds(plan, 0.0));
+    let found = found.map(|(room, _)| room);
+    found.or_else(|| {
+        let ways = PLAN.ways.iter().filter(|way| way.is_upstairs() == up);
+        let mut ways = ways.filter(|way| way.hole.contains(plan));
+        ways.find_map(|way| way.rooms.into_iter().find(|room| *room < ROOMS))
+    })
+}
+
+/// Whether nothing but the boards of a door is between this room and the public one.
+pub(super) fn is_open_to_the_taproom(room: usize) -> bool {
+    let open = |way: &&Way| way.rooms.contains(&room) && way.rooms.contains(&IN_TAPROOM);
+    PLAN.ways.iter().any(|way| open(&way))
+}
+
+/// Where somebody in one of the new rooms hears the company in the public room from, over the floor of the house: as in that
+/// room where the two are open to each other, farther off by the door to the passage, and through the boards of the loft.
+pub(super) fn heard_from(room: usize, plan: Vec2, heads: f32) -> Vec3 {
+    /// So far from a door one hears them as if they were this much farther down.
+    const DEEP: f32 = 1.5;
+    const UNDER: f32 = 5.0;
+    let there = &PLAN.rooms[room];
+    if there.is_upstairs() {
+        // The corridor goes on from the hall of the loft, and the closet is beside it.
+        let zone = usize::from(!["landing", "closet"].contains(&there.name));
+        let at = CORNER + ALONG * plan.x + INTO * plan.y;
+        return loft::heard_from(at, zone, heads, ROOM.center());
+    }
+    let (mut from, mut under, mut all) = (Vec2::ZERO, 0.0, 0.0);
+    if is_open_to_the_taproom(room) {
+        (from, all) = (ROOM.center(), 1.0);
+    } else {
+        let ways = || PLAN.ways.iter().filter(|way| way.rooms.contains(&room));
+        let far = |way: &Way| plan.distance(plan.clamp(way.hole.min, way.hole.max));
+        let near = ways().map(far).fold(f32::MAX, f32::min);
+        for way in ways() {
+            let share = (-3.0 * (far(way) - near)).exp();
+            let deep = (far(way) / DEEP).min(1.0);
+            let door = way.hole.center();
+            // The store has the kitchen behind it, and the others the passage.
+            let by = if way.rooms.contains(&IN_PASSAGE) { down_the_passage(door.y).lerp(door, deep) } else { ROOM.center() };
+            from += by * share;
+            under += UNDER * deep * share;
+            all += share;
+        }
+    }
+    let from = from / all;
+    let plan = CORNER + ALONG * from.x + INTO * from.y;
+    vec3(plan.x, heads - under / all, plan.y)
+}
+
+/// How much of the sky somebody has before them who stands there. Only the windows let any in.
+pub(super) fn sky_within(room: usize, at: Vec2) -> f32 {
+    let share = |window: &Window| {
+        let [far, along] = against(window.edge, at);
+        let far = (-far).max(0.3);
+        let wide = (window.along[1] - along).atan2(far) - (window.along[0] - along).atan2(far);
+        let half = (window.y[1] - window.y[0]) * 0.5;
+        wide * half / half.hypot(far) / PI
+    };
+    let windows = PLAN.windows.iter().filter(|window| window.room == room);
+    windows.map(share).sum()
+}
+
+/// How far out from an edge of the plan a place is, and where along it.
+fn against(edge: usize, at: Vec2) -> [f32; 2] {
+    match edge {
+        0 => [-at.y, at.x],
+        1 => [at.x - SIZE.x, at.y],
+        2 => [at.y - SIZE.y, SIZE.x - at.x],
+        _ => [-at.x, SIZE.y - at.y],
+    }
+}
+
+/// A place on an edge of the plan, so far along it.
+fn on_the_edge(edge: usize, along: f32) -> Vec2 {
+    match edge {
+        0 => vec2(along, 0.0),
+        1 => vec2(SIZE.x, along),
+        2 => vec2(SIZE.x - along, SIZE.y),
+        _ => vec2(0.0, SIZE.y - along),
+    }
+}
+
+// ------------------------------------------------------------------ the house round them
+
+/// Take away the windows of the plain house that these come in place of.
+pub(super) fn wall_up(openings: &mut [Vec<FacadeOpening>]) {
+    for window in &PLAN.windows {
+        let lift = PLAN.rooms[window.room].lift(false);
+        let [low, high] = window.y.map(|y| y + lift);
+        openings[window.edge].retain(|opening| {
+            let half = opening.width * 0.5 + 0.30;
+            opening.along + half < window.along[0]
+                || opening.along - half > window.along[1]
+                || opening.min_y() > high + 0.7
+                || opening.max_y() < low - 0.7
+        });
+    }
+}
+
+/// Their holes in the walls.
+pub(super) fn cut(openings: &mut [Vec<FacadeOpening>], climbs: bool) {
+    for window in &PLAN.windows {
+        let lift = PLAN.rooms[window.room].lift(climbs);
+        let ([from, to], [low, high]) = (window.along, window.y);
+        openings[window.edge].push(FacadeOpening {
+            along: (from + to) * 0.5,
+            center_y: (low + high) * 0.5 + lift,
+            width: to - from,
+            height: high - low,
+            hash: 0,
+            kind: OpeningKind::Door,
+        });
+    }
+}
+
+/// The glass and the timber of those windows, as in every other house.
+pub(super) fn glaze(windows: &mut MeshData, frames: &mut MeshData, trial: Option<&View>) {
+    let house = trial.map_or(0.0, |view| view.town_lift(HOUSE));
+    for window in &PLAN.windows {
+        let lift = house + PLAN.rooms[window.room].lift(trial.is_some());
+        let ([from, to], [low, high]) = (window.along, window.y);
+        let size = [(to - from) * 0.5, (high - low) * 0.5];
+        let middle = (low + high) * 0.5 + lift;
+        let at = on_the_edge(window.edge, (from + to) * 0.5);
+        let wall = CORNER + ALONG * at.x + INTO * at.y;
+        super::pane(windows, window.edge, wall, middle, size);
+        super::casing(frames, window.edge, wall, middle, size);
+        super::leads(frames, window.edge, wall, middle, size);
+    }
+}
+
+/// What stands in the rooms: the outline in the plan of the city, the foot and the top over the floor of the house.
+pub(super) fn things(climbs: bool) -> impl Iterator<Item = Solid> {
+    (0..ROOMS).flat_map(move |room| {
+        let lift = PLAN.rooms[room].lift(climbs);
+        made(room, climbs).told("thing").map(move |n| {
+            let ring = n[2..].chunks_exact(2);
+            let ring = ring.map(|p| [CORNER.x + p[0], CORNER.y + p[1]]);
+            (ring.collect(), n[0] + lift, n[1] + lift)
+        })
+    })
+}
+
+// ------------------------------------------------------------------ what one sees of them
+
+/// What an eye sees between two directions, which are angles in the plan. None is all round.
+type Gap = Option<[f32; 2]>;
+
+/// Which rooms an eye can look into.
+struct Sight<'a> {
+    eye: Vec2,
+    /// It is as high as the loft.
+    up: bool,
+    /// The doors that stand open.
+    open: &'a HashSet<&'static str>,
+    seen: [bool; ALL],
+}
+
+/// What of a hole in a wall meets what one sees: from where to where, as angles.
+fn narrowed(eye: Vec2, hole: [[Vec2; 2]; 2], gap: Gap) -> Option<Gap> {
+    let mut gap = gap;
+    // One looks in past the edges of both faces of the wall.
+    for [a, b] in hole {
+        let [a, b] = [a - eye, b - eye];
+        let first = a.to_angle();
+        let wide = a.angle_to(b);
+        let [mut low, mut high] = if wide < 0.0 { [first + wide, first] } else { [first, first + wide] };
+        if let Some([from, to]) = gap {
+            let turn = ((from + to - low - high) * 0.5 / TAU).round() * TAU;
+            low = (low + turn).max(from);
+            high = (high + turn).min(to);
+        }
+        if high - low < 0.002 {
+            return None;
+        }
+        gap = Some([low, high]);
+    }
+    Some(gap)
+}
+
+/// The two faces of a hole.
+fn faces(hole: Rect, axis: usize) -> [[Vec2; 2]; 2] {
+    let (a, b) = (hole.min, hole.max);
+    if axis == 0 {
+        [[a, vec2(a.x, b.y)], [vec2(b.x, a.y), b]]
+    } else {
+        [[a, vec2(b.x, a.y)], [vec2(a.x, b.y), b]]
+    }
+}
+
+impl<'a> Sight<'a> {
+    /// The eye is along the front, up over the floor of the house, and into it.
+    fn of(eye: Vec3, open: &'a HashSet<&'static str>) -> Self {
+        let plan = eye.xz();
+        let up = eye.y > loft::UP;
+        let mut sight = Self { eye: plan, up, open, seen: [false; ALL] };
+        let inside = plan.cmpge(Vec2::ZERO).all() && plan.cmple(SIZE).all();
+        if inside && (-0.3..loft::FLOOR + 2.6).contains(&eye.y) {
+            // In a doorway one is in both rooms.
+            for way in PLAN.ways.iter().filter(|way| way.is_upstairs() == up || way.rooms[1] == IN_HALL) {
+                if way.hole.inflate(0.12).contains(plan) && sight.is_open(way, way.rooms[0]) {
+                    way.rooms.into_iter().for_each(|room| sight.look(room, None, 0));
+                }
+            }
+            let room = (0..ALL).find(|room| is_in(*room, plan, up));
+            // In a wall, which only a camera that flies can be, one sees them all.
+            match room {
+                Some(room) => sight.look(room, None, 0),
+                None if sight.seen == [false; ALL] => sight.seen = [true; ALL],
+                None => {}
+            }
+            return sight;
+        }
+        if inside {
+            return sight;
+        }
+        for hole in &HOLES {
+            let room = if hole.edge == 0 { IN_PASSAGE } else { IN_TAPROOM };
+            sight.look_in(hole.edge, hole.along, hole.has_glass(), is_hidden(hole, plan), room);
+        }
+        for window in &PLAN.windows {
+            let middle = on_the_edge(window.edge, (window.along[0] + window.along[1]) * 0.5);
+            sight.look_in(window.edge, window.along, true, middle.distance(plan) > CLEAR_M, window.room);
+        }
+        sight
+    }
+
+    /// From outside, by a hole in one of the outer walls. Of a window one sees the sides too, which belong to the room.
+    fn look_in(&mut self, edge: usize, [from, to]: [f32; 2], glass: bool, hidden: bool, room: usize) {
+        let [out, along] = against(edge, self.eye);
+        let aside = along - (from + to) * 0.5;
+        if out <= 0.0 || hidden || (to - from) * out / (out * out + aside * aside) < LEAST {
+            return;
+        }
+        self.seen[room] |= glass;
+        let [a, b] = [from, to].map(|along| on_the_edge(edge, along));
+        let deep = [Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y, Vec2::X][edge] * WALL;
+        match narrowed(self.eye, [[a, b], [a + deep, b + deep]], None) {
+            Some(Some([low, high])) if glass || high - low >= LEAST => self.look(room, Some([low, high]), 0),
+            _ => {}
+        }
+    }
+
+    /// Whether one can look on by this way, out of one of its rooms. Between the passage and the corridor of the loft is the
+    /// stair: from under it one sees no more than that, and from its head no more than the passage.
+    fn is_open(&self, way: &Way, from: usize) -> bool {
+        let stair = match from {
+            IN_HALL if way.rooms.contains(&IN_PASSAGE) => !self.up || loft::sees_the_passage(self.eye),
+            IN_HALL => self.up,
+            _ => true,
+        };
+        stair && (!way.shuts || self.open.contains(way.id))
+    }
+
+    /// See a room, and look on by its doors.
+    fn look(&mut self, room: usize, gap: Gap, deep: usize) {
+        self.seen[room] = true;
+        if deep > 6 {
+            return;
+        }
+        for way in PLAN.ways.iter().filter(|way| way.rooms.contains(&room) && self.is_open(way, room)) {
+            let [a, b] = way.rooms;
+            // One is before the wall, on the side of this room.
+            let side = if room == a { way.side() } else { -way.side() };
+            let [near, far] = if side < 0.0 { [way.hole.min, way.hole.max] } else { [way.hole.max, way.hole.min] };
+            let before = (self.eye[way.axis] - near[way.axis]) * side;
+            let past = (self.eye[way.axis] - far[way.axis]) * side;
+            if past <= 0.05 {
+                continue;
+            }
+            let all = faces(way.hole, way.axis);
+            // Whoever stands in the doorway has only its farther face before them.
+            let hole = if before <= 0.05 { [all[usize::from(side < 0.0)]; 2] } else { all };
+            if let Some(gap) = narrowed(self.eye, hole, gap) {
+                self.look(if room == a { b } else { a }, gap, deep + 1);
+            }
+        }
+    }
+
+}
+
+/// Which rooms the camera looks into now.
+#[derive(Resource, Default)]
+pub(super) struct InSight([bool; ALL]);
+
+impl InSight {
+    fn sees(&self, room: usize) -> bool {
+        self.0[room]
+    }
+
+    /// The public room, or the passage before it, which are drawn as one.
+    pub(super) fn sees_the_taproom(&self) -> bool {
+        self.0[IN_TAPROOM] || self.0[IN_PASSAGE]
+    }
+
+    pub(super) fn sees_the_hall(&self) -> bool {
+        self.0[IN_HALL]
+    }
+}
+
+pub(super) fn look_about(
+    camera: Query<&GlobalTransform, With<PlayerCamera>>,
+    house: Query<&Transform, With<super::Taproom>>,
+    leaves: Query<(&DoorLeaf, &Transform)>,
+    mut sight: ResMut<InSight>,
+) {
+    let (Ok(camera), Ok(house)) = (camera.single(), house.single()) else {
+        return;
+    };
+    let eye = camera.translation();
+    let plan = own(eye.xz());
+    let open = open_doors(leaves.iter());
+    sight.0 = Sight::of(vec3(plan.x, eye.y - house.translation.y, plan.y), &open).seen;
+}
+
+fn is_in(room: usize, plan: Vec2, up: bool) -> bool {
+    match room {
+        IN_PASSAGE => !up && Rect::new(9.06, 0.0, 10.92, 17.80).contains(plan),
+        IN_TAPROOM => !up && ROOM.inflate(WALL).contains(plan) && plan.y > 18.25,
+        IN_HALL => loft::holds(plan, up),
+        _ => PLAN.rooms[room].is_upstairs() == up && PLAN.rooms[room].holds(plan, 0.0),
+    }
+}
+
+/// Whether the house over the way is before one of the old holes, or its glass is no longer clear.
+fn is_hidden(hole: &Hole, eye: Vec2) -> bool {
+    let [out, along] = against(hole.edge, eye);
+    let aside = along - (hole.along[0] + hole.along[1]) * 0.5;
+    match hole.edge {
+        _ if hole.has_glass() => vec2(out, aside).length() > CLEAR_M,
+        0 => out > 8.0,
+        1 => out > 60.0,
+        _ => out > 4.0 && eye.x < 20.8,
+    }
+}
+
+// ------------------------------------------------------------------ what is drawn
+
+/// A mesh, a lamp or a fire of one of the rooms. Those of the evening are there while somebody has lit them.
+#[derive(Component)]
+pub(super) struct Beyond {
+    room: usize,
+    evening: bool,
+}
+
+/// A lamp, and how strong it is when it burns.
+#[derive(Component)]
+struct Burns(f32);
+
+/// What is lit at dusk in each room, from nothing to one, and the surfaces that have its light.
+#[derive(Resource)]
+pub(super) struct Evenings {
+    burning: [f32; ROOMS],
+    lit: [Vec<Handle<StandardMaterial>>; ROOMS],
+}
+
+/// Who lights the candles of a room, and puts them out.
+#[derive(Clone, Copy)]
+enum Keeper {
+    /// Somebody who goes to bed, with their habits, as on the loft.
+    Lodger(u32),
+    /// The house itself, which has people up until two.
+    House,
+}
+
+const KEEPERS: [Keeper; ROOMS] = [
+    Keeper::House,
+    Keeper::House,
+    Keeper::House,
+    Keeper::House,
+    Keeper::House,
+    Keeper::House,
+    Keeper::Lodger(0x6d12_a8f0),
+    Keeper::Lodger(0x93c4_07be),
+    Keeper::House,
+    Keeper::Lodger(0xe851_3b27),
+    Keeper::House,
+];
+
+/// At dusk the lamps of the house are lit within a few minutes, and somebody puts them out when the last have gone, at two.
+fn of_the_house(fraction: f64) -> f32 {
+    const MINUTE: f64 = 1.0 / (24.0 * 60.0);
+    let ease = |from: f64, long: f64| {
+        let t = ((fraction - from) / (long * MINUTE)).clamp(0.0, 1.0) as f32;
+        t * t * (3.0 - 2.0 * t)
+    };
+    if fraction < 0.5 {
+        1.0 - ease(2.0 / 24.0, 9.0)
+    } else {
+        ease(Office::Lamplight.start_fraction(), 7.0)
+    }
+}
+
+pub(super) fn install(app: &mut App) {
+    app.init_resource::<InSight>()
+        .add_systems(Update, ((look_about, light_the_evening), (show_the_rooms, shine)).chain());
+}
+
+/// The picture of a material, if it has one. Whatever is not one of the city's is one of the house's own.
+fn picture(what: &str) -> Option<String> {
+    Some(match what {
+        "oak" => "textures/coswald_oak.ktx2".into(),
+        "lime" => "textures/wickmarket_plaster.ktx2".into(),
+        "stone" => "textures/coswald_stone.ktx2".into(),
+        "tile" => "textures/wickmarket_tile.ktx2".into(),
+        "sack" => "textures/tally_sacking.ktx2".into(),
+        "wicker" => "textures/wickmarket_wicker.ktx2".into(),
+        "plain" | "glow" | "flame" => return None,
+        own => format!("textures/ox_{own}.ktx2"),
+    })
+}
+
+/// What is thin is seen from both sides.
+fn is_thin(what: &str) -> bool {
+    matches!(what, "plain" | "glow" | "flame" | "linen" | "hay" | "hide")
+}
+
+pub(super) fn furnish(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    palette: &mut Assets<StandardMaterial>,
+    assets: &AssetServer,
+    place: Transform,
+    climbs: bool,
+    skylit: &mut Vec<Handle<StandardMaterial>>,
+) {
+    let mut lit_by: [Vec<Handle<StandardMaterial>>; ROOMS] = default();
+    let mut same = HashMap::<(char, &str, usize), Handle<StandardMaterial>>::new();
+    let flames = palette.add(fire::material());
+    for (room, of) in PLAN.rooms.iter().enumerate() {
+        let made = made(room, climbs);
+        let here = place.with_translation(place.translation + Vec3::Y * of.lift(climbs));
+        for Batch { name, mut mesh, .. } in pack::read(made.bin, MAGIC, of.name).batches {
+            for colour in &mut mesh.colors {
+                *colour = lit(*colour);
+            }
+            let layer = name.chars().next().unwrap();
+            let what = &name[1..];
+            let evening = layer == '*';
+            let own = if evening { room } else { ROOMS };
+            let material = same.entry((layer, what, own)).or_insert_with(|| {
+                let on_top = layer != ' ' || what == "flame";
+                let thin = is_thin(what);
+                let material = palette.add(StandardMaterial {
+                    base_color: if on_top && what != "flame" || evening { Color::BLACK } else { Color::WHITE },
+                    base_color_texture: picture(what).map(|path| load_repeating_texture(assets, path)),
+                    unlit: true,
+                    alpha_mode: if on_top { AlphaMode::Add } else { AlphaMode::Opaque },
+                    fog_enabled: !on_top,
+                    depth_bias: match layer {
+                        '+' => 1.0,
+                        '*' => 2.0,
+                        _ => 0.0,
+                    },
+                    double_sided: thin,
+                    cull_mode: (!thin).then_some(Face::Back),
+                    ..default()
+                });
+                match layer {
+                    '+' => skylit.push(material.clone()),
+                    '*' => lit_by[room].push(material.clone()),
+                    _ => {}
+                }
+                material
+            });
+            commands.spawn((
+                Name::new(format!("The {} of the Hungry Ox, {name}", of.name)),
+                Beyond { room, evening },
+                Mesh3d(meshes.add(mesh.into_mesh())),
+                MeshMaterial3d(material.clone()),
+                here,
+                Visibility::Hidden,
+                NotShadowCaster,
+            ));
+        }
+        // For whoever is there, and for what they carry. The surfaces have their light already.
+        let lamps = made.told("lamp").map(|lamp| (lamp, false));
+        for (lamp, evening) in lamps.chain(made.told("candle").map(|lamp| (lamp, true))) {
+            commands.spawn((
+                Name::new(format!("Light in the {} of the Hungry Ox", of.name)),
+                Beyond { room, evening },
+                Burns(lamp[3]),
+                PointLight {
+                    color: Color::linear_rgb(1.0, 0.66, 0.34),
+                    intensity: if evening { 0.0 } else { lamp[3] },
+                    range: if of.is_upstairs() { 4.0 } else { 6.0 },
+                    radius: 0.08,
+                    shadow_maps_enabled: false,
+                    contact_shadows_enabled: false,
+                    ..default()
+                },
+                Transform::from_translation(here.translation + vec3(lamp[0], lamp[1], lamp[2])),
+                Visibility::Hidden,
+            ));
+        }
+        let fires = made.told("fire").map(|n| (here.translation + vec3(n[0], n[1], n[2]), [n[3], n[4]]));
+        fronts::light_up(commands, meshes, &flames, of.name, std::iter::empty(), fires);
+        // They come and go with the room, like its meshes. Nothing else has found them yet.
+        let flames = flames.clone();
+        commands.queue(move |world: &mut World| {
+            let mut all = world.query_filtered::<(Entity, &MeshMaterial3d<StandardMaterial>), Without<Beyond>>();
+            let ours = all.iter(world).filter(|(_, look)| look.0 == flames);
+            let ours: Vec<Entity> = ours.map(|(fire, _)| fire).collect();
+            for fire in ours {
+                world.entity_mut(fire).insert(Beyond { room, evening: false });
+            }
+        });
+    }
+    commands.insert_resource(Evenings { burning: [0.0; ROOMS], lit: lit_by });
+}
+
+fn light_the_evening(clock: Option<Res<WorldClockState>>, evenings: Option<ResMut<Evenings>>) {
+    let Some(mut evenings) = evenings else { return };
+    let clock = clock.filter(|clock| clock.present);
+    let burning = KEEPERS.map(|keeper| match (&clock, keeper) {
+        (None, _) => 0.0,
+        (Some(clock), Keeper::House) => of_the_house(clock.fraction),
+        (Some(clock), Keeper::Lodger(habits)) => window_candles::evening(habits, clock.day, clock.fraction),
+    });
+    if evenings.burning != burning {
+        evenings.burning = burning;
+    }
+}
+
+/// The doors that stand open now.
+fn open_doors<'a>(leaves: impl Iterator<Item = (&'a DoorLeaf, &'a Transform)>) -> HashSet<&'static str> {
+    let open = leaves.filter(|(leaf, at)| leaf.is_open(at));
+    let ids = open.filter_map(|(leaf, _)| PLAN.ways.iter().find(|way| way.id == leaf.door.id));
+    ids.map(|way| way.id).collect()
+}
+
+fn show_the_rooms(
+    sight: Res<InSight>,
+    evenings: Option<Res<Evenings>>,
+    mut parts: Query<(&Beyond, &mut Visibility)>,
+) {
+    let Some(evenings) = evenings else { return };
+    for (part, mut visibility) in &mut parts {
+        let there = sight.sees(part.room) && (!part.evening || evenings.burning[part.room] > 0.0);
+        visibility.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
+    }
+}
+
+/// The light of what is lit at dusk on all that is round it, in steps that nobody sees.
+fn shine(
+    evenings: Option<Res<Evenings>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut lamps: Query<(&Beyond, &Burns, &mut PointLight)>,
+    mut last: Local<[f32; ROOMS]>,
+) {
+    let (Some(evenings), Some(mut materials)) = (evenings, materials) else {
+        return;
+    };
+    for room in 0..ROOMS {
+        let now = (evenings.burning[room] * 64.0).round() / 64.0;
+        if last[room] == now {
+            continue;
+        }
+        last[room] = now;
+        for material in &evenings.lit[room] {
+            if let Some(mut material) = materials.get_mut(material) {
+                material.base_color = LinearRgba::rgb(now, now, now).into();
+            }
+        }
+        for (part, full, mut lamp) in &mut lamps {
+            if part.evening && part.room == room {
+                lamp.intensity = full.0 * now;
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ the doors
+
+/// How the leaf of one of these doors hangs, shut and open: where its two ends are in the plan of the city, and how high the
+/// doorway is. The first end is the one that it hangs by.
+pub(in crate::city) struct Hung {
+    pub(in crate::city) shut: [Vec2; 2],
+    pub(in crate::city) open: [Vec2; 2],
+    pub(in crate::city) high: f32,
+    /// How far its floor is over the one that the sim has for it, in the city that climbs.
+    pub(in crate::city) up: f32,
+}
+
+pub(in crate::city) fn hung(door: &str) -> Option<Hung> {
+    let leaf = PLAN.leaves.iter().find(|leaf| leaf.id == door)?;
+    let way = PLAN.ways.iter().find(|way| way.id == door)?;
+    let [hinge, _] = leaf.open;
+    // Shut, it lies before the hole, where it hangs.
+    let (from, to) = (way.hole.min, way.hole.max);
+    let along = 1 - way.axis;
+    let mut end = hinge;
+    end[along] = if leaf.low { to[along] } else { from[along] };
+    let place = |at: Vec2| CORNER + ALONG * at.x + INTO * at.y;
+    let lane = way.rooms.iter().any(|room| *room < ROOMS && PLAN.rooms[*room].floor == 1);
+    Some(Hung {
+        shut: [hinge, end].map(place),
+        open: leaf.open.map(place),
+        high: way.y[1],
+        up: if lane { RISE } else { 0.0 },
+    })
+}
+
+/// The colour of a door, and how large it is.
+pub(super) fn painted() -> impl Iterator<Item = (&'static str, [f32; 3], [f32; 2])> {
+    PLAN.leaves.iter().map(|leaf| {
+        let way = PLAN.ways.iter().find(|way| way.id == leaf.id).unwrap();
+        (leaf.id, leaf.paint, [way.hole.size()[1 - way.axis], way.y[1]])
+    })
+}

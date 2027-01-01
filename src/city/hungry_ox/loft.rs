@@ -13,16 +13,18 @@ pub(crate) mod chamber;
 #[cfg(test)]
 mod tests;
 
-use super::{ALONG, CORNER, HOUSE, INTO, LEAST, SIZE, lit, own};
+use super::{
+    ALONG, CORNER, HOUSE, INTO, LEAST, SIZE, Solid, TO_THE_CUT, lit, own,
+    rooms::{self, InSight},
+};
 use crate::{
     city::{
-        FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind, add_footprint_colliders, add_glass,
-        add_oriented_box, lettering,
+        FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind, add_glass, add_oriented_box, lettering,
         pack::{self, Batch},
         shutters::Shutters,
         terrain_trial::View,
     },
-    controller::{CollisionWorld, PlayerCamera},
+    controller::PlayerCamera,
     lantern::show::Picture,
     materials::load_repeating_texture,
     smart_actors::WorldClockState,
@@ -43,7 +45,7 @@ const NAMES: [&str; ZONES] = [
 
 /// The boards up there, and the ceiling over them.
 pub(crate) const FLOOR: f32 = 3.90;
-const HIGH: f32 = FLOOR + 2.40;
+pub(super) const HIGH: f32 = FLOOR + 2.40;
 /// Whoever is over this in the house is in the loft, and not in the room under it.
 pub(crate) const UP: f32 = 3.5;
 /// The first step, just inside the stair door. From there on the stair is hollow.
@@ -70,7 +72,7 @@ const ROOMS: [(usize, Rect); 6] = [
 ];
 /// The windows in the wall to the Cut: the room behind, and from where to where along the wall. The
 /// daylight of the file comes in by them.
-const WINDOWS: [(usize, [f32; 2]); 3] = [
+pub(super) const WINDOWS: [(usize, [f32; 2]); 3] = [
     (1, [10.64, 11.64]),
     (2, [16.54, 17.54]),
     (CHAMBER, [22.03, 23.03]),
@@ -126,6 +128,12 @@ pub(crate) fn zone(at: Vec3) -> Option<usize> {
     };
     let found = near(0.0).or_else(|| near(0.2)).filter(|_| at.y > UP)?;
     Some(found.0)
+}
+
+/// Is this place, along the front and into the house, on the stair or in one of these rooms?
+pub(super) fn holds(at: Vec2, up: bool) -> bool {
+    let near = |(_, room): &(usize, Rect)| room.inflate(0.2).contains(at);
+    STAIR.contains(at) || (up && ROOMS.iter().any(near))
 }
 
 /// How much of the sky somebody has before them who stands up here. Only the windows let any in.
@@ -205,10 +213,10 @@ pub(in crate::city) fn glaze(
         frames.set_brush(painted(zone));
         let half = (to - from) * 0.5;
         let wall = CORNER + ALONG * SIZE.x + INTO * ((from + to) * 0.5);
-        super::casing(frames, wall, middle, [half, tall]);
+        super::casing(frames, TO_THE_CUT, wall, middle, [half, tall]);
         if zone != CHAMBER {
-            super::pane(windows, wall, middle, [half, tall]);
-            super::leads(frames, wall, middle, [half, tall]);
+            super::pane(windows, TO_THE_CUT, wall, middle, [half, tall]);
+            super::leads(frames, TO_THE_CUT, wall, middle, [half, tall]);
             // The low bits choose which houses have shutters, and the high ones when they move.
             let opening = FacadeOpening {
                 along: 0.0,
@@ -223,8 +231,8 @@ pub(in crate::city) fn glaze(
         }
         // The one that is shut, towards the front.
         let shut = wall - INTO * (half - CASEMENT * 0.5);
-        super::pane(windows, shut, middle, [CASEMENT * 0.5, tall]);
-        super::leads(frames, shut, middle, [CASEMENT * 0.5, tall]);
+        super::pane(windows, TO_THE_CUT, shut, middle, [CASEMENT * 0.5, tall]);
+        super::leads(frames, TO_THE_CUT, shut, middle, [CASEMENT * 0.5, tall]);
         // The other hangs on the far side of the window, and has swung out over the street.
         let hinge = wall + INTO * (half - 0.03) + ALONG * 0.03;
         let (sin, cos) = AJAR.sin_cos();
@@ -271,41 +279,13 @@ pub(in crate::city) fn glaze(
 /// So many panes come from `glaze`, and whose candle each has.
 pub(in crate::city) const PANES: [usize; 5] = [1, 2, CHAMBER, CHAMBER, CHAMBER];
 
-/// How high the block east of the passage goes, now that the stair is cut out of it. The boxes of
-/// the loft make up the rest.
-pub(super) fn lowered(ring: &[[f32; 2]], high: f32) -> f32 {
-    let inside = |corner: &[f32; 2]| own((*corner).into()).cmpge(vec2(10.9, -0.1)).all();
-    let low = ring.iter().all(inside) && ring.iter().any(|corner| own((*corner).into()).y < 0.1);
-    if low { FIRST_STEP } else { high }
-}
-
-/// The walls and the floors, from the boards over the taproom to the ceiling up here, what stands on
-/// the floors, and the rest of the house on top.
-pub(super) fn add_solids(world: &mut CollisionWorld, polygon: &[[f32; 2]], top: f32, climbs: bool) {
-    for (ring, low, high) in solids(climbs) {
-        world.add_convex_prism(&ring, low, high);
-    }
-    add_footprint_colliders(world, polygon, HIGH, top);
-}
-
-/// The outline in the plan of the city, the foot and the top over the floor of the house.
-pub(super) fn solids(climbs: bool) -> impl Iterator<Item = (Vec<[f32; 2]>, f32, f32)> {
-    let at = |u: f32, v: f32| (CORNER + ALONG * u + INTO * v).to_array();
-    let walls = told(if climbs { "terraces" } else { "level" }).map(move |n| {
-        let ring = vec![
-            at(n[0], n[4]),
-            at(n[1], n[4]),
-            at(n[1], n[5]),
-            at(n[0], n[5]),
-        ];
-        (ring, n[2], n[3])
-    });
-    let things = told("thing").map(|n| {
+/// What stands on these floors.
+pub(super) fn things() -> impl Iterator<Item = Solid> {
+    told("thing").map(|n| {
         let ring = n[3..].chunks_exact(2);
         let ring = ring.map(|p| [CORNER.x + p[0], CORNER.y + p[1]]);
         (ring.collect(), n[1], n[2])
-    });
-    walls.chain(things)
+    })
 }
 
 /// Cut the stair door out of the wall of the passage, in a mesh of the taproom.
@@ -422,7 +402,7 @@ pub(super) fn install(app: &mut App) {
             (
                 bring_the_lantern,
                 light_the_candles,
-                show_the_loft,
+                show_the_loft.after(rooms::look_about),
                 (shine, chamber::relight),
             )
                 .chain(),
@@ -613,17 +593,20 @@ fn light_the_candles(clock: Option<Res<WorldClockState>>, mut candles: ResMut<Ca
     }
 }
 
-/// Which zones an eye can see. It is along the front and into the house, and over its floor.
-fn seen(eye: Vec2, over: f32) -> [bool; ZONES] {
+/// Which zones an eye can see. It is along the front and into the house, and over its floor. `hall` is
+/// whether it sees the stair or the corridor, by the doors of the house (`rooms::Sight`).
+fn seen(eye: Vec2, over: f32, hall: bool) -> [bool; ZONES] {
     let there = CORNER + ALONG * eye.x + INTO * eye.y;
-    if zone(vec3(there.x, over, there.y)).is_some() {
+    let there = vec3(there.x, over, there.y);
+    if zone(there).is_some() {
         return [true; ZONES];
     }
+    // In the rooms to the west one has the corridor before the door, and the doors in that.
+    if over > UP && rooms::room_at(there).is_some() {
+        return [hall; ZONES];
+    }
     let mut seen = [false; ZONES];
-    // By the stair door, from the passage and from the street before the painted ox.
-    let passage = super::PASSAGE.inflate(0.3);
-    seen[0] = (passage.contains(eye) && over < UP)
-        || (eye.y < 0.0 && super::glimpse(eye) >= LEAST && eye.x < 12.0);
+    seen[0] = hall;
     // By the windows, and by a door that stands open behind them.
     let out = eye.x - SIZE.x;
     for (zone, [from, to]) in WINDOWS {
@@ -645,6 +628,7 @@ fn seen(eye: Vec2, over: f32) -> [bool; ZONES] {
 fn show_the_loft(
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
     loft: Query<&Transform, With<Loft>>,
+    sight: Res<InSight>,
     candles: Res<Candles>,
     mut parts: Query<(&Upstairs, &mut Visibility)>,
 ) {
@@ -652,7 +636,8 @@ fn show_the_loft(
         return;
     };
     let eye = camera.translation();
-    let seen = seen(own(eye.xz()), eye.y - house.translation.y);
+    let over = eye.y - house.translation.y;
+    let seen = seen(own(eye.xz()), over, sight.sees_the_hall());
     for (part, mut visibility) in &mut parts {
         let there = seen[part.zone] && (!part.evening || candles.burning[part.zone] > 0.0);
         visibility.set_if_neq(if there {
@@ -800,7 +785,7 @@ fn write_on_the_door(
     }
 }
 
-/// What the doors up here are drawn with. They hang where the light is as in `loft_bake.py`, so they
+/// What the doors of the house are drawn with. They hang where the light is as in `loft_bake.py`, so they
 /// take none of their own.
 pub(in crate::city) struct Leaves {
     paint: Handle<StandardMaterial>,
@@ -828,10 +813,15 @@ impl Leaves {
             let size = vec3(wide(zone), high, LEAF_M);
             (id, meshes.add(planks(PAINT[zone], size).into_mesh()))
         });
+        let others = rooms::painted().map(|(id, paint, [wide, high])| {
+            let size = vec3(wide, high, LEAF_M);
+            (id, meshes.add(planks(paint, size).into_mesh()))
+        });
+        let leaves = leaves.into_iter().chain(others).collect();
         let size = vec3(wide(CHAMBER), 2.10, LEAF_M);
         Self {
             paint: paint.clone(),
-            leaves: leaves.into(),
+            leaves,
             board: meshes.add(to_let(size).into_mesh()),
         }
     }

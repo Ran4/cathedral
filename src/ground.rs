@@ -76,7 +76,7 @@ struct Hill {
     /// The rows of stone beside them, in the same way.
     shoulders: Vec<(Rect, &'static Shoulder)>,
     floors: [Floor; HOUSES.len() + OX_FLOORS.len()],
-    /// The floor that the loft over the Hungry Ox counts from, as far as the room goes under it.
+    /// The floor that the loft over the Hungry Ox counts from, as far as the house goes.
     loft: Floor,
     /// The stones of each open house, in the box around it.
     laid: Vec<(Rect, Vec<Stone>)>,
@@ -121,6 +121,8 @@ struct Floor {
     /// The room is as low as the street outside. Otherwise only who is up in the
     /// house stands on its floor, or up on the wall.
     low: bool,
+    /// Whoever climbs it is on the walk plane, as on a stair in the street.
+    steps: bool,
 }
 
 /// The houses that people walk about in: the plan from corner to corner, the point of
@@ -138,16 +140,24 @@ const HOUSES: [([f32; 4], [f32; 2], bool); 3] = [
 /// its front and into it, from the corner by the lane of the painted ox.
 const OX: ([f32; 2], [f32; 2]) = ([-248.682_13, -351.675_17], [0.996_194_7, -0.087_155_74]);
 /// From where to where along the front and into the house, and how high at either end: the
-/// passage, its four steps, the stair to the loft with the rooms north of the public one, and that
-/// with the walls that one goes in through.
-const OX_FLOORS: [([f32; 4], [f32; 2]); 4] = [
+/// passage, its four steps, those from the store up to the larder door, the store with the stair to
+/// the loft, the kitchen, the public room with the walls that one goes in through, the two rooms west
+/// of the passage, and the dancing floor. Those steps in the store are off the walk plane, as its
+/// floor is, and no steps to `Ground::lower`.
+const OX_FLOORS: [([f32; 4], [f32; 2]); 8] = [
     ([9.06, 0.0, 10.92, 16.35], [OX_HOUSE_M; 2]),
-    ([9.06, 16.35, 10.92, 17.55], [OX_HOUSE_M, 5.357]),
-    ([10.92, 0.0, 20.0, 17.55], [OX_HOUSE_M; 2]),
-    OX_ROOM,
+    ([9.06, 16.35, 10.92, 17.55], [OX_HOUSE_M, OX_LANE_M]),
+    ([13.05, 9.70, 14.65, 10.90], [OX_HOUSE_M, OX_LANE_M]),
+    ([10.92, 0.0, 20.0, 10.90], [OX_HOUSE_M; 2]),
+    ([10.92, 10.90, 20.0, 17.55], [OX_LANE_M; 2]),
+    ([8.90, 17.55, 20.0, 28.0], [OX_LANE_M; 2]),
+    ([0.0, 0.0, 9.06, 16.90], [OX_HOUSE_M; 2]),
+    ([0.0, 16.90, 9.06, 28.0], [OX_LANE_M; 2]),
 ];
-const OX_ROOM: ([f32; 4], [f32; 2]) = ([8.90, 17.55, 20.0, 28.0], [5.357, 5.357]);
+const OX_LARDER_STEPS: usize = 2;
 const OX_HOUSE_M: f32 = 4.757;
+/// The public room is as high as the lane behind the house.
+const OX_LANE_M: f32 = 5.357;
 /// Whoever is this high over that floor is in the loft, which is as high over it in both cities. The
 /// room under it is not.
 const OX_LOFT_M: f32 = crate::city::hungry_ox::loft::UP;
@@ -178,16 +188,19 @@ impl Ground {
             size: vec2(x1 - x0, z1 - z0),
             y: [street(door.into()); 2],
             low,
+            steps: false,
         });
         let (corner, along) = (Vec2::from(OX.0), Vec2::from(OX.1));
         let askew = |([u0, v0, u1, v1], y): ([f32; 4], [f32; 2])| Floor {
             corner: corner + along * u0 + along.perp() * v0,
             along,
             size: vec2(u1 - u0, v1 - v0),
+            steps: y[0] != y[1],
             y,
             low: true,
         };
-        let ox = OX_FLOORS.map(askew);
+        let mut ox = OX_FLOORS.map(askew);
+        ox[OX_LARDER_STEPS].steps = false;
         let mut floors = houses.into_iter().chain(ox);
         let floors = std::array::from_fn(|_| floors.next().expect("as many as there are"));
         let around = |outline: [[f64; 2]; 4]| {
@@ -202,7 +215,7 @@ impl Ground {
             stairs: stairs.collect(),
             shoulders: shoulders.collect(),
             floors,
-            loft: askew((OX_ROOM.0, [OX_HOUSE_M; 2])),
+            loft: askew(([0.0, 0.0, 20.0, 28.0], [OX_HOUSE_M; 2])),
             laid: Vec::new(),
             slopes: Vec::new(),
         })))
@@ -240,7 +253,7 @@ impl Ground {
             let size = vec2(2.0 * half, long);
             let around = Rect::from_corners(corner, corner + along * size.x)
                 .union(Rect::from_corners(to - along * half, to + along * half));
-            let floor = Floor { corner, along, size, y, low: false };
+            let floor = Floor { corner, along, size, y, low: false, steps: false };
             (around.inflate(0.1), floor)
         };
         hill.slopes = slopes.into_iter().map(floor).collect();
@@ -473,14 +486,12 @@ impl Hill {
         }
         let slopes = self.slopes.iter().filter(|(around, _)| around.contains(plan));
         // A stair on the wall is no street: from its first step on one is off the plane there, as the guard is.
-        let slopes = slopes.map(|(_, floor)| (floor, false));
-        let of_houses = self.floors.iter().map(|floor| (floor, floor.y[0] != floor.y[1]));
-        let mut floors = of_houses.chain(slopes);
-        let (floor, steps) = floors.find(|(floor, _)| floor.holds(plan))?;
+        let mut floors = self.floors.iter().chain(slopes.map(|(_, floor)| floor));
+        let floor = floors.find(|floor| floor.holds(plan))?;
         Some(Under {
             y: floor.y(plan),
             low: floor.low,
-            steps,
+            steps: floor.steps,
         })
     }
 

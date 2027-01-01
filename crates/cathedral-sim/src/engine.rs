@@ -6857,20 +6857,11 @@ impl Engine {
         let watch = crate::things::watch_target(world);
         // The nearest door in reach, as the host's O and H pick it.
         let door_leave = world.nav.as_deref().and_then(|nav| {
-            let at = player.position_m();
-            let across = |door: &crate::rooms::Threshold| {
-                let [x, z] = door.midpoint();
-                (at.x - x).hypot(at.z - z)
-            };
-            nav.rooms()
-                .thresholds
-                .iter()
-                .filter(|door| door.is_near(at, crate::rooms::DOOR_REACH_M))
-                .min_by(|a, b| across(a).total_cmp(&across(b)))
-                .filter(|door| {
+            let door = nav.rooms().door_in_reach(player.position_m());
+            door.filter(|door| {
                     crate::things::leave_to_ask(world, player_id, &door.id, &door.name, "pass")
                 })
-                .map(|door| door.id.clone())
+            .map(|door| door.id.clone())
         });
         let empty =
             papers.is_empty() && here.is_none() && watch.is_none() && door_leave.is_none();

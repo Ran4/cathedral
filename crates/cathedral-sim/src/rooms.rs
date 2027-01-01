@@ -177,6 +177,9 @@ pub struct Threshold {
     /// there locks and unlocks it with no key, so nobody is ever locked in.
     pub latch: Option<usize>,
     pub initial: DoorState,
+    /// There is no door in it, only the opening: it stands open for good, and no
+    /// hand does anything to it.
+    pub gap: bool,
 }
 
 impl Threshold {
@@ -365,6 +368,8 @@ struct ThresholdDoc {
     lock: Option<String>,
     latch: Option<String>,
     initial: DoorState,
+    #[serde(default)]
+    gap: bool,
 }
 
 #[derive(Deserialize)]
@@ -508,6 +513,9 @@ impl Rooms {
                 ),
                 None => None,
             };
+            if threshold.gap && (threshold.lock.is_some() || threshold.initial != DoorState::Open) {
+                return Err(format!("{} has no door to shut", threshold.id));
+            }
             let mut door = Threshold {
                 id: threshold.id,
                 name: threshold.name,
@@ -518,6 +526,7 @@ impl Rooms {
                 lock: threshold.lock,
                 latch,
                 initial: threshold.initial,
+                gap: threshold.gap,
             };
             door.between = door.sides().map(|side| rooms.space_of(side));
             if door.latch.is_some() && !door.between.contains(&door.latch) {
@@ -731,6 +740,18 @@ impl Rooms {
                     .is_some_and(|way| way <= crate::ITEM_INTERACTION_RADIUS_M))
     }
 
+    /// The door that a hand at `p` works: the nearest one in reach on that floor.
+    pub fn door_in_reach(&self, p: Vec3) -> Option<&Threshold> {
+        let across = |door: &Threshold| {
+            let [x, z] = door.midpoint();
+            (p.x - x).hypot(p.z - z)
+        };
+        let doors = self.thresholds.iter().filter(|door| !door.gap);
+        doors
+            .filter(|door| door.is_near(p, DOOR_REACH_M))
+            .min_by(|a, b| across(a).total_cmp(&across(b)))
+    }
+
     /// Every door as `rooms.json` hangs it, for a fresh world's
     /// `World::door_states`.
     pub fn initial_states(&self) -> BTreeMap<String, DoorState> {
@@ -761,7 +782,8 @@ pub fn operate_door(
             format!("there is no door {door}"),
         );
     };
-    let Some(threshold) = nav.rooms().thresholds.iter().find(|t| t.id == door) else {
+    let mut doors = nav.rooms().thresholds.iter().filter(|t| !t.gap);
+    let Some(threshold) = doors.find(|t| t.id == door) else {
         return refuse(
             ActionErrorCode::UnknownTarget,
             format!("there is no door {door}"),
