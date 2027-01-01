@@ -14,6 +14,10 @@
 //! Where an LLM call was out at the capture, the claim is conservation: asked
 //! once more, answered once.
 //!
+//! The city is the one that climbs, which the game opens in. The scenes that turn on
+//! who walks where are played on level ground too, by `on_level_ground!` at the end of
+//! their files, with the slow tests.
+//!
 //! Under the developer's 40%-of-one-core cap, two test threads is plenty. The
 //! longest scenarios sit behind `mod slow` at the end of the file, which a plain
 //! run skips; the second line runs only those:
@@ -24,7 +28,7 @@
 //! ```
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     rc::Rc,
@@ -125,9 +129,46 @@ struct Assets {
     alibi_in_stone: String,
 }
 
+thread_local! {
+    /// Whether the scene of this thread is played in the city on level ground.
+    static LEVEL: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Play a scene in the city on level ground.
+fn on_level_ground(scene: fn()) {
+    struct Climb;
+    impl Drop for Climb {
+        fn drop(&mut self) {
+            LEVEL.set(false);
+        }
+    }
+    let _back = Climb;
+    LEVEL.set(true);
+    scene();
+}
+
+/// These scenes of a module once more, on level ground, with the slow tests.
+macro_rules! on_level_ground {
+    ($($scene:ident),+ $(,)?) => {
+        mod slow {
+            $(
+                #[test]
+                #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+                fn $scene() {
+                    crate::on_level_ground(super::$scene)
+                }
+            )+
+        }
+    };
+}
+
 fn assets() -> &'static Assets {
-    static ASSETS: OnceLock<Assets> = OnceLock::new();
-    ASSETS.get_or_init(|| {
+    assets_of(LEVEL.get())
+}
+
+fn assets_of(level: bool) -> &'static Assets {
+    static ASSETS: [OnceLock<Assets>; 2] = [const { OnceLock::new() }; 2];
+    ASSETS[usize::from(level)].get_or_init(|| {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let assets = root.join("assets");
         let read = |relative: &str| {
@@ -143,14 +184,17 @@ fn assets() -> &'static Assets {
                 read("prompts/night.j2"),
                 read("prompts/strings.toml"),
             ],
-            nav: Arc::new(
-                NavData::from_parts(
-                    &read("world/navigation.json"),
-                    &std::fs::read(assets.join("world/navigation.bin")).expect("the baked nav"),
-                )
-                .and_then(|nav| nav.with_rooms(ROOMS_JSON))
-                .expect("the nav graph and its rooms layer load"),
-            ),
+            nav: {
+                let streets = if level {
+                    let bitset = std::fs::read(assets.join("world/navigation.bin"));
+                    let bitset = bitset.expect("the baked nav");
+                    NavData::from_parts(&read("world/navigation.json"), &bitset)
+                } else {
+                    NavData::terraced()
+                };
+                let nav = streets.and_then(|nav| nav.with_rooms(ROOMS_JSON));
+                Arc::new(nav.expect("the nav graph and its rooms layer load"))
+            },
             shelters: Arc::new(
                 ShelterMap::from_json_str(&read("world/shelters.json")).expect("shelters"),
             ),
