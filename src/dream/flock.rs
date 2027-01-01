@@ -314,7 +314,7 @@ pub(super) fn after(bird: &Raven, goal: Vec3, dt: f32) -> Wish {
     let yaw = (-to.x).atan2(-to.z);
     let aside = (yaw - bird.yaw + PI).rem_euclid(TAU) - PI;
     // A wing that climbs needs to look higher than where it wants to go.
-    let pitch = (to.y / flat).atan().clamp(-1.0, 0.6);
+    let pitch = (to.y / flat).atan().clamp(-1.4, 0.6);
     let quick = (dt * 4.0).min(1.0);
     Wish {
         turn: vec2(aside, pitch - bird.pitch) * quick,

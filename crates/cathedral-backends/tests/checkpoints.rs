@@ -852,6 +852,11 @@ fn the_shipped_city_round_trips_through_a_save_slot_unchanged() {
         host: HostSave {
             pitch: 0.25,
             flying: true,
+            dreams: save::Dreams {
+                nest: 0b10_0101,
+                had: 4,
+                nights: 1,
+            },
         },
     };
     save::write_slot(&dir, "roundtrip", &game).expect("writes");

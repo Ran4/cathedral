@@ -2,7 +2,7 @@
 //! arrives halfway through a flight or loads a game on a different weekday.
 
 mod model;
-pub(crate) use model::OwnBody;
+pub(crate) use model::{OwnBody, in_own_bill};
 #[cfg(test)]
 mod tests;
 

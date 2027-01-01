@@ -2,7 +2,7 @@
 
     uv run --with numpy scripts/dream/sounds.py assets/sounds/dream
 
-writes sixteen mono files of 16 bits at 32 kHz. The names are those of `Sound` in
+writes eighteen mono files of 16 bits at 32 kHz. The names are those of `Sound` in
 src/dream/sounds.rs, and `wind`, which goes round."""
 
 import sys
@@ -260,10 +260,34 @@ def wind():
     return loop
 
 
+def clink():
+    """A coin or a spoon that touches something hard, and lies still."""
+    out = np.zeros(int(0.8 * RATE))
+    at = t(0.5)
+    for second, loud in ((0.0, 1.0), (0.085, 0.45), (0.14, 0.2)):
+        for hz, part, half in ((3120, 1.0, 0.07), (4870, 0.6, 0.045), (7350, 0.35, 0.02), (1960, 0.25, 0.03)):
+            put(out, np.sin(2 * np.pi * hz * at) * part * 0.5 ** (at / half), second, loud)
+        put(out, knock(900, 0.01, 0.08, 0.6), second, 0.35 * loud)
+    return out
+
+
+def creaks():
+    """The wall settles by a hair: wood that takes the weight, a tick in the stone, and grit."""
+    out = np.zeros(int(3.0 * RATE))
+    put(out, level(creak(1.1, 14, 46, 1.4)), 0.0, 0.8)
+    put(out, level(rumble(1.6, 34, 130)) * np.hanning(int(1.6 * RATE)), 0.2, 0.55)
+    put(out, knock(240, 0.05, 0.4, 0.6), 1.12, 0.6)
+    for _ in range(55):
+        second = 1.15 + rng.gamma(1.7, 0.27)
+        put(out, knock(rng.uniform(1700, 4300), 0.005, 0.04, 1.3), second, rng.uniform(0.02, 0.10))
+    return out
+
+
 SOUNDS = {
     "claws": claws, "leaves": leaves, "wing": lambda: flap(0.27, 3200, 1.3), "bump": bump, "tug": tug,
     "loose": loose, "slips": slips, "groans": groans, "snaps": snaps, "falls": falls, "lands": lands,
     "glass": glass, "ground": ground, "caw": caw, "bell": bell, "wind": wind,
+    "clink": clink, "creaks": creaks,
 }
 
 if __name__ == "__main__":

@@ -211,7 +211,7 @@ pub(crate) fn apart() -> Apart {
             wood.board(middle, vec3((BEAM_END - 79.25) / 2.0, 0.15, 0.15), Vec2::Y);
             wood.pole(at(BEAM_Y - 0.1, 84.4), at(26.2, 81.1), 0.12);
             // What the wedge is driven against.
-            wood.board(at(BEAM_Y + 0.27, 85.12), vec3(0.09, 0.13, 0.14), Vec2::Y);
+            wood.board(at(BEAM_Y + 0.215, 85.12), vec3(0.09, 0.065, 0.14), Vec2::Y);
         });
         let one = |draw: &dyn Fn(&mut Parts)| {
             let mut own = Parts::apart();
@@ -254,9 +254,10 @@ pub(crate) fn apart() -> Apart {
                 });
             }),
             wedge: one(&|wood| {
-                wood.set_brush(GREY.map(|c| c * 1.9));
-                let middle = at(BEAM_Y + 0.25, FOOT_Z + 0.31);
-                wood.board(middle, vec3(0.3, 0.085, 0.13), Vec2::X);
+                // Newly cut, and higher than the block, so that it is seen from the perch.
+                wood.set_brush([15.5, 14.0, 8.6]);
+                let middle = at(BEAM_Y + 0.27, FOOT_Z + 0.31) + Vec3::X * 0.08;
+                wood.board(middle, vec3(0.4, 0.115, 0.12), Vec2::X);
             }),
             perch: at(BEAM_Y + 0.15, BEAM_END - 0.42),
         }

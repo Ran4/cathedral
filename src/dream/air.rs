@@ -242,3 +242,42 @@ pub(super) fn into_the_rose(from: Vec3, to: Vec3, church: f32) -> bool {
     let share = (from.z - glass) / (from.z - to.z).max(1e-4);
     from.lerp(to, share).xy().distance(middle.xy()) < ROSE_M
 }
+
+/// The first place on the shortest way from here to there that does not go over the cathedral:
+/// there, or a corner of its plot.
+pub(super) fn round_the_church(from: Vec2, to: Vec2) -> Vec2 {
+    const LOW: Vec2 = vec2(-64.0, -128.0);
+    const HIGH: Vec2 = vec2(64.0, 79.5);
+    let clear = |a: Vec2, b: Vec2| {
+        let way = b - a;
+        let [one, other] =
+            [LOW, HIGH].map(|edge| (edge - a) / way.map(|x| x.abs().max(1e-4).copysign(x)));
+        let (begins, ends) = (one.min(other).max_element(), one.max(other).min_element());
+        begins >= ends || ends <= 0.0 || begins >= 1.0
+    };
+    if clear(from, to) {
+        return to;
+    }
+    let corners = [
+        vec2(-76.0, -140.0),
+        vec2(-76.0, 94.0),
+        vec2(76.0, -140.0),
+        vec2(76.0, 94.0),
+    ];
+    let onwards = |corner: Vec2| {
+        if clear(corner, to) {
+            return corner.distance(to);
+        }
+        let more = corners
+            .iter()
+            .filter(|next| clear(corner, **next) && clear(**next, to));
+        more.map(|next| corner.distance(*next) + next.distance(to))
+            .fold(f32::INFINITY, f32::min)
+    };
+    let seen = corners
+        .into_iter()
+        .filter(|corner| clear(from, *corner) && from.distance(*corner) > 12.0);
+    seen.map(|corner| (from.distance(corner) + onwards(corner), corner))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map_or(to, |(_, corner)| corner)
+}

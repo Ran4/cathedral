@@ -10,7 +10,7 @@ use bevy::{
         visibility::{NoFrustumCulling, VisibilitySystems},
     },
     mesh::VertexAttributeValues,
-    platform::collections::HashMap,
+    platform::collections::{HashMap, HashSet},
     render::render_resource::encase::UniformBuffer,
 };
 use serde_json::{Value, json};
@@ -29,6 +29,8 @@ struct Film {
     known: HashMap<AssetId<Mesh>, [usize; 3]>,
     /// What stands there, as it was last told.
     there: HashMap<u64, Value>,
+    /// The sounds that have been told.
+    heard: HashSet<u64>,
 }
 
 impl Film {
@@ -93,9 +95,14 @@ impl Film {
         let pictures = world.resource::<AssetServer>();
         for (thing, name, mesh, material, place, shows) in drawn.iter(world) {
             let changes = name.as_str() == "The Lanthorn ravens";
-            let of_the_dream = ["Dreamt", "Weather", "Lanthorn rose", "Lanthorn painted glass"]
-                .iter()
-                .any(|own| name.starts_with(own));
+            let of_the_dream = [
+                "Dreamt",
+                "Weather",
+                "Lanthorn rose",
+                "Lanthorn painted glass",
+            ]
+            .iter()
+            .any(|own| name.starts_with(own));
             if shows == Some(&Visibility::Hidden) || !(changes || of_the_dream) {
                 continue;
             }
@@ -127,6 +134,7 @@ impl Film {
                 "picture": picture.map(|path| path.to_string()),
                 "unlit": look.unlit,
                 "opaque": look.alpha_mode == AlphaMode::Opaque,
+                "mode": format!("{:?}", look.alpha_mode),
                 "bias": look.depth_bias,
             });
             if self.there.get(&own) != Some(&thing) {
@@ -137,6 +145,21 @@ impl Film {
         let gone = self.there.keys().filter(|own| !there.contains_key(*own));
         let gone: Vec<u64> = gone.copied().collect();
         self.there = there;
+        // What is heard for the first time, with no one there to play it.
+        let mut heard = world.query::<(Entity, &Name, &PlaybackSettings, &Transform)>();
+        let sounds: Vec<Value> = heard
+            .iter(world)
+            .filter(|(own, ..)| self.heard.insert(own.to_bits()))
+            .filter_map(|(_, name, plays, at)| {
+                Some(json!({
+                    "name": name.strip_prefix("Dreamt sound: ")?,
+                    "at": at.translation.to_array(),
+                    "loud": plays.volume.to_linear(),
+                    "pace": plays.speed,
+                    "scale": plays.spatial_scale?.0.x,
+                }))
+            })
+            .collect();
         let mut sun = world.query_filtered::<(&Transform, &DirectionalLight), With<Sun>>();
         let (sun, light) = sun.single(world).unwrap();
         let sun = json!({
@@ -172,6 +195,8 @@ impl Film {
             "sight": world.resource::<SmoothedWeather>().visibility_m,
             "air": air,
             "gone": gone,
+            "wind": sounds::blows(&night.raven, night.stage),
+            "sounds": sounds,
             "things": things,
         });
         writeln!(self.frames, "{frame}").unwrap();
@@ -233,6 +258,7 @@ fn write_the_film() {
         at: 0,
         known: default(),
         there: default(),
+        heard: default(),
     };
     let begin = |app: &mut App, goal: Option<Goal>| {
         app.world_mut().write_message(FallAsleep);
@@ -269,7 +295,8 @@ fn write_the_film() {
         window + vec3(30.0, 22.0, 60.0),
         window + vec3(14.0, 6.0, 8.0),
     ] {
-        app.world_mut().write_message(DreamPoke::Fly(Goal::To(goal)));
+        app.world_mut()
+            .write_message(DreamPoke::Fly(Goal::To(goal)));
         let mut steps = 0;
         while now(&app).raven.at.distance(goal) > 16.0 && steps < 900 {
             on(&mut app, 3);
@@ -281,15 +308,31 @@ fn write_the_film() {
 
     // The tower, both as the raven sees it and from the square before the church.
     begin(&mut app, Some(Goal::Shores));
-    let square = Transform::from_xyz(-16.0, church + 17.0, 158.0)
-        .looking_at(vec3(27.0, church + 38.0, 78.0), Vec3::Y);
+    let square = Transform::from_xyz(6.0, church + 12.0, 139.0)
+        .looking_at(vec3(28.0, church + 30.5, 80.0), Vec3::Y);
     let mut since = 0.0;
     while since < 15.0 {
         on(&mut app, 3);
         film.take(&mut app, "shores", None);
         if now(&app).tower.shores_left() <= 1 {
             film.take(&mut app, "falls", Some(square));
-            since += if now(&app).tower.parted().is_some() { 0.1 } else { 0.0 };
+            since += if now(&app).tower.has_fallen() {
+                0.1
+            } else {
+                0.0
+            };
+        }
+    }
+    end(&mut app);
+
+    // What glimmers near by, and home to the nest with it.
+    begin(&mut app, Some(Goal::Nest));
+    for _ in 0..500 {
+        on(&mut app, 3);
+        film.take(&mut app, "steals", None);
+        let laid = now(&app).hoard.things[0].place == Place::Nest;
+        if laid && now(&app).leans < 0.05 {
+            break;
         }
     }
     end(&mut app);

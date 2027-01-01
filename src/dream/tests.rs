@@ -6,6 +6,7 @@ use crate::{
     weather::PrecipitationOcclusionMap,
 };
 use bevy::{ecs::system::RunSystemOnce, time::TimeUpdateStrategy};
+use cathedral_backends::save::Dreams;
 use std::time::Duration;
 
 mod film;
@@ -21,7 +22,11 @@ fn town(climbs: bool) -> App {
 }
 
 fn town_with(climbs: bool, more: impl FnOnce(&mut App)) -> App {
-    let mut app = if climbs { built_terraces() } else { built_level() };
+    let mut app = if climbs {
+        built_terraces()
+    } else {
+        built_level()
+    };
     app.register_required_components::<Mesh3d, Visibility>();
     more(&mut app);
     if !app.is_plugin_added::<TransformPlugin>() {
@@ -63,7 +68,12 @@ fn eyes(app: &mut App) -> (Transform, ArtStyle, Tonemapping) {
 /// Dreams with a raven that flies by itself, and tells how and after how long it woke.
 fn night(app: &mut App, goal: Goal, mut sees: impl FnMut(&Night)) -> (Woke, f32) {
     app.world_mut().write_message(FallAsleep);
+    let began = std::time::Instant::now();
     app.update();
+    let took = began.elapsed().as_secs_f32();
+    let all = app.world_mut().query_filtered::<(), With<Dreamt>>();
+    let all = { all }.iter(app.world()).count();
+    println!("{goal:?}: {all} things of the dream put there in {took:.2} s");
     app.world_mut().write_message(DreamPoke::Fly(goal));
     let mut seconds = 0.0;
     loop {
@@ -94,7 +104,10 @@ fn is_awake(app: &mut App, before: (Transform, ArtStyle, Tonemapping)) {
     assert_eq!(world.query::<&PutAway>().iter(world).count(), 0);
     assert_eq!(world.query::<&Cover>().iter(world).count(), 0);
     let weather = world.resource::<SmoothedWeather>();
-    assert_eq!(weather.visibility_m, SmoothedWeather::default().visibility_m);
+    assert_eq!(
+        weather.visibility_m,
+        SmoothedWeather::default().visibility_m
+    );
     let mut tower = world.query::<(&Name, &Visibility)>();
     let stands = tower
         .iter(world)
@@ -123,15 +136,16 @@ fn the_church_is_as_high_as_it_is_drawn(app: &mut App) {
             continue;
         };
         for triangle in mesh.triangles().unwrap() {
-            let corners = triangle.vertices.map(|corner| place.transform_point(corner));
+            let corners = triangle
+                .vertices
+                .map(|corner| place.transform_point(corner));
             let long = corners[0].distance(corners[1]) + corners[0].distance(corners[2]);
             let steps = (long * 1.5).ceil().clamp(1.0, 120.0) as u32;
             for a in 0..=steps {
                 for b in 0..=steps - a {
                     let [u, v] = [a, b].map(|n| n as f32 / steps as f32);
-                    let at = corners[0]
-                        + (corners[1] - corners[0]) * u
-                        + (corners[2] - corners[0]) * v;
+                    let at =
+                        corners[0] + (corners[1] - corners[0]) * u + (corners[2] - corners[0]) * v;
                     let top = high.entry(at.xz().floor().as_ivec2()).or_insert(-99.0);
                     *top = top.max(at.y - floor);
                 }
@@ -153,7 +167,10 @@ fn the_church_is_as_high_as_it_is_drawn(app: &mut App) {
             wrong[1] += 1;
         }
     }
-    println!("church: {all} m² over 17 m, {} told too high, {} too low", wrong[0], wrong[1]);
+    println!(
+        "church: {all} m² over 17 m, {} told too high, {} too low",
+        wrong[0], wrong[1]
+    );
     if std::env::var_os("DREAM_CHURCH").is_some() {
         // Only where they differ: how high it is drawn, and how high it is told.
         for z in (-110..90).step_by(2) {
@@ -189,7 +206,14 @@ fn a_whole_dream(climbs: bool) {
             let mut far = 3.0;
             while far < flock.length() - 1.0 {
                 let (at, _) = flock.along(far);
-                for out in [Vec3::ZERO, Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z, Vec3::NEG_Y] {
+                for out in [
+                    Vec3::ZERO,
+                    Vec3::X,
+                    Vec3::Z,
+                    Vec3::NEG_X,
+                    Vec3::NEG_Z,
+                    Vec3::NEG_Y,
+                ] {
                     let near = at + out * if far > flock.length() - 9.0 { 0.0 } else { 3.0 };
                     if sky.is_solid(near) {
                         let roof = air::church(near.xz());
@@ -216,7 +240,10 @@ fn a_whole_dream(climbs: bool) {
     assert_eq!(why, Woke::Fell);
     assert!(seconds < LASTS_S, "{seconds}");
     assert!(pitch < -1.2, "it looks at the ground");
-    assert!(lowest < 4.0, "it lands on the square, and not on a ledge: {lowest}");
+    assert!(
+        lowest < 4.0,
+        "it lands on the square, and not on a ledge: {lowest}"
+    );
     is_awake(&mut app, before);
 
     // The tower: four wedges, and down it comes, long before the bell.
@@ -241,6 +268,40 @@ fn a_whole_dream(climbs: bool) {
     println!("window: {why:?} after {seconds:.0} s");
     assert_eq!(why, Woke::Window);
     is_awake(&mut app, before);
+
+    // All three things in the first dream.
+    assert_eq!(steals(&mut app, 0..1)[0].len(), 3);
+    is_awake(&mut app, before);
+}
+
+/// One dream after another, in which the raven steals all that glimmers. Tells for each how many
+/// seconds had gone when it laid each thing in the nest.
+fn steals(app: &mut App, dreams: std::ops::Range<u32>) -> Vec<Vec<f32>> {
+    dreams
+        .map(|dreams| {
+            app.insert_resource(Brought(Dreams {
+                had: dreams,
+                ..default()
+            }));
+            let (mut laid, mut last) = (Vec::new(), None);
+            let (why, _) = night(app, Goal::Nest, |night| {
+                let now = night.hoard.things.map(|thing| thing.place);
+                let there = now.iter().filter(|place| **place == Place::Nest).count();
+                if there > laid.len() {
+                    laid.push(night.time);
+                }
+                if night.time < LASTS_S - 0.5 {
+                    last = Some((night.raven.at, night.hoard.things.map(|thing| thing.at)));
+                }
+            });
+            assert_eq!(why, Woke::Morning);
+            let brought = app.world().resource::<Brought>().0;
+            assert_eq!(brought.had, dreams + 1);
+            assert_eq!(brought.nest.count_ones() as usize, laid.len());
+            println!("nest {dreams}: laid at {laid:.0?} s; at last {last:.0?}");
+            laid
+        })
+        .collect()
 }
 
 #[test]
@@ -255,6 +316,18 @@ mod slow {
     #[ignore = "slow: builds the other city"]
     fn a_raven_dreams_over_the_level_city() {
         a_whole_dream(false);
+    }
+
+    /// Wherever they lie, there is a way down to them, and time enough.
+    #[test]
+    #[ignore = "slow: twelve whole dreams"]
+    fn everything_that_glimmers_can_be_brought_home() {
+        for climbs in [true, false] {
+            let mut app = town(climbs);
+            for laid in steals(&mut app, 0..12) {
+                assert_eq!(laid.len(), 3);
+            }
+        }
     }
 
     /// From the tower over the roofs to the market, down on a roof there, and off again.
@@ -288,7 +361,10 @@ mod slow {
                     seconds += dt;
                     assert!(seconds < 70.0, "{}", bird.at);
                 }
-                println!("there after {there:.0} s, sits at {} after {seconds:.0}", bird.feet());
+                println!(
+                    "there after {there:.0} s, sits at {} after {seconds:.0}",
+                    bird.feet()
+                );
                 assert!(bird.feet().distance(down) < 12.0);
             })
             .unwrap();

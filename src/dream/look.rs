@@ -186,11 +186,20 @@ impl DreamAir {
         let comes = ((since - 2.0) / 2.2).clamp(0.0, 1.0);
         let goes = (-((since - 9.0).max(0.0)) / 20.0).exp();
         air.dust[0] = (at + Vec3::Y * (1.0 + 4.0 * grown)).extend(wide);
-        air.thick[0] = vec4(0.19 * comes * goes * (16.0 / wide), 0.42, 0.0, 0.0);
+        air.thick[0] = vec4(0.13 * comes * goes * (16.0 / wide), 0.42, 0.0, 0.0);
         // And some of it hangs where the wall was.
         let front = vec3(at.x, at.y + 26.0 - 9.0 * grown, at.z - 6.0);
         air.dust[1] = front.extend(8.0 + 9.0 * grown);
         let hangs = (since / 0.8).min(1.0) * (-since / 7.0).exp();
         air.thick[1] = vec4(0.11 * hangs, 1.5, 0.0, 0.0);
+    }
+
+    /// What runs out of the crack when the wall has moved a little, so long ago.
+    pub(super) fn let_grit_fall(&mut self, at: Vec3, since: f32) {
+        let air = &mut self.uniform;
+        let sinks = 1.1 * since + 1.3 * since * since;
+        air.dust[1] = (at - Vec3::Y * sinks.min(14.0)).extend(1.3 + 0.7 * since);
+        let thin = (since / 0.25).min(1.0) * (-since / 1.3).exp();
+        air.thick[1] = vec4(0.42 * thin, 1.9, 0.0, 0.0);
     }
 }

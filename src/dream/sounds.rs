@@ -7,7 +7,7 @@ use bevy::{
     prelude::*,
 };
 
-use super::{Dream, Dreamt, Stage, flight::Raven, flock, tower};
+use super::{Dream, Dreamt, Stage, flight::Raven, flock, nest, tower};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sound {
@@ -28,6 +28,10 @@ pub(super) enum Sound {
     Ground,
     Caw,
     Bell,
+    /// Something small and bright against wood, or in a bill.
+    Clink,
+    /// The cracked wall, when nobody touches it.
+    Creaks,
 }
 
 impl Sound {
@@ -49,6 +53,8 @@ impl Sound {
             Self::Ground => ("ground", 0.9, 25.0),
             Self::Caw => ("caw", 0.5, 30.0),
             Self::Bell => ("bell", 1.0, 200.0),
+            Self::Clink => ("clink", 0.6, 6.0),
+            Self::Creaks => ("creaks", 0.55, 30.0),
         }
     }
 }
@@ -69,6 +75,16 @@ pub(super) struct Sounds<'w, 's> {
     /// So that many stones that land at once are not as many sounds.
     thuds: Local<'s, f32>,
     time: Res<'w, Time>,
+}
+
+/// How loud the wind is.
+pub(super) fn blows(raven: &Raven, stage: Stage) -> f32 {
+    let blows = match stage {
+        Stage::Ends(..) => 0.0,
+        Stage::Falls(way, _) => 0.10 + way.length() * 0.024,
+        _ => 0.07 + (raven.speed * 0.027).powf(1.5),
+    };
+    blows.min(0.9)
 }
 
 fn path(name: &str) -> String {
@@ -115,15 +131,11 @@ impl Sounds<'_, '_> {
     }
 
     pub fn wind(&mut self, raven: &Raven, stage: Stage) {
-        let blows = match stage {
-            Stage::Ends(..) => 0.0,
-            Stage::Falls(way, _) => 0.10 + way.length() * 0.024,
-            _ => 0.07 + (raven.speed * 0.027).powf(1.5),
-        };
+        let blows = blows(raven, stage);
         let share = (self.time.delta_secs() / 0.25).min(1.0);
         for mut sink in &mut self.wind {
             let now = sink.volume().to_linear();
-            sink.set_volume(Volume::Linear(now + (blows.min(0.9) - now) * share));
+            sink.set_volume(Volume::Linear(now + (blows - now) * share));
         }
     }
 
@@ -138,12 +150,23 @@ impl Sounds<'_, '_> {
         }
     }
 
+    pub fn of_the_nest(&mut self, heard: nest::Heard) {
+        match heard {
+            nest::Heard::Takes(at) => self.play(Sound::Clink, at),
+            nest::Heard::Lays(at) => {
+                self.play(Sound::Clink, at);
+                self.play(Sound::Caw, at + Vec3::X * 2.0);
+            }
+        }
+    }
+
     /// `up` is where the floor of the cathedral is.
     pub fn of_the_tower(&mut self, heard: tower::Heard, up: Vec3) {
         match heard {
             tower::Heard::Loose(at) => self.play(Sound::Loose, at + up),
             tower::Heard::Slips(at) => self.play(Sound::Slips, at + up),
             tower::Heard::Groans(at) => self.play(Sound::Groans, at + up),
+            tower::Heard::Creaks(at) => self.play(Sound::Creaks, at + up),
             tower::Heard::Snaps(at) => self.play(Sound::Snaps, at + up),
             tower::Heard::Falls(at) => self.play(Sound::Falls, at + up),
             tower::Heard::Lands(at, hard) => {

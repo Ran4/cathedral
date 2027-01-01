@@ -340,7 +340,12 @@ impl Stage {
                 unlit: thing["unlit"].as_bool().unwrap(),
                 perceptual_roughness: thing["shine"][0].as_f64().unwrap() as f32,
                 reflectance: thing["shine"][1].as_f64().unwrap() as f32,
-                alpha_mode: if opaque { AlphaMode::Opaque } else { AlphaMode::Blend },
+                alpha_mode: match thing["mode"].as_str() {
+                    Some("Add") => AlphaMode::Add,
+                    Some("Premultiplied") => AlphaMode::Premultiplied,
+                    _ if opaque => AlphaMode::Opaque,
+                    _ => AlphaMode::Blend,
+                },
                 fog_enabled: !sky,
                 cull_mode: None,
                 double_sided: !sky,
@@ -426,6 +431,10 @@ fn main() {
                         ..default()
                     });
                 }
+            }
+            // And the town is in the picture only once everything that draws it has been built.
+            for _ in 0..3 {
+                stage.take(&out.join("first.png"));
             }
         }
         stage.take(&out.join(format!("{clip}_{own:04}.png")));

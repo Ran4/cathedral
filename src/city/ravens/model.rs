@@ -269,10 +269,7 @@ pub(super) fn draw(batch: &mut BatchScratch, pose: Pose, close: bool) {
 /// and the wings go out from behind it.
 pub(super) fn draw_own(batch: &mut BatchScratch, eye: Transform, bird: OwnBody) {
     let mut p = Plumage(batch);
-    let peck = bird.peck;
-    let bill = eye
-        * Transform::from_xyz(0.055 + 0.05 * peck, -0.070 - 0.012 * peck, 0.)
-            .with_rotation(Quat::from_rotation_z(-0.16 - 0.30 * peck));
+    let bill = eye * own_bill(bird.peck);
     // So near the eye it is seen against the sky, and is dark.
     let (bare, black) = (HORN * 0.42, COAL * 0.6);
     // Without the head that it sits on, for the eye is inside that.
@@ -280,10 +277,10 @@ pub(super) fn draw_own(batch: &mut BatchScratch, eye: Transform, bird: OwnBody) 
         bill,
         &[
             [0.040, 0.004, 0., 0.],
-            [0.056, 0.003, 0.018, 0.0150],
-            [0.090, 0.005, 0.016, 0.0120],
-            [0.120, 0.003, 0.012, 0.0085],
-            [0.146, -0.004, 0.0075, 0.0050],
+            [0.056, 0.003, 0.018, 0.0125],
+            [0.090, 0.005, 0.016, 0.0096],
+            [0.120, 0.003, 0.012, 0.0068],
+            [0.146, -0.004, 0.0075, 0.0042],
             [0.163, -0.014, 0.0035, 0.0022],
             [0.169, -0.030, 0., 0.],
         ],
@@ -310,6 +307,17 @@ pub(super) fn draw_own(batch: &mut BatchScratch, eye: Transform, bird: OwnBody) 
             );
         }
     }
+}
+
+fn own_bill(peck: f32) -> Transform {
+    Transform::from_xyz(0.055 + 0.05 * peck, -0.070 - 0.012 * peck, 0.)
+        .with_rotation(Quat::from_rotation_z(-0.16 - 0.30 * peck))
+}
+
+/// Where something lies that the sleeper's own raven has between the ends of its bill. `eye`
+/// looks along +X.
+pub(crate) fn in_own_bill(eye: Transform, peck: f32) -> Transform {
+    eye * own_bill(peck) * Transform::from_xyz(0.150, -0.016, 0.)
 }
 
 /// How the sleeper's own raven holds itself.

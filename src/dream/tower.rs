@@ -25,6 +25,12 @@ pub(super) const KNOT_S: f32 = 1.5;
 pub(super) const WEDGE_S: f32 = 1.9;
 /// Until the last shore gives way by itself.
 const LAST_S: f32 = 4.0;
+/// From one creak of the wall to the next, and a little more or less each time. The first comes
+/// soon after the sleeper has opened their eyes.
+const CREAKS_S: f32 = 15.0;
+const FIRST_S: f32 = CREAKS_S - 5.0;
+/// For so long grit runs out of the crack.
+const GRIT_S: f32 = 5.0;
 /// As far as a bill reaches from the eyes that are over it, when the bird leans forward.
 const REACH_M: f32 = 1.75;
 const LIFTS: [f32; 5] = [30.6, 36.3, 41.8, 47.4, 52.8];
@@ -37,10 +43,15 @@ const SHAFT: f32 = 31.5;
 enum State {
     Stands,
     /// With the west wall, or with the scaffold before it.
-    Leans { wood: bool },
+    Leans {
+        wood: bool,
+    },
     /// It falls so many seconds after the wall has begun to come apart.
     Follows(f32),
-    Flies { velocity: Vec3, spin: Vec3 },
+    Flies {
+        velocity: Vec3,
+        spin: Vec3,
+    },
     Lies,
 }
 
@@ -66,6 +77,8 @@ pub(super) enum Heard {
     Slips(Vec3),
     /// The wall moves and comes to rest again.
     Groans(Vec3),
+    /// Nobody has touched it, and still it gives a little.
+    Creaks(Vec3),
     /// The last shore breaks.
     Snaps(Vec3),
     /// The wall comes apart.
@@ -107,6 +120,9 @@ pub(super) struct Tower {
     /// Seconds since the last but one of the shores went, and since the wall began to part.
     alone: Option<f32>,
     parted: Option<f32>,
+    /// Seconds that the wall has been still, and how often it has creaked by itself.
+    still: f32,
+    creaks: usize,
     /// How high the rubble lies, by the metre.
     rubble: HashMap<IVec2, f32>,
 }
@@ -184,19 +200,21 @@ impl Tower {
             tips: 0.0,
             alone: None,
             parted: None,
+            still: FIRST_S,
+            creaks: 0,
             rubble: HashMap::default(),
         };
         tower.lean_over();
         tower
     }
 
-    pub fn has_fallen(&self) -> bool {
-        self.parted.is_some()
+    /// Whether this one stands where it is to the end, whatever the raven does.
+    pub fn stands(&self, n: usize) -> bool {
+        n < self.bodies.len() - 3 * self.shores.len() && self.bodies[n].state == State::Stands
     }
 
-    /// Seconds since the wall came apart.
-    pub fn parted(&self) -> Option<f32> {
-        self.parted
+    pub fn has_fallen(&self) -> bool {
+        self.parted.is_some()
     }
 
     /// How many of the shores still hold.
@@ -275,7 +293,10 @@ impl Tower {
         let of_the_tower = self.bodies.len() - 3 * self.shores.len();
         self.bodies[..of_the_tower].iter().any(|body| {
             matches!(body.state, State::Flies { velocity, .. } if velocity.length() > 3.0)
-                && (body.turn.inverse() * (at - body.at)).abs().cmplt(body.half + 0.22).all()
+                && (body.turn.inverse() * (at - body.at))
+                    .abs()
+                    .cmplt(body.half + 0.22)
+                    .all()
         })
     }
 
@@ -342,7 +363,17 @@ impl Tower {
         if self.shores_left() == 1 {
             self.alone = Some(0.0);
         }
+        self.still = 0.0;
+        self.creaks += 1;
         heard(Heard::Groans(FOOT.with_x(MIDDLE.x) + Vec3::Y * 8.0));
+    }
+
+    /// Where grit runs out of the crack, and for how long it has.
+    pub fn grit(&self) -> Option<(Vec3, f32)> {
+        let runs = self.parted.is_none() && self.creaks > 0 && self.still < GRIT_S;
+        let along = 11.0 * (chance(self.creaks, 3.0) - 0.5);
+        let at = FOOT + vec3(MIDDLE.x + along, 9.5, 0.6);
+        runs.then_some((at, self.still))
     }
 
     fn throw(&mut self, body: usize, velocity: Vec3, spin: Vec3) {
@@ -383,6 +414,13 @@ impl Tower {
         }
         if let Some(parted) = &mut self.parted {
             *parted += dt;
+        }
+        self.still += dt;
+        let wait = CREAKS_S * (0.75 + 0.6 * chance(self.creaks, 4.0));
+        if self.parted.is_none() && self.still > wait {
+            self.still = 0.0;
+            self.creaks += 1;
+            heard(Heard::Creaks(FOOT.with_x(MIDDLE.x) + Vec3::Y * 9.0));
         }
         self.tip(dt, &mut heard);
         self.fall(dt, under, heard);
@@ -459,7 +497,9 @@ impl Tower {
             let rubble = heap(cell);
             let floor = under(next.xz()) + rubble;
             let turn = Mat3::from_quat(body.turn);
-            let low = (0..3).map(|i| turn.col(i).y.abs() * body.half[i]).sum::<f32>();
+            let low = (0..3)
+                .map(|i| turn.col(i).y.abs() * body.half[i])
+                .sum::<f32>();
             if next.y - low > floor {
                 body.at = next;
                 body.turn = (Quat::from_scaled_axis(*spin * dt) * body.turn).normalize();

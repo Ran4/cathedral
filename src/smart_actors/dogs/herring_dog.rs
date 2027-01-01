@@ -325,7 +325,7 @@ impl Market {
                 slot: slot.into(),
                 host: cathedral_backends::save::HostSave {
                     pitch: -0.40,
-                    flying: false,
+                    ..Default::default()
                 },
             })
             .unwrap();

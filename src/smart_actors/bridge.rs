@@ -423,6 +423,7 @@ pub enum BridgeEvent {
         facing_yaw: f32,
         pitch: f32,
         flying: bool,
+        dreams: cathedral_backends::save::Dreams,
     },
     /// A save slot was written, or why not, in words for the HUD toast.
     Saved(Result<String, String>),

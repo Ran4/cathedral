@@ -1245,6 +1245,7 @@ impl LocalEngine {
                 facing_yaw: player.facing_yaw() as f32,
                 pitch: host.pitch,
                 flying: host.flying,
+                dreams: host.dreams,
             }),
             Err(_) => warn!("[save] the saved player position does not fit the game"),
         }

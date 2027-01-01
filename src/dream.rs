@@ -3,8 +3,9 @@
 //! Whoever sleeps in a room of their own can dream, and then sits on the rail of the scaffold
 //! round the north tower, where the ravens live. For three minutes and a half they fly over the
 //! town, in the white fog of the morning, and do what they like: draw the wedges that hold the
-//! cracked tower up, until it comes down; or follow the other ravens, to the end. It ends when
-//! the bell strikes, or when they land at the one window that is lit, or fall dead to the ground.
+//! cracked tower up, until it comes down; or steal what glimmers in the streets and carry it to
+//! the nest; or follow the other ravens, to the end. It ends when the bell strikes, or when they
+//! land at the one window that is lit, or fall dead to the ground.
 //!
 //! Nothing of it happens in the town. The sim stands still behind it, as behind the opening
 //! picture, and all that the dream puts there it takes away again.
@@ -13,6 +14,7 @@ mod air;
 mod flight;
 mod flock;
 mod look;
+mod nest;
 mod sounds;
 #[cfg(test)]
 mod tests;
@@ -40,6 +42,7 @@ use self::{
     air::{Air, into_the_rose},
     flight::{Met, Perch, Raven, Solid, Wish},
     flock::{BIRDS, Bird, Flock},
+    nest::{Hoard, Place},
     sounds::{Sound, Sounds},
     tower::Tower,
 };
@@ -48,7 +51,7 @@ use crate::{
     city::{
         hungry_ox,
         north_tower::{self, ROOST},
-        ravens::{DreamtRavens, OwnBody, Pose, SEATS},
+        ravens::{DreamtRavens, OwnBody, Pose, SEATS, in_own_bill},
         smoke::ChimneySmoke,
         terrain_trial::View,
     },
@@ -57,6 +60,7 @@ use crate::{
     weather::SmoothedWeather,
 };
 pub(crate) use look::{AirUniform, DreamAir};
+pub(crate) use nest::Brought;
 
 /// Seconds in the air until the bell strikes.
 const LASTS_S: f32 = 210.0;
@@ -105,7 +109,11 @@ pub(crate) enum Woke {
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub(crate) enum DreamPoke {
     /// Where the eyes are, and where they look, in degrees.
-    Put { at: Vec3, yaw: f32, pitch: f32 },
+    Put {
+        at: Vec3,
+        yaw: f32,
+        pitch: f32,
+    },
     Fly(Goal),
 }
 
@@ -115,6 +123,8 @@ pub(crate) enum Goal {
     Flock,
     /// One wedge after another.
     Shores,
+    /// What glimmers, and home to the nest with it.
+    Nest,
     Window,
     To(Vec3),
 }
@@ -137,8 +147,13 @@ struct Night {
     raven: Raven,
     flock: Flock,
     tower: Tower,
-    /// The bodies of the tower, in the same order.
-    bodies: Vec<Entity>,
+    /// The bodies of the tower, in the same order. What never moves has none of its own.
+    bodies: Vec<Option<Entity>>,
+    /// Which of them is the nest.
+    nest: usize,
+    hoard: Hoard,
+    /// The things in it, and what is out in the town still: the kind, and which of the hoard.
+    things: Vec<(Entity, usize, Option<usize>)>,
     church: f32,
     window: Perch,
     /// What the bill has hold of, and for how long it has pulled.
@@ -218,6 +233,7 @@ impl Plugin for DreamPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Dream>()
             .init_resource::<Hands>()
+            .init_resource::<Brought>()
             .add_message::<FallAsleep>()
             .add_message::<Woke>()
             .add_message::<DreamPoke>()
@@ -237,7 +253,7 @@ impl Plugin for DreamPlugin {
                 Update,
                 (
                     fall_asleep.run_if(on_message::<FallAsleep>),
-                    (dream, draw_the_tower, draw_the_birds, wake)
+                    (dream, draw_the_tower, draw_the_things, draw_the_birds, wake)
                         .chain()
                         .run_if(is_on),
                     cover,
@@ -350,6 +366,7 @@ fn fall_asleep(
     view: Option<Res<View>>,
     clock: Option<Res<WorldClockState>>,
     weather: Option<Res<SmoothedWeather>>,
+    brought: Res<Brought>,
     air: Air,
 ) {
     if dream.night.is_some() {
@@ -374,13 +391,47 @@ fn fall_asleep(
     }
     let apart = north_tower::apart();
     let rest = |part: &north_tower::Part| (part.at, part.turn, part.half, part.wood);
-    let parts: Vec<_> = apart.parts.iter().map(rest).collect();
+    let mut parts: Vec<_> = apart.parts.iter().map(rest).collect();
+    let nest = parts.len();
+    parts.push((
+        nest::NEST,
+        Quat::IDENTITY,
+        vec3(nest::WIDE, 0.2, nest::WIDE),
+        true,
+    ));
     let shores: Vec<_> = apart
         .shores
         .iter()
-        .map(|shore| (shore.perch, [&shore.pole, &shore.rope, &shore.wedge].map(rest)))
+        .map(|shore| {
+            (
+                shore.perch,
+                [&shore.pole, &shore.rope, &shore.wedge].map(rest),
+            )
+        })
         .collect();
     let tower = Tower::new(&parts, &shores);
+    let sticks = stand.materials.add(StandardMaterial {
+        base_color: Color::linear_rgb(0.085, 0.062, 0.042),
+        perceptual_roughness: 0.95,
+        ..default()
+    });
+    let hoard = Hoard::of(*brought, |at| air.under(at.extend(f32::MAX).xzy()));
+    let in_it = (0..nest::KINDS).filter(|kind| brought.0.nest & (1 << kind) != 0);
+    let out_there = hoard.things.iter().enumerate();
+    let things: Vec<_> = in_it
+        .map(|kind| (kind, None))
+        .chain(out_there.map(|(n, thing)| (thing.kind, Some(n))))
+        .map(|(kind, own)| {
+            let (mesh, colour, light) = nest::shape(kind);
+            let metal = stand.materials.add(StandardMaterial {
+                base_color: colour,
+                emissive: light.into(),
+                perceptual_roughness: 0.3,
+                ..default()
+            });
+            (mesh, metal, kind, own)
+        })
+        .collect();
     let mut put = |name: &'static str, mesh: Mesh, material: &Handle<StandardMaterial>, pose| {
         let shape = (
             Mesh3d(stand.meshes.add(mesh)),
@@ -389,26 +440,53 @@ fn fall_asleep(
         let named = (Name::new(name), Dreamt, pose);
         stand.commands.spawn((named, shape)).id()
     };
-    put(
-        "Dreamt tower",
-        apart.foot,
-        &stone,
-        Transform::from_translation(up),
-    );
-    let loose = apart.parts.into_iter().chain(
-        apart
-            .shores
-            .into_iter()
-            .flat_map(|shore| [shore.pole, shore.rope, shore.wedge]),
-    );
-    let bodies = loose
-        .zip(&tower.bodies)
-        .map(|(part, body)| {
-            let material = if part.wood { &timber } else { &stone };
-            let pose = Transform::from_translation(body.at + up).with_rotation(body.turn);
-            put("Dreamt part of the tower", part.mesh, material, pose)
+    let things = things
+        .into_iter()
+        .map(|(mesh, metal, kind, own)| {
+            let pose = Transform::from_translation(up);
+            (
+                put("Dreamt thing that glimmers", mesh, &metal, pose),
+                kind,
+                own,
+            )
         })
         .collect();
+    // What stands to the end is one mesh, of stone and of wood.
+    let mut still = [Some(apart.foot), None];
+    let of_the_shores = (apart.shores.into_iter())
+        .flat_map(|shore| [shore.pole, shore.rope, shore.wedge])
+        .map(|part| (part.mesh, if part.wood { &timber } else { &stone }));
+    let mut bodies = Vec::with_capacity(tower.bodies.len());
+    for (n, part) in apart.parts.into_iter().enumerate() {
+        let body = &tower.bodies[n];
+        let pose = Transform::from_translation(body.at).with_rotation(body.turn);
+        let material = if part.wood { &timber } else { &stone };
+        bodies.push(if tower.stands(n) {
+            let part_of_it = part.mesh.transformed_by(pose);
+            match &mut still[usize::from(part.wood)] {
+                Some(all) => all.merge(&part_of_it).expect("the parts are alike"),
+                none => *none = Some(part_of_it),
+            }
+            None
+        } else {
+            let pose = pose.with_translation(body.at + up);
+            Some(put("Dreamt part of the tower", part.mesh, material, pose))
+        });
+    }
+    for (mesh, material) in [(nest::nest(), &sticks)].into_iter().chain(of_the_shores) {
+        let body = &tower.bodies[bodies.len()];
+        let pose = Transform::from_translation(body.at + up).with_rotation(body.turn);
+        bodies.push(Some(put("Dreamt part of the tower", mesh, material, pose)));
+    }
+    for (mesh, material) in still.into_iter().zip([&stone, &timber]) {
+        let Some(mesh) = mesh else { continue };
+        put(
+            "Dreamt tower",
+            mesh,
+            material,
+            Transform::from_translation(up),
+        );
+    }
 
     let [sill, out] = hungry_ox::upstairs_window(view.as_deref());
     let (pane, pose) = lit_pane(sill, out);
@@ -484,6 +562,9 @@ fn fall_asleep(
         flock,
         tower,
         bodies,
+        nest,
+        hoard,
+        things,
         church,
         window,
         pulls: None,
@@ -598,7 +679,16 @@ fn dream(
         let window = night.window.feet + Vec3::Y * 0.8;
         look.tell(night.time, night.time / LASTS_S, window);
         let dust = night.tower.dust();
-        look.raise_dust(dust.map(|(at, since)| (at + Vec3::Y * night.church, since)));
+        let up = Vec3::Y * night.church;
+        look.raise_dust(dust.map(|(at, since)| (at + up, since)));
+        if let Some((at, since)) = night.tower.grit() {
+            look.let_grit_fall(at + up, since);
+        }
+        for (n, thing) in night.hoard.things.iter().enumerate() {
+            let (strong, hue) = nest::glint(thing.kind, night.time);
+            let lies = f32::from(thing.place == Place::Lies);
+            look.glow(n + 1, thing.at + Vec3::Y * 0.15, strong * lies, hue);
+        }
     }
     sounds.wind(&night.raven, night.stage);
 }
@@ -686,7 +776,7 @@ impl Night {
         if wish.brake
             && !self.raven.sits
             && !self.raven.is_landing()
-            && let Some(perch) = self.nearest_perch()
+            && let Some(perch) = self.nearest_perch(air)
         {
             self.raven.alight(perch);
         }
@@ -694,7 +784,9 @@ impl Night {
         let from = self.raven.at;
         let sky = air.with(&self.tower, |at| draught(draughts, at));
         let met = self.raven.step(wish, &sky, dt);
-        let held = !self.raven.sits || sky.is_solid(self.raven.feet() - Vec3::Y * 0.07);
+        let feet = self.raven.feet();
+        let on_the_ground = feet.y - air.under(feet + Vec3::Y * 0.1) < 0.07;
+        let held = !self.raven.sits || on_the_ground || sky.is_solid(feet - Vec3::Y * 0.07);
         let at = self.raven.at;
         if sat && !self.raven.sits {
             sounds.play(Sound::Leaves, at);
@@ -733,11 +825,32 @@ impl Night {
         }
 
         let look = self.raven.looks() * Vec3::NEG_Z;
-        let tug = if pulls && self.raven.sits {
-            let heard = |heard| sounds.of_the_tower(heard, up);
-            self.tower.pull(at - up, look, dt, heard)
+        let sits = self.raven.sits;
+        let full = self.hoard.carries().is_some();
+        let by_the_nest = |nest: &Perch| sits && self.raven.feet().distance(nest.feet) < 1.2;
+        let tug = if full && let Some(nest) = self.nest().filter(by_the_nest) {
+            let heard = |heard| sounds.of_the_nest(heard);
+            self.hoard.lay(nest.looks, dt, heard)
+        } else if pulls && !full {
+            let heard = |heard| sounds.of_the_nest(heard);
+            let tug = self.hoard.take(at, look, sits, dt, heard);
+            if tug.is_none() && sits {
+                let heard = |heard| sounds.of_the_tower(heard, up);
+                let tug = self.tower.pull(at - up, look, dt, heard);
+                tug.map(|tug| tower::Tug {
+                    at: tug.at + up,
+                    ..tug
+                })
+            } else {
+                tug
+            }
         } else {
             None
+        };
+        self.raven.load = if self.hoard.carries().is_some() {
+            nest::LOAD
+        } else {
+            0.0
         };
         self.leans += (f32::from(tug.is_some()) - self.leans) * (dt / 0.13).min(1.0);
         self.pulls = tug.map(|tug| {
@@ -745,13 +858,23 @@ impl Night {
             let now = before + dt;
             // Each pull is heard.
             if (now * PULLS_HZ).fract() < (before * PULLS_HZ).fract() || before == 0.0 {
-                sounds.play(Sound::Tug, tug.at + up);
+                sounds.play(Sound::Tug, tug.at);
             }
-            (tug.at + up, now)
+            (tug.at, now)
         });
     }
 
-    fn nearest_perch(&self) -> Option<Perch> {
+    /// Where a bird stands by its nest, if that is there still, and the middle of it.
+    fn nest(&self) -> Option<Perch> {
+        let up = Vec3::Y * self.church;
+        let feet = ROOST.with_x(nest::NEST.x);
+        (!self.tower.has_fallen()).then(|| Perch {
+            feet: self.tower.on_the_scaffold(feet) + up,
+            looks: self.tower.bodies[self.nest].at + up,
+        })
+    }
+
+    fn nearest_perch(&self, air: &Air) -> Option<Perch> {
         let up = Vec3::Y * self.church;
         let shores = self.tower.perches().map(|(feet, looks)| Perch {
             feet: feet + up,
@@ -765,7 +888,13 @@ impl Night {
             looks: feet + vec3(0.0, -1.5, 9.0),
         });
         let going = self.raven.velocity().normalize_or_zero();
-        let all = shores.chain(rail).chain([self.window]);
+        // With something in its bill it wants to the nest and to nowhere else on the rail.
+        let full = self.hoard.carries().is_some();
+        let rail = if full { self.nest() } else { rail };
+        let under = |at: Vec2| air.under(at.extend(f32::MAX).xzy());
+        let shores = shores.filter(|_| !full);
+        let things = self.hoard.perches(at, under);
+        let all = shores.chain(rail).chain(things).chain([self.window]);
         all.map(|perch| (perch.feet.distance(at), perch))
             .filter(|(far, perch)| {
                 *far < PERCH_M && (perch.feet - at).normalize_or_zero().dot(going) > -0.3
@@ -809,34 +938,53 @@ impl Night {
         let up = Vec3::Y * self.church;
         let idle = Wish::default();
         let to = |at: Vec3| flock::after(bird, at, dt);
-        // First before the perch, and then down on it.
+        // Round the cathedral, over the roofs, and down from before the perch.
         let land = |perch: Vec3, out: Vec3| {
+            let way = air::round_the_church(bird.at.xz(), perch.xz());
+            if way != perch.xz() {
+                return to(way.extend(self.church + 46.0).xzy());
+            }
             if bird.at.distance(perch) < PERCH_M - 1.0 {
                 Wish {
                     brake: true,
                     ..to(perch)
                 }
+            } else if out == Vec3::Y {
+                // Straight down between the houses.
+                let above = bird.at.xz().distance(perch.xz()) < 9.0;
+                to(perch + Vec3::Y * if above { 0.0 } else { 34.0 })
             } else {
                 let away = (bird.at - perch).dot(out);
                 let share = if away > 4.0 { 0.35 } else { 2.0 };
                 to(perch + out * (bird.at.distance(perch) * share) + Vec3::Y * 1.2)
             }
         };
+        let turned = |looks: Vec3| Wish {
+            turn: to(looks).turn,
+            ..idle
+        };
         let wish = match goal {
             Goal::To(at) => to(at),
-            // Round the front of the cathedral first, and not into its dome.
-            Goal::Window if bird.at.x > -66.0 && bird.at.z > -70.0 => {
-                let out = if bird.at.z < 96.0 { 20.0 } else { -84.0 };
-                to(vec3(out, self.church + 46.0, 112.0))
-            }
             Goal::Window => {
                 let out = (self.window.feet - self.window.looks).with_y(0.0);
                 land(self.window.feet, out.normalize_or_zero())
             }
+            Goal::Nest => match (self.hoard.carries(), self.nest()) {
+                (Some(_), Some(nest)) if bird.sits && bird.feet().distance(nest.feet) < 1.2 => {
+                    turned(nest.looks)
+                }
+                (Some(_), Some(nest)) => land(nest.feet, Vec3::Z),
+                _ => match self.hoard.perches(bird.at, |_| f32::MAX).next() {
+                    Some(perch) if bird.sits && bird.at.distance(perch.looks) < 0.9 => {
+                        return (turned(perch.looks), true);
+                    }
+                    Some(perch) => land(perch.looks, Vec3::Y),
+                    None => idle,
+                },
+            },
             Goal::Shores => match self.tower.perches().next() {
                 Some((perch, looks)) if bird.sits && bird.feet().distance(perch + up) < 0.2 => {
-                    let turn = to(looks + up).turn;
-                    return (Wish { turn, ..idle }, true);
+                    return (turned(looks + up), true);
                 }
                 Some((perch, _)) => land(perch + up, Vec3::Z),
                 // Off over the square, and back with the eyes on it.
@@ -845,7 +993,11 @@ impl Night {
                     let tower = ROOST + up;
                     let far = bird.at.distance(tower);
                     let goes = bird.velocity().z > 0.0;
-                    to(if far < 42.0 || (goes && far < 84.0) { out } else { tower })
+                    to(if far < 42.0 || (goes && far < 84.0) {
+                        out
+                    } else {
+                        tower
+                    })
                 }
             },
             Goal::Flock if bird.sits && self.flock.has_left() < 45.0 => idle,
@@ -859,7 +1011,10 @@ impl Night {
                 })
             }
         };
-        (wish, false)
+        // It turns round before it takes off, and not into what stands behind it.
+        let turned = !bird.sits || wish.turn.x.abs() < 0.3 * (dt * 4.0).min(1.0);
+        let beat = wish.beat && turned;
+        (Wish { beat, ..wish }, false)
     }
 
     /// Where the eyes are, with all that the head does besides.
@@ -900,13 +1055,44 @@ fn draw_the_tower(mut dream: ResMut<Dream>, mut poses: Query<&mut Transform, Wit
         return;
     };
     let up = Vec3::Y * night.church;
-    for (body, &entity) in night.tower.bodies.iter_mut().zip(&night.bodies) {
+    for (body, entity) in night.tower.bodies.iter_mut().zip(&night.bodies) {
         if std::mem::take(&mut body.moved)
+            && let Some(entity) = *entity
             && let Ok(mut pose) = poses.get_mut(entity)
         {
             pose.translation = body.at + up;
             pose.rotation = body.turn;
         }
+    }
+}
+
+/// What glimmers, where it lies, in the bill or in the nest.
+fn draw_the_things(dream: Res<Dream>, mut poses: Query<&mut Transform, With<Dreamt>>) {
+    let Some(night) = dream.night.as_deref() else {
+        return;
+    };
+    let nest = &night.tower.bodies[night.nest];
+    let nest =
+        Transform::from_translation(nest.at + Vec3::Y * night.church).with_rotation(nest.turn);
+    let eyes = night.eyes();
+    let eyes = eyes.with_rotation(eyes.rotation * Quat::from_rotation_y(FRAC_PI_2));
+    for &(entity, kind, own) in &night.things {
+        let Ok(mut pose) = poses.get_mut(entity) else {
+            continue;
+        };
+        let thing = own.map(|own| &night.hoard.things[own]);
+        pose.set_if_neq(match thing {
+            Some(thing) if thing.place == Place::Lies => {
+                Transform::from_translation(thing.at + Vec3::Y * 0.012)
+                    .with_rotation(Quat::from_rotation_y(kind as f32 * 1.3))
+            }
+            Some(thing) if thing.place == Place::Bill => {
+                // Across the bill, where it has hold of it.
+                in_own_bill(eyes, night.leans)
+                    * Transform::from_rotation(Quat::from_rotation_y(1.2))
+            }
+            _ => nest * nest::in_the_nest(kind),
+        });
     }
 }
 
@@ -1000,6 +1186,7 @@ fn wake(
     dreamt: Query<Entity, With<Dreamt>>,
     mut hidden: Query<(Entity, &mut Visibility), With<PutAway>>,
     mut weather: Option<ResMut<SmoothedWeather>>,
+    mut brought: ResMut<Brought>,
     mut woke: MessageWriter<Woke>,
 ) {
     let Some(night) = dream.night.as_deref() else {
@@ -1036,7 +1223,12 @@ fn wake(
     }
     commands.remove_resource::<DreamHour>();
     commands.remove_resource::<DreamtRavens>();
-    info!("[dream] awake after {:.0} s: {why:?}", night.time);
+    brought.woke(night.hoard.kinds());
+    let things = night.hoard.kinds().count_ones();
+    info!(
+        "[dream] awake after {:.0} s: {why:?}, {things} things in the nest",
+        night.time
+    );
     woke.write(why);
     dream.night = None;
 }

@@ -1371,7 +1371,9 @@ fn drain_bridge_messages(
                 facing_yaw,
                 pitch,
                 flying,
+                dreams,
             } => {
+                commands.insert_resource(crate::dream::Brought(dreams));
                 let position = Vec3::from(position_m);
                 presentation.teleports.write(crate::controller::TeleportPlayer {
                     position,

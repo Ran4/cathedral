@@ -308,7 +308,7 @@ enum Action {
         distance: f32,
         bearing_degrees: f32,
     },
-    /// `dream` falls asleep at once and dreams of being a raven, `dream fly <flock|shores|window|x
+    /// `dream` falls asleep at once and dreams of being a raven, `dream fly <flock|shores|nest|window|x
     /// y z>` lets it fly by itself, and `dream at <x> <y> <z> [yaw [pitch]]` puts it there.
     Dream(DreamWord),
     /// Checkpoint the city into a save slot (D06), as the quicksave key does.
@@ -343,7 +343,7 @@ impl DreamWord {
 fn parse_dream(argument: &str, statement: &str) -> Result<DreamWord, String> {
     let needs = || {
         format!(
-            "`dream` stands alone, or needs `fly <flock|shores|window|x y z>` or `at <x> <y> <z> \
+            "`dream` stands alone, or needs `fly <flock|shores|nest|window|x y z>` or `at <x> <y> <z> \
              [yaw [pitch]]`, got `{statement}`"
         )
     };
@@ -355,6 +355,7 @@ fn parse_dream(argument: &str, statement: &str) -> Result<DreamWord, String> {
         ("fly", ["flock"]) => Some(Goal::Flock),
         ("fly", ["shores"]) => Some(Goal::Shores),
         ("fly", ["window"]) => Some(Goal::Window),
+        ("fly", ["nest"]) => Some(Goal::Nest),
         _ => None,
     };
     if let Some(goal) = goal {
@@ -2087,6 +2088,24 @@ mod tests {
         assert!(parse_script("save").is_err());
         assert!(parse_script("save ../escape").is_err());
         assert!(parse_script("save two words").is_err());
+        let flies = |goal| Ok(vec![Action::Dream(DreamWord::Poke(DreamPoke::Fly(goal)))]);
+        assert_eq!(parse_script("dream"), Ok(vec![Action::Dream(DreamWord::Sleep)]));
+        assert_eq!(parse_script("dream fly nest"), flies(Goal::Nest));
+        assert_eq!(
+            parse_script("dream fly 1 2 -3"),
+            flies(Goal::To(Vec3::new(1.0, 2.0, -3.0)))
+        );
+        assert_eq!(
+            parse_script("dream at 1 2 3 90"),
+            Ok(vec![Action::Dream(DreamWord::Poke(DreamPoke::Put {
+                at: Vec3::new(1.0, 2.0, 3.0),
+                yaw: 90.0,
+                pitch: 0.0
+            }))])
+        );
+        for wrong in ["dream fly", "dream fly home", "dream at 1 2", "dream on"] {
+            assert!(parse_script(wrong).is_err(), "{wrong}");
+        }
         assert_eq!(
             parse_script("save here; load here"),
             Ok(vec![Action::Save("here".into()), Action::Load("here".into())])
