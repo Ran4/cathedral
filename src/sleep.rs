@@ -199,6 +199,11 @@ impl Sleep {
             )
     }
 
+    /// From when the eyes begin to fall to until they are open again. Any key is for waking then.
+    pub fn has_heavy_lids(&self) -> bool {
+        !matches!(self.stage, Stage::Up | Stage::Lying | Stage::Rising)
+    }
+
     /// Whether the head is on the pillow and P would shut the eyes.
     #[cfg(test)]
     pub(crate) fn may_shut(&self) -> bool {

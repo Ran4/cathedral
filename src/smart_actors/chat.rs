@@ -30,6 +30,7 @@ use bevy::{
 
 use crate::controller::PlayerController;
 use crate::fonts::CathedralFonts;
+use crate::sleep::Sleep;
 
 use super::{
     PLAYER_SPEECH_MAX_CHARS, SmartActorRuntime, SmartActorsConfig,
@@ -295,6 +296,7 @@ pub(super) fn collect_chat_input(
     menu: Res<ConfigMenuState>,
     inventory: Res<super::inventory_ui::InventoryUiState>,
     journal: Option<Res<super::journal_ui::JournalUiState>>,
+    sleep: Option<Res<Sleep>>,
     cursor: Query<&CursorOptions, With<PrimaryWindow>>,
     config: Res<SmartActorsConfig>,
     runtime: Res<SmartActorRuntime>,
@@ -309,6 +311,7 @@ pub(super) fn collect_chat_input(
             || menu.open
             || inventory.open
             || journal.is_some_and(|journal| journal.open)
+            || sleep.is_some_and(|sleep| sleep.has_heavy_lids())
             || cursor
                 .single()
                 .map_or(true, |cursor| cursor.grab_mode == CursorGrabMode::None)
@@ -660,6 +663,55 @@ mod tests {
         assert_eq!(state.cursor, 0);
     }
 
+    /// Nothing but the box, and an engine that is ready.
+    fn typing() -> App {
+        let mut app = App::new();
+        app.init_resource::<ChatInputState>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<Key>>()
+            .insert_resource(ConfigMenuState::default())
+            .insert_resource(crate::smart_actors::inventory_ui::InventoryUiState::default())
+            .insert_resource(SmartActorsConfig::default())
+            .insert_resource(SmartActorRuntime::ready_for_tests())
+            .insert_resource(PlayerSpatialState::default())
+            .insert_resource(InteractionState::default())
+            .insert_resource(SmartActorHudState::default())
+            .add_message::<KeyboardInput>()
+            .add_message::<PlayerIntent>()
+            .add_systems(Update, collect_chat_input);
+        app
+    }
+
+    /// Any key wakes a sleeper, and so does Enter: there is no box to type in behind the lids. On the
+    /// pillow one may talk to whoever is there.
+    #[test]
+    fn nobody_types_behind_their_lids() {
+        for (sleep, opens) in [
+            (Sleep::default(), true),
+            (Sleep::in_bed(), true),
+            (Sleep::in_the_dark(), false),
+        ] {
+            let mut app = typing();
+            app.insert_resource(sleep);
+            app.world_mut().spawn((
+                PrimaryWindow,
+                CursorOptions {
+                    grab_mode: CursorGrabMode::Locked,
+                    ..default()
+                },
+            ));
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::Enter);
+            app.update();
+            let world = app.world();
+            assert_eq!(world.resource::<ChatInputState>().open, opens);
+            // And whoever the key is for has it.
+            let keys = world.resource::<ButtonInput<KeyCode>>();
+            assert_eq!(keys.just_pressed(KeyCode::Enter), !opens);
+        }
+    }
+
     /// The open box owns *both* button maps. Bevy presses the physical and the
     /// layout-resolved one from the same event, so an accented character typed
     /// on the sv-SE layout used to reach the acute-accent screenshot binding
@@ -673,20 +725,10 @@ mod tests {
         let mut logical_keys = ButtonInput::<Key>::default();
         logical_keys.press(Key::Dead(Some('\u{b4}')));
 
-        let mut app = App::new();
+        let mut app = typing();
         app.insert_resource(chat)
             .insert_resource(keyboard)
-            .insert_resource(logical_keys)
-            .insert_resource(ConfigMenuState::default())
-            .insert_resource(crate::smart_actors::inventory_ui::InventoryUiState::default())
-            .insert_resource(SmartActorsConfig::default())
-            .insert_resource(SmartActorRuntime::starting(true))
-            .insert_resource(PlayerSpatialState::default())
-            .insert_resource(InteractionState::default())
-            .insert_resource(SmartActorHudState::default())
-            .add_message::<KeyboardInput>()
-            .add_message::<PlayerIntent>()
-            .add_systems(Update, collect_chat_input);
+            .insert_resource(logical_keys);
 
         app.update();
 
