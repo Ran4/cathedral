@@ -162,7 +162,7 @@ def lime():
     size(M)
     X, Y = paint.X, paint.Y
     r = np.random.default_rng(31)
-    wave = 1.1 * paint.field(800, 4, 1.0, (1.5, 1.0)) + 0.60 * paint.field(801, 9, 1.0, (1.8, 1.0)) + 0.20 * paint.field(802, 24) + 0.030 * paint.field(806, 95)
+    wave = 0.55 * paint.field(800, 5, 1.0, (1.5, 1.0)) + 0.50 * paint.field(801, 13, 1.0, (1.7, 1.0)) + 0.30 * paint.field(802, 31) + 0.045 * paint.field(806, 95)
     strokes = np.zeros((M, M))
     image = Image.new("L", (M, M), 128)
     draw = ImageDraw.Draw(image)
@@ -200,11 +200,11 @@ def lime():
     c *= (1 + 0.34 * strokes + 0.13 * hair)[..., None]
     c *= (1 + 0.12 * (ridge - np.roll(ridge, (3, 1), (0, 1))))[..., None]
     c *= paint.lit(wave, 0.70)[..., None]
-    c *= (0.95 + 0.10 * paint.layers(804, (3, 8, 22)))[..., None]
+    c *= (0.97 + 0.06 * paint.layers(804, (3, 8, 22)))[..., None]
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
     worn = paint.layers(805, (5, 17, 52, 130))
     gone = np.clip((worn - 0.66) * 7, 0, 1)
-    c = paint.mix(c, c * np.array([0.93, 0.90, 0.86]), gone * 0.60)
+    c = paint.mix(c, c * np.array([0.93, 0.90, 0.86]), gone * 0.42)
     # Here and there a flake has sprung off, and the daub shows with the edge of the lime over it.
     chips = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(chips)
