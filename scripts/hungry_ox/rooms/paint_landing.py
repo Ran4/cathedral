@@ -57,11 +57,11 @@ def daub():
     is so large that one knows it again a step further on. Its cracks are not here: those go from a post or a door, and the room has them."""
     wave = 8.0 * (field(41, 3.2) - 0.5) + 2.4 * (field(42, 8) - 0.5)
     sand = 0.20 * (field(43, 260) - 0.5) + 0.26 * (field(44, 640) - 0.5)
-    high = wave + 1.0 * trowel()
+    high = wave + 0.30 * trowel()
     c = mix((0.826, 0.800, 0.745), (0.886, 0.868, 0.825), layers(51, (5, 14, 40)))
     c = mix(c, (0.800, 0.748, 0.655), 0.34 * np.clip(field(61, 4, stretch=(1, 0.7)) * 2.2 - 1.0, 0, 1))
     # Dust lies in what is low, and the high places are rubbed.
-    c = c * (1 + 0.030 * np.clip(wave / 3, -1, 1) + 0.020 * np.clip(trowel() * 2, -1, 1))[..., None]
+    c = c * (1 + 0.030 * np.clip(wave / 3, -1, 1) + 0.008 * np.clip(trowel() * 2, -1, 1))[..., None]
     c = c * relief(high, 0.80)[..., None] * relief(sand, 0.30)[..., None]
     c = c * (0.965 + 0.07 * field(52, 820))[..., None]
     # Small holes, where a grain of sand came out or a bubble burst.
@@ -79,7 +79,7 @@ def daub():
 # ------------------------------------------------------------------------------------------------- the river
 RAIL = 0.96
 # The water in three tones, from the dark to the light.
-RIVER = (0.046, 0.128, 0.106), (0.075, 0.190, 0.150), (0.140, 0.275, 0.205)
+RIVER = (0.078, 0.172, 0.142), (0.128, 0.262, 0.208), (0.225, 0.372, 0.285)
 FOAM, INK = (0.60, 0.60, 0.50), (0.050, 0.034, 0.025)
 RED, YELLOW, BLUE, WHITE, HULL, GREEN = (0.34, 0.045, 0.028), (0.52, 0.27, 0.060), (0.055, 0.115, 0.250), (0.74, 0.70, 0.60), (0.135, 0.065, 0.030), (0.062, 0.120, 0.050)
 

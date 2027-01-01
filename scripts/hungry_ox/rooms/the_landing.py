@@ -31,7 +31,7 @@ STRIPS = ("orange", "lilac", "white", "sea")
 SIGNS = dict(orange=(0.01, 0.01, 0.39, 0.39), lilac=(0.41, 0.01, 0.79, 0.39), white=(0.81, 0.01, 1.19, 0.39), saint=(1.21, 0.01, 1.50, 0.39))
 # The window is small and the corridor narrow, and by day the light from it is what one goes towards. And the lanterns may dazzle.
 TONE = dict(always=3.1, day=160.0, evening=3.0, glare=1.6)
-FILL = [((u, 1.3, 16.60), much) for u, much in ((1.3, 9_000), (4.0, 8_000), (7.0, 8_000), (9.9, 10_000))] + [((6.55, 0.75, 16.50), 4_000)]
+FILL = [((u, 1.3, 16.60), much) for u, much in ((1.3, 13_000), (4.0, 12_000), (7.0, 12_000), (9.9, 15_000))] + [((6.55, 0.75, 16.50), 5_000)]
 # What the wood here looks like in the light. It is not all of one tree: the frame of the house is oak that has gone grey, the boards
 # are paler where people walk, smoke has been at what is overhead, and whatever has a handle is ash.
 TIMBER, BOARDS, WORN = on_oak(vec(0.135, 0.099, 0.068)), on_oak(vec(0.270, 0.192, 0.122)), on_oak(vec(0.225, 0.156, 0.094))
@@ -271,7 +271,7 @@ def daub(r, side, bare=()):
             mx, my = (x0 + x1) / 2, (y0 + y1) / 2
             if x1 - x0 < 1e-6 or y1 - y0 < 1e-6 or any(a < mx < b and c < my < d for a, b, c, d in holes):
                 continue
-            size = min([s for a, b, c, d, s in BUSY[side] if min(w.at(a), w.at(b)) < mx < max(w.at(a), w.at(b)) and c < my < d] or [9])
+            size = min([s for a, b, c, d, s in BUSY[side] if min(w.at(a), w.at(b)) < mx < max(w.at(a), w.at(b)) and c < my < d] or [0.115 if my < 1.74 else 0.16])
             across, up = ceil((x1 - x0) / size), ceil((y1 - y0) / size)
             for i in range(across):
                 for j in range(up):
@@ -444,7 +444,7 @@ def mat(r, u, v, wide):
             def tone(x, z):
                 tread = smooth(1 - abs(z / wide - 0.5) / 0.40)
                 spot = float(noise([(x * 1.6, z * 3.5, 1.0)], 33)[0]) + 0.5 * float(noise([(x * 7, z * 9, 2.0)], 34)[0])
-                return own[int(x * 7) % 97, j] * vec(0.262, 0.205, 0.122) * (1.10 + 0.50 * spot) * (1 - vec(0.42, 0.45, 0.47) * tread) * (1 - 0.25 * sum(smooth(1 - abs(x - e) / 0.10) for e in torn.get(j, ())))
+                return own[int(x * 7) % 97, j] * vec(0.222, 0.176, 0.110) * (1.10 + 0.50 * spot) * (1 - vec(0.42, 0.45, 0.47) * tread) * (1 - 0.25 * sum(smooth(1 - abs(x - e) / 0.10) for e in torn.get(j, ())))
 
             for p, q in zip(xs, xs[1:]):
                 mid = (c + d) / 2
@@ -596,14 +596,15 @@ def horn_lantern(r, w, x, y, strong, size=1.0, out=0.20, always=True):
         shines.brush = vec(1, 1, 1)
         if not always:
             # Horn is yellow and brown, and never as clear as one would like.
-            k.tint(k.clay, vec(1, 1, 1), 0.0)
+            # It is made like wax, which stops no light.
+            k.tint(k.wax, vec(1, 1, 1), 0.0)
             horn = lambda px, py: vec(0.215, 0.150, 0.082) * (0.55 + 0.75 * (1 - (px / a) ** 2) * (1 - ((py - foot - h / 2) / (h / 2)) ** 2) + 0.20 * sin(60 * px + 35 * py + q))
         for i in range(n):
             for j in range(rows):
                 four = [(-a + 2 * a * (i + e) / n, foot + h * (j + d) / rows) for e, d in ((0, 0), (1, 0), (1, 1), (0, 1))]
                 shines.face([g.at(px, py, a * 0.94) for px, py in four], g.z, [(0, 0)] * 4, tones=[shine(*p) for p in four])
                 if not always and i % 2 == 0 and j % 3 == 0:
-                    k.clay.face([g.at(-a + 2 * a * (i + e) / n, foot + h * (j + d) / rows, a * 0.92) for e, d in ((0, 0), (2, 0), (2, 3), (0, 3))], g.z, [(0, 0)] * 4, tones=[horn(-a + 2 * a * (i + e) / n, foot + h * (j + d) / rows) for e, d in ((0, 0), (2, 0), (2, 3), (0, 3))])
+                    k.wax.face([g.at(-a + 2 * a * (i + e) / n, foot + h * (j + d) / rows, a * 0.92) for e, d in ((0, 0), (2, 0), (2, 3), (0, 3))], g.z, [(0, 0)] * 4, tones=[horn(-a + 2 * a * (i + e) / n, foot + h * (j + d) / rows) for e, d in ((0, 0), (2, 0), (2, 3), (0, 3))])
     k.iron.face([f.at(s * a * 1.08, foot, c * a * 1.08) for s, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))], -UP, [(0, 0)] * 4)
     (k if always else r.evening).light(f.at(0, foot + h * 0.46, 0), 0.050, strong, True)
 
@@ -672,6 +673,7 @@ def boots(k, f, size, base, slump=0.2, shaft=1.0, mud=0.6, fallen=0):
     """A pair, turned over the ankle, as they were pulled off. `shaft` 0 is a low shoe, and 1 goes over the ankle. `fallen` is the
     one that lies down, -1 or 1."""
     m, r = k.hide, k.r
+    first = len(m.uv)
     for s in (-1, 1):
         g = f.on(s * (0.060 + r.uniform(0, 0.016)) * size, 0, r.uniform(-0.035, 0.035), turn=s * 8 + r.uniform(-13, 13))
         if s == fallen:
@@ -734,6 +736,10 @@ def boots(k, f, size, base, slump=0.2, shaft=1.0, mud=0.6, fallen=0):
                 out = unit(a - sum(rows[h]) / len(rows[h]))
                 k.pole(a + out * 0.004 - g.y * 0.011, a + out * 0.004 + g.y * 0.011, 0.0042, vec(0.42, 0.33, 0.21), m, 6, 0.8)
                 k.pole(a + out * 0.004, a + out * 0.002 + g.z * 0.028, 0.0020, base * 0.5, m, 3, 1.0, ends=False)
+    # A shoe is cut from one piece of the hide, and that is more even than the whole of it.
+    middle = m.uv[first]
+    for j in range(first, len(m.uv)):
+        m.uv[j] = middle + (m.uv[j] - middle) * 0.35
 
 
 def pattens(k, f, size):
@@ -1324,7 +1330,7 @@ def who_waits(r):
     boots(k, shoes.on(x0 + 0.71, 0.058, 0.155, turn=-6), 0.98, vec(0.100, 0.083, 0.072), 0.4, shaft=0.5)
     boots(k, shoes.on(x0 + 0.965, 0.058, 0.165, turn=12), 0.66, vec(0.29, 0.185, 0.095), 0.1, shaft=0.0, mud=0.9)
     # There was no space for the last, who was tired too.
-    boots(k, end.f.on(x0 - 0.20, 0.004, 0.205, turn=-14), 1.02, vec(0.185, 0.165, 0.140), 1.2, mud=0.8, fallen=-1)
+    boots(k, end.f.on(x0 - 0.20, 0.004, 0.205, turn=-14), 1.02, vec(0.125, 0.100, 0.078), 1.2, mud=0.8, fallen=-1)
     # Pegs with what was wet, and one that nobody has asked for since the spring.
     a, b, y = end.at(8.10), end.at(6.06), 1.64
     a, b = min(a, b), max(a, b)

@@ -5,7 +5,8 @@
 //! Their round ends at the street node of the place, as it always has, and every save holds that
 //! as their post. Here is where they go on to from there, by the hour, and which way they look.
 //! They stay on it until the next bell. Whoever has no place at an hour stands in the street with
-//! the others, as Ewart Skell does when he sells and weaves in the yard.
+//! the others, as Ewart Skell does when he sells and weaves in the yard. Those who work behind the
+//! room of the Hungry Ox have theirs in [`super::ox_staff`].
 //!
 //! The way to a place can be eighty metres longer than the way to the post. So whoever looks for
 //! somebody at their post has to ask here as well: the law, the census, and the walk back from a
@@ -61,6 +62,10 @@ pub enum Craft {
     Lean,
     /// A few blows on the anvil.
     Anvil,
+    /// Both hands on a paddle that goes round in a tun.
+    Stir,
+    /// Both hands in the dough.
+    Knead,
     /// What the players have in their hands ([`super::players`]). Whether they play is for
     /// [`crate::music`] to say.
     Fiddle,
@@ -236,9 +241,13 @@ pub static PLACES: [Place; 33] = [
     place("p004g", GATE, ALL_DAY, [-174.375, -272.375], 90.0),
 ];
 
-/// All who have a place by the hour: those who work in the open houses, and those who play.
+/// All who have a place by the hour: those who work in the open houses, those who play, and those
+/// behind the room of the Hungry Ox.
 fn everybody() -> impl Iterator<Item = &'static Place> {
-    PLACES.iter().chain(&players::PLACES)
+    PLACES
+        .iter()
+        .chain(&players::PLACES)
+        .chain(&ox_staff::PLACES)
 }
 
 /// Nobody else chooses to stand so near a place. The workshops are two metres deep, and whoever
@@ -254,13 +263,19 @@ const ABOUT_WORK_M: f64 = 20.0;
 
 impl Place {
     /// With the edge, the work itself and its height, as in [`Bench`].
-    const fn does(self, craft: Craft, [edge, ahead, high]: [f64; 3]) -> Self {
+    pub(super) const fn does(self, craft: Craft, [edge, ahead, high]: [f64; 3]) -> Self {
         let bench = Bench { edge, ahead, high };
         Self {
             craft,
             bench: Some(bench),
             ..self
         }
+    }
+
+    /// The same place on a floor so much over the walk plane, which only the rooms layer goes to.
+    pub(super) const fn up(self, by: f64) -> Self {
+        let at = Vec3::new(self.at.x, self.at.y + by, self.at.z);
+        Self { at, ..self }
     }
 
     pub(super) const fn in_hand(self, craft: Craft) -> Self {
@@ -339,6 +354,14 @@ pub(super) fn has_hands_at_it(
         && (who.facing_yaw() - place.yaw()).cos() > 0.999
 }
 
+/// Whether somebody can stand at `place`: on open ground, or at a node of the rooms over the plane.
+fn can_stand(nav: &NavData, place: Vec3) -> bool {
+    match nav.on_layer(place) {
+        Some(node) => nav.node_point(node).distance(place) < 0.01,
+        None => nav.segment_walkable_exact(place, place),
+    }
+}
+
 /// How somebody at `from` stands when they look at `to`.
 fn towards(from: Vec3, to: Vec3) -> f64 {
     let way = to - from;
@@ -368,7 +391,7 @@ impl Round {
         time: WorldTime,
     ) -> Option<Vec3> {
         let place = self.work_place(id, at, time.office, time.weekday)?.at;
-        nav.segment_walkable_exact(place, place).then_some(place)
+        can_stand(nav, place).then_some(place)
     }
 
     /// Whether the round has work under a roof for `id` now. Whoever is at it or on the way there

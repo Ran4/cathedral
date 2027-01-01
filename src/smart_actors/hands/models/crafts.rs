@@ -94,6 +94,23 @@ pub(super) fn spade() -> Mesh {
     ])
 }
 
+/// What a brewer stirs the mash with: a long shaft of ash, and a blade like a small ladder that the malt goes
+/// through. Its flat side is towards Z.
+pub(super) fn paddle() -> Mesh {
+    let bar = |y: f32| (OAK, block(vec3(0.150, 0.020, 0.018), Vec3::Y * y));
+    let post = |x: f32| (OAK, block(vec3(0.020, 0.300, 0.020), vec3(x, 0.150, 0.0)));
+    painted([
+        post(-0.066),
+        post(0.066),
+        bar(0.012),
+        bar(0.084),
+        bar(0.156),
+        bar(0.228),
+        (OAK, block(vec3(0.150, 0.034, 0.024), Vec3::Y * 0.290)),
+        (OAK, rod(Vec3::Y * 0.27, Vec3::Y * 1.30, 0.0150)),
+    ])
+}
+
 /// A hammer for the anvil. The middle of its head is at the origin, and it strikes along Z.
 pub(super) fn hammer() -> Mesh {
     painted([

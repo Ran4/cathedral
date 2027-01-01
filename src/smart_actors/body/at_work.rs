@@ -43,6 +43,8 @@ pub(super) fn every_stance(pose: &PoseDeltas, rest: &RestPose) -> Vec<(Craft, Po
         Craft::Anvil,
         Craft::Paint,
         Craft::Lean,
+        Craft::Stir,
+        Craft::Knead,
     ];
     crafts
         .into_iter()
@@ -190,6 +192,7 @@ fn tools(place: &Place) -> [Option<&'static str>; 2] {
         Craft::Lean => [Some("work_spade"), None],
         Craft::Anvil => [Some("work_hammer"), Some("work_iron")],
         Craft::Paint => [Some("work_pane"), Some("work_brush")],
+        Craft::Stir => [Some("work_paddle"), None],
         craft if craft.is_music() => players::tools(craft),
         _ => [None; 2],
     }
@@ -516,6 +519,12 @@ fn stance(craft: Craft) -> Way {
             0.0,
             [[0.125, 0.110, 0.05], [0.130, -0.110, 0.60]],
         ),
+        // Broad, for the whole body goes round with the paddle and down on the dough.
+        Craft::Stir | Craft::Knead => (
+            [0.004, -0.034, 0.010],
+            0.0,
+            [[0.125, 0.085, 0.10], [0.130, -0.100, 0.50]],
+        ),
         // Both stand on one leg and have the other eased.
         Craft::Paint => (
             [-0.030, -0.014, 0.005],
@@ -580,6 +589,9 @@ const NOTHING: Transform = Transform {
 fn laid(craft: Craft, work: Work) -> [Transform; 2] {
     let (tip, way) = match craft {
         Craft::Dig | Craft::Lean => return leaning(0.0).tools,
+        // It stands in what it stirs, and leans on the edge.
+        Craft::Stir => return stir(work.within(0.55, 0.75), 0.0).tools,
+        Craft::Knead => return [NOTHING; 2],
         // It comes with them and goes with them.
         craft if craft.is_music() => return [NOTHING; 2],
         Craft::Cloth | Craft::Linen => return work.cloth(),
@@ -634,6 +646,8 @@ fn moment(craft: Craft, work: Work, t: f32) -> Moment {
         Craft::Lean => leaning(t),
         Craft::Anvil => anvil(work, t),
         Craft::Paint => paint(t),
+        Craft::Stir => stir(work.within(0.55, 0.75), t),
+        Craft::Knead => knead(work.within(0.40, 0.56), t),
         craft => cloth(work, t, craft == Craft::Linen),
     }
 }
@@ -901,6 +915,78 @@ fn cloth(work: Work, t: f32, right_alone: bool) -> Moment {
         lean: (0.33 - 1.3 * (up - 0.05).max(0.0)).max(0.05),
         twist: -0.8 * aside,
         head: 0.52,
+        look: 0.0,
+    }
+}
+
+/// The paddle goes round in the tun, five times and then the other way, and the one who has it
+/// goes with it. The hands go the same way as the blade, but not so far.
+fn stir(Work { ahead, up, .. }: Work, t: f32) -> Moment {
+    const ROUND_S: f32 = 2.9;
+    const ROUNDS: f32 = 5.0;
+    // It slows down before it turns.
+    let v = (t / (ROUNDS * ROUND_S)).rem_euclid(2.0);
+    let there = if v < 1.0 { v } else { 2.0 - v };
+    let way = TAU * ROUNDS * (there + 0.02 * (TAU * there).sin());
+    let (side, out) = (way.sin(), way.cos());
+    let tip = vec3(0.15 * side, up - 0.24, -ahead - 0.06 - 0.13 * out);
+    let grip = vec3(0.045 + 0.085 * side, up + 0.47, -0.335 - 0.055 * out);
+    Moment {
+        tools: [facing(tip, tip - grip, Vec3::Z), NOTHING],
+        hands: [
+            Hold::Tool {
+                which: 0,
+                along: 0.54,
+                thumb: -1.0,
+            },
+            Hold::Tool {
+                which: 0,
+                along: 0.84,
+                thumb: -1.0,
+            },
+        ],
+        elbows: [vec3(0.8, -0.9, 0.2), vec3(1.0, -0.4, 0.3)],
+        stands: moved(
+            stance(Craft::Stir),
+            [0.022 * side, -0.004 + 0.006 * out, -0.012 * out],
+        ),
+        lean: 0.22 + 0.05 * out,
+        twist: -0.10 * side,
+        head: 0.42,
+        look: 0.0,
+    }
+}
+
+/// The heels of both hands go out into the dough with the weight behind them, and come back with
+/// it. After four of those it is turned.
+fn knead(Work { ahead, up, aside, .. }: Work, t: f32) -> Moment {
+    const PUSH_S: f32 = 1.35;
+    let v = t % (5.0 * PUSH_S);
+    let u = (v / PUSH_S).fract();
+    let turns = v > 4.0 * PUSH_S;
+    let out = smoothstep(0.05, 0.45, u) - smoothstep(0.52, 0.95, u);
+    let (push, turn) = if turns { (0.0, out) } else { (out, 0.0) };
+    let back = (PI * ((u - 0.52) / 0.43).clamp(0.0, 1.0)).sin();
+    let hand = |side: f32| Hold::Flat {
+        at: vec3(
+            aside + side * (0.060 + 0.035 * turn),
+            up + 0.004 - 0.020 * push + 0.012 * back,
+            -ahead + 0.045 - 0.095 * push - 0.07 * side * turn,
+        ),
+        up: Vec3::Y,
+        fingers: vec3(-0.22 * side, 0.0, -1.0),
+    };
+    Moment {
+        tools: [NOTHING; 2],
+        hands: [hand(-1.0), hand(1.0)],
+        elbows: [vec3(1.0, -0.5, 0.3); 2],
+        stands: moved(
+            stance(Craft::Knead),
+            [0.012 * turn, -0.010 * push, 0.014 - 0.040 * push],
+        ),
+        lean: 0.30 + 0.09 * push,
+        twist: 0.10 * turn,
+        head: 0.50,
         look: 0.0,
     }
 }

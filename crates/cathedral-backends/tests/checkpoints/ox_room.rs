@@ -4,6 +4,7 @@ use cathedral_sim::{
     HUNGER_MAX, WALK_Y,
     round::{
         ox_room::{FREE, HOUSE, LANE, SEATS, SITTING, STANDING, Seat, Spot},
+        ox_staff,
         players::{FIDDLER, GITTERN, PIPER, PLACES, SINGER},
     },
 };
@@ -104,6 +105,7 @@ fn gathered(nav: &Arc<NavData>) -> (City, Vec<ActorId>) {
     guests.rotate_left(1);
     let sitting = SITTING.iter().map(|(who, _)| *who);
     let house = sitting.chain(STANDING.iter().map(|(who, _)| *who));
+    let house = house.chain(ox_staff::PLACES.iter().map(|place| place.who));
     let all: Vec<ActorId> = house
         .map(ActorId::from_raw)
         .chain(guests.iter().cloned())
@@ -185,10 +187,11 @@ fn an_evening_at_the_ox(nav: &Arc<NavData>) {
     let others = STANDING.iter().filter(|(who, _)| !PLAYERS.contains(who));
     let others = others.map(|(who, spot)| (*who, spot.at));
     let players = PLACES.iter().filter(|place| PLAYERS.contains(&place.who));
+    let behind = ox_staff::PLACES.iter();
     let standing: Vec<(&str, Vec3)> = others
-        .chain(players.map(|place| (place.who, place.at)))
+        .chain(players.chain(behind).map(|place| (place.who, place.at)))
         .collect();
-    assert_eq!(standing.len(), STANDING.len() + 3);
+    assert_eq!(standing.len(), STANDING.len() + 3 + ox_staff::PLACES.len());
     let mut at_work = BTreeSet::new();
     a.step_until(700, "a full room", none, |city, _| {
         let there = |(who, at): &&(&str, Vec3)| city.position_of(who).distance(*at) < 0.12;

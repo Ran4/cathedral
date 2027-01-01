@@ -40,6 +40,7 @@ pub mod motion;
 pub mod one_shadow;
 pub mod outings;
 pub mod ox_room;
+pub mod ox_staff;
 pub mod pie_basket;
 pub mod players;
 pub mod procession;
@@ -6924,6 +6925,8 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
                     .taverns
                     .iter()
                     .any(|tavern| position.distance(*tavern) <= TAVERN_HEARTH_RADIUS_M)
+                // Who cooks there eats there, and the kitchen is further from the room than that.
+                || ox_staff::is_by_their_place(id, position)
                 // Supper at the Ox also reaches its two outside places.
                 || hungry_ox::stand(id).is_some_and(|at| position.distance(at) <= hungry_ox::AT_STAND)
                 // A stationary actor never walks to a hearth — the anchoress is
