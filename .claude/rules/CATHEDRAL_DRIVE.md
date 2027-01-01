@@ -232,8 +232,8 @@ Actions (each fires ~0.5 s after the previous):
   hand, burning, on the ground before the feet, blown out, back at the belt. `lit` takes it up as well and needs no fire near by,
   which Q does: `key KeyQ` beside a brazier, a street lamp or a candle is the real way, and `hold KeyQ 1` blows it out and hangs
   it up. Its light is off by day, so a picture of it is taken after dark, and a street is darkest after 21:00, when the lamps
-  are put out. A flame takes some two seconds to grow. Running (`hold ShiftLeft` with W) puts it out after four or five. To
-  lay its shadows beside none, `CATHEDRAL_LANTERN_SHADOWS=0`. In the lane north of Saint Maren's, held and then set down:
+  are put out. A flame takes some two seconds to grow. A run puts it out too, but a script
+  holds only one key at a time and cannot run. To lay its shadows beside none, `CATHEDRAL_LANTERN_SHADOWS=0`. In the lane north of Saint Maren's, held and then set down:
 
   ```sh
   CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=120 \

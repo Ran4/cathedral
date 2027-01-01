@@ -90,3 +90,21 @@ Sparningar från 59 går inte att ladda i 60. Kartan, rummet och kvarnspelet än
 | L2 | I spelet: Q, handen, pendeln, ställa ner och ta upp, slockna, tända vid eldar | Proven gröna, båda städerna |
 | L3 | Folk ser den och ger eld, sparningen | Ett samtal i den låtsade språkmodellen tänder lyktan |
 | L4 | Hela sviten, och raden till natten på datorn: bilder och mätning med och utan skuggor | Grönt i molnet |
+
+## Att se och mäta på datorn
+
+En rad till den gemensamma natten för 60. Allt tas i staden som klättrar, med `CATHEDRAL_HEADLESS=1` och låtsad språkmodell, efter klockan nio på kvällen så att gatlyktorna är
+släckta (`key KeyT; key KeyT; sleep-sim 38; key KeyT` från start ger 22:12).
+
+| Nr | Vad | Skript efter starten | Frågan |
+|---|---|---|---|
+| 1 | Gränden norr om Saint Maren, utan och med | `tp -126.3 0.91 -306 -20 -10; shot utan; lantern lit; sleep 4; shot hand; lantern down; sleep 2; shot nere` | Lyser den upp omkring tio meter, och syns skuggorna? |
+| 2 | Någon framför en | `lantern lit; frame Ilse 2.6; shot ansikte` | Syns ansiktet, utan att bli vitt? |
+| 3 | På gående fot | `lantern lit; sleep 3; hold KeyW 4; shot gar; sleep 2; shot star` | Svänger den lagom? (Att den slocknar när man springer går bara att se för hand.) |
+| 4 | Dimma och regn | `weather fog; sleep 6; shot dimma; weather rain 0.7; sleep 6; shot regn` | Glöder det runt lyktan utan att täcka bilden? |
+| 5 | Inne i pantbankens butik | `tp -193.5 1.1 44.3 35; key Quote; lantern lit; sleep 4; shot inne` | Inte för ljust mellan fyra väggar? |
+| 6 | Rad 1 i Målad kalk och i Blyglas | samma | Håller ljuset i alla tre? |
+
+Mätningen: `CATHEDRAL_PERF=1`, på Wickmarket, i gränden i rad 1 och i butiken. På varje plats `tp …; sleep 15; lantern lit; sleep 15; lantern away`. En gång som det är och en gång
+med `CATHEDRAL_LANTERN_SHADOWS=0`. `scripts/perf_places.py` visar platserna med `(lantern lit)` för sig. Gränsen är 0,2 ms per plats för nya saker, men lyktan får kosta mer när den
+är tänd, och det är Rasmus som säger hur mycket. Släckt eller i bältet ska den inte kosta något.
