@@ -313,13 +313,13 @@ def wall():
         worst = np.maximum(worst, h * np.exp(-((d / a) ** 2 + ((up - y) / b) ** 2)))
     # Along the skirting it has come off in long low pieces, more here and less there, where brooms and feet and wet have been at it for years.
     low_ = np.clip(field(shape, 296, 210) * 1.5 - 0.28, 0, 1) * np.exp(-((np.maximum(up - 0.13, 0) / (0.035 + 0.10 * field(shape, 298, 120))) ** 2))
-    much = 0.17 + 0.18 * low_ + worst
+    much = 0.20 + 0.30 * low_ + 1.15 * worst
     f = np.maximum(flakes(shape, 300, much), flakes(shape, 1307, much * 0.95, (150, 60, 20, 7, 3)))
     c = wear_off(c, old * 1.05, f)
     c = wear_off(c, bare, f - 0.16 - 0.30 * field(shape, 318, 24))
     clay = mix((0.27, 0.165, 0.085), (0.36, 0.24, 0.14), layers(shape, 320, (14, 4))) * lit(layers(shape, 326, (8, 3)), 1.2)[..., None]
     c = wear_off(c, clay, f - 0.85)
-    c = c * (1 - 0.5 * np.clip(0.45 * cracks(shape, 340, 300, 0.7) * np.clip(field(shape, 346, 200) * 6 - 3.7, 0, 1), 0, 1))[..., None]
+    c = c * (1 - 0.5 * np.clip(0.75 * cracks(shape, 340, 300, 0.7) * np.clip(field(shape, 346, 200) * 6 - 3.3, 0, 1) + 0.5 * cracks(shape, 348, 120, 0.5) * np.clip(field(shape, 352, 130) * 6 - 4.0, 0, 1), 0, 1))[..., None]
     # Scratches of what has been set down and dragged, grime at the foot and under the beam, and runs of wet.
     scratch = np.clip(field(shape, 360, 1.3, 4, 60) * 6 - 5.15, 0, 1) * np.clip(field(shape, 364, 70) * 2 - 0.8, 0, 1) * (up < 1.0)
     c = mix(c, LIME, 0.34 * scratch * field(shape, 366, 40))
@@ -662,7 +662,7 @@ def creased():
         high += much * (1 - np.abs(2 * f - 1)) ** 2.2
     high = blur(high, 1.2)
     dx, dy = (np.roll(high, -1, 1) - np.roll(high, 1, 1)) / 2, (np.roll(high, -1, 0) - np.roll(high, 1, 0)) / 2
-    c = 1 + 0.72 * (dx * 0.8 + dy * 0.6) - 0.12 * np.clip(blur(high, 7) - high, 0, 1) + 0.05 * (field(P, 2127, 1.2) - 0.5)
+    c = 1 + 0.40 * (dx * 0.8 + dy * 0.6) - 0.08 * np.clip(blur(high, 7) - high, 0, 1) + 0.05 * (field(P, 2127, 1.2) - 0.5)
     return np.clip(c, 0.6, 1.3)[..., None] * mix((1.0, 0.97, 0.90), (1.0, 1.0, 0.98), layers(P, 2128, (40, 12)))
 
 
