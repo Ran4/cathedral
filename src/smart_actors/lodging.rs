@@ -13,6 +13,7 @@ use super::{
     SmartActorRuntime,
     hud::SmartActorHudState,
     interaction::{InteractionState, PendingKind, PlayerIntent, PlayerSpatialState},
+    keepsakes::Keepsakes,
 };
 use crate::{
     controller::PlayerController,
@@ -79,6 +80,7 @@ pub(super) fn collect_lodging_input(
     cursor: Query<&CursorOptions, With<PrimaryWindow>>,
     runtime: Res<SmartActorRuntime>,
     lodging: Res<PlayerLodging>,
+    keepsakes: Option<Res<Keepsakes>>,
     players: Query<&GlobalTransform, With<PlayerController>>,
     mut spatial: ResMut<PlayerSpatialState>,
     mut state: ResMut<InteractionState>,
@@ -90,6 +92,8 @@ pub(super) fn collect_lodging_input(
         || cursor
             .single()
             .map_or(true, |cursor| cursor.grab_mode == CursorGrabMode::None)
+        // It lights the candle that one looks at.
+        || keepsakes.is_some_and(|keepsakes| keepsakes.burns().is_some())
     {
         return;
     }

@@ -32,6 +32,7 @@ mod hud;
 mod interaction;
 mod inventory_ui;
 mod journal_ui;
+pub(crate) mod keepsakes;
 mod lamps;
 pub(crate) mod lodging;
 mod microphone;
@@ -68,6 +69,7 @@ pub use chat::{ChatInputSet, ChatInputState};
 pub use clock::WorldClockState;
 pub use config_menu::ConfigMenuState;
 pub(crate) use hud::{ConnectionUiState, SmartActorHudState};
+pub(crate) use interaction::ROOMS;
 pub use inventory_ui::InventoryUiState;
 pub use journal_ui::JournalUiState;
 pub use targeting::ActorFocus;
@@ -634,6 +636,7 @@ impl Plugin for SmartActorsPlugin {
         app.init_resource::<inventory_ui::InventoryUiState>()
             .init_resource::<inventory_ui::PlayerThings>()
             .init_resource::<lodging::PlayerLodging>()
+            .init_resource::<keepsakes::Keepsakes>()
             .init_resource::<crate::sleep::Sleep>()
             .add_message::<crate::sleep::SleepRequest>()
             .init_resource::<inventory_ui::ReadPlaces>()
@@ -820,7 +823,7 @@ impl Plugin for SmartActorsPlugin {
             .add_systems(
                 Startup,
                 (
-                    hands::setup_item_prop_assets,
+                    (hands::setup_item_prop_assets, keepsakes::measure).chain(),
                     (
                         body::setup_body_assets,
                         (body::spawn_body_lineup, body::faces::bury_a_face),
@@ -926,6 +929,7 @@ impl Plugin for SmartActorsPlugin {
                 PostUpdate,
                 (
                     targeting::update_actor_focus,
+                    keepsakes::look_about,
                     // Offers and the hint must see this frame's focus and
                     // the same closed door as the hand and the watch.
                     interaction::reconcile_interaction_state,
@@ -942,6 +946,8 @@ impl Plugin for SmartActorsPlugin {
                 PostUpdate,
                 (
                     targeting::forward_conversation_attention,
+                    // While a thing is held out, the wheel turns it.
+                    keepsakes::use_the_hand,
                     interaction::select_inventory_item,
                     interaction::sync_player_position,
                     interaction::poll_microphone,
@@ -988,6 +994,8 @@ impl Plugin for SmartActorsPlugin {
                         // Its spawns and despawns are read next frame, by
                         // `hands::reconcile_hand_props`.
                         hands::animate_handover_flights,
+                        keepsakes::lay_out,
+                        keepsakes::hold_out,
                         // The reflex bookkeeping (npc_bodies M3) feeds the pose
                         // pipeline (M1) that runs right after it: who is talking
                         // until when and what recently made a sound, fed from the
@@ -1187,6 +1195,7 @@ struct HotChannels<'w, 's> {
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
     things: ResMut<'w, inventory_ui::PlayerThings>,
     lodging: ResMut<'w, lodging::PlayerLodging>,
+    keepsakes: ResMut<'w, keepsakes::Keepsakes>,
     sleep: ResMut<'w, crate::sleep::Sleep>,
     time: Res<'w, Time>,
     drain_timer: Local<'s, DrainTimer>,
@@ -1407,6 +1416,7 @@ fn drain_bridge_messages(
                     &mut hot.ward_heat,
                     &mut hot.things,
                     &mut hot.lodging,
+                    &mut hot.keepsakes,
                     hot.time.elapsed_secs_f64(),
                 );
                 // Do not open the default input device before the engine
@@ -1562,6 +1572,7 @@ fn forget_the_world(
     *hot.ward_heat = default();
     *hot.things = default();
     *hot.lodging = default();
+    hot.keepsakes.forget();
     *world_clock = default();
     *presentation.grips = default();
     // The speech presentation, the bodies' sweeps, the sky, the soundscape's
@@ -1621,6 +1632,7 @@ fn process_engine_message(
     ward_heat: &mut ResMut<crate::map::WardHeatState>,
     things: &mut ResMut<inventory_ui::PlayerThings>,
     lodging: &mut ResMut<lodging::PlayerLodging>,
+    keepsakes: &mut ResMut<keepsakes::Keepsakes>,
     received_at_seconds: f64,
 ) {
     match message {
@@ -2181,6 +2193,7 @@ fn process_engine_message(
         }
         // The drain has dealt with these two, which put the whole world away.
         EngineMessage::Asleep(_) | EngineMessage::Woke { .. } => {}
+        EngineMessage::Room(next) => keepsakes.take(*next),
         EngineMessage::Lodging(next) => {
             if let Some(news) = lodging.take(next) {
                 hud.toast(news);
@@ -4136,6 +4149,190 @@ mod tests {
         });
     }
 
+    fn press(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(key);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+    }
+    fn stand(app: &mut App, at: cathedral_sim::Vec3) {
+        let at = at.as_vec3().with_y(at.y as f32);
+        let world = app.world_mut();
+        let mut players = world.query_filtered::<(&mut Transform, &mut GlobalTransform), With<
+            crate::controller::PlayerController,
+        >>();
+        let (mut local, mut global) = players.single_mut(world).expect("one player");
+        local.translation = at;
+        *global = GlobalTransform::from_translation(at);
+    }
+
+    /// "Have you a room?" and "I take it, on the slate", to the keeper of the Ox himself.
+    fn rent_the_room(app: &mut App) {
+        let lodging = |app: &App| app.world().resource::<lodging::PlayerLodging>().clone();
+        let host = cathedral_sim::ActorId::from_raw(cathedral_sim::tenancy::HOST);
+        let of_the_host = |app: &App| {
+            let engine = app.world().non_send::<local_engine::LocalEngine>();
+            engine.world().expect("a city").characters[&host].position_m()
+        };
+        for act in [
+            cathedral_sim::tenancy::LodgingAct::Ask,
+            cathedral_sim::tenancy::LodgingAct::TakeOnSlate,
+        ] {
+            update_until(app, "the host", |app| {
+                let host = of_the_host(app);
+                stand(app, host + cathedral_sim::Vec3::new(0.9, 0.0, 0.0));
+                let chance = lodging(app).chance;
+                chance.is_some_and(|chance| chance.act == Some(act))
+            });
+            press(app, KeyCode::KeyP);
+        }
+        update_until(app, "the key", |app| lodging(app).is_let);
+    }
+
+    /// A place in the house of the Ox, as `rooms.json` counts.
+    fn in_the_ox(u: f64, y: f64, v: f64) -> cathedral_sim::Vec3 {
+        let bed = ROOMS.surface("ox_bed").expect("a bed");
+        let own = cathedral_sim::Vec3::new(u, y, v);
+        bed.frame.expect("askew").place(own)
+    }
+
+    /// A loaf goes on the table with the right mouse button, is turned with the wheel and taken up
+    /// again with U. A candle that is set down burns when P is pressed, and the room has its light.
+    #[test]
+    fn the_lodger_sets_their_things_down_and_lights_a_candle() {
+        use crate::city::hungry_ox::loft::{Candles, chamber::Chamber};
+        let mut app = ready_fake_plugin_app();
+        app.init_resource::<Candles>()
+            .insert_resource(Chamber::new(0.0));
+        rent_the_room(&mut app);
+        let [loaf, candle] = ["l0afx", "cand1"].map(|id| model::ItemId(id.into()));
+        {
+            let mut engine = app
+                .world_mut()
+                .non_send_mut::<local_engine::LocalEngine>();
+            let world = engine.world_mut().expect("the engine is running");
+            for (id, kind) in [(&loaf, "loaf"), (&candle, "candle")] {
+                let id = cathedral_sim::ItemId::from_raw(id.0.clone());
+                world.add_item(cathedral_sim::item::Item::new(id.clone(), kind));
+                let you = cathedral_sim::ActorId::from_raw(PLAYER_ID);
+                let you = world.characters.get_mut(&you).unwrap();
+                you.state.holds.push(id);
+            }
+            world.touch_public_state();
+        }
+        // Before the table, with the eyes on a place on it.
+        let look = |app: &mut App, to: cathedral_sim::Vec3| {
+            stand(app, in_the_ox(17.9, 4.81, 24.2));
+            let eye = in_the_ox(17.9, 5.46, 24.2).as_vec3();
+            let eye = Transform::from_translation(eye).looking_at(to.as_vec3(), Vec3::Y);
+            let world = app.world_mut();
+            let mut cameras = world.query_filtered::<(&mut Transform, &mut GlobalTransform), With<
+                crate::controller::PlayerCamera,
+            >>();
+            let (mut local, mut global) = cameras.single_mut(world).expect("one camera");
+            (*local, *global) = (eye, eye.into());
+        };
+        let holds = |app: &App, item: &model::ItemId| {
+            let mirror = app.world().resource::<model::WorldMirror>();
+            let you = mirror.actor(&model::ActorId(PLAYER_ID.into()));
+            you.expect("the player").holds.contains(item)
+        };
+        let laid = |app: &mut App| {
+            let world = app.world_mut();
+            let mut laid = world.query_filtered::<&Transform, With<keepsakes::Keepsake>>();
+            laid.iter(world).copied().collect::<Vec<_>>()
+        };
+        let set_down = |app: &mut App, item: &model::ItemId, to: cathedral_sim::Vec3| {
+            look(app, to);
+            update_until(app, "the thing in the hand", |app| holds(app, item));
+            app.world_mut()
+                .resource_mut::<interaction::InteractionState>()
+                .selected_item = Some(item.clone());
+            app.update();
+            let hint = app
+                .world()
+                .resource::<hud::SmartActorHudState>()
+                .focus_hint
+                .clone();
+            // Over another thing it is that one's line.
+            let may = hint.contains("Right click: set down");
+            assert!(may || hint.contains("U: take it up"), "{hint}");
+            let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+            mouse.press(MouseButton::Right);
+            app.update();
+            let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+            mouse.clear();
+            let ghosts = app
+                .world_mut()
+                .query::<&keepsakes::Ghost>()
+                .iter(app.world())
+                .count();
+            assert_eq!(ghosts, 1, "one sees where it goes");
+        };
+        let let_go = |app: &mut App| {
+            let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+            mouse.release(MouseButton::Right);
+            app.update();
+            let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+            mouse.reset_all();
+        };
+
+        let place = in_the_ox(19.1, 4.64, 23.85);
+        set_down(&mut app, &loaf, place);
+        let selected = app
+            .world()
+            .resource::<interaction::InteractionState>()
+            .selected_item
+            .clone();
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseScroll>()
+            .delta
+            .y = 1.0;
+        app.update();
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseScroll>()
+            .delta
+            .y = 0.0;
+        let still = app.world().resource::<interaction::InteractionState>();
+        assert_eq!(still.selected_item, selected, "the wheel turns the loaf");
+        let_go(&mut app);
+        update_until(&mut app, "the loaf on the table", |app| {
+            laid(app).len() == 1 && !holds(app, &loaf)
+        });
+        let at = laid(&mut app)[0];
+        assert!(at.translation.distance(place.as_vec3()) < 0.05, "{at:?}");
+
+        // The candle goes beside it, and not where it lies.
+        set_down(&mut app, &candle, place);
+        let_go(&mut app);
+        assert_eq!(toast(&app).as_deref(), Some("the loaf is in the way"));
+        let beside = in_the_ox(19.1, 4.64, 24.5);
+        set_down(&mut app, &candle, beside);
+        let_go(&mut app);
+        update_until(&mut app, "two things", |app| laid(app).len() == 2);
+        look(&mut app, beside + cathedral_sim::Vec3::Y * 0.08);
+        app.update();
+        press(&mut app, KeyCode::KeyP);
+        update_until(&mut app, "the light", |app| {
+            !app.world().resource::<Candles>().set_down.is_empty()
+        });
+        let (flame, strong) = app.world().resource::<Candles>().set_down[0];
+        assert!(flame.distance(beside.as_vec3() + Vec3::Y * 0.2) < 0.08);
+        assert!(strong > 0.5);
+        assert_eq!(laid(&mut app).len(), 2);
+
+        // U takes the loaf up again, and the candle goes on burning.
+        look(&mut app, place + cathedral_sim::Vec3::Y * 0.05);
+        app.update();
+        press(&mut app, KeyCode::KeyU);
+        update_until(&mut app, "the loaf in the hand", |app| {
+            laid(app).len() == 1 && holds(app, &loaf)
+        });
+        assert_eq!(app.world().resource::<Candles>().set_down.len(), 1);
+    }
+
     /// The player rents the room above the Ox, sleeps in it till noon and then wakes at a key
     /// (`features/eget_rum.md`, R3), with nothing but the keys of the game.
     #[test]
@@ -4153,43 +4350,7 @@ mod tests {
             (clock.present, clock.day, clock.office, clock.fraction)
         };
         let lodging = |app: &App| app.world().resource::<lodging::PlayerLodging>().clone();
-        fn press(app: &mut App, key: KeyCode) {
-            app.world_mut()
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .press(key);
-            app.update();
-            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-            keys.reset_all();
-        }
-        fn stand(app: &mut App, at: cathedral_sim::Vec3) {
-            let at = at.as_vec3().with_y(at.y as f32);
-            let world = app.world_mut();
-            let mut players = world.query_filtered::<(&mut Transform, &mut GlobalTransform), With<
-                crate::controller::PlayerController,
-            >>();
-            let (mut local, mut global) = players.single_mut(world).expect("one player");
-            local.translation = at;
-            *global = GlobalTransform::from_translation(at);
-        }
-        let host = cathedral_sim::ActorId::from_raw(cathedral_sim::tenancy::HOST);
-        let of_the_host = |app: &App| {
-            let engine = app.world().non_send::<local_engine::LocalEngine>();
-            engine.world().expect("a city").characters[&host].position_m()
-        };
-        // "Have you a room?" and "I take it, on the slate."
-        for act in [
-            cathedral_sim::tenancy::LodgingAct::Ask,
-            cathedral_sim::tenancy::LodgingAct::TakeOnSlate,
-        ] {
-            update_until(&mut app, "the host", |app| {
-                let host = of_the_host(app);
-                stand(app, host + cathedral_sim::Vec3::new(0.9, 0.0, 0.0));
-                let chance = lodging(app).chance;
-                chance.is_some_and(|chance| chance.act == Some(act))
-            });
-            press(&mut app, KeyCode::KeyP);
-        }
-        update_until(&mut app, "the key", |app| lodging(app).is_let);
+        rent_the_room(&mut app);
         let bed = {
             let engine = app.world().non_send::<local_engine::LocalEngine>();
             let nav = engine.world().unwrap().nav.clone().expect("streets");
@@ -4208,11 +4369,11 @@ mod tests {
         assert!(!asleep(&app).is_up());
         // It is for the second press when the head is on the pillow.
         let mut seen = Vec::new();
-        update_until(&mut app, "sleep", |app| {
+        let fall_asleep = |app: &mut App| {
+            update_until(app, "the pillow", |app| asleep(app).may_shut());
             press(app, KeyCode::KeyP);
-            let sleep = asleep(app);
-            sleep.is_dark() || sleep.is_night()
-        });
+        };
+        fall_asleep(&mut app);
         update_until(&mut app, "the night", |app| asleep(app).is_night());
         let before = clock(&app);
         assert!(before.3 - evening.3 < 0.02);
@@ -4247,10 +4408,8 @@ mod tests {
         assert!(!asleep(&app).is_up(), "still on the pillow");
 
         // And again, till a key is pressed in the dark.
-        update_until(&mut app, "sleep", |app| {
-            press(app, KeyCode::KeyP);
-            asleep(app).is_night()
-        });
+        fall_asleep(&mut app);
+        update_until(&mut app, "sleep", |app| asleep(app).is_night());
         press(&mut app, KeyCode::KeyX);
         update_until(&mut app, "waking", |app| !asleep(app).is_night());
         assert_eq!(clock(&app).2, bell);

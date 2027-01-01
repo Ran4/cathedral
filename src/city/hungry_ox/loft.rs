@@ -9,6 +9,7 @@
 //!
 //! All counts as in `hungry_ox`: along the front, up from the floor of the house, and into it.
 
+pub(crate) mod chamber;
 #[cfg(test)]
 mod tests;
 
@@ -396,9 +397,14 @@ struct Loft;
 #[derive(Resource, Default)]
 pub(crate) struct Candles {
     pub(crate) burning: [f32; ZONES],
-    /// That of whoever rents the chamber. They light it themselves.
+    /// That on the wall of the chamber. Whoever rents it lights it themselves.
     pub(crate) lodger: f32,
+    /// What else burns there: where each flame is, over the floor of the house on the map, and how
+    /// strong it is beside the one on the wall.
+    pub(crate) set_down: Vec<(Vec3, f32)>,
     lit: [Vec<Handle<StandardMaterial>>; ZONES],
+    /// The flames themselves.
+    flames: [Option<Handle<StandardMaterial>>; ZONES],
 }
 
 /// The habits of each, as `stable_hash` would give them to a house.
@@ -408,7 +414,7 @@ pub(super) fn install(app: &mut App) {
     app.init_resource::<Candles>().add_systems(
         Update,
         (
-            (light_the_candles, show_the_loft, shine).chain(),
+            (light_the_candles, show_the_loft, (shine, chamber::relight)).chain(),
             take_down_the_board,
         ),
     );
@@ -424,6 +430,8 @@ pub(super) fn furnish(
 ) {
     commands.spawn((Name::new("The loft of the Hungry Ox"), Loft, place));
     let mut candles: [Vec<Handle<StandardMaterial>>; ZONES] = default();
+    let mut flames: [Option<Handle<StandardMaterial>>; ZONES] = default();
+    let mut chamber = chamber::Chamber::new(place.translation.y);
     let mut made = HashMap::<(char, &str, usize), Handle<StandardMaterial>>::new();
     for Batch { name, mut mesh, .. } in pack::read(LOFT, MAGIC, "hungry_ox_loft.bin").batches {
         for colour in &mut mesh.colors {
@@ -465,15 +473,26 @@ pub(super) fn furnish(
             });
             match layer {
                 '+' => skylit.push(material.clone()),
+                '*' if what == "flame" => flames[zone] = Some(material.clone()),
                 '*' => candles[zone].push(material.clone()),
                 _ => {}
             }
             material
         });
+        if zone == CHAMBER && layer == ' ' {
+            chamber.lay_on(&mesh);
+        }
+        // The flame on the wall shines only with its own light.
+        let drawn = meshes.reserve_handle();
+        if zone == CHAMBER && evening && what != "flame" {
+            let evening = chamber::Evening::of(&mesh, drawn.clone());
+            chamber.evening.push(evening);
+        }
+        let _ = meshes.insert(&drawn, mesh.into_mesh());
         commands.spawn((
             Name::new(format!("The {} of the Hungry Ox, {name}", NAMES[zone])),
             Upstairs { zone, evening },
-            Mesh3d(meshes.add(mesh.into_mesh())),
+            Mesh3d(drawn),
             MeshMaterial3d(material.clone()),
             place,
             Visibility::Hidden,
@@ -503,8 +522,10 @@ pub(super) fn furnish(
             Visibility::Hidden,
         ));
     }
+    commands.insert_resource(chamber);
     commands.insert_resource(Candles {
         lit: candles,
+        flames,
         ..default()
     });
 }
@@ -514,7 +535,11 @@ fn light_the_candles(clock: Option<Res<WorldClockState>>, mut candles: ResMut<Ca
     let clock = clock.filter(|clock| clock.present);
     let burning = std::array::from_fn(|zone| match (&clock, zone) {
         (None, _) | (_, 0) => 0.0,
-        (_, CHAMBER) => candles.lodger,
+        // From the street one cannot tell how many they are.
+        (_, CHAMBER) => {
+            let strong = candles.set_down.iter().map(|(_, by)| *by);
+            strong.fold(candles.lodger, f32::max).min(1.0)
+        }
         (Some(clock), _) => {
             crate::city::window_candles::evening(HABITS[zone], clock.day, clock.fraction)
         }
@@ -574,30 +599,38 @@ fn show_the_loft(
     }
 }
 
-/// The light of the candles on all that is round them, in steps that nobody sees.
+/// The light of the candles on all that is round them, in steps that nobody sees. In the chamber
+/// each corner knows itself what it gets ([`chamber::relight`]).
 fn shine(
     candles: Res<Candles>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
     mut lamps: Query<(&Upstairs, &Burns, &mut PointLight)>,
-    mut last: Local<[f32; ZONES]>,
+    mut last: Local<[[f32; 2]; ZONES]>,
 ) {
     let Some(mut materials) = materials else {
         return;
     };
     for zone in 1..ZONES {
-        let now = (candles.burning[zone] * 64.0).round() / 64.0;
+        let burning = candles.burning[zone];
+        let now = match zone {
+            CHAMBER => [f32::from(burning > 0.0), candles.lodger],
+            _ => [burning; 2],
+        };
+        let now = now.map(|by| (by * 64.0).round() / 64.0);
         if last[zone] == now {
             continue;
         }
         last[zone] = now;
-        for material in &candles.lit[zone] {
+        let [around, flame] = now;
+        let surfaces = candles.lit[zone].iter().map(|lit| (lit, around));
+        for (material, by) in surfaces.chain(candles.flames[zone].iter().map(|lit| (lit, flame))) {
             if let Some(mut material) = materials.get_mut(material) {
-                material.base_color = LinearRgba::rgb(now, now, now).into();
+                material.base_color = LinearRgba::rgb(by, by, by).into();
             }
         }
         for (part, full, mut lamp) in &mut lamps {
             if part.evening && part.zone == zone {
-                lamp.intensity = full.0 * now;
+                lamp.intensity = full.0 * flame;
             }
         }
     }

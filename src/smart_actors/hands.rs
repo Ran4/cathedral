@@ -350,6 +350,10 @@ impl ItemPropAssets {
     pub(super) fn model(&self, key: &str) -> Handle<Mesh> {
         self.models[key].clone()
     }
+
+    pub(super) fn models(&self) -> impl Iterator<Item = (&'static str, &Handle<Mesh>)> {
+        self.models.iter().map(|(key, model)| (*key, model))
+    }
 }
 
 /// Creates the bounded shared handles every hand prop draws from. The body
@@ -410,6 +414,7 @@ pub(super) mod models {
     mod pillory;
     mod wares;
     use super::body::{Caps, Ring, loft, merge_meshes};
+    pub(in crate::smart_actors) use wares::{candle_dish, flame};
     use bevy::{
         asset::RenderAssetUsages,
         camera::primitives::MeshAabb,

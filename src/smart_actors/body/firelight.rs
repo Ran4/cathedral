@@ -172,7 +172,7 @@ fn step_for(sky: f32, last: Option<usize>) -> usize {
 }
 
 /// A picture of a single point: how much of the light from all around comes to a surface.
-fn shade(left: f32) -> Image {
+pub(in crate::smart_actors) fn shade(left: f32) -> Image {
     let left = (left * 255.0).round() as u8;
     Image::new_fill(
         Extent3d {

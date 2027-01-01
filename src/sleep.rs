@@ -38,8 +38,8 @@ use crate::{
     ground::Land,
     opening::Opening,
     smart_actors::{
-        ChatInputSet, SmartActorRuntime, SmartActorSet, WorldClockState, lodging::PlayerLodging,
-        model::WorldMirror, saving::SaveRequest,
+        ChatInputSet, SmartActorRuntime, SmartActorSet, WorldClockState, keepsakes::Keepsakes,
+        lodging::PlayerLodging, model::WorldMirror, saving::SaveRequest,
     },
 };
 
@@ -190,6 +190,12 @@ impl Sleep {
             )
     }
 
+    /// Whether the head is on the pillow and P would shut the eyes.
+    #[cfg(test)]
+    pub(crate) fn may_shut(&self) -> bool {
+        self.looks_about() && self.down >= 1.0
+    }
+
     /// What the clock of the night says, if it runs.
     #[cfg(test)]
     pub(crate) fn hour(&self) -> Option<Hour> {
@@ -338,6 +344,7 @@ fn take_the_keys(
     cursor: Query<&CursorOptions, With<PrimaryWindow>>,
     runtime: Option<Res<SmartActorRuntime>>,
     lodging: Option<Res<PlayerLodging>>,
+    keepsakes: Option<Res<Keepsakes>>,
     clock: Option<Res<WorldClockState>>,
 ) {
     if sleep.held {
@@ -368,7 +375,9 @@ fn take_the_keys(
         Stage::Up => {
             // By the bed there is nobody to pay, and the keeper's own line goes first.
             let bed = lodging.is_some_and(|lodging| lodging.bed && lodging.chance.is_none());
-            if bed && keys.clear_just_pressed(KeyCode::KeyP) {
+            // A candle by the bed is put out with the same key.
+            let candle = keepsakes.is_some_and(|keepsakes| keepsakes.burns().is_some());
+            if bed && !candle && keys.clear_just_pressed(KeyCode::KeyP) {
                 sleep.stage = Stage::Lying;
                 sleep.until = usual_bell(now);
                 sleep.word = None;

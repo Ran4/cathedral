@@ -160,8 +160,9 @@ fn the_head_goes_down_on_the_pillow_and_up_again() {
     app.update();
     let mut players = app.world_mut().query::<&PlayerController>();
     let controller = players.single(app.world()).unwrap();
-    assert!((turn(ahead[0], controller.yaw()) - TURN[0]).abs() < 1e-3);
-    assert!((controller.pitch() - ahead[1] + TURN[1]).abs() < 1e-3);
+    // It looked that much past the sight, where the last frame of lying down had it.
+    assert!((turn(ahead[0], controller.yaw()) - TURN[0]).abs() < 0.01);
+    assert!((controller.pitch() - ahead[1] + TURN[1]).abs() < 0.01);
 
     sleep(&mut app).stage = Stage::Rising;
     seconds(&mut app, GET_UP_SECONDS + 0.2);

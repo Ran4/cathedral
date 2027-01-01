@@ -606,7 +606,7 @@ def mere(zone):
     u0, u1, v0, v1 = room
     floor(k, room, "u")
     ceiling(k, room, "v")
-    bed(k, place(16.9, 0, v1 - 0.03, 180).on(-2.2, 0, 0), 1.95, 0.92, BLUE * 1.1, (BONE, RED))
+    bed(k, place(18.5, 0, v1 - 0.03, 180), 1.95, 0.92, BLUE * 1.1, (BONE, RED))
     bed(k, place(16.2, 0, v0 + 0.03), 1.80, 0.85, vec(0.30, 0.36, 0.50), (BLUE, GOLD))
     chest(k, place(14.4, 0, v0 + 0.02), 1.0, 0.45, 0.50, BLUE)
     f = place(18.6, 0, 12.75)
@@ -692,7 +692,7 @@ def pell(zone):
     u0, u1, v0, v1 = room
     floor(k, room, "v")
     ceiling(k, room, "u")
-    bed(k, place(u0 + 0.90, 0, v1 - 0.02, 180).on(0, 0, 0, turn=90), 1.9, 0.88, OCHRE * 0.8, (WINE, BONE))
+    bed(k, place(u0 + 0.02, 0, v1 - 0.02, 90), 1.9, 0.88, OCHRE * 0.8, (WINE, BONE))
     chest(k, place(u0 + 0.02, 0, v0 + 1.35, 90), 0.95, 0.42, 0.48, OCHRE * 0.8)
     k.stool(place(10.4, 0, 11.2))
     w, long, along = sides["west"]

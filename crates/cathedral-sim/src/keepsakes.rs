@@ -31,7 +31,7 @@ const CHEST: &str = "ox_chest";
 pub const BURNS_HOURS: f64 = 6.0;
 /// What one sets down is at least so wide and at most so, in metres from its
 /// middle, whatever the host makes of it.
-const BREADTHS: (f64, f64) = (0.03, 0.45);
+pub const BREADTHS: (f64, f64) = (0.03, 0.45);
 /// How much of their breadths two things on one flat may share. They are
 /// round for this, and few things are.
 const CLOSE: f64 = 0.8;
@@ -114,6 +114,33 @@ fn reaches(world: &World, actor: &ActorId, at: Vec3) -> bool {
     (here.x - at.x).hypot(here.z - at.z) <= FURNITURE_REACH_M
 }
 
+/// What is wrong with a place.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Amiss<'a> {
+    /// It would fall, or something that stands there is in its way.
+    NoRoom,
+    /// Another thing that was set down lies there.
+    Taken(&'a ItemId),
+}
+
+/// Why a thing that reaches `breadth` from its middle may not lie at `at` on
+/// `flat`, where `others` lie already, each with its middle and how far it
+/// reaches. The host asks before the player lets go, and the engine again.
+pub fn amiss<'a>(
+    flat: &Surface,
+    others: impl IntoIterator<Item = (&'a ItemId, Vec3, f64)>,
+    at: Vec3,
+    breadth: f64,
+) -> Option<Amiss<'a>> {
+    if !flat.holds(at, breadth) {
+        return Some(Amiss::NoRoom);
+    }
+    let taken = others
+        .into_iter()
+        .find(|(_, other, wide)| (other.x - at.x).hypot(other.z - at.z) < (wide + breadth) * CLOSE);
+    taken.map(|(item, ..)| Amiss::Taken(item))
+}
+
 /// `actor` sets the whole of `item` down on the flat `surface` of their own
 /// room, with its middle at `at` and turned by `yaw`. `breadth` is how far it
 /// reaches from there, as the host draws it.
@@ -143,30 +170,25 @@ pub fn set_down(
             format!("that end of {name} is out of reach"),
         ));
     }
-    if !flat.holds(at, breadth) {
-        return Err(in_the_way(format!("it does not lie well there on {name}")));
-    }
-    let others = world
-        .things
-        .spots
-        .iter()
-        .filter(|(other, _)| *other != item);
-    let in_its_way = others
-        .filter(|(other, _)| {
-            world
+    let others = world.things.spots.iter().filter(|(other, _)| {
+        *other != item
+            && world
                 .things
                 .placed
                 .get(*other)
                 .is_some_and(|on| on == surface)
-        })
-        .find(|(_, spot)| {
-            let apart = (spot.at.x - at.x).hypot(spot.at.z - at.z);
-            apart < (spot.breadth + breadth) * CLOSE
-        });
-    if let Some((other, _)) = in_its_way {
-        let stack = &world.items[other];
-        let noun = counted_noun(world, stack, stack.quantity);
-        return Err(in_the_way(format!("the {noun} is in the way")));
+    });
+    let others = others.map(|(other, spot)| (other, spot.at, spot.breadth));
+    match amiss(flat, others, at, breadth) {
+        None => {}
+        Some(Amiss::NoRoom) => {
+            return Err(in_the_way(format!("it does not lie well there on {name}")));
+        }
+        Some(Amiss::Taken(other)) => {
+            let stack = &world.items[other];
+            let noun = counted_noun(world, stack, stack.quantity);
+            return Err(in_the_way(format!("the {noun} is in the way")));
+        }
     }
     if world.things.spots.len() >= MOST {
         return Err(in_the_way("the room is full of your things"));

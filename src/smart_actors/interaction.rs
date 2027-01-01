@@ -24,6 +24,7 @@ use super::{
     bridge::{BridgeCommand, BridgeHandle, TranscriptionBackend},
     hud::SmartActorHudState,
     inventory_ui::{InventoryUiState, PlayerThings},
+    keepsakes::Keepsakes,
     microphone::{MicrophoneCommand, MicrophoneEvent, MicrophonePoll, MicrophoneService},
     model::{ActorId, ItemId, WorldMirror},
     speech::StopNpcSpeech,
@@ -200,6 +201,9 @@ pub(super) enum PendingKind {
     Lodging,
     /// Going to sleep. That it came about, the engine says for itself.
     Sleep,
+    /// Something of the player's own set down, taken up or lit in their room.
+    /// One sees that it came about.
+    Keepsake,
 }
 
 impl PendingKind {
@@ -218,7 +222,8 @@ impl PendingKind {
             | Self::Furniture
             | Self::Leave
             | Self::Lodging
-            | Self::Sleep => None,
+            | Self::Sleep
+            | Self::Keepsake => None,
         }
     }
 
@@ -231,6 +236,7 @@ impl PendingKind {
                 | Self::Leave
                 | Self::Lodging
                 | Self::Sleep
+                | Self::Keepsake
         )
     }
 }
@@ -560,9 +566,10 @@ pub fn reconcile_interaction_state(
     focus: Res<ActorFocus>,
     mark_focus: Option<Res<crate::city::MarkFocus>>,
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
-    (things, lodging, sleep): (
+    (things, lodging, keepsakes, sleep): (
         Option<Res<PlayerThings>>,
         Option<Res<super::lodging::PlayerLodging>>,
+        Option<Res<Keepsakes>>,
         Option<Res<crate::sleep::Sleep>>,
     ),
     land: Land,
@@ -677,8 +684,24 @@ pub fn reconcile_interaction_state(
             Some(here) if line.is_empty() => furniture_hint(here),
             _ => line,
         };
+        // The player's own things in their room. What a hand would do with them comes before
+        // what it would do with the piece that they lie on.
+        let selected = state.selected_item.as_ref().and_then(|id| mirror.item(id));
+        let selected = selected.map(|item| item.name.as_str());
+        let keepsakes = keepsakes.as_deref();
+        let line = match keepsakes.and_then(|keepsakes| keepsakes.hint(selected)) {
+            Some(hint) if line.is_empty() || focus.actor.is_none() => {
+                if keepsakes.is_some_and(Keepsakes::has_the_hand) || line.is_empty() {
+                    hint
+                } else {
+                    format!("{line}    {hint}")
+                }
+            }
+            _ => line,
+        };
         // P is nobody else's key, so what it does here comes first.
-        match lodging.and_then(|lodging| lodging.hint()) {
+        let lights = keepsakes.is_some_and(|keepsakes| keepsakes.burns().is_some());
+        match lodging.filter(|_| !lights).and_then(|lodging| lodging.hint()) {
             Some(hint) => format!("{hint}    {line}").trim_end().to_owned(),
             None => line,
         }
@@ -706,6 +729,7 @@ pub fn select_inventory_item(
     inventory: Option<Res<super::inventory_ui::InventoryUiState>>,
     journal: Option<Res<super::journal_ui::JournalUiState>>,
     menu: Option<Res<super::config_menu::ConfigMenuState>>,
+    keepsakes: Option<Res<Keepsakes>>,
     mut state: ResMut<InteractionState>,
 ) {
     // The inventory, journal and settings menu own the pointer while open:
@@ -713,6 +737,7 @@ pub fn select_inventory_item(
     if inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
         || menu.is_some_and(|menu| menu.open)
+        || keepsakes.is_some_and(|keepsakes| keepsakes.is_held())
     {
         return;
     }
@@ -953,7 +978,7 @@ pub fn collect_sound_input(
 
 /// The rooms layer as the host reads it: the same `rooms.json` the engine
 /// walks, parsed once.
-static ROOMS: LazyLock<Rooms> =
+pub(crate) static ROOMS: LazyLock<Rooms> =
     LazyLock::new(|| Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses"));
 
 /// The door a hand at `at` works: the nearest one in reach on that floor. The rooms
@@ -1064,6 +1089,7 @@ pub fn collect_furniture_input(
     mut cursor: Query<&mut CursorOptions, With<PrimaryWindow>>,
     runtime: Res<SmartActorRuntime>,
     things: Res<PlayerThings>,
+    keepsakes: Option<Res<Keepsakes>>,
     players: Query<&GlobalTransform, With<PlayerController>>,
     land: Land,
     mut inventory: ResMut<InventoryUiState>,
@@ -1084,6 +1110,10 @@ pub fn collect_furniture_input(
     }
     let Ok(player) = players.single() else { return };
     let position = player.translation();
+    if look && keepsakes.is_some_and(|keepsakes| keepsakes.has_the_hand()) {
+        // It takes up what lies there (`keepsakes::use_the_hand`).
+        return;
+    }
     if look {
         let Some(here) = things.here.as_ref() else {
             return;

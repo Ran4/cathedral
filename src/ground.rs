@@ -367,6 +367,8 @@ impl Ground {
             | EngineMessage::Case { .. }
             | EngineMessage::Things { .. }
             | EngineMessage::Lodging(_)
+            // It counts as `rooms.json` does, and so does who draws it.
+            | EngineMessage::Room(_)
             | EngineMessage::Asleep(_)
             | EngineMessage::Woke { .. }
             | EngineMessage::Diagnostic(_) => {}
