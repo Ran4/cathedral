@@ -96,7 +96,7 @@ def scales(x, y, nx, ny):
     return np.clip(out, 0.3, 1.2)
 
 
-def fish(w, h, seed=1, back=(0.20, 0.235, 0.215), side=(0.62, 0.62, 0.55), belly=(0.84, 0.82, 0.76), nx=44, ny=15, bars=0.5, fin=(0.42, 0.40, 0.34)):
+def fish(w, h, seed=1, back=(0.20, 0.235, 0.215), side=(0.62, 0.62, 0.55), belly=(0.84, 0.82, 0.76), nx=44, ny=15, bars=0.0, fin=(0.42, 0.40, 0.34)):
     """Its left side: the head is at the left edge, the back at the top."""
     x, y = plane(w, h)
     c = mix(mix(back, side, step(0.05, 0.42, y + 0.05 * (cloud(seed, (h, w), 6) - 0.5))), belly, step(0.58, 0.92, y))
@@ -125,7 +125,7 @@ def fish(w, h, seed=1, back=(0.20, 0.235, 0.215), side=(0.62, 0.62, 0.55), belly
 
 def herring(w, h):
     """Hung in the smoke until it was gold."""
-    return fish(w, h, 21, (0.18, 0.13, 0.07), (0.60, 0.40, 0.15), (0.74, 0.55, 0.26), 50, 12, 0.3, (0.24, 0.13, 0.06))
+    return fish(w, h, 21, (0.17, 0.135, 0.085), (0.47, 0.37, 0.20), (0.62, 0.51, 0.31), 50, 12, 0.1, (0.22, 0.14, 0.075))
 
 
 def loaf(w, h):
@@ -252,8 +252,8 @@ def stew(w, h):
         u, v = (x - a) * cos(turn) + (y - b) * sin(turn), (-(x - a) * sin(turn) + (y - b) * cos(turn)) / flat
         d = (np.abs(u) ** 3 + np.abs(v) ** 3) ** (1 / 3)
         t = np.asarray(tones[int(r.integers(len(tones)))]) * r.uniform(0.7, 1.05)
-        c = mix(c, np.asarray(t) * 0.45, np.clip((s * 1.22 - d) * w * 0.5, 0, 1) * 0.7)
-        c = mix(c, t, np.clip((s - d) * w * 0.6, 0, 1) * r.uniform(0.55, 1))
+        c = mix(c, np.asarray(t) * 0.45, np.clip((s * 1.22 - d) * w * 0.14, 0, 1) * 0.40)
+        c = mix(c, t, np.clip((s - d) * w * 0.14, 0, 1) * r.uniform(0.15, 0.85))
     for k in range(60):
         a, b, s = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.006, 0.022)
         d = np.hypot(x - a, y - b)
@@ -465,13 +465,13 @@ def rings(w, h, count, seed):
 def glazed(w, h, seed, clay, glaze, deep, runs):
     """A jug, round it and from its lip down. Lead glaze over the shoulder has run as it liked."""
     x, y = plane(w, h)
-    body = mix(clay, np.asarray(clay) * 0.66, 0.4 * rings(w, h, 15, seed) + 0.6 * clouds(seed + 1, (h, w), (8, 40)))
+    body = mix(clay, np.asarray(clay) * 0.66, 0.2 * rings(w, h, 15, seed) + 0.6 * clouds(seed + 1, (h, w), (8, 40)))
     edge = runs + 0.10 * np.sin(x * 2 * pi + seed) + 0.16 * (cloud(seed + 3, (h, w), 5, 1.0, (1, 0.3)) - 0.5) + 0.07 * np.clip(cloud(seed + 4, (h, w), 22, 1.6, (1, 0.02)) - 0.62, 0, 1) / 0.38
     on = step(-0.05, 0.03, edge - y) * (1 - 0.6 * step(0.60, 0.95, clouds(seed + 6, (h, w), (4, 9))))
     thick = np.exp(-(((edge - y) * 30) ** 2)) * on * 0.6
     c = mix(glaze, deep, clouds(seed + 5, (h, w), (5, 20, 70)) * 1.2 - 0.1 + 0.55 * thick)
     c = mix(c, np.asarray(deep) * 0.35, step(0.80, 0.95, cloud(seed + 8, (h, w), 50)) * 0.35)
-    c = c * (0.90 + 0.14 * rings(w, h, 15, seed))[..., None]
+    c = c * (0.94 + 0.07 * rings(w, h, 15, seed))[..., None]
     shine = np.exp(-(((x - 0.28 - 0.01 * np.sin(y * 30)) * 30) ** 2)) + 0.6 * np.exp(-(((x - 0.74) * 40) ** 2))
     c = mix(c, (0.95, 0.90, 0.78), shine * 0.34 * (0.5 + 0.5 * cloud(seed + 9, (h, w), 20)))
     out = mix(body, c, on)
@@ -499,7 +499,7 @@ def soot(w, h):
 def buff(w, h):
     """Grey ware, unglazed, with salt and ash on it."""
     x, y = plane(w, h)
-    c = mix((0.62, 0.55, 0.46), (0.45, 0.385, 0.315), 0.45 * rings(w, h, 17, 460) + 0.55 * clouds(461, (h, w), (6, 30)))
+    c = mix((0.62, 0.55, 0.46), (0.45, 0.385, 0.315), 0.20 * rings(w, h, 17, 460) + 0.55 * clouds(461, (h, w), (6, 30)))
     c = mix(c, (0.50, 0.31, 0.18), step(0.5, 0.8, cloud(463, (h, w), 4)) * 0.45)
     return mix(c, (0.25, 0.20, 0.16), step(0.80, 0.95, cloud(464, (h, w), 60)) * 0.30 + step(0.55, 1.0, clouds(465, (h, w), (3, 7))) * 0.25)
 
@@ -632,7 +632,7 @@ def apron(w, h):
 
 def sacking(w, h):
     c = linen(w, h, 570, (0.60, 0.49, 0.34), (0.49, 0.385, 0.25), 0.5) * (0.90 + 0.10 * weave(w, h, 64, 64, 575, (1, 1, 1), (1, 1, 1)))
-    c = mix(c, c * (0.62, 0.56, 0.50), step(0.5, 1.0, clouds(571, (h, w), (3, 7))) * 0.55)
+    c = mix(c, c * (0.62, 0.56, 0.50), step(0.5, 1.0, clouds(571, (h, w), (3, 7))) * 0.25)
     return mix(c, (0.80, 0.74, 0.62), step(0.62, 1.0, clouds(573, (h, w), (3, 8))) * 0.25)
 
 
