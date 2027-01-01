@@ -337,6 +337,75 @@ fn they_are_there_at_the_bell_wait_and_greet() {
     assert!(city_map::view(&world, &player()).meetings.is_empty());
 }
 
+/// The way to a meeting at the first bell of the day begins while the curfew still holds, and it is no
+/// curfew that the two had not reckoned with. Whoever has a home sleeps there first.
+#[test]
+fn a_meeting_at_the_kindling_is_kept_though_they_set_out_before_it() {
+    for housed in [false, true] {
+        let (mut world, mut round, nav, clock) = beside_the_player(Office::Snuffing);
+        if housed {
+            let bed = world.characters[&someone()].position_m();
+            round.people.get_mut(&someone()).unwrap().home = Some(bed);
+        }
+        let at = promise(&mut world, &clock, "the Kindling");
+        let bell = 8.0 * 150.0;
+        let (came, _) = walk(
+            &mut world,
+            &mut round,
+            &nav,
+            &clock,
+            (5.0, bell + 300.0),
+            false,
+            |world| !matches!(stage(world), Some(MeetingStage::Agreed | MeetingStage::Going)),
+        );
+        assert!(
+            matches!(stage(&world), Some(MeetingStage::Waiting(_))),
+            "{housed} at {came}: {:?}",
+            world.characters[&someone()].memories()
+        );
+        assert!(city_map::is_there(
+            &world,
+            world.characters[&someone()].position_m(),
+            at
+        ));
+        let player_at = &mut world.characters.get_mut(&player()).unwrap().state.position_m;
+        *player_at = at;
+        walk(
+            &mut world,
+            &mut round,
+            &nav,
+            &clock,
+            (came, came + 20.0),
+            false,
+            |world| matches!(stage(world), Some(MeetingStage::Met(_))),
+        );
+    }
+}
+
+/// But whoever still waits in the evening goes home when the curfew rings.
+#[test]
+fn the_curfew_ends_a_meeting_of_the_evening() {
+    let (mut world, mut round, nav, clock) = beside_the_player(Office::Lamplight);
+    world.current_time = Some(clock.at(350.0));
+    let (id, at) = bellstand(&world);
+    point_at(&mut world, 350.0, at);
+    look(&mut world, &clock, 355.0);
+    let now = json!({"place_id": id.as_str(), "when": "now"});
+    act(&mut world, "agree_to_meet", now).expect("a promise");
+    let (gone, _) = walk(
+        &mut world,
+        &mut round,
+        &nav,
+        &clock,
+        (355.0, 600.0),
+        false,
+        |world| stage(world).is_none(),
+    );
+    assert!((450.0..452.0).contains(&gone), "{gone}");
+    let memories = world.characters[&someone()].memories().join("\n");
+    assert!(memories.contains("The curfew rang before"), "{memories}");
+}
+
 #[test]
 fn nobody_who_waited_in_vain_forgets_it() {
     let (mut world, mut round, nav, clock) = beside_the_player(Office::Waning);
