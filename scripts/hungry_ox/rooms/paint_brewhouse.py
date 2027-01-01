@@ -13,7 +13,16 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
+import paint  # noqa: E402
+import paint_oak  # noqa: E402
 from paint import N, OUT, X, Y, field, ktx2, layers, lit, mix  # noqa: E402
+
+
+def sized(n):
+    """The next pictures have so many points on a side: wood and lime are seen from near by."""
+    global N, X, Y
+    paint_oak.sized(n)
+    N, X, Y = n, paint.X, paint.Y
 
 
 def stamp(out, high, x, y, half, draw):
@@ -89,23 +98,21 @@ def brbarm():
 
 
 def brwood():
-    """Oak that has been scrubbed for years: its grain stands up, pale and close, with flecks across it and the line where water stood."""
-    fine = field(401, 2.5, stretch=(0.022, 1))
-    broad = field(402, 1.5, stretch=(0.12, 1))
-    hair = field(403, 9, stretch=(0.05, 1))
-    wave = (field(404, 3) - 0.5) * 0.05
-    rings = 0.5 + 0.5 * np.sin(2 * np.pi * (13 * X + 9 * wave + 1.6 * broad))
-    grain = 0.44 * fine + 0.26 * broad + 0.18 * rings + 0.12 * hair
-    out = mix((0.58, 0.46, 0.325), (0.79, 0.665, 0.49), 1.4 * grain - 0.2)
-    flecks = np.clip(field(405, 30, stretch=(0.5, 1)) * 3.2 - 2.5, 0, 0.7) * (broad > 0.5)
-    out = mix(out, out * 1.16, flecks)
-    # Grain that has opened, and grey where it dried in the draught.
-    open_ = np.clip(field(406, 5, stretch=(0.05, 1)) * 4 - 3.05, 0, 1)
-    out = mix(out, out * (0.42, 0.37, 0.33), open_ * 0.6)
-    out = mix(out, out.mean(-1, keepdims=True) * np.array((1.0, 0.98, 0.94)), 0.55 * layers(410, (2, 5)))
-    out = out * (0.84 + 0.32 * layers(420, (2, 5, 12)))[..., None]
-    stain = np.clip(layers(430, (2, 5, 14)) * 2 - 1.0, 0, 0.22)
-    return np.clip(mix(out, out * (0.60, 0.50, 0.42), stain), 0, 1)
+    """Oak that has been scrubbed for years: its yearly rings stand up pale, the soft wood between them has worn away dark, and it is
+    bleached where the sun and the lye came. The rings are those of `paint_oak.py`, cut from another place."""
+    c = paint_oak.oak()
+    grey = np.roll(c.mean(-1), (N // 3, N // 5), (0, 1))
+    # Only the grain of it, without the broad stains.
+    f = np.hypot(*np.meshgrid(np.fft.fftfreq(N, 1 / N), np.fft.fftfreq(N, 1 / N)))
+    fine = grey - np.fft.ifft2(np.fft.fft2(grey) * np.exp(-((f / 9) ** 2))).real
+    fine = np.clip(fine / fine.std(), -3.2, 2.2)
+    broad = layers(401, (3, 8, 21), stretch=(1, 4))
+    out = mix((0.52, 0.405, 0.275), (0.755, 0.640, 0.475), 0.50 + 0.17 * fine + 0.55 * (broad - 0.5))
+    # Lye and water have taken the brown out of it in places, and elsewhere the wort has gone in.
+    out = mix(out, out.mean(-1, keepdims=True) * np.array((1.05, 1.0, 0.91)), 0.60 * np.clip(layers(403, (2, 6, 17), stretch=(1, 3)) * 2.2 - 0.6, 0, 1))
+    run = np.clip(layers(402, (9, 24, 60), stretch=(1, 6)) * 3.4 - 2.1, 0, 1)
+    out = mix(out, out * (0.60, 0.50, 0.41), 0.45 * run)
+    return np.clip(out, 0, 1)
 
 
 def brcop():
@@ -120,43 +127,43 @@ def brcop():
 
 
 def brlime():
-    """An old coat of lime with coarse sand in it, laid on with a float, washed white many times, and cracked as fine as hair."""
+    """An old coat of lime with coarse sand in it, laid on with a float, washed white many times, and worn through to the sand here and there."""
     r = np.random.default_rng(601)
-    x, y = np.meshgrid(np.arange(N) + 0.5, np.arange(N) + 0.5)
-    # How even it is: the float has gone over it in broad sweeps.
-    sweep = field(602, 9, stretch=(1, 0.28)) * 0.6 + field(603, 7, stretch=(0.3, 1)) * 0.4
-    high = 0.55 * layers(604, (3, 6, 13)) + 0.30 * sweep + 0.10 * layers(605, (60, 150))
-    out = mix((0.70, 0.635, 0.52), (0.84, 0.785, 0.67), layers(606, (3, 7, 17)))
-    # Where the last white is worn through there is the sand of the coat under it.
-    worn = np.clip((layers(607, (4, 9, 24, 60)) - 0.53) * 9, 0, 1)
-    sand = 0.80 + 0.34 * field(608, 190) * field(609, 330)
-    under = np.array((0.60, 0.505, 0.375)) * sand[..., None]
-    out = mix(out, under, worn * 0.36)
-    edge = np.clip(1 - np.abs(worn - 0.25) / 0.25, 0, 1) * (layers(610, (5, 11)) > 0.45)
-    out = out * (1 - 0.09 * edge)[..., None]
-    # Grains that stand out, and pits where one has gone.
-    for k in range(2600):
-        a, b, q = r.integers(0, N), r.integers(0, N), r.uniform(0.55, 0.9) if r.random() < 0.7 else 1.10
-        out[b, a] *= q
-        if r.random() < 0.25:
-            out[b, (a + 1) % N] *= q
-            out[(b + 1) % N, a] *= q
-    # Cracks: between the cells of a net that is bent, and only here and there.
-    wx, wy = x + 46 * (layers(611, (6, 15, 40)) - 0.5) * 2, y + 46 * (layers(612, (6, 15, 40)) - 0.5) * 2
-    spots = r.uniform(0, N, (15, 2))
-    d = np.sort(np.stack([np.hypot((wx - a + N / 2) % N - N / 2, (wy - b + N / 2) % N - N / 2) for a, b in spots]), 0)
-    line = np.clip(1.15 - (d[1] - d[0]) / 1.5, 0, 1) * np.clip((layers(613, (4, 9)) - 0.47) * 9, 0, 1)
-    out = mix(out, np.array((0.20, 0.16, 0.12)) * np.ones_like(out), line * 0.62)
-    stain = np.clip(layers(614, (2, 5, 12)) * 2.2 - 1.0, 0, 0.30)
-    out = mix(out, out * (0.80, 0.70, 0.56), stain)
-    return np.clip(out * (0.55 + 0.45 * lit(high, 1.1))[..., None], 0, 1)
+    # The float has left it in low waves, and the brush has left the white thicker in some places than in others.
+    high = 0.60 * layers(604, (3, 6, 13)) + 0.16 * layers(602, (22, 50)) + 0.05 * layers(605, (150, 320))
+    out = mix((0.71, 0.645, 0.53), (0.83, 0.775, 0.665), layers(606, (3, 7, 17, 60)))
+    worn = np.clip((layers(607, (4, 9, 24, 60, 170)) - 0.55) * 5.5, 0, 1)
+    sand = 0.78 + 0.40 * field(608, 300) * field(609, 520) + 0.10 * field(615, 160)
+    out = mix(out, np.array((0.60, 0.510, 0.385)) * sand[..., None], worn * 0.24)
+    # Grains of sand that stand out of it, each with its light and its shadow, and pits where one has gone.
+    for k in range(5200):
+        a, b, t = int(r.integers(0, N)), int(r.integers(0, N)), r.random()
+        wide = 1 + int(r.random() < 0.35)
+        for i in range(wide):
+            for j in range(wide):
+                out[(b + i) % N, (a + j) % N] *= 0.74 if t < 0.55 else 1.07
+        if t > 0.55:
+            out[(b + wide) % N, (a + np.arange(wide)) % N] *= 0.78
+    # Hair cracks: long, thin and far apart, and only where it is thick.
+    gone = np.zeros((N, N))
+    for k in range(5):
+        x, y, way = r.uniform(0, N), r.uniform(0, N), r.uniform(0, 2 * np.pi)
+        for j in range(int(r.uniform(90, 260))):
+            way += r.normal(0, 0.16)
+            x, y = x + np.cos(way), y + np.sin(way)
+            gone[int(y) % N, int(x) % N] = max(gone[int(y) % N, int(x) % N], 0.30 + 0.18 * np.sin(j * 0.07))
+    out = mix(out, (0.30, 0.25, 0.19), gone * 0.75)
+    stain = np.clip(layers(614, (2, 5, 12, 40), stretch=(1, 0.45)) * 2.2 - 1.0, 0, 0.22)
+    out = mix(out, out * (0.80, 0.70, 0.57), stain)
+    return np.clip(out * (0.55 + 0.45 * lit(high, 1.7))[..., None], 0, 1)
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    for make in (brmalt, brbarm, brwood, brcop, brlime):
+    for make, n in ((brmalt, 512), (brbarm, 512), (brcop, 512), (brwood, 1024), (brlime, 1024)):
+        sized(n)
         rgb = np.clip(make(), 0, 1)
         if a.png:
             from PIL import Image
