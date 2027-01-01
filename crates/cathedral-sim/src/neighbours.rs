@@ -30,7 +30,7 @@ use crate::{
     ids::ActorId,
     math::Vec3,
     nav::NavData,
-    perception::identify_ids,
+    perception::{cap_first, identify_ids},
     rooms::Rooms,
     tenancy::{self, HOST},
     world::World,
@@ -414,7 +414,7 @@ fn meets(world: &mut World, k: usize, who: &ActorId, player: &ActorId, time: Wor
     let _ = apply_action(world, who, "gesture", &nod);
     let words = match (late, terms) {
         _ if asked => ASKED[k].to_string(),
-        (Some(hour), _) => LATE[k].replace("{hour}", &hour),
+        (Some(hour), _) => cap_first(&LATE[k].replace("{hour}", &hour)),
         (None, Terms::Stranger) => return,
         (None, terms) => {
             let lines = match terms {

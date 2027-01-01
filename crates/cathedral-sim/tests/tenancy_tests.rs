@@ -930,6 +930,32 @@ fn they_greet_the_lodger_a_little_warmer_every_day() {
     assert_eq!(meet(&mut ox, 9, 2.5), []);
 }
 
+/// Rohese begins with the hour that she heard the stair.
+#[test]
+fn whoever_begins_with_the_hour_begins_with_a_capital() {
+    let (mut ox, all) = full_house();
+    let corridor = node("ox_before_dunn");
+    for (k, who) in all.iter().enumerate() {
+        let others = OFF_DOWN_THE_CUT + Vec3::new(4.0 * k as f64, 0.0, 0.0);
+        ox.place(who, if k == 2 { corridor } else { others });
+    }
+    ox.stand(corridor);
+    let tenancy = ox.world.tenancy.as_mut().unwrap();
+    tenancy.neighbours.homecomings.push(neighbours::Homecoming {
+        at: 7.0 + 2.25 / 24.0,
+        heard: vec![all[2].clone()],
+        told: Vec::new(),
+    });
+    ox.clock_at(7, 8.0);
+    ox.world.drain_events();
+    neighbours::tick(&mut ox.world);
+    let said = ox.said();
+    assert_eq!(
+        said[0].1,
+        "Two in the morning. Are you in trouble, or in love?"
+    );
+}
+
 #[test]
 fn one_knocks_at_a_neighbours_door() {
     let (mut ox, all) = full_house();
