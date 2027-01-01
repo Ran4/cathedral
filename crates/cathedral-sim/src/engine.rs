@@ -2320,6 +2320,9 @@ impl Engine {
             out.push(EngineMessage::Diagnostic(line));
         }
         crate::keepsakes::tick(&mut self.world);
+        // …and those who live up there beside the lodger hear who comes up
+        // the stair, and greet them.
+        crate::neighbours::tick(&mut self.world);
         // …and passes a finding's order, and its recall, from one officer of
         // the law to the next by word of mouth, and sends the law after every
         // order's subject (M7). A scan of the live notices while no order

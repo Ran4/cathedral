@@ -82,7 +82,11 @@
     {"id": "ox_before_chamber", "in": "hungry_ox", "at": [16.2, 4.81, 20.35]},
     {"id": "ox_chamber_door", "in": "hungry_ox", "at": [16.2, 4.81, 21.1]},
     {"id": "ox_chamber_in", "in": "hungry_ox", "at": [16.2, 4.81, 22]},
-    {"id": "ox_chamber_floor", "in": "hungry_ox", "at": [17.2, 4.81, 24.4]}
+    {"id": "ox_chamber_floor", "in": "hungry_ox", "at": [17.2, 4.81, 24.4]},
+    {"id": "ox_gude_bed", "in": "hungry_ox", "at": [17.5, 4.81, 12.6]},
+    {"id": "ox_lise_bed", "in": "hungry_ox", "at": [17.1, 4.81, 10.7]},
+    {"id": "ox_rohese_bed", "in": "hungry_ox", "at": [18.2, 4.81, 18.2]},
+    {"id": "ox_jonet_bed", "in": "hungry_ox", "at": [10.5, 4.81, 14.5]}
   ],
   "edges": [
     ["foot", "stair_low"],
@@ -144,7 +148,11 @@
     ["ox_turn", "ox_before_chamber"],
     ["ox_before_chamber", "ox_chamber_door"],
     ["ox_chamber_door", "ox_chamber_in"],
-    ["ox_chamber_in", "ox_chamber_floor"]
+    ["ox_chamber_in", "ox_chamber_floor"],
+    ["ox_mere_in", "ox_gude_bed"],
+    ["ox_mere_in", "ox_lise_bed"],
+    ["ox_dunn_in", "ox_rohese_bed"],
+    ["ox_pell_in", "ox_jonet_bed"]
   ],
   "thresholds": [
     {"id": "dev_door_a", "name": "the gallery door", "node": "door_a",

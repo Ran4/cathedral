@@ -163,14 +163,25 @@ fn can_stand(nav: &NavData, spot: &Spot) -> bool {
     nav.segment_walkable_exact(spot.at, spot.at)
 }
 
-/// In the room, which is a roof over whoever is there.
-pub(crate) fn inside(at: Vec3) -> bool {
+/// How far along the front and into the house that is.
+fn own(at: Vec3) -> [f64; 2] {
     let [corner, along, into] = HOUSE;
     let from = [at.x - corner[0], at.z - corner[1]];
-    let own = [along, into].map(|way| from[0] * way[0] + from[1] * way[1]);
+    [along, into].map(|way| from[0] * way[0] + from[1] * way[1])
+}
+
+/// In the room, which is a roof over whoever is there.
+pub(crate) fn inside(at: Vec3) -> bool {
     ROOM.iter()
-        .zip(own)
+        .zip(own(at))
         .all(|([low, high], own)| (*low..*high).contains(&own))
+}
+
+/// Within the walls of the house: in the room, in the passage that goes in to
+/// it from the Cut, or over them.
+pub(crate) fn within_the_house(at: Vec3) -> bool {
+    let [u, v] = own(at);
+    (0.0..20.0).contains(&u) && (0.0..28.0).contains(&v)
 }
 
 impl Round {

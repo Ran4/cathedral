@@ -774,6 +774,10 @@ pub fn operate_door(
             format!("{name} is out of reach"),
         );
     }
+    let is_shut = world.door_states.get(door) != Some(&DoorState::Open);
+    if op == DoorOp::Open && is_shut && world.is_player(actor) {
+        crate::neighbours::knock(world, actor, door)?;
+    }
     let blocked = world.characters.values().any(|body| {
         body.state.presence == Presence::InCity && threshold.in_doorway(body.position_m())
     });

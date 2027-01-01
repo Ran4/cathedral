@@ -3361,7 +3361,8 @@ impl Round {
             let occupation = character.lore().and_then(|lore| lore.occupation_id.clone());
             let generated = character.lore().is_some_and(|lore| lore.generated);
 
-            let home = home_point(character, homes);
+            let home =
+                home_point(character, homes).or_else(|| crate::neighbours::bed_of(nav, id));
             if home.is_some() {
                 housed += 1;
             }

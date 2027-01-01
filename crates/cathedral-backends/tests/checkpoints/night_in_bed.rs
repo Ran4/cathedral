@@ -3,6 +3,8 @@
 use super::*;
 use cathedral_sim::{
     apply_action,
+    neighbours::{self, NEIGHBOURS},
+    rooms::DoorState,
     sleep::{BED, STEP_SECONDS, Waking},
     tenancy::{HOST, LodgingAct},
 };
@@ -161,6 +163,53 @@ fn a_night_in_bed() {
 #[test]
 fn a_night_in_bed_in_the_level_city() {
     on_level_ground(a_night_in_bed_is_lived_through_and_told_in_the_morning);
+}
+
+/// Gude, Lise, Rohese and Jonet go up to their beds over the Ox in the night, by the stair and
+/// through their own doors, and are down in the taproom again in the morning.
+pub(super) fn the_neighbours_sleep_over_the_ox_and_come_down_again() {
+    let mut city = City::lodged(NIGHT);
+    let bed = by_the_bed(&city);
+    let abed = |city: &City| {
+        let who = neighbours::sleepers(city.engine.world());
+        who.map(|(k, _)| k).collect::<Vec<_>>()
+    };
+    assert_eq!(abed(&city), []);
+    city.sleep(Office::Dayspring, bed);
+    city.step_seconds = STEP_SECONDS;
+    while city.time().fraction > 0.5 || city.time().fraction < 4.0 / 24.0 {
+        city.step(Vec::new());
+    }
+    assert_eq!(abed(&city), [0, 1, 2, 3], "at four in the morning");
+    for (k, one) in NEIGHBOURS.iter().enumerate() {
+        let at = city.position_of(one.id);
+        let rooms = city.engine.world().nav.as_deref().unwrap().rooms();
+        let space = rooms.space_of(at).map(|space| rooms.spaces[space].id.as_str());
+        assert_eq!(space, Some(["ox_mere", "ox_mere", "ox_dunn", "ox_pell"][k]));
+        let door = city.engine.world().door_states.get(one.door);
+        assert_ne!(door, Some(&DoorState::Open), "{} is left open", one.door);
+    }
+    while city.time().fraction < 7.5 / 24.0 {
+        city.step(Vec::new());
+    }
+    assert_eq!(abed(&city), [], "at half past seven");
+    for one in &NEIGHBOURS {
+        let at = city.position_of(one.id);
+        assert!(at.y < 1.0, "{} is at {at:?}", one.id);
+        assert!(at.distance(node(&city, "ox_foot")) < 30.0);
+    }
+    let known = &city.engine.world().tenancy.as_ref().unwrap().neighbours;
+    assert!(known.homecomings.is_empty());
+}
+
+#[test]
+fn the_neighbours_sleep_over_the_ox() {
+    the_neighbours_sleep_over_the_ox_and_come_down_again();
+}
+
+#[test]
+fn the_neighbours_sleep_over_the_ox_in_the_level_city() {
+    on_level_ground(the_neighbours_sleep_over_the_ox_and_come_down_again);
 }
 
 /// What the night still owed is thought over in the morning, up to High Wick and no longer.
