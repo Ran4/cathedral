@@ -76,6 +76,7 @@ use crate::{
     config::WeatherSettings,
     ground::{City, Ground},
     nav_overlay::streets,
+    dream::{Dream, is_on as is_dreamt},
     opening::{Opening, is_up},
     perf::{self, Probe},
 };
@@ -919,11 +920,12 @@ const PLAYER_ID: &str = "player";
 pub fn pump_local_engine(
     time: Res<Time>,
     opening: Option<Res<Opening>>,
+    dream: Option<Res<Dream>>,
     mut engine: NonSendMut<LocalEngine>,
     mut timer: Local<PumpTimer>,
 ) {
     let _span = perf::span(Probe::EnginePump);
-    if is_up(opening) && engine.engine.is_some() {
+    if (is_up(opening) || is_dreamt(dream)) && engine.engine.is_some() {
         engine.stand_still(time.delta_secs_f64());
         return;
     }

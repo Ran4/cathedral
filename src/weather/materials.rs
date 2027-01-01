@@ -7,7 +7,7 @@ use super::{
     SmoothedWeather,
     render::{DAY_SHADE, closed, daylight},
 };
-use crate::{materials::WindowGlassMaterial, smart_actors::WorldClockState};
+use crate::{materials::WindowGlassMaterial, smart_actors::{SkyClock, WorldClockState}};
 
 /// How much a smooth surface mirrors, as the `reflectance` of its material. It shows the
 /// sky, but also the light in the shade (`render.rs`), which comes from everywhere. By day
@@ -208,7 +208,7 @@ impl WeatherReactiveMaterials {
 
 pub(super) fn update_wet_materials(
     time: Res<Time>,
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     weather: Res<SmoothedWeather>,
     registry: Option<ResMut<WeatherReactiveMaterials>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,

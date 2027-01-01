@@ -2,6 +2,7 @@ mod art_style;
 mod city;
 mod config;
 mod controller;
+mod dream;
 mod drive;
 mod fonts;
 mod ground;
@@ -245,6 +246,7 @@ fn game() -> App {
         NavDebugPlugin,
         MapPlugin,
         WeatherPlugin::new(weather.clone()),
+        dream::DreamPlugin,
         perf::PerfPlugin,
         materials::PicturesPlugin,
     ))

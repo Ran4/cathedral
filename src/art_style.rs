@@ -23,7 +23,7 @@ use bevy::{
             binding_types::{sampler, texture_2d, texture_depth_2d, uniform_buffer},
             *,
         },
-        renderer::{RenderContext, ViewQuery},
+        renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
         texture::GpuImage,
         view::{ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
@@ -32,6 +32,7 @@ use bevy::{
 
 use crate::{
     controller::PlayerCamera,
+    dream::{AirUniform, DreamAir},
     smart_actors::{ChatInputSet, ChatInputState},
 };
 
@@ -47,6 +48,8 @@ pub enum ArtStyle {
     Original,
     Limewash,
     StainedGlass,
+    /// The glass, and the fog of the dream over it. Nobody chooses this one.
+    Dream,
 }
 
 impl ArtStyle {
@@ -55,6 +58,7 @@ impl ArtStyle {
             Self::Original => "Original",
             Self::Limewash => "Målad kalk",
             Self::StainedGlass => "Blyglas",
+            Self::Dream => "Drömmen",
         }
     }
 
@@ -63,13 +67,14 @@ impl ArtStyle {
             Self::Original => Self::Limewash,
             Self::Limewash => Self::StainedGlass,
             Self::StainedGlass => Self::Original,
+            Self::Dream => Self::Dream,
         }
     }
 
-    fn tonemapping(self) -> Tonemapping {
+    pub(crate) fn tonemapping(self) -> Tonemapping {
         match self {
             Self::Original => Tonemapping::AcesFitted,
-            Self::Limewash | Self::StainedGlass => Tonemapping::Reinhard,
+            Self::Limewash | Self::StainedGlass | Self::Dream => Tonemapping::Reinhard,
         }
     }
 }
@@ -87,7 +92,14 @@ impl Plugin for ArtStylePlugin {
             .add_systems(PostUpdate, cycle_style);
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
+                .init_resource::<DreamAirBuffer>()
                 .add_systems(RenderStartup, init_pipelines)
+                .add_systems(
+                    Render,
+                    send_the_air
+                        .in_set(RenderSystems::PrepareResources)
+                        .run_if(resource_exists::<DreamAir>),
+                )
                 .add_systems(
                     Render,
                     build_the_painted_curve
@@ -166,6 +178,23 @@ struct PaintPipelines {
     material: Handle<Image>,
     limewash: CachedRenderPipelineId,
     stained_glass: CachedRenderPipelineId,
+    /// The glass with two bindings more: how high the fog stands, and the air itself.
+    dream_layout: BindGroupLayoutDescriptor,
+    dream: CachedRenderPipelineId,
+}
+
+/// The air of the dream, as the renderer has it.
+#[derive(Resource, Default)]
+struct DreamAirBuffer(UniformBuffer<AirUniform>);
+
+fn send_the_air(
+    air: Res<DreamAir>,
+    mut buffer: ResMut<DreamAirBuffer>,
+    device: Res<RenderDevice>,
+    queue: Res<RenderQueue>,
+) {
+    buffer.0.set(air.uniform);
+    buffer.0.write_buffer(&device, &queue);
 }
 
 fn init_pipelines(
@@ -174,18 +203,38 @@ fn init_pipelines(
     fullscreen: Res<FullscreenShader>,
     cache: Res<PipelineCache>,
 ) {
+    // What the two styles that one can choose read.
+    let shared = || {
+        (
+            texture_2d(TextureSampleType::Float { filterable: false }),
+            texture_depth_2d(),
+            texture_2d(TextureSampleType::Float { filterable: false }),
+            uniform_buffer::<ViewUniform>(true),
+            texture_2d(TextureSampleType::Float { filterable: true }),
+            sampler(SamplerBindingType::Filtering),
+            uniform_buffer::<GpuFog>(true),
+        )
+    };
     let layout = BindGroupLayoutDescriptor::new(
         "city_paint_layout",
+        &BindGroupLayoutEntries::sequential(ShaderStages::FRAGMENT, shared()),
+    );
+    let (scene, depths, normals, view, sheet, repeats, fog) = shared();
+    let dream_layout = BindGroupLayoutDescriptor::new(
+        "dream_paint_layout",
         &BindGroupLayoutEntries::sequential(
             ShaderStages::FRAGMENT,
             (
-                texture_2d(TextureSampleType::Float { filterable: false }),
-                texture_depth_2d(),
-                texture_2d(TextureSampleType::Float { filterable: false }),
-                uniform_buffer::<ViewUniform>(true),
+                scene,
+                depths,
+                normals,
+                view,
+                sheet,
+                repeats,
+                fog,
                 texture_2d(TextureSampleType::Float { filterable: true }),
                 sampler(SamplerBindingType::Filtering),
-                uniform_buffer::<GpuFog>(true),
+                uniform_buffer::<AirUniform>(false),
             ),
         ),
     );
@@ -206,13 +255,19 @@ fn init_pipelines(
 
     // Original never needs a paint pipeline.
     let shader: Handle<Shader> = assets.load("shaders/art_style.wgsl");
-    let queue = |entry: &'static str| {
+    let queue = |entry: &'static str, layout: &BindGroupLayoutDescriptor| {
+        let shader_defs = if entry == "dream" {
+            vec!["DREAM".into()]
+        } else {
+            vec![]
+        };
         cache.queue_render_pipeline(RenderPipelineDescriptor {
             label: Some(entry.into()),
             layout: vec![layout.clone()],
             vertex: fullscreen.to_vertex_state(),
             fragment: Some(FragmentState {
                 shader: shader.clone(),
+                shader_defs,
                 entry_point: Some(entry.into()),
                 targets: vec![Some(ColorTargetState {
                     format: PAINT_FORMAT,
@@ -225,9 +280,11 @@ fn init_pipelines(
         })
     };
     commands.insert_resource(PaintPipelines {
-        limewash: queue("limewash"),
-        stained_glass: queue("stained_glass"),
+        limewash: queue("limewash", &layout),
+        stained_glass: queue("stained_glass", &layout),
+        dream: queue("dream", &dream_layout),
         layout,
+        dream_layout,
         material,
     });
 }
@@ -259,6 +316,7 @@ fn paint_city(
     )>,
     (uniforms, fogs): (Res<ViewUniforms>, Res<FogMeta>),
     paints: Res<PaintPipelines>,
+    (air, air_buffer): (Option<Res<DreamAir>>, Res<DreamAirBuffer>),
     images: Res<RenderAssets<GpuImage>>,
     cache: Res<PipelineCache>,
     mut ctx: RenderContext,
@@ -268,6 +326,7 @@ fn paint_city(
         ArtStyle::Original => return,
         ArtStyle::Limewash => paints.limewash,
         ArtStyle::StainedGlass => paints.stained_glass,
+        ArtStyle::Dream => paints.dream,
     };
 
     // Bloom gives the player an HDR target. SSAO already provides single-sample
@@ -294,20 +353,44 @@ fn paint_city(
         return;
     };
 
+    let tops = air.and_then(|air| images.get(&air.tops));
+    let of_the_dream = tops.zip(air_buffer.0.binding());
+    if *style == ArtStyle::Dream && of_the_dream.is_none() {
+        return;
+    }
+
     let post = target.post_process_write();
-    let bindings = ctx.render_device().create_bind_group(
-        "city_paint",
-        &cache.get_bind_group_layout(&paints.layout),
-        &BindGroupEntries::sequential((
-            post.source,
-            depth,
-            normals,
-            view_binding,
-            &material.texture_view,
-            &material.sampler,
-            fog_binding,
-        )),
-    );
+    let bindings = match of_the_dream {
+        Some((tops, air)) if *style == ArtStyle::Dream => ctx.render_device().create_bind_group(
+            "dream_paint",
+            &cache.get_bind_group_layout(&paints.dream_layout),
+            &BindGroupEntries::sequential((
+                post.source,
+                depth,
+                normals,
+                view_binding,
+                &material.texture_view,
+                &material.sampler,
+                fog_binding,
+                &tops.texture_view,
+                &tops.sampler,
+                air,
+            )),
+        ),
+        _ => ctx.render_device().create_bind_group(
+            "city_paint",
+            &cache.get_bind_group_layout(&paints.layout),
+            &BindGroupEntries::sequential((
+                post.source,
+                depth,
+                normals,
+                view_binding,
+                &material.texture_view,
+                &material.sampler,
+                fog_binding,
+            )),
+        ),
+    };
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
     let span = diagnostics.time_span(ctx.command_encoder(), "city_paint");

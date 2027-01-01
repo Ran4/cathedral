@@ -1,0 +1,274 @@
+//! The dream in the town that it is dreamt over, in both cities.
+
+use super::*;
+use crate::{
+    city::{built_level, built_terraces},
+    weather::PrecipitationOcclusionMap,
+};
+use bevy::{ecs::system::RunSystemOnce, time::TimeUpdateStrategy};
+use std::time::Duration;
+
+const STEP: Duration = Duration::from_millis(33);
+
+/// The town, and somebody in it who can sleep.
+fn town(climbs: bool) -> App {
+    let mut app = if climbs { built_terraces() } else { built_level() };
+    PrecipitationOcclusionMap::install(&mut app);
+    app.add_plugins(DreamPlugin)
+        .insert_resource(TimeUpdateStrategy::ManualDuration(STEP))
+        .insert_resource(SmoothedWeather::default())
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AccumulatedMouseMotion>()
+        .init_resource::<AccumulatedMouseScroll>()
+        .add_message::<KeyboardInput>();
+    let bed = Transform::from_xyz(-229.0, 5.0, -329.0).with_rotation(Quat::from_rotation_y(0.4));
+    app.world_mut()
+        .spawn((PlayerController::default(), bed))
+        .with_children(|player| {
+            player.spawn((
+                PlayerCamera,
+                Camera3d::default(),
+                Projection::Perspective(default()),
+                ArtStyle::Limewash,
+                Tonemapping::Reinhard,
+                Transform::from_xyz(0.0, 0.65, 0.0),
+            ));
+        });
+    app.update();
+    app
+}
+
+fn eyes(app: &mut App) -> (Transform, ArtStyle, Tonemapping) {
+    let mut camera = app
+        .world_mut()
+        .query_filtered::<(&Transform, &ArtStyle, &Tonemapping), With<PlayerCamera>>();
+    let (pose, style, tone) = camera.single(app.world()).unwrap();
+    (*pose, *style, *tone)
+}
+
+/// Dreams with a raven that flies by itself, and tells how and after how long it woke.
+fn night(app: &mut App, goal: Goal, mut sees: impl FnMut(&Night)) -> (Woke, f32) {
+    app.world_mut().write_message(FallAsleep);
+    app.update();
+    app.world_mut().write_message(DreamPoke::Fly(goal));
+    let mut seconds = 0.0;
+    loop {
+        app.update();
+        seconds += STEP.as_secs_f32();
+        if let Some(night) = app.world().resource::<Dream>().night.as_deref() {
+            sees(night);
+        } else {
+            break;
+        }
+        assert!(seconds < 240.0, "nobody wakes");
+    }
+    let woke = app.world().resource::<Messages<Woke>>();
+    let why = woke.iter_current_update_messages().last();
+    (*why.expect("it says why it woke"), seconds)
+}
+
+/// What the dream changed is as it was.
+fn is_awake(app: &mut App, before: (Transform, ArtStyle, Tonemapping)) {
+    for _ in 0..40 {
+        app.update();
+    }
+    assert_eq!(eyes(app), before);
+    let world = app.world_mut();
+    assert!(!world.contains_resource::<DreamHour>());
+    assert!(!world.contains_resource::<DreamtRavens>());
+    assert_eq!(world.query::<&Dreamt>().iter(world).count(), 0);
+    assert_eq!(world.query::<&PutAway>().iter(world).count(), 0);
+    assert_eq!(world.query::<&Cover>().iter(world).count(), 0);
+    let weather = world.resource::<SmoothedWeather>();
+    assert_eq!(weather.visibility_m, SmoothedWeather::default().visibility_m);
+    let mut tower = world.query::<(&Name, &Visibility)>();
+    let stands = tower
+        .iter(world)
+        .filter(|(name, _)| name.starts_with("Lanthorn north tower ["));
+    for (_, shows) in stands {
+        assert_eq!(*shows, Visibility::Inherited);
+    }
+}
+
+/// The list of the church's heights in `air` against the church that is drawn: over every square
+/// metre the two agree, or the raven would fly through its roof or sit beside it in the air.
+fn the_church_is_as_high_as_it_is_drawn(app: &mut App) {
+    let world = app.world_mut();
+    let floor = world
+        .run_system_once(|air: Air| air.church())
+        .expect("the air");
+    let mut drawn = world.query::<(&Name, &Mesh3d, &GlobalTransform)>();
+    let meshes = world.resource::<Assets<Mesh>>();
+    let mut high = bevy::platform::collections::HashMap::<IVec2, f32>::default();
+    for (name, mesh, place) in drawn.iter(world) {
+        let tower = name.starts_with("Lanthorn scaffold") || name.starts_with("Lanthorn north");
+        if !name.starts_with("Lanthorn") || tower {
+            continue;
+        }
+        let Some(mesh) = meshes.get(&mesh.0) else {
+            continue;
+        };
+        for triangle in mesh.triangles().unwrap() {
+            let corners = triangle.vertices.map(|corner| place.transform_point(corner));
+            let long = corners[0].distance(corners[1]) + corners[0].distance(corners[2]);
+            let steps = (long * 1.5).ceil().clamp(1.0, 120.0) as u32;
+            for a in 0..=steps {
+                for b in 0..=steps - a {
+                    let [u, v] = [a, b].map(|n| n as f32 / steps as f32);
+                    let at = corners[0]
+                        + (corners[1] - corners[0]) * u
+                        + (corners[2] - corners[0]) * v;
+                    let top = high.entry(at.xz().floor().as_ivec2()).or_insert(-99.0);
+                    *top = top.max(at.y - floor);
+                }
+            }
+        }
+    }
+    let mut wrong = [0; 2];
+    let mut all = 0;
+    for (cell, top) in &high {
+        if *top < 17.0 {
+            continue;
+        }
+        all += 1;
+        let told = air::church(cell.as_vec2() + 0.5).unwrap_or(0.0);
+        if told > top + 3.0 {
+            wrong[0] += 1;
+        }
+        if told < top - 3.0 {
+            wrong[1] += 1;
+        }
+    }
+    println!("church: {all} m² over 17 m, {} told too high, {} too low", wrong[0], wrong[1]);
+    if std::env::var_os("DREAM_CHURCH").is_some() {
+        for z in (-110..90).step_by(4) {
+            let line = |of: &dyn Fn(IVec2) -> f32| {
+                let cells = (-72..72).step_by(6).map(|x| format!("{:4.0}", of(ivec2(x, z))));
+                cells.collect::<String>()
+            };
+            let told = line(&|at| air::church(at.as_vec2() + 0.5).unwrap_or(0.0));
+            let seen = line(&|at| high.get(&at).copied().unwrap_or(0.0));
+            println!("{z:4} {told}\n     {seen}");
+        }
+    }
+    assert!(wrong[0] + wrong[1] < all / 10, "{wrong:?} of {all}");
+}
+
+fn a_whole_dream(climbs: bool) {
+    let mut app = town(climbs);
+    the_church_is_as_high_as_it_is_drawn(&mut app);
+    let before = eyes(&mut app);
+
+    // Nothing stands in the way of the flock but the glass.
+    app.world_mut()
+        .run_system_once(|air: Air| {
+            let up = Vec3::Y * air.church();
+            let tower = Tower::new(&[], &[]);
+            let sky = air.with(&tower, |_| 0.0);
+            let seats = [(); BIRDS].map(|()| ROOST + up + Vec3::Y * 0.1);
+            let flock = Flock::new(seats, air::ROSE + up, air.church(), |at| air.ground(at));
+            let mut far = 3.0;
+            while far < flock.length() - 1.0 {
+                let (at, _) = flock.along(far);
+                for out in [Vec3::ZERO, Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z, Vec3::NEG_Y] {
+                    let near = at + out * if far > flock.length() - 9.0 { 0.0 } else { 3.0 };
+                    assert!(!sky.is_solid(near), "{near} is in the way, after {far} m");
+                }
+                far += 1.5;
+            }
+        })
+        .unwrap();
+
+    // With the flock: into the glass after the last of them, and down.
+    let mut lowest = f32::INFINITY;
+    let mut pitch = 0.0;
+    let (why, seconds) = night(&mut app, Goal::Flock, |night| {
+        if let Stage::Falls(..) = night.stage {
+            assert!(night.flock.is_over());
+            lowest = lowest.min(night.raven.at.y - night.church);
+            pitch = night.raven.pitch;
+        }
+    });
+    println!("flock: {why:?} after {seconds:.0} s, {lowest:.1} over the floor, looks {pitch:.2}");
+    assert_eq!(why, Woke::Fell);
+    assert!(seconds < LASTS_S, "{seconds}");
+    assert!(pitch < -1.2, "it looks at the ground");
+    assert!(lowest < 4.0, "it lands on the square, and not on a ledge: {lowest}");
+    is_awake(&mut app, before);
+
+    // The tower: four wedges, and down it comes, long before the bell.
+    let (mut fell, mut off) = (None, 0);
+    let mut time = 0.0;
+    let (why, seconds) = night(&mut app, Goal::Shores, |night| {
+        time = night.time;
+        if night.tower.has_fallen() && fell.is_none() {
+            fell = Some(night.time);
+        }
+        off = night.tower.shores_left();
+    });
+    let fell = fell.expect("the tower stands");
+    println!("tower: falls after {fell:.0} s, {why:?} after {seconds:.0} s, {off} shores left");
+    assert_eq!(why, Woke::Morning);
+    assert!(fell < 130.0, "{fell}");
+    assert!(seconds > LASTS_S && seconds < LASTS_S + 15.0);
+    is_awake(&mut app, before);
+
+    // Home to the window.
+    let (why, seconds) = night(&mut app, Goal::Window, |_| ());
+    println!("window: {why:?} after {seconds:.0} s");
+    assert_eq!(why, Woke::Window);
+    is_awake(&mut app, before);
+}
+
+#[test]
+fn a_raven_dreams_over_the_city_that_climbs() {
+    a_whole_dream(true);
+}
+
+mod slow {
+    use super::*;
+
+    #[test]
+    #[ignore = "slow: builds the other city"]
+    fn a_raven_dreams_over_the_level_city() {
+        a_whole_dream(false);
+    }
+
+    /// From the tower over the roofs to the market, down on a roof there, and off again.
+    #[test]
+    #[ignore = "slow: builds the city"]
+    fn it_flies_to_the_wickmarket_and_lands_there() {
+        let mut app = town(true);
+        app.world_mut()
+            .run_system_once(|air: Air| {
+                let up = Vec3::Y * air.church();
+                let tower = Tower::new(&[], &[]);
+                let sky = air.with(&tower, |_| 0.0);
+                let mut bird = Raven::on(ROOST + up, PI, 0.0);
+                let market = vec2(-17.4, 246.8);
+                let over = market.extend(air.ground(market) + 16.0).xzy();
+                let (dt, mut seconds) = (1.0 / 60.0, 0.0);
+                while bird.at.distance(over) > 12.0 {
+                    bird.step(flock::after(&bird, over, dt), &sky, dt);
+                    seconds += dt;
+                    assert!(seconds < 40.0, "{}", bird.at);
+                }
+                let there = seconds;
+                let down = market.extend(air.ground(market)).xzy();
+                while !bird.sits {
+                    let wish = Wish {
+                        beat: bird.speed < 5.0,
+                        brake: bird.speed > 7.0,
+                        ..flock::after(&bird, down, dt)
+                    };
+                    bird.step(wish, &sky, dt);
+                    seconds += dt;
+                    assert!(seconds < 70.0, "{}", bird.at);
+                }
+                println!("there after {there:.0} s, sits at {} after {seconds:.0}", bird.feet());
+                assert!(bird.feet().distance(down) < 12.0);
+            })
+            .unwrap();
+    }
+}

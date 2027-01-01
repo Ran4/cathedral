@@ -2,6 +2,7 @@
 //! arrives halfway through a flight or loads a game on a different weekday.
 
 mod model;
+pub(crate) use model::OwnBody;
 #[cfg(test)]
 mod tests;
 
@@ -26,7 +27,7 @@ use crate::{
 };
 
 // Along the scaffold's outer rail. The resident pair live in the middle.
-const SEATS: [f32; 10] = [-6.3, -4.85, -3.60, -2.1, 2.15, 3.8, 5.25, 6.45, -0.65, 0.6];
+pub(crate) const SEATS: [f32; 10] = [-6.3, -4.85, -3.60, -2.1, 2.15, 3.8, 5.25, 6.45, -0.65, 0.6];
 const TRAVELLERS: usize = 8;
 const DRAW_M: f32 = 180.0;
 
@@ -151,15 +152,25 @@ fn flight(line: &[(f32, Vec3); 6], t: f32) -> (Vec3, Vec3) {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-struct Pose {
-    feet: Vec3,
-    facing: Vec2,
-    pitch: f32,
-    spread: f32,
-    beat: f32,
-    look: f32,
-    call: f32,
-    peck: f32,
+pub(crate) struct Pose {
+    pub feet: Vec3,
+    pub facing: Vec2,
+    pub pitch: f32,
+    pub spread: f32,
+    pub beat: f32,
+    pub look: f32,
+    pub call: f32,
+    pub peck: f32,
+    /// How a dead bird has turned over in its fall, about its middle.
+    pub tumble: Quat,
+}
+
+/// The birds of a dream, in place of those that live on the tower.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct DreamtRavens {
+    pub others: Vec<Pose>,
+    /// The eyes of the one that the sleeper is, looking along their +X.
+    pub own: Option<(Transform, OwnBody)>,
 }
 
 fn smooth(t: f32) -> f32 {
@@ -280,8 +291,7 @@ fn pose(clock: &WorldClockState, index: usize, trial: Option<&super::terrain_tri
         } else {
             0.0
         },
-        call: 0.0,
-        peck: 0.0,
+        ..default()
     }
 }
 
@@ -318,11 +328,18 @@ fn animate(
     mut meshes: ResMut<Assets<Mesh>>,
     mut scratch: Local<BatchScratch>,
     trial: Option<Res<super::terrain_trial::View>>,
+    dreamt: Option<Res<DreamtRavens>>,
 ) {
     let (camera, view) = *camera;
     let clock = clock.as_deref().copied().unwrap_or_default();
-    for i in 0..SEATS.len() {
-        let bird = pose(&clock, i, trial.as_deref());
+    let count = dreamt
+        .as_deref()
+        .map_or(SEATS.len(), |birds| birds.others.len());
+    for i in 0..count {
+        let bird = match dreamt.as_deref() {
+            Some(birds) => birds.others[i],
+            None => pose(&clock, i, trial.as_deref()),
+        };
         let distance = camera.translation().distance_squared(bird.feet);
         if distance <= DRAW_M * DRAW_M
             && view.intersects_sphere(
@@ -335,6 +352,9 @@ fn animate(
         {
             model::draw(&mut scratch, bird, distance < 35.0 * 35.0);
         }
+    }
+    if let Some((eye, body)) = dreamt.as_deref().and_then(|birds| birds.own) {
+        model::draw_own(&mut scratch, eye, body);
     }
     write_batch_mesh_reusing(&mut meshes, &batch.0, &mut scratch);
 }

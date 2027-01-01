@@ -24,7 +24,7 @@ use crate::{
     city::cathedral::inside,
     controller::{CollisionWorld, PlayerCamera},
     materials::load_repeating_texture,
-    smart_actors::WorldClockState,
+    smart_actors::{SkyClock, WorldClockState},
     weather::WeatherRoseWindow,
 };
 
@@ -945,7 +945,7 @@ fn day_share(clock: Option<&WorldClockState>) -> f32 {
 }
 
 fn follow_daylight(
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     windows: Option<Res<PaintedWindows>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut points: Query<(&Daylight, &mut PointLight)>,

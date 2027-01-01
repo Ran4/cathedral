@@ -45,6 +45,18 @@ const CORNER: Vec2 = vec2(-248.682_13, -351.675_17);
 const ALONG: Vec2 = vec2(0.996_194_7, -0.087_155_74);
 const INTO: Vec2 = vec2(0.087_155_74, 0.996_194_7);
 const SIZE: Vec2 = vec2(20.0, 28.0);
+/// The sill of the window of the room upstairs that looks out over the Cut, along its wall from the
+/// second corner and over the floor of the house.
+const UPSTAIRS: [f32; 2] = [24.3, 4.52];
+
+/// The middle of that sill, and the way out.
+pub(crate) fn upstairs_window(view: Option<&View>) -> [Vec3; 2] {
+    let at = CORNER + ALONG * SIZE.x + INTO * UPSTAIRS[0];
+    let floor = view.map_or(0.0, |view| view.town_lift(HOUSE));
+    let out = Vec3::new(ALONG.x, 0.0, ALONG.y);
+    [Vec3::new(at.x, floor + UPSTAIRS[1], at.y), out]
+}
+
 /// How far the room lies over the floor of the house in the city that climbs.
 const RISE: f32 = 0.60;
 /// The boards over the room. From there up the house is solid.

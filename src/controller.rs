@@ -115,7 +115,7 @@ const FLY_ACCELERATION: f32 = 12.0;
 const FLY_FRICTION: f32 = 6.0;
 const MAX_FLY_SPEED: f32 = 11.0;
 
-const MOUSE_SENSITIVITY: f32 = 0.0018;
+pub(crate) const MOUSE_SENSITIVITY: f32 = 0.0018;
 const PITCH_LIMIT: f32 = FRAC_PI_2 - 0.01;
 
 // The player is swept against boxes expanded by its half-size.  Keeping a tiny

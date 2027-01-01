@@ -29,20 +29,23 @@ Och så har man typ så här kanske 3-4 minuter på sig som korp att göra någo
    lyfter den som flyger genom den. Man ser sin näbb och sina vingspetsar i bildens kanter.
 3. **Det syns direkt att det är en dröm**, på ljuset, färgerna och tystnaden. Gatorna ligger under en vit dimma så att bara tak och torn sticker
    upp, och bilden är som målat glas. Man hör bara vinden och vingarna. Ingen text och inga mätare syns. Det som händer är sådant som kan hända.
-4. **Från räcket syns allt man kan göra, utan någon meny:** något glimmar nere i dimman, flocken lyfter, och kilarna i ställningen sitter
+4. **Från räcket syns allt man kan göra, utan någon meny:** något glimmar nere i dimman, flocken lyfter, och en kil sitter
    löst precis bredvid en.
 5. **Ett enda fönster i staden lyser, och det är ditt.** Landar man på fönsterblecket ser man in på sig själv, som ligger och sover. Då vaknar
    man. Så kan man sluta när man vill. Esc väcker också.
 6. **Annars slutar den när morgonen kommer.** Ljuset stiger över taken, klockan slår, och man vaknar i sängen.
 
-### Riv ställningen innan klockan slår
+### Riv tornet innan klockan slår
 
-Runt det norra tornet står en träställning sedan fyrtio år, och korparna bor i den. Den hålls ihop av kilar och rep. Med näbben drar man ut
-kilarna och repar upp knutarna, en i taget. Det som satt fast där lossnar och faller. Det knakar, och hela ställningen lutar mer och mer. När
-tillräckligt är borta rasar den ner över torget. Hinner man inte innan klockan slår står den kvar.
+I drömmen är det norra tornet skadat. En stor spricka går genom murverket högst upp, och kronan hålls uppe av stöttor och av ställningen, där
+korparna bor. Stöttorna sitter med kilar och rep. Med näbben drar man ut kilarna och repar upp knutarna, en i taget. Det som satt fast där
+lossnar och faller. Det knakar, sprickan öppnar sig, och kronan lutar mer och mer. När tillräckligt är borta ger ställningen vika och tar med
+sig det spruckna murverket, så att tornets topp rasar ner över torget. Hinner man inte innan klockan slår står det kvar.
 
-Det är trä och inte sten som rasar: en korp rår inte på murverket (mitt val, sagt till Rasmus). En ställning som rasar finns redan i stadens
-minne (F.132, sju murare och en pojke, `lore/core_lore/calendar_and_history.md`).
+Rasmus ville att ett torn verkligen rasar ("det hade ju varit väldigt coolt om det var verkligen en scen där liksom ett torn rasar") och svarade
+"Ja, det blir bra" på frågan med två vägar. Samordnaren tolkar det som sprickan och stöttorna, inte spiran av trä och bly. Raset ska visas för hen
+innan bygget görs klart. Katedralen i den vakna staden är oförändrad. Loren har en ställning som rasade (F.132,
+`lore/core_lore/calendar_and_history.md`).
 
 ### Stjäl till boet
 
@@ -114,6 +117,6 @@ Man kan inte spara eller ladda mitt i en dröm.
 | D1 | Korpens flygning och kamera, taken som den kan landa på | Den går att flyga från tornet till Wickmarket och landa, med prov för farten och taken |
 | D2 | Drömmens utseende och ljud, somna och vakna, det ljusa fönstret | Man ser på en bild att det är en dröm, och staden är densamma efteråt |
 | D3 | Flocken och rosfönstret | Den som följer med till slutet slår i, faller och vaknar |
-| D4 | Ställningen som man plockar isär | Den rasar när tillräckligt är borta, och står kvar annars |
+| D4 | Det spruckna tornet, stöttorna och kilarna | Toppen rasar när tillräckligt är borta, och står kvar annars |
 | D5 | Boet och de tre sakerna | Det som man burit hem ligger kvar nästa natt |
 | D6 | **Fråga Rasmus igen**, med film eller bilder ur spelet, och mätningen från luften | Rasmus säger ja |

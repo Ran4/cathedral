@@ -45,7 +45,7 @@ pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
 mod missing_hen;
 mod monuments;
 mod morris;
-mod north_tower;
+pub(crate) mod north_tower;
 mod oven;
 mod pack;
 mod paving;
@@ -54,7 +54,7 @@ mod plan;
 mod post_mill;
 pub(crate) mod puppet_booth;
 mod quay_ground;
-mod ravens;
+pub(crate) mod ravens;
 mod reed_poles;
 pub(crate) mod roofs;
 mod route_boards;
@@ -65,7 +65,7 @@ mod shop_signs;
 mod shutters;
 pub(crate) mod skinners;
 mod sluice;
-mod smoke;
+pub(crate) mod smoke;
 mod spans;
 mod stair_banners;
 mod stair_lanterns;
@@ -101,7 +101,7 @@ pub(crate) use market_stalls::bread_awning;
 pub(crate) use paving::beside_the_plan;
 pub(crate) use surfaces::CobbleRoadNetwork;
 #[cfg(test)]
-pub(crate) use tests::{built_collision_world, built_terraces};
+pub(crate) use tests::{built_collision_world, built_level, built_terraces};
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -9232,6 +9232,13 @@ mod tests {
 
     /// The terraced city as the game builds it, once this has its first update.
     pub(crate) fn built_terraces() -> App {
+        let mut app = built_level();
+        terrain_trial::View::terraces().stand(&mut app);
+        app
+    }
+
+    /// The same for the city on level ground.
+    pub(crate) fn built_level() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Mesh>()
@@ -9241,7 +9248,6 @@ mod tests {
             .init_resource::<CollisionWorld>()
             .init_resource::<gates::GateRuntime>()
             .add_systems(Startup, build_city);
-        terrain_trial::View::terraces().stand(&mut app);
         app
     }
 

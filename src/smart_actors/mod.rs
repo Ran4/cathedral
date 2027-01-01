@@ -65,6 +65,7 @@ use crate::{
 pub use area_debug::AreaDebugState;
 pub use chat::{ChatInputSet, ChatInputState};
 pub use clock::WorldClockState;
+pub(crate) use clock::{DreamHour, SkyClock};
 pub use config_menu::ConfigMenuState;
 pub(crate) use hud::{ConnectionUiState, SmartActorHudState};
 pub use inventory_ui::InventoryUiState;
@@ -932,6 +933,7 @@ impl Plugin for SmartActorsPlugin {
                     targeting::report_watch_sight,
                 )
                     .chain_ignore_deferred()
+                    .run_if(not(crate::dream::is_on))
                     .in_set(SmartActorSet::UpdateFocus),
             )
             .add_systems(
@@ -961,7 +963,9 @@ impl Plugin for SmartActorsPlugin {
                     .chain_ignore_deferred()
                     // Behind the opening picture nobody takes a command off the
                     // bridge, and the glances alone would fill it.
+                    // Nor while the player dreams, and is nobody that they know.
                     .run_if(not(opening::is_up))
+                    .run_if(not(crate::dream::is_on))
                     .in_set(SmartActorSet::CollectInput),
             )
             .add_systems(

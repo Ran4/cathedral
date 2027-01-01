@@ -29,7 +29,7 @@ use crate::{
     materials::with_smaller_copies,
     mesh_batch::{BatchScratch, batch_mesh, idle_batch_mesh, write_batch_mesh_reusing},
     scene::Sun,
-    smart_actors::WorldClockState,
+    smart_actors::SkyClock,
 };
 
 use super::{
@@ -926,7 +926,7 @@ impl Sky {
 pub(super) fn compose_environment(
     mut commands: Commands,
     time: Res<Time>,
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     weather: Res<SmoothedWeather>,
     city: Option<Res<City>>,
     cover: Res<PrecipitationOcclusionMap>,
@@ -2153,7 +2153,7 @@ fn puddle_location_is_clear(nav: &cathedral_sim::NavData, center: Vec2) -> bool 
 }
 
 pub(super) fn update_weather_materials(
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     weather: Res<SmoothedWeather>,
     state: Option<Res<WeatherMeshes>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -2274,7 +2274,7 @@ pub(super) fn update_lightning_flashes(
     time: Res<Time>,
     mut flashes: Query<(Entity, &LightningFlash, &mut PointLight)>,
     rose: Res<WeatherRoseWindow>,
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -2295,6 +2295,7 @@ pub(super) fn update_lightning_flashes(
         // Keep the flash itself bright at night. Always work from the
         // original daylight glass, including on the last frame of a flash.
         let daylight = clock
+            .as_deref()
             .filter(|c| c.present)
             .map_or(1.0, |c| c.brightness as f32);
         let target = rose.baseline_emissive * (daylight + rose_boost);
