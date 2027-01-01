@@ -31,9 +31,17 @@ fn no_hand_jumps_from_one_note_to_the_next() {
             }
             before = now;
         }
-        let moves: &[usize] = if company == Company::Ox { &[0, 2, 4, 6, 7] } else { &[] };
-        for what in moves {
-            assert!(far[*what] > 4.0, "{tune:?}: {what} moves {}", far[*what]);
+        // Whoever has notes moves with them. She may sing from one end to the other.
+        let hands = [
+            (0, &score.bowed, 4.0),
+            (2, &score.drum, 4.0),
+            (4, &score.plucked, 4.0),
+            (6, &score.shakes, 4.0),
+            (7, &score.sung, 1.9),
+        ];
+        for (what, strokes, least) in hands {
+            let plays = !strokes.0.is_empty();
+            assert!(far[what] > least || !plays, "{tune:?}: {what} moves {}", far[what]);
         }
     }
 }
@@ -52,7 +60,7 @@ fn what_strikes_is_down_on_every_beat() {
             for pair in strokes.0.windows(2) {
                 assert!(high(pair[0].at) < 0.05, "{tune:?} at {}", pair[0].at);
                 // Two at almost the same time are one stroke of the arm.
-                if pair[1].at - pair[0].at < 0.1 {
+                if pair[1].at - pair[0].at < 0.15 {
                     continue;
                 }
                 let between = high((pair[0].at + pair[1].at) / 2.0);

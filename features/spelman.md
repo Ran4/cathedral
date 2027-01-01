@@ -83,7 +83,11 @@ Sju stycken, 40 till 90 sekunder. Skrivna för spelet, i kyrkotonarter och med l
 - **Varje ljud går att byta ut för sig, och noterna är kvar.** `cathedral_music::Instruments` har ett ljud för varje instrument, för var och en som
   sjunger, för klapparna och för tamburinen. `Instruments::default().with(Instrument::Fiddle, …)` sätter in ett annat: något som räknar fram
   tonerna (`Sound`) eller en färdig inspelning av varje låt (`Recorded`). Rörelserna går efter noterna och märker inget.
-- Fiolen består av riktiga stråk, samma som den dåliga fiolspelaren lär sig på (`akta_fiol.md`). De andra instrumenten räknas fram.
+- **Instrumenten är inspelade toner** (Rasmus 2027-01-01: "Spela in ljudet med elevenlabs också som i fioltråden", "få med en hurdy gurdy
+  också"). ElevenLabs har gjort en ton eller ett slag i taget: fiol, flöjt, trumma, luta, tamburin, vevlira med bordunsträngar, handklapp och två
+  applåder. `scripts/music/takes.py` mäter tonhöjden och klipper, och koden sätter ihop dem efter noterna (`synth/takes.rs`): närmaste ton, stämd
+  rätt, och omväxlande två när det finns två. En ton som är längre än tagningen går runt i dess mitt. Vad som frågades efter och hur det gick står i
+  `crates/cathedral-music/assets/SOURCES.md`. Spelet behöver ingen nyckel och inga krediter.
 - **Rösterna:** de som räknas fram låter dåligt (Rasmus 2027-01-01). I stället sjunger ElevenLabs Music orden utan band, och varje stavelse flyttas
   till sin not. Tagningarna läggs i spelet som ljudfiler, så att ingen nyckel och inga krediter behövs när man spelar.
 - Ny liten crate, `crates/cathedral-music`: noterna, och det som gör dem till ljud. Den känner varken till spelet eller simuleringen, så att

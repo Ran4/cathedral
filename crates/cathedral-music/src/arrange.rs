@@ -50,7 +50,9 @@ impl Company {
 pub enum Stroke {
     /// A note under the bow, or under the key of a hurdy-gurdy. `tied` goes on
     /// in the same stroke.
-    Bow { tied: bool },
+    Bow {
+        tied: bool,
+    },
     /// An open string that sounds along.
     Open,
     Blow,
@@ -393,7 +395,15 @@ impl Performance {
                     let bow = Stroke::Bow { tied: false };
                     let k = if sung { 0.7 } else { 1.0 };
                     air(
-                        &mut desk, fiddle, bow, &steps, &grid, &piece.key, triple, 0, loud * k,
+                        &mut desk,
+                        fiddle,
+                        bow,
+                        &steps,
+                        &grid,
+                        &piece.key,
+                        triple,
+                        0,
+                        loud * k,
                     );
                     for b in 0..bars {
                         let at = grid.at(b * bar);
@@ -404,9 +414,7 @@ impl Performance {
                 Line::Under => {
                     let mut at = 0;
                     while at < bars * bar {
-                        if let Some(step) =
-                            steps.iter().find(|s| s.at <= at && at < s.at + s.len)
-                        {
+                        if let Some(step) = steps.iter().find(|s| s.at <= at && at < s.at + s.len) {
                             let t = grid.at(at);
                             let midi = under(step.midi, root_at(at));
                             let len = grid.at(at + group) - t;
@@ -565,7 +573,15 @@ impl Performance {
 
             // The voices.
             if let Some(words) = pass.singer {
-                sing(&mut desk, Player::Singer, &steps, words, &grid, (0, 0), loud);
+                sing(
+                    &mut desk,
+                    Player::Singer,
+                    &steps,
+                    words,
+                    &grid,
+                    (0, 0),
+                    loud,
+                );
                 if let Some(text) = pass.second {
                     let (notes, _) = score::notes(text, &piece.key, piece.eighths)?;
                     // The under voice comes in with the bar, after the pickup.
@@ -638,11 +654,27 @@ impl Performance {
                     })
                     .collect();
                 air(
-                    &mut desk, hurdy, key_down, &late, &grid, &piece.key, triple, 0, loud * 0.8,
+                    &mut desk,
+                    hurdy,
+                    key_down,
+                    &late,
+                    &grid,
+                    &piece.key,
+                    triple,
+                    0,
+                    loud * 0.8,
                 );
             } else {
                 air(
-                    &mut desk, hurdy, key_down, &steps, &grid, &piece.key, triple, 0, loud * k,
+                    &mut desk,
+                    hurdy,
+                    key_down,
+                    &steps,
+                    &grid,
+                    &piece.key,
+                    triple,
+                    0,
+                    loud * k,
                 );
             }
             if let Some(words) = pass.singer {

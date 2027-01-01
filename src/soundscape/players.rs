@@ -119,7 +119,8 @@ enum Sheet {
 #[derive(Resource, Default)]
 struct Shelf {
     sheets: Vec<((Tune, Company), Sheet)>,
-    applause: Option<Handle<AudioSource>>,
+    /// Of the room at the Ox, and of the few on a square.
+    applause: [Option<Handle<AudioSource>>; 2],
 }
 
 /// One track of a tune, while it is heard.
@@ -440,8 +441,8 @@ fn applaud(
         if listens.len() < AUDIENCE || shelf.get(piece.tune, company).is_none() {
             continue;
         }
-        let clip = shelf.applause.get_or_insert_with(|| {
-            let claps = cathedral_music::applause(3.2, 0x2f1d);
+        let clip = shelf.applause[k].get_or_insert_with(|| {
+            let claps = cathedral_music::applause(scored(company));
             sources.add(AudioSource {
                 bytes: Arc::from(pcm16_wav(&claps, cathedral_music::RATE)),
             })

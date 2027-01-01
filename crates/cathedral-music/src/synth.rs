@@ -2,7 +2,7 @@
 
 use crate::Tune;
 use crate::arrange::{Company, Event, Performance, Player, Stroke};
-use crate::dsp::{Biquad, Noise, SR, filter, walls};
+use crate::dsp::{Biquad, SR, filter, walls};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -10,7 +10,7 @@ mod bowed;
 mod drums;
 mod pipe;
 mod plucked;
-mod strokes;
+mod takes;
 mod voice;
 
 /// What makes a sound of its own. Each can be made by something else than what this crate
@@ -88,11 +88,11 @@ impl Instrument {
         match self {
             Self::Fiddle => Strength::Even(0.105),
             Self::Pipe => Strength::Even(0.05),
-            Self::Tabor => Strength::Struck(0.5),
+            Self::Tabor => Strength::Struck(0.13),
             Self::Gittern | Self::Gude => Strength::Even(0.07),
-            Self::Timbrel => Strength::Struck(0.2),
+            Self::Timbrel => Strength::Struck(0.055),
             Self::HurdyGurdy => Strength::Even(0.1),
-            Self::Claps => Strength::Struck(0.34),
+            Self::Claps => Strength::Struck(0.07),
             Self::Petronel => Strength::Even(0.115),
             Self::Colm => Strength::Even(0.12),
             Self::Guests => Strength::Even(0.085),
@@ -114,8 +114,8 @@ impl<F: Fn(&Performance, &[Event], &mut [f32]) + Send + Sync> Sound for F {
     }
 }
 
-/// What this crate makes by itself: out of strokes that somebody played for the fiddle, and for the
-/// others out of nothing but the notes.
+/// What this crate makes by itself: the instruments out of single notes and strokes (`takes`), and
+/// the voices out of nothing but the notes.
 fn reckoned(instrument: Instrument, played: &Performance, strokes: &[Event], out: &mut [f32]) {
     let bowed = |strokes: &[Event]| -> (Vec<Event>, Vec<Event>) {
         let bowed = |e: &Event| matches!(e.stroke, Stroke::Bow { .. });
@@ -124,7 +124,7 @@ fn reckoned(instrument: Instrument, played: &Performance, strokes: &[Event], out
     match instrument {
         Instrument::Fiddle => {
             let (bow, open) = bowed(strokes);
-            strokes::fiddle(out, &bow, &open);
+            bowed::fiddle(out, &bow, &open);
         }
         Instrument::HurdyGurdy => {
             let (keys, jerks) = bowed(strokes);
@@ -268,26 +268,10 @@ pub fn through_a_wall(samples: &[f32]) -> Vec<f32> {
     out
 }
 
-/// A room that liked it: some thirty hands for `seconds`, thinning out.
-pub fn applause(seconds: f32, seed: u32) -> Vec<f32> {
-    let mut out = vec![0.0; ((seconds + 0.4) * SR) as usize];
-    let mut noise = Noise(seed | 1);
-    let mut claps = Vec::new();
-    for _ in 0..26 {
-        let starts = 0.35 * (noise.next() + 1.0);
-        let stops = seconds * (0.55 + 0.225 * (noise.next() + 1.0));
-        let pace = 0.19 + 0.05 * (noise.next() + 1.0);
-        let loud = 0.35 + 0.3 * (noise.next() + 1.0);
-        let mut at = starts;
-        while at < stops {
-            let fade = ((stops - at) / 0.9).clamp(0.25, 1.0);
-            claps.push((at, loud * fade, noise.next()));
-            at += pace * (1.0 + 0.13 * noise.next());
-        }
-    }
-    drums::hands(&mut out, &claps, seed ^ 0x51ed);
+/// Whoever listened to this company and liked it.
+pub fn applause(company: Company) -> Vec<f32> {
+    let mut out = drums::applause(company);
     level(&mut out, 0.1);
-    let mut out = walls(&out, 0.25);
     out.iter_mut().for_each(|x| *x = soften(*x));
     out
 }

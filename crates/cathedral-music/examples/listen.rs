@@ -71,7 +71,8 @@ fn main() -> std::io::Result<()> {
         }
     }
     if wanted.is_empty() {
-        write(&out.join("applause.wav"), &applause(4.0, 7))?;
+        write(&out.join("applause_room.wav"), &applause(Company::Band))?;
+        write(&out.join("applause_square.wav"), &applause(Company::Alone))?;
         let played = Performance::new(Tune::WaterKnowsOne, Company::Band);
         let all: Vec<Vec<f32>> = Company::Band
             .players()
@@ -79,7 +80,10 @@ fn main() -> std::io::Result<()> {
             .map(|&p| render(&played, p))
             .collect();
         let all: Vec<(f32, &[f32])> = all.iter().map(|t| (1.0, &t[..])).collect();
-        write(&out.join("through_the_floor.wav"), &through_a_wall(&mix(&all)))?;
+        write(
+            &out.join("through_the_floor.wav"),
+            &through_a_wall(&mix(&all)),
+        )?;
     }
     Ok(())
 }

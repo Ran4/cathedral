@@ -218,7 +218,10 @@ fn take_apart(text: &str) -> Syllable {
     let from = chars.iter().position(|&c| vowel(c).is_some());
     let from = from.unwrap_or(0);
     let to = chars.iter().rposition(|&c| vowel(c).is_some()).unwrap_or(0);
-    let first = chars.get(from).and_then(|&c| vowel(c)).unwrap_or([500.0; 3]);
+    let first = chars
+        .get(from)
+        .and_then(|&c| vowel(c))
+        .unwrap_or([500.0; 3]);
     let then = (to > from).then(|| vowel(chars[to])).flatten();
     let all = |letters: &[char], near| -> Vec<(f32, Mouth)> {
         letters.iter().flat_map(|&c| consonant(c, near)).collect()
@@ -314,7 +317,10 @@ pub(super) fn sing(out: &mut [f32], sung: &[Event], throat: &Throat) {
     let mut waves: HashMap<i32, Wave> = HashMap::new();
     let mut cords = [Formant::default(); 5];
     // Out in the air the high end carries better than the low.
-    let mut air = [Biquad::peak(1700.0, 0.8, 5.0), Biquad::peak(3100.0, 1.0, 8.0)];
+    let mut air = [
+        Biquad::peak(1700.0, 0.8, 5.0),
+        Biquad::peak(3100.0, 1.0, 8.0),
+    ];
     let mut teeth = Biquad::band(3000.0, 1.0);
     let mut placed = (0.0, 0.0);
     let mut now = SHUT;
@@ -346,7 +352,8 @@ pub(super) fn sing(out: &mut [f32], sung: &[Event], throat: &Throat) {
         if !inside && now.voice < 1e-3 && now.breath < 1e-3 && now.hiss < 1e-3 {
             continue;
         }
-        let toward = |from: f32, to: f32, slide: f32| from + (to - from) * (1.0 - (-dt / slide).exp());
+        let toward =
+            |from: f32, to: f32, slide: f32| from + (to - from) * (1.0 - (-dt / slide).exp());
         for (f, to) in now.formants.iter_mut().zip(wanted.formants) {
             *f = toward(*f, to, at.slide);
         }
@@ -359,9 +366,8 @@ pub(super) fn sing(out: &mut [f32], sung: &[Event], throat: &Throat) {
 
         let held = t - sings.at;
         shake = toward(shake, noise.next(), 0.05);
-        let quiver = throat.quiver
-            * ease((held - 0.14) / 0.28)
-            * (TAU * (5.5 + 0.4 * shake) * t).sin();
+        let quiver =
+            throat.quiver * ease((held - 0.14) / 0.28) * (TAU * (5.5 + 0.4 * shake) * t).sin();
         pitch = toward(pitch, hz(sings.midi as f32) * throat.off, 0.026);
         let f = pitch * (1.0 + quiver + throat.rough * 4.0 * shake);
 
@@ -374,7 +380,10 @@ pub(super) fn sing(out: &mut [f32], sung: &[Event], throat: &Throat) {
             [85.0, 110.0, 160.0]
         };
         cords[0].set(bottom, widths[0]);
-        cords[1].set((now.formants[1] * throat.size).max(bottom + 180.0), widths[1]);
+        cords[1].set(
+            (now.formants[1] * throat.size).max(bottom + 180.0),
+            widths[1],
+        );
         cords[2].set(now.formants[2] * throat.size, widths[2]);
         cords[3].set(3900.0 * throat.size, 260.0);
         cords[4].set(5000.0 * throat.size, 380.0);

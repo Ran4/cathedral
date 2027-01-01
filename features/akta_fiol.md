@@ -16,10 +16,8 @@ tolv deltoner och ett brus. Hen fick höra fyra: det gamla, en riktig nybörjare
 
 ## Bandets fiol på The Hungry Ox
 
-`crates/cathedral-music/src/synth/strokes.rs` sätter ihop en van violinists inspelade stråk efter noterna. En ton tar det stråk som ligger närmast
-i höjd, spolar det till rätt ton och släpper där noten slutar. Samma ton två gånger tar två olika stråk, en bunden ton börjar mitt i ett stråk, och
-en ton som är längre än stråket går runt i dess mitt. Källan och villkoren står i `crates/cathedral-music/assets/SOURCES.md`. En annan fiol är en ny
-lista i `scripts/music/strokes.py`: ton, inspelning, start och slut i sekunder.
+Den spelar sedan 2027-01-01 på toner från ElevenLabs, som alla instrument i bandet (`spelman.md`, "Ljud"). Dessförinnan hade den en van
+violinists inspelade stråk från University of Iowa. De ligger kvar i historiken (`85bc226a`), med programmet som klippte dem.
 
 ## Kvar
 

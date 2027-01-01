@@ -47,7 +47,11 @@ fn every_stroke_has_its_instrument() {
 fn a_sound_can_be_changed_for_another() {
     let played = Performance::new(Tune::WaterKnowsOne, Company::Band);
     let hum = |played: &Performance, strokes: &[Event], out: &mut [f32]| {
-        assert!(strokes.iter().all(|e| e.stroke == Stroke::Sing && e.midi > 0));
+        assert!(
+            strokes
+                .iter()
+                .all(|e| e.stroke == Stroke::Sing && e.midi > 0)
+        );
         assert_eq!(out.len(), (played.seconds * RATE as f32) as usize);
         out[RATE as usize * 4] = 1.0;
     };
@@ -75,22 +79,35 @@ fn a_sound_can_be_changed_for_another() {
     };
     let track = sung(Tune::WaterKnowsOne);
     let loud = |from: usize, to: usize| track[from..to].iter().fold(0.0_f32, |m, x| m.max(x.abs()));
-    assert!(loud(0, at) == 0.0 && loud(at, at + 3200) > 0.05 && loud(at + 3200, track.len()) == 0.0);
+    assert!(
+        loud(0, at) == 0.0 && loud(at, at + 3200) > 0.05 && loud(at + 3200, track.len()) == 0.0
+    );
     assert!(sung(Tune::ThreeWentInWalking).iter().all(|x| *x == 0.0));
 }
 
 /// Nothing is cut off square, and every track dies away before its end.
 #[test]
 fn every_track_keeps_within_bounds() {
-    for (tune, company) in [(Tune::DryRace, Company::Band), (Tune::Lamplighter, Company::Alone)] {
+    for (tune, company) in [
+        (Tune::DryRace, Company::Band),
+        (Tune::Lamplighter, Company::Alone),
+    ] {
         let played = Performance::new(tune, company);
         for &player in company.players() {
             let track = render(&played, player);
             let top = track.iter().fold(0.0_f32, |m, x| m.max(x.abs()));
             let end = track[track.len() - RATE as usize / 20..].iter();
             let end = end.fold(0.0_f32, |m, x| m.max(x.abs()));
-            assert!(top > 0.05 || played.part(player).is_empty(), "{} {player:?}", tune.id());
-            assert!(top < 1.0 && end < 0.02, "{} {player:?}: {top} {end}", tune.id());
+            assert!(
+                top > 0.05 || played.part(player).is_empty(),
+                "{} {player:?}",
+                tune.id()
+            );
+            assert!(
+                top < 1.0 && end < 0.02,
+                "{} {player:?}: {top} {end}",
+                tune.id()
+            );
         }
     }
 }
