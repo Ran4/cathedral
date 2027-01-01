@@ -465,7 +465,7 @@ def window():
     c = p.mix(c, bare, gone * 0.86)
     # What still holds stands up a little round the bare places: light below them and dark above.
     step = np.roll(gone, 1, 0) + np.roll(gone, 1, 1) - np.roll(gone, -1, 0) - np.roll(gone, -1, 1)
-    return c * (1 + 0.115 * step)[..., None]
+    return c * (1 + 0.055 * step)[..., None]
 
 
 def head():
