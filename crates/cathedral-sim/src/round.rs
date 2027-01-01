@@ -65,6 +65,7 @@ use crate::{
     THIRST_MAX, THIRST_PARCHED, THIRST_THIRSTY, WALK_SPEED_MPS, WALLET_SEED_MIN, WALLET_SEED_SALT,
     WALLET_SEED_SPREAD, WATER_DRAW_SECONDS, WELL_ARRIVE_RADIUS_M,
     WELL_KEEPER_SOUND_INTERVAL_SECONDS, WELL_QUEUE_SHORT,
+    by_id::ById,
     character::{Character, EconomicClass, IntentTarget, Movement, RoundEdit, VendorListing},
     city_map,
     clock::{Office, Weekday, WorldClock, WorldTime},
@@ -1209,7 +1210,7 @@ pub struct Round {
     /// crossing, no matter the debug time-scale or a change to it between two
     /// ticks (`WorldClock::offices_crossed_since`).
     last_office_days: f64,
-    people: BTreeMap<ActorId, Townsperson>,
+    people: ById<ActorId, Townsperson>,
     /// Old checkpoints have ordinary prayer legs and no visit in progress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spare_shadow: Option<spare_shadow::Visit>,
@@ -6519,17 +6520,26 @@ fn tick_intents(
     // quiet: [`Round::tick_road_parties`] reads the intent *above* the trading
     // leg, so one dead errand parks a carrier at a frozen point — away from
     // their own counter — for the rest of the trip. Collected as a set, so the
-    // pass keeps one deterministic id order.
+    // pass keeps one deterministic id order. Only those with an intent, or still
+    // on the walk of one: nothing is done for anybody else, and nothing done
+    // for one of these gives somebody else an intent or such a walk.
+    let has_intent = |id: &ActorId| {
+        let character = world.characters.get(id);
+        character.is_some_and(|character| character.state.intent.is_some())
+    };
     let ids: BTreeSet<ActorId> = round
         .people
-        .keys()
-        .cloned()
+        .iter()
+        .filter(|(id, person)| person.travel_for_intent || has_intent(id))
+        .map(|(id, _)| id)
         .chain(
             round
                 .road_parties
                 .values()
-                .flat_map(|party| party.members.iter().cloned()),
+                .flat_map(|party| &party.members)
+                .filter(|id| has_intent(id)),
         )
+        .cloned()
         .collect();
     for id in ids {
         if !world.is_present(&id) {
@@ -6862,6 +6872,8 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
     // Read the office once for the whole cast — the hearth feeds only at a meal
     // office (the round's `home`/`sleep` legs then become supper).
     let meal_office = is_meal_office(clock.at(now).office);
+    // In the same order as the people, so nobody has to be looked for.
+    let mut residents = round.residents.people.iter_mut().peekable();
     for (id, person) in &round.people {
         if !world.is_present(id) {
             continue;
@@ -6899,11 +6911,10 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
         // through the meal offices and are never home, so without the tavern
         // branch they would decay to nothing forever.
         let position = character.position_m();
-        let resident_gain = round
-            .residents
-            .people
-            .get_mut(id)
-            .map(|r| residents::support_gain(r, character, nav, from_days, game_days));
+        while residents.next_if(|(other, _)| *other < id).is_some() {}
+        let resident_gain = residents
+            .next_if(|(other, _)| *other == id)
+            .map(|(_, r)| residents::support_gain(r, character, nav, from_days, game_days));
         let at_hearth = resident_gain.is_none()
             && meal_office
             && (person
@@ -8247,18 +8258,16 @@ fn run_ladder(
     // body mutates `round.people`/`world` needs the ids cloned into a buffer,
     // but the buffer's own allocation is reused (drained empty and restored),
     // not remade each 20 Hz tick. `mem::take` decouples it from `round` so the
-    // body borrows `round` freely.
+    // body borrows `round` freely. Residents have a ladder of their own, and who
+    // is one never changes.
+    let is_resident = |id: &ActorId| {
+        let character = world.characters.get(id);
+        character.is_some_and(residents::is_resident)
+    };
     let mut ids = std::mem::take(&mut round.ladder_scratch);
     ids.clear();
-    ids.extend(round.people.keys().cloned());
+    ids.extend(round.people.keys().filter(|id| !is_resident(id)).cloned());
     for id in ids.drain(..) {
-        if world
-            .characters
-            .get(&id)
-            .is_some_and(residents::is_resident)
-        {
-            continue;
-        }
         if !world.is_present(&id) {
             continue;
         }

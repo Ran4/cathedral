@@ -2,7 +2,7 @@
 //! unvalidated final stride, widening search, or fallback city journey.
 use super::{HeapEntry, NavData, WALK_Y};
 use crate::{Movement, math::Vec3, work};
-use std::collections::BinaryHeap;
+use std::{cell::RefCell, collections::BinaryHeap};
 
 #[derive(Debug, Clone, Copy)]
 pub struct LocalPathBudget {
@@ -39,6 +39,65 @@ impl LocalRoute {
             choke_wait: 0.0,
             exact_local: true,
         }
+    }
+}
+
+thread_local! {
+    /// The sim is pumped from one thread, which needs one.
+    static SHEET: RefCell<Sheet> = RefCell::default();
+}
+
+/// What [`NavData::local_route`] writes on: a search among the houses may look at sixty thousand
+/// cells and reaches a few hundred of them, so nothing is wiped out between two searches. Each has
+/// a number of its own instead, and what was written under a lower one counts as empty.
+#[derive(Default)]
+struct Sheet {
+    /// The even number of this search.
+    search: u32,
+    /// The number of the last search that reached a cell, and one more when it was done with it.
+    seen: Vec<u32>,
+    costs: Vec<f64>,
+    came: Vec<u32>,
+    open: BinaryHeap<HeapEntry>,
+}
+
+impl Sheet {
+    fn turn(&mut self, cells: usize) {
+        if self.seen.len() < cells {
+            self.seen.resize(cells, 0);
+            self.costs.resize(cells, f64::INFINITY);
+            self.came.resize(cells, 0);
+        }
+        if self.search >= u32::MAX - 3 {
+            self.seen.fill(0);
+            self.search = 0;
+        }
+        self.search += 2;
+        self.open.clear();
+    }
+
+    fn cost(&self, cell: usize) -> f64 {
+        if self.seen[cell] >= self.search {
+            self.costs[cell]
+        } else {
+            f64::INFINITY
+        }
+    }
+
+    fn is_closed(&self, cell: usize) -> bool {
+        self.seen[cell] > self.search
+    }
+
+    fn close(&mut self, cell: usize) {
+        self.seen[cell] = self.search + 1;
+    }
+
+    /// From the cell `came`, at so much of the way, where the `whole` of it is no shorter.
+    fn reach(&mut self, cell: usize, cost: f64, came: usize, whole: f64) {
+        self.seen[cell] = self.search;
+        self.costs[cell] = cost;
+        self.came[cell] = came as u32;
+        self.open.push(HeapEntry { cost: whole, node: cell });
     }
 }
 
@@ -219,7 +278,13 @@ impl NavData {
         if self.dead_ends.places().contains(&place) {
             return None;
         }
+        // Most nodes are far off, and the root of the distance takes the longest.
+        let near = |n: &usize| {
+            let [x, z] = self.node_xz(*n);
+            (x - point.x).abs() < 30.1 && (z - point.z).abs() < 30.1
+        };
         let mut nearest: Vec<_> = (0..self.baked_node_count())
+            .filter(near)
             .map(|n| (point.distance(self.node_point(n)), n))
             .filter(|(distance, _)| *distance <= 30.0)
             .collect();
@@ -315,32 +380,33 @@ impl NavData {
         let az = (a.z - g.z0) / g.cell_m;
         let bx = (b.x - g.x0) / g.cell_m;
         let bz = (b.z - g.z0) / g.cell_m;
-        let mut times = vec![0.0, 1.0];
-        for (start, end) in [(ax, bx), (az, bz)] {
-            if (end - start).abs() < 1e-12 {
-                continue;
+        // Where it crosses the lines of one direction, from `a` to `b`.
+        let crossings = |start: f64, end: f64| {
+            let (low, high) = if (end - start).abs() < 1e-12 {
+                (1, 0)
+            } else {
+                (start.min(end).ceil() as i64, start.max(end).floor() as i64)
+            };
+            (low..=high)
+                .map(move |line| if end > start { line } else { low + high - line })
+                .map(move |line| (line as f64 - start) / (end - start))
+                .filter(|t| *t > 0.0 && *t < 1.0)
+        };
+        // The cells on both sides of a line that lies as near as this.
+        let sides = |x: f64| {
+            let below = x as isize;
+            let over = x - below as f64;
+            if over < 1e-8 {
+                [below - 1, below]
+            } else if 1.0 - over < 1e-8 {
+                [below, below + 1]
+            } else {
+                [below; 2]
             }
-            for line in start.min(end).ceil() as i64..=start.max(end).floor() as i64 {
-                let t = (line as f64 - start) / (end - start);
-                if t > 0.0 && t < 1.0 {
-                    times.push(t);
-                }
-            }
-        }
-        times.sort_unstable_by(f64::total_cmp);
+        };
         let clear = |t: f64| {
-            let x = ax + (bx - ax) * t;
-            let z = az + (bz - az) * t;
-            let cols = if (x - x.round()).abs() < 1e-8 {
-                [x.round() as isize - 1, x.round() as isize]
-            } else {
-                [x.floor() as isize; 2]
-            };
-            let rows = if (z - z.round()).abs() < 1e-8 {
-                [z.round() as isize - 1, z.round() as isize]
-            } else {
-                [z.floor() as isize; 2]
-            };
+            let cols = sides(ax + (bx - ax) * t);
+            let rows = sides(az + (bz - az) * t);
             rows.into_iter().all(|r| {
                 cols.into_iter().all(|c| {
                     r >= 0
@@ -351,7 +417,26 @@ impl NavData {
                 })
             })
         };
-        times.iter().all(|&t| clear(t)) && times.windows(2).all(|ts| clear((ts[0] + ts[1]) * 0.5))
+        let (mut xs, mut zs) = (crossings(ax, bx).peekable(), crossings(az, bz).peekable());
+        let mut before = 0.0;
+        if !clear(before) {
+            return false;
+        }
+        loop {
+            let nearest = match (xs.peek(), zs.peek()) {
+                (Some(x), Some(z)) if x <= z => xs.next(),
+                (Some(_), None) => xs.next(),
+                _ => zs.next(),
+            };
+            let t = nearest.unwrap_or(1.0);
+            if !clear(t) || !clear((before + t) * 0.5) {
+                return false;
+            }
+            if nearest.is_none() {
+                return true;
+            }
+            before = t;
+        }
     }
 
     /// A bounded eight-neighbour A* on the quarter-metre surface. The route
@@ -359,7 +444,8 @@ impl NavData {
     /// callers retain their current spot and back off before another attempt.
     pub fn local_route(&self, from: Vec3, to: Vec3, budget: LocalPathBudget) -> Option<LocalRoute> {
         let mut expanded = 0;
-        let route = self.search_surface(from, to, budget, &mut expanded);
+        let route = SHEET
+            .with_borrow_mut(|sheet| self.search_surface(from, to, budget, sheet, &mut expanded));
         if expanded > 0 {
             work::count(|work| {
                 work.walks += 1;
@@ -375,6 +461,7 @@ impl NavData {
         from: Vec3,
         to: Vec3,
         budget: LocalPathBudget,
+        sheet: &mut Sheet,
         expanded: &mut usize,
     ) -> Option<LocalRoute> {
         let limit = budget.max_distance_m;
@@ -430,30 +517,24 @@ impl NavData {
         let cell = |i: usize| (i / w + lo_r, i % w + lo_c);
         let s = index(sr, sc);
         let goal = index(tr, tc);
-        let mut costs = vec![f64::INFINITY; cells];
-        let mut came = vec![usize::MAX; costs.len()];
-        let mut closed = vec![false; costs.len()];
-        let mut open = BinaryHeap::new();
-        costs[s] = from.distance(start);
-        open.push(HeapEntry {
-            cost: costs[s] + start.distance(to),
-            node: s,
-        });
-        while let Some(HeapEntry { node, .. }) = open.pop() {
-            if closed[node] {
+        sheet.turn(cells);
+        let first = from.distance(start);
+        sheet.reach(s, first, s, first + start.distance(to));
+        while let Some(HeapEntry { node, .. }) = sheet.open.pop() {
+            if sheet.is_closed(node) {
                 continue;
             }
             if *expanded == budget.max_expansions {
                 return None;
             }
             *expanded += 1;
-            closed[node] = true;
+            sheet.close(node);
             let (r, c) = cell(node);
             if node == goal {
                 let mut raw = vec![to, target];
                 let mut cur = node;
                 while cur != s {
-                    cur = came[cur];
+                    cur = sheet.came[cur] as usize;
                     let (r, c) = cell(cur);
                     raw.push(centre(r, c));
                 }
@@ -502,7 +583,7 @@ impl NavData {
                 }
                 let (nr, nc) = (nr as usize, nc as usize);
                 let next = index(nr, nc);
-                if closed[next] || !self.cell_walkable(nr, nc) {
+                if sheet.is_closed(next) || !self.cell_walkable(nr, nc) {
                     continue;
                 }
                 if dr != 0 && dc != 0 && (!self.cell_walkable(r, nc) || !self.cell_walkable(nr, c))
@@ -510,20 +591,18 @@ impl NavData {
                     continue;
                 }
                 let p = centre(nr, nc);
-                let cost = costs[node]
+                let cost = sheet.costs[node]
                     + g.cell_m
                         * if dr != 0 && dc != 0 {
                             std::f64::consts::SQRT_2
                         } else {
                             1.0
                         };
-                if cost < costs[next] && cost + p.distance(to) <= limit {
-                    costs[next] = cost;
-                    came[next] = node;
-                    open.push(HeapEntry {
-                        cost: cost + p.distance(to),
-                        node: next,
-                    });
+                if cost < sheet.cost(next) {
+                    let whole = cost + p.distance(to);
+                    if whole <= limit {
+                        sheet.reach(next, cost, node, whole);
+                    }
                 }
             }
         }

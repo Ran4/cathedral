@@ -1,7 +1,7 @@
 //! Baked neighbourhood geometry and authoritative, bounded spot ownership.
 //! No automatic enrollment: the resident routine decides when to claim/move.
 use super::{NavData, NavError, WALK_Y};
-use crate::{ActorId, math::Vec3};
+use crate::{ActorId, by_id::ById, math::Vec3};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -209,7 +209,7 @@ pub struct SpotClaims {
 pub struct SpotReservations {
     positions: BTreeMap<String, Vec3>,
     owners: BTreeMap<String, ActorId>,
-    actors: BTreeMap<ActorId, SpotClaims>,
+    actors: ById<ActorId, SpotClaims>,
 }
 
 impl SpotReservations {
@@ -271,7 +271,10 @@ impl SpotReservations {
             return false;
         }
         self.owners.insert(spot.into(), actor.clone());
-        self.actors.entry(actor.clone()).or_default().destination = Some(spot.into());
+        if !self.actors.contains_key(actor) {
+            self.actors.insert(actor.clone(), SpotClaims::default());
+        }
+        self.actors.get_mut(actor).unwrap().destination = Some(spot.into());
         true
     }
     fn at(&self, spot: &str, position: Vec3) -> bool {

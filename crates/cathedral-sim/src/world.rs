@@ -17,6 +17,7 @@ use crate::{
     NEEDLE_REROUTE_SECONDS, WALK_SPEED_MPS,
     areas::AreaMap,
     attention::DEFAULT_STAGE_RADIUS_M,
+    by_id::ById,
     character::{Character, Control, EconomicClass, Presence, StatusKind},
     clock::WorldTime,
     error::{SpatialUpdateError, SpatialUpdateErrorCode},
@@ -99,7 +100,7 @@ pub struct World {
     /// Authoritative named geography used whenever a prompt is rendered.
     #[serde(skip)]
     pub area_map: AreaMap,
-    pub characters: BTreeMap<ActorId, Character>,
+    pub characters: ById<ActorId, Character>,
     /// Character insertion order — the round-robin turn order (D12).
     pub roster: Vec<ActorId>,
     pub items: BTreeMap<ItemId, Item>,
@@ -347,7 +348,7 @@ impl Default for World {
     fn default() -> Self {
         Self {
             area_map: AreaMap::default(),
-            characters: BTreeMap::new(),
+            characters: ById::new(),
             roster: Vec::new(),
             items: BTreeMap::new(),
             item_catalog: ItemCatalog::embedded(),

@@ -335,3 +335,73 @@ fn resident_reservations_are_atomic_bounded_and_release_on_failure_or_departure(
     claims.cancel_destination(&a);
     assert!(claims.is_available("s0"));
 }
+
+/// How [`NavData::segment_walkable_exact`] was written first: every crossing in a list, sorted.
+fn by_list(nav: &NavData, a: Vec3, b: Vec3) -> bool {
+    if !nav.is_walkable(a.x, a.z) || !nav.is_walkable(b.x, b.z) {
+        return false;
+    }
+    let g = nav.grid;
+    let [ax, bx] = [a.x, b.x].map(|x| (x - g.x0) / g.cell_m);
+    let [az, bz] = [a.z, b.z].map(|z| (z - g.z0) / g.cell_m);
+    let mut times = vec![0.0, 1.0];
+    for (start, end) in [(ax, bx), (az, bz)] {
+        if (end - start).abs() < 1e-12 {
+            continue;
+        }
+        for line in start.min(end).ceil() as i64..=start.max(end).floor() as i64 {
+            let t = (line as f64 - start) / (end - start);
+            if t > 0.0 && t < 1.0 {
+                times.push(t);
+            }
+        }
+    }
+    times.sort_unstable_by(f64::total_cmp);
+    let sides = |x: f64| {
+        if (x - x.round()).abs() < 1e-8 {
+            [x.round() as isize - 1, x.round() as isize]
+        } else {
+            [x.floor() as isize; 2]
+        }
+    };
+    let open = |r: isize, c: isize| {
+        let inside = r >= 0 && c >= 0 && (r as usize) < g.h && (c as usize) < g.w;
+        inside && nav.cell_walkable(r as usize, c as usize)
+    };
+    let clear = |t: f64| {
+        let [cols, rows] = [ax + (bx - ax) * t, az + (bz - az) * t].map(sides);
+        rows.iter().all(|r| cols.iter().all(|c| open(*r, *c)))
+    };
+    times.iter().all(|t| clear(*t)) && times.windows(2).all(|ts| clear((ts[0] + ts[1]) * 0.5))
+}
+
+#[test]
+fn a_walk_is_open_just_where_the_sorted_crossings_say_so() {
+    let nav = NavData::for_tests(module_path!());
+    let who = ActorId::new("walker").unwrap();
+    let dice = |salt: &str, epoch: u64| crate::world::hash01(salt, &who, epoch);
+    let mut open = 0;
+    let checked = 40_000;
+    for n in 0..checked {
+        let node = (dice("node", n) * nav.node_count() as f64) as usize;
+        let from = nav.node_point(node) + p(dice("x", n) * 6. - 3., dice("z", n) * 6. - 3.);
+        let way = p(dice("dx", n) * 24. - 12., dice("dz", n) * 24. - 12.);
+        // Some along the lines between the cells, through their corners, and not at all.
+        let cell = |v: f64| (v * 4.).round() / 4.;
+        let [from, way] = match n % 8 {
+            0 => [p(cell(from.x), cell(from.z)), p(cell(way.x), cell(way.z))],
+            1 => [p(cell(from.x), from.z), p(0., way.z)],
+            2 => [p(from.x, cell(from.z)), p(way.x, 0.)],
+            3 => [p(cell(from.x), cell(from.z)), p(cell(way.x), cell(way.x))],
+            4 => [from, p(0., 0.)],
+            5 => [from, p(way.x * 1e-9, way.z)],
+            _ => [from, way],
+        };
+        let to = Vec3::new(from.x + way.x, WALK_Y, from.z + way.z);
+        let from = Vec3::new(from.x, WALK_Y, from.z);
+        let is_open = nav.segment_walkable_exact(from, to);
+        assert_eq!(is_open, by_list(&nav, from, to), "{from:?} to {to:?}");
+        open += u64::from(is_open);
+    }
+    assert!(open > checked / 8 && open < checked * 7 / 8, "{open} of {checked}");
+}

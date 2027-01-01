@@ -105,6 +105,10 @@ cargo run -p cathedral-backends --bin cathedral-headless -- \
 # fault); --load SLOT continues a game save
 cargo run -p cathedral-backends --bin cathedral-headless -- \
     --fake --night-office --cases assets/world/alibi_in_stone.json --start-day 2 --watch-clock 3 --coherence
+# what the sim costs a frame, part by part, and its longest polls; with --trace-work in place of
+# --frame-rate, hashes that are the same before and after a change that nobody is to notice
+cargo run --release -p cathedral-backends --bin cathedral-headless -- \
+    --fake --extra-ambient 1000 --watch-clock 0.007 --frame-rate 116
 ```
 
 stdout is the transcript, the final world state and the run cost in USD;

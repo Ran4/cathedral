@@ -1612,6 +1612,8 @@ impl PartialEq for RegisteredGround {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ShelterMap {
     shelters: Vec<Shelter>,
+    /// A box a metre larger than each of them: whoever is outside it is not under that roof.
+    boxes: Vec<[f64; 4]>,
     grounds: Vec<RegisteredGround>,
 }
 
@@ -1695,7 +1697,7 @@ impl ShelterMap {
     }
 
     pub(crate) fn waiting_cover(&self, position: Vec3) -> bool {
-        self.shelters.iter().enumerate().any(|(i, s)| {
+        self.near(position).any(|(i, s)| {
             s.contains(position)
                 && self
                     .waiting_ground(i)
@@ -1741,6 +1743,7 @@ impl ShelterMap {
             }
         }
         Ok(Self {
+            boxes: document.shelters.iter().map(box_about).collect(),
             shelters: document.shelters,
             grounds: Vec::new(),
         })
@@ -1751,9 +1754,21 @@ impl ShelterMap {
     }
 
     pub fn at(&self, position: Vec3) -> Option<&Shelter> {
-        self.shelters
-            .iter()
+        self.near(position)
+            .map(|(_, shelter)| shelter)
             .find(|shelter| shelter.contains(position))
+    }
+
+    /// The shelters that somebody at `position` can be under, in their order, with their numbers.
+    /// Nearly everybody asks far from all of them.
+    fn near(&self, position: Vec3) -> impl Iterator<Item = (usize, &Shelter)> {
+        let Vec3 { x, z, .. } = position;
+        let about = self.shelters.iter().enumerate().zip(&self.boxes);
+        about
+            .filter(move |(_, [west, north, east, south])| {
+                !(x < *west || x > *east || z < *north || z > *south)
+            })
+            .map(|(shelter, _)| shelter)
     }
 
     pub fn label_at(&self, position: Vec3) -> Option<&str> {
@@ -1763,6 +1778,20 @@ impl ShelterMap {
     pub fn is_sheltered(&self, position: Vec3) -> bool {
         self.at(position).is_some()
     }
+}
+
+/// The metre is for the crossings that [`point_in_polygon`] reckons, which may lie a little
+/// outside the corners.
+fn box_about(shelter: &Shelter) -> [f64; 4] {
+    let side = |at: usize, of: fn(f64, f64) -> f64, none: f64| {
+        shelter.polygon_xz.iter().map(|corner| corner[at]).fold(none, of)
+    };
+    [
+        side(0, f64::min, f64::INFINITY) - 1.0,
+        side(1, f64::min, f64::INFINITY) - 1.0,
+        side(0, f64::max, f64::NEG_INFINITY) + 1.0,
+        side(1, f64::max, f64::NEG_INFINITY) + 1.0,
+    ]
 }
 
 fn point_in_polygon(point: [f64; 2], polygon: &[[f64; 2]]) -> bool {

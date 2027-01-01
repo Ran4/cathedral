@@ -7,6 +7,7 @@ use std::{
     cmp::Ordering,
     fmt,
     hash::{Hash, Hasher},
+    sync::Arc,
 };
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -44,11 +45,11 @@ pub fn is_valid_id(value: &str) -> bool {
 }
 
 /// So much of an id is kept as a number beside it.
-const HEAD_BYTES: usize = 8;
+pub(crate) const HEAD_BYTES: usize = 8;
 
 /// The first bytes of an id as one number, the very first the most of it. Ids stand in the order
 /// of these numbers, and two that differ later on have the same one.
-fn head(text: &str) -> u64 {
+pub(crate) fn head(text: &str) -> u64 {
     let text = text.as_bytes();
     let mut bytes = [0; HEAD_BYTES];
     let len = text.len().min(HEAD_BYTES);
@@ -67,8 +68,9 @@ macro_rules! id_newtype {
         /// nearly every id is no longer than that.
         #[derive(Clone)]
         pub struct $name {
-            // A `String` would make it a third larger, and the city holds a great many.
-            text: Box<str>,
+            // A `String` would make it a third larger, and the city holds a great many. Whoever
+            // takes a copy shares the text: a tick takes some thousands.
+            text: Arc<str>,
             head: u64,
         }
 
@@ -140,9 +142,10 @@ macro_rules! id_newtype {
             /// Build an id without validating. For seed data and tests only.
             pub fn from_raw(value: impl Into<String>) -> Self {
                 let text: String = value.into();
-                let head = head(&text);
-                let text = text.into_boxed_str();
-                Self { text, head }
+                Self {
+                    head: head(&text),
+                    text: text.into(),
+                }
             }
 
             pub fn as_str(&self) -> &str {
@@ -150,7 +153,7 @@ macro_rules! id_newtype {
             }
 
             pub fn into_string(self) -> String {
-                self.text.into_string()
+                self.text.as_ref().into()
             }
 
             /// Whether this id (which may have come from serde, which is
@@ -163,6 +166,17 @@ macro_rules! id_newtype {
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 f.write_str(&self.text)
+            }
+        }
+
+        impl crate::by_id::IdText for $name {
+            #[inline]
+            fn text(&self) -> &str {
+                &self.text
+            }
+            #[inline]
+            fn head(&self) -> u64 {
+                self.head
             }
         }
 
