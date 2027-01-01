@@ -3,8 +3,9 @@
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_orange.py [--png DIRECTORY] [--only NAME]
 
 writes two pictures. `assets/textures/ox_orwalls.ktx2` (2048 by 1024) has on its left the painted wall, which goes round the room, and on its
-right the tree over the bed with the boards over it. `assets/textures/ox_orprops.ktx2` (1024 by 1024) has linen, wool, yarn, straw, leather and the
-rest in squares, and the painted boards of the bed and the chest. `the_orange.py` knows where each of them lies.
+right the tree over the bed with the boards over it. `assets/textures/ox_orprops.ktx2` (2048 by 1024) has linen, wool, yarn, straw, leather and the
+rest in squares, the painted boards of the bed and the chest, and on its right the sheet of the large bed, sackcloth and the striped blanket.
+`assets/textures/ox_orwood.ktx2` (1024 by 1024) is the wood. `the_orange.py` knows where each of them lies.
 
 The colours here are shares of the light that a thing gives back. They become those of a screen at the end.
 """
@@ -81,7 +82,7 @@ class Canvas:
         self.shape, self.scale, self.round, self.seed = shape, scale, round_, seed
         h, w = shape
         # A hand that is not quite steady.
-        self.wave = [(field(shape, seed + k, 26) - 0.5) * 5.0 + (field(shape, seed + 7 + k, 5) - 0.5) * 1.6 for k in (0, 1)]
+        self.wave = [(field(shape, seed + k, 70) - 0.5) * 6.0 + (field(shape, seed + 7 + k, 20) - 0.5) * 1.1 for k in (0, 1)]
         self.y, self.x = np.mgrid[0:h, 0:w]
 
     def mask(self, draw):
@@ -258,8 +259,8 @@ def wall():
     canvas = Canvas(shape, scale, 11, True)
     r = np.random.default_rng(4)
     bare = plaster(shape, 100)
-    # Before it was orange somebody had it green for some years, and that shows in the deepest of the scars.
-    old = limewash(bare, (0.15, 0.22, 0.145), 140, 0.85 * np.ones(shape))
+    # Before it was orange it had the colour of straw for some years, and that shows at the edge of the scars.
+    old = limewash(bare, (0.52, 0.375, 0.205), 140, 0.85 * np.ones(shape))
     c = limewash(bare, WASH, 150, np.clip(0.86 + 0.25 * (field(shape, 158, 50) - 0.5), 0, 1))
     wobble = (field(shape, 160, 160) - 0.5) * 0.012
     low = edge(1.015 + wobble - up, 0.006)
@@ -269,7 +270,13 @@ def wall():
     wave = lambda x: 1.145 + 0.034 * sin(2 * pi * 4 * x / M) + 0.007 * sin(2 * pi * 3 * x / M + 1)
     xs = np.linspace(-0.02, M + 0.02, 220)
     for y, wide, tone, seed in ((1.022, 0.030, (0.70, 0.62, 0.47), 180), (1.046, 0.008, INK, 184), (1.243, 0.007, np.array(DADO) * 0.9, 188)):
-        c = paint(c, canvas.mask(lambda pen: pen.brush([(x, y + 0.002 * sin(5 * x * 2 * pi / M)) for x in xs], wide)), tone, seed, 0.85)
+        # Each as long as the arm reaches, full where the brush was set down and thin where it ran out.
+        q, pulls = np.random.default_rng(seed), []
+        for a in np.arange(4) * M / 4 + q.uniform(-0.08, 0.08, 4):
+            x = np.linspace(a, a + M / 4 + 0.10 + q.uniform(0, 0.10), 40)
+            t = np.linspace(0, 1, 40)
+            pulls.append(([(u, y + 0.0022 * sin(5 * u * 2 * pi / M) + 0.10 * wide * sin(4 * v + a)) for u, v in zip(x, t)], wide * (0.55 + 0.55 * np.minimum(1, t / 0.04) ** 0.5 - 0.35 * t + 0.10 * np.sin(9 * t + 7 * a)) * np.minimum(1, (1 - t) / 0.05 + 0.15)))
+        c = paint(c, canvas.mask(lambda pen: [pen.brush(*pull) for pull in pulls]), tone, seed, 0.95)
     c = paint(c, canvas.mask(lambda pen: pen.brush([(x, wave(x)) for x in xs], 0.0085)), np.array(EARTH) * 0.8, 192, 0.95)
     leaves, fruits = [], []
     for j in range(32):
@@ -287,10 +294,12 @@ def wall():
     # It comes off in a few places and not all over: where a back leaned, where a bench stood, where it was wet.
     worst = np.zeros(shape)
     along = np.mgrid[0:n, 0:n][1] / scale
-    for x, y, a, b, h in ((0.32, 0.20, 0.30, 0.16, 0.42), (1.42, 0.10, 0.42, 0.11, 0.46), (0.95, 0.93, 0.20, 0.10, 0.30), (1.95, 0.52, 0.12, 0.20, 0.22), (1.80, 1.62, 0.10, 0.16, 0.24), (0.10, 2.10, 0.22, 0.10, 0.30)):
+    for x, y, a, b, h in ((0.95, 0.93, 0.20, 0.10, 0.30), (1.95, 0.52, 0.12, 0.20, 0.22), (1.80, 1.62, 0.10, 0.16, 0.24), (0.10, 2.10, 0.22, 0.10, 0.30)):
         d = np.abs((along - x + M / 2) % M - M / 2)
         worst = np.maximum(worst, h * np.exp(-((d / a) ** 2 + ((up - y) / b) ** 2)))
-    much = 0.20 + 0.10 * np.exp(-((up - 0.15) / 0.15) ** 2) + worst
+    # Along the skirting it has come off in long low pieces, more here and less there, where brooms and feet and wet have been at it for years.
+    low_ = np.clip(field(shape, 296, 210) * 1.5 - 0.28, 0, 1) * np.exp(-((np.maximum(up - 0.13, 0) / (0.035 + 0.10 * field(shape, 298, 120))) ** 2))
+    much = 0.20 + 0.52 * low_ + worst
     f = np.maximum(flakes(shape, 300, much), flakes(shape, 1307, much * 0.95, (150, 60, 20, 7, 3)))
     c = wear_off(c, old * 1.05, f)
     c = wear_off(c, bare, f - 0.16 - 0.30 * field(shape, 318, 24))
@@ -436,7 +445,7 @@ def tree():
     lean = np.exp(-(((along - 1.27) / 0.24) ** 2 + ((up - 1.10) / 0.13) ** 2)) + 0.8 * np.exp(-(((along - 1.86) / 0.20) ** 2 + ((up - 1.08) / 0.12) ** 2))
     much = 0.30 + 0.30 * lean + 0.24 * np.exp(-((up - 0.15) / 0.22) ** 2) + 0.30 * np.exp(-(((along - 2.92) / 0.22) ** 2 + ((up - 0.62) / 0.35) ** 2)) + 0.16 * np.exp(-(((along - 0.05) / 0.25) ** 2))
     f = flakes(shape, 800, much)
-    c = wear_off(c, limewash(bare, (0.15, 0.22, 0.145), 810, 0.85 * np.ones(shape)), f)
+    c = wear_off(c, limewash(bare, (0.52, 0.375, 0.205), 810, 0.85 * np.ones(shape)), f)
     c = wear_off(c, bare, f - 0.30)
     clay = mix((0.27, 0.165, 0.085), (0.36, 0.24, 0.14), layers(shape, 820, (14, 4))) * lit(layers(shape, 826, (8, 3)), 1.2)[..., None]
     c = wear_off(c, clay, f - 1.25)
@@ -619,8 +628,166 @@ def wicker():
     return mix(np.repeat(c[..., None], 3, 2) * (1.05, 0.95, 0.80), (0.55, 0.45, 0.33), 0.75 * stake * (over < 0.25))
 
 
+def creased():
+    """Linen that has been slept in and worn: folds that run into each other, soft on the one side and sharp on the other. 0.5 m of it."""
+    wander = [(field(P, 2120 + k, 60) - 0.5) * 30 for k in (0, 1)]
+    y, x = np.mgrid[0:PERIOD, 0:PERIOD]
+    high = np.zeros(P)
+    for k, (size, turn, much) in enumerate(((34, 65, 1.0), (26, 110, 0.8), (17, 30, 0.45))):
+        f = field(P, 2122 + k, size, turn, 2.6)
+        f = f[(y + wander[0].astype(int)) % PERIOD, (x + wander[1].astype(int)) % PERIOD]
+        high += much * (1 - np.abs(2 * f - 1)) ** 2.2
+    high = blur(high, 1.2)
+    dx, dy = (np.roll(high, -1, 1) - np.roll(high, 1, 1)) / 2, (np.roll(high, -1, 0) - np.roll(high, 1, 0)) / 2
+    c = 1 + 0.72 * (dx * 0.8 + dy * 0.6) - 0.12 * np.clip(blur(high, 7) - high, 0, 1) + 0.05 * (field(P, 2127, 1.2) - 0.5)
+    return np.clip(c, 0.6, 1.3)[..., None] * mix((1.0, 0.97, 0.90), (1.0, 1.0, 0.98), layers(P, 2128, (40, 12)))
+
+
+def blur(a, size):
+    """Soft, and it repeats."""
+    fx, fy = np.meshgrid(np.fft.rfftfreq(a.shape[1]), np.fft.fftfreq(a.shape[0]))
+    return np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (pi * size) ** 2 * (fx**2 + fy**2)), s=a.shape)
+
+
 def sacking():
-    return (weave(20, 2120, rough=1.6, dark=0.12)[..., None] * mix((1.0, 0.86, 0.62), (1.05, 0.98, 0.82), layers(P, 2125, (40, 8)))) * (0.9 + 0.2 * field(P, 2128, 1.5))[..., None]
+    """Coarse plain cloth, a thread over and a thread under, with thick places in them and the stains of whoever lay on it. 0.40 m of it in 320."""
+    n, shape = 320, (320, 320)
+    y, x = np.mgrid[0:n, 0:n]
+    r = np.random.default_rng(2130)
+    bend = (field(shape, 2131, 90) - 0.5) * 1.6, (field(shape, 2132, 90) - 0.5) * 1.6
+    i, j = np.floor((x + bend[0]) / 2).astype(int) % 160, np.floor((y + bend[1]) / 2).astype(int) % 160
+    warp, weft = r.normal(1, 0.085, 160)[i] * (0.93 + 0.14 * field(shape, 2133, 1.6, 90, 22)), r.normal(1, 0.085, 160)[j] * (0.93 + 0.14 * field(shape, 2134, 1.6, 0, 22))
+    c = np.where((i + j) % 2 == 0, warp, weft * 0.84)
+    thick = np.clip(field(shape, 2135, 1.5, 0, 14) * 6 - 4.7, 0, 1) + np.clip(field(shape, 2136, 1.5, 90, 14) * 6 - 4.7, 0, 1)
+    c = (c + 0.16 * thick) * (0.90 + 0.20 * layers(shape, 2137, (110, 40)))
+    return c[..., None] * mix((1.0, 0.90, 0.72), (1.02, 0.98, 0.86), layers(shape, 2138, (90, 20)))
+
+
+def creases(shape, scale, them):
+    """Folds in cloth as a height, in metres. Each is a line of points (in metres from the lower left), how broad, how high, and is thin at its ends."""
+    h, w = shape
+    out = np.zeros(shape)
+    for points, wide, high in them:
+        q = line(points, parts=6)
+        lo, hi = np.floor((q.min(0) - 3 * wide) * scale).astype(int), np.ceil((q.max(0) + 3 * wide) * scale).astype(int)
+        x0, x1, y0, y1 = max(0, lo[0]), min(w, hi[0]), max(0, lo[1]), min(h, hi[1])
+        if x1 <= x0 or y1 <= y0:
+            continue
+        y, x = np.mgrid[y0:y1, x0:x1] / scale
+        best, side, along = np.full(x.shape, 9.0), np.zeros(x.shape), np.zeros(x.shape)
+        for k, (a, b) in enumerate(zip(q, q[1:])):
+            d = b - a
+            t = np.clip(((x - a[0]) * d[0] + (y - a[1]) * d[1]) / max(d @ d, 1e-12), 0, 1)
+            ex, ey = x - a[0] - t * d[0], y - a[1] - t * d[1]
+            far = np.hypot(ex, ey)
+            near = far < best
+            best = np.where(near, far, best)
+            side = np.where(near, np.sign(ex * d[1] - ey * d[0]), side)
+            along = np.where(near, (k + t) / (len(q) - 1), along)
+        own = np.sin(pi * np.clip(along, 0, 1)) ** 0.6
+        breadth = wide * np.where(side > 0, 0.55, 1.35) * (0.35 + 0.65 * own)  # Steep on the one side.
+        one = high * own * np.exp(-((best / breadth) ** 2))
+        out[y0:y1, x0:x1] = np.maximum(out[y0:y1, x0:x1], one) + 0.35 * np.minimum(out[y0:y1, x0:x1], one)
+    return out[::-1]
+
+
+SHEET_BOX = (0.04, 1.36, -0.27, 1.36)  # Of the sheet on the large bed: from the head, and from the side where one gets up.
+
+
+def sheet():
+    """The sheet as somebody left it: a hollow, with folds that run out from it, the lines in which it lay folded in the chest, and a darn. 1.32 by 1.63 m."""
+    n = 512
+    shape = (n, n)
+    wide, high = SHEET_BOX[1] - SHEET_BOX[0], SHEET_BOX[3] - SHEET_BOX[2]
+    # Painted square, in units of the longer side, and pressed together along the head.
+    x0, t0 = SHEET_BOX[0], SHEET_BOX[2]
+    spot = lambda a, b: ((a - x0) * high / wide, b - t0)
+    r = np.random.default_rng(61)
+    them = []
+    for _ in range(46):  # From where the hip lay, and from where the shoulders did.
+        cx, cy = ((1.06, 0.50), (0.62, 0.50))[int(r.random() < 0.45)]
+        a = r.uniform(0, 2 * pi)
+        d0, l, bend = r.uniform(0.10, 0.24), r.uniform(0.12, 0.42), r.normal(0, 0.35)
+        q = [spot(cx + (d0 + l * t) * cos(a + bend * t), cy + 0.85 * (d0 + l * t) * sin(a + bend * t)) for t in (0, 0.33, 0.66, 1)]
+        them.append((q, r.uniform(0.007, 0.017), r.uniform(0.004, 0.011)))
+    for _ in range(22):  # Short ones across the hollow, as in the bend of an arm.
+        a, b = r.normal(0.90, 0.20), r.normal(0.50, 0.11)
+        l, lean = r.uniform(0.05, 0.16), r.normal(0, 0.5)
+        them.append(([spot(a + l * t * sin(lean) + 0.02 * sin(3 * t + _), b + l * t * cos(lean)) for t in (-1, -0.3, 0.3, 1)], r.uniform(0.005, 0.011), r.uniform(0.003, 0.008)))
+    for a in np.arange(0.10, 1.36, 0.052):  # Where it goes over the edge and hangs.
+        a += r.normal(0, 0.014)
+        up = r.uniform(0.02, 0.24)
+        them.append(([spot(a + r.normal(0, 0.01), -0.27), spot(a, -0.14), spot(a + r.normal(0, 0.015), 0.0), spot(a + r.normal(0, 0.05), up)], r.uniform(0.010, 0.019), r.uniform(0.007, 0.014)))
+    for _ in range(16):  # Under the pillows, and by the wall, where it is tucked in.
+        b = r.uniform(0.05, 1.3)
+        them.append(([spot(0.08, b), spot(0.20, b + r.normal(0, 0.03)), spot(0.36 + r.uniform(0, 0.15), b + r.normal(0, 0.08))], r.uniform(0.008, 0.016), r.uniform(0.004, 0.010)))
+        a = r.uniform(0.2, 1.3)
+        them.append(([spot(a, 1.36), spot(a + r.normal(0, 0.03), 1.22), spot(a + r.normal(0, 0.08), 1.02)], r.uniform(0.008, 0.016), r.uniform(0.003, 0.008)))
+    scale = n / high
+    h = creases(shape, scale, them)
+    y, x = np.mgrid[0:n, 0:n] / n
+    a, b = x0 + x * wide, t0 + (1 - y) * high
+    # The squares in which it was folded.
+    for at, axis in ((0.50, a), (0.98, a), (0.16, b), (0.62, b), (1.08, b)):
+        h += 0.0016 * np.exp(-(((axis - at) / 0.006) ** 2)) * (0.3 + 0.7 * field(shape, int(at * 100), 90))
+    h += 0.004 * layers(shape, 2200, (70, 26))
+    h = h * scale  # In pixels, so that a slope is a slope.
+    dx, dy = np.gradient(h, axis=1), np.gradient(h, axis=0)
+    # The day comes from the foot of the bed and a little from the side by the window, which is up in the picture.
+    c = 1 - 0.62 * dx + 0.34 * dy - 0.05 * np.clip(blur(h, 9) - h, 0, 4)
+    c = np.clip(c, 0.52, 1.24) * (0.97 + 0.06 * field(shape, 2204, 1.2)) * (0.98 + 0.04 * field(shape, 2205, 1.3, 0, 12))
+    used = np.exp(-(((a - 0.95) / 0.42) ** 2 + ((b - 0.48) / 0.20) ** 2)) + 0.7 * np.exp(-(((a - 0.40) / 0.14) ** 2 + ((b - 0.46) / 0.16) ** 2))
+    c = c[..., None] * mix((1, 1, 1), (0.86, 0.79, 0.66), np.clip(used, 0, 1) * (0.5 + 0.5 * layers(shape, 2206, (50, 16))))
+    # A darn, in thread that is whiter than the rest, and where wine or dye ran once.
+    darn = (np.abs(a - 1.18) < 0.022) & (np.abs(b - 0.90) < 0.026)
+    c = np.where(darn[..., None], c * (0.90 + 0.24 * (np.sin(a * 2600) > 0) * (np.sin(b * 2200) > 0))[..., None], c)
+    ring = np.hypot(a - 0.78, (b - 0.98) * 1.2) + 0.014 * (field(shape, 2208, 24) - 0.5)
+    c = c * mix((1, 1, 1), (0.93, 0.74, 0.55), 0.55 * np.clip((0.058 - ring) / 0.006, 0, 1) * (0.45 + 0.55 * np.clip(1 - (0.058 - ring) / 0.012, 0, 1)))
+    return c / c.mean() * EVEN
+
+
+RUN, ACROSS = 1.46, 0.48  # How much of the blanket lies along the picture, and after how much of its breadth it repeats.
+
+
+def striped():
+    """The striped blanket: its whole length, 1.46 m, up the picture from the foot, and 0.48 m of its breadth in 440, after which it begins again."""
+    h, w = 1024, 440
+    shape = (h, w)
+    run = RUN * (1 - np.mgrid[0:h, 0:w][0] / h)
+    wander = 0.0035 * (field(shape, 2300, 120, 0, 3) - 0.5)
+    at = run + wander
+    c = np.ones((h, w, 3)) * np.array((0.215, 0.056, 0.027))
+    orange, weld, moss = np.array((0.50, 0.150, 0.016)), np.array((0.50, 0.335, 0.045)), np.array((0.115, 0.165, 0.045))
+    bands = []
+    for a in (0.045, 1.415):  # The same at both its ends, as one weaves it.
+        e = 1 if a < 0.5 else -1
+        bands += [(a, a + e * 0.040, orange), (a + e * 0.046, a + e * 0.088, weld), (a + e * 0.094, a + e * 0.100, moss), (a + e * 0.145, a + e * 0.178, orange), (a + e * 0.184, a + e * 0.189, weld)]
+    bands += [(0.500, 0.545, moss), (0.551, 0.598, orange), (0.604, 0.650, moss), (0.570, 0.577, weld), (0.965, 1.000, moss), (1.006, 1.042, orange)]
+    for a, b, tone in bands:
+        a, b = min(a, b), max(a, b)
+        c = mix(c, tone, np.clip(np.minimum(at - a, b - at) / 0.0016 + 0.5, 0, 1))
+    # The thread was dyed in many small lots, and no two came out alike.
+    r = np.random.default_rng(2301)
+    lots = np.repeat(r.normal(1, 0.055, h // 7 + 1), 7)[:h] * np.repeat(r.normal(1, 0.035, h // 31 + 1), 31)[:h]
+    c = c * lots[:, None, None]
+    weft = 0.86 + 0.28 * field(shape, 2303, 1.25, 0, 9)
+    twill = 0.93 + 0.14 * (((np.mgrid[0:h, 0:w][1] + np.mgrid[0:h, 0:w][0]) % 4) < 2)
+    nap = 0.90 + 0.20 * layers(shape, 2305, (2.2, 7, 40))
+    c = c * (weft * twill * nap)[..., None]
+    # Where it has been handled and lain on the nap is off and the warp shows, and there are little balls of wool.
+    thin = np.clip(layers(shape, 2310, (80, 24)) * 3 - 2.0, 0, 1) * 0.5
+    c = mix(c, np.array((0.30, 0.20, 0.115)) * (0.8 + 0.4 * field(shape, 2312, 1.2, 90, 10))[..., None], thin * np.clip(field(shape, 2313, 1.6) * 3 - 1.2, 0, 1))
+    c = c * (1 + 0.35 * np.clip(field(shape, 2315, 2.6) * 8 - 6.9, 0, 1))[..., None]
+    # Stitches over the edge at both ends.
+    for a in (0.0, 1.437):
+        for k in range(28):
+            x, lean = (k + 0.5 + r.uniform(-0.15, 0.15)) * w / 28, r.uniform(-2, 2)
+            for d in np.linspace(0, 1, 26):
+                i, j = int(h * (1 - (a + 0.017 * d) / RUN)) - 1, int(x + lean * d)
+                if 0 <= i < h:
+                    c[i, [j % w, (j + 1) % w]] = np.array((0.46, 0.37, 0.24)) * (0.8 + 0.3 * d)
+    k = np.arange(512) % w
+    return c[:, k]
 
 
 def worn_paint():
@@ -741,10 +908,11 @@ def wood():
 
 
 def props():
-    them = [square(make()) for make in (linen, wool, yarn, straw, rush, leather, earthenware, iron, wicker, sacking, worn_paint)]
+    them = [square(make()) for make in (linen, wool, yarn, straw, rush, leather, earthenware, iron, wicker, creased, worn_paint)]
     them.insert(0, quarters())
     rows = [np.concatenate(them[k:k + 4], 1) for k in (0, 4, 8)]
-    return np.concatenate([*rows, np.concatenate([headboard(), chest_front()], 1)], 0)
+    left = np.concatenate([*rows, np.concatenate([headboard(), chest_front()], 1)], 0)
+    return np.concatenate([left, np.concatenate([sheet(), square(sacking(), 512)], 0), striped()], 1)
 
 
 def ktx2(c):
