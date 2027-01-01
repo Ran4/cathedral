@@ -87,7 +87,13 @@ Sparningar från 59 går inte att ladda i 60. Kvarnspelet och rummet att hyra ä
 
 ## Provat
 
-PROVAT
+I molnet 2027-01-01, utan att starta spelet och bara med den låtsade modellen:
+
+- Simuleringen och det bakom den: 2 360 vardagsprov gröna, 0 röda. De långsamma: 65 gröna, 0 röda.
+- Spelet: 1 840 gröna och 56 röda. De röda läser stadens fronter, bilder och ljud, som inte var hämtade ur LFS: grenen rör inga av de filerna och inget under
+  `src/city`, `src/weather` eller `src/scene`. Kör hela sviten med allt hämtat vid hopslagningen.
+- Egna prov: alla platser med namn ligger på pergamentet, fingertoppen ligger på platsen, det man pekar på är i bilden från 4:3 till bredbild, inget som hålls når
+  utanför kroppen, och hela vägen från frågan till att någon står på mötesplatsen, även efter en sparning.
 
 Bilderna i `/mnt/project-files/fysisk-karta/` är ritade i molnet, på processorn. Kartan, händerna, armen, orden och kamerans inställningar är spelets egna, och Wickmarket
 och Rohese Skell är spelets former. Ljuset är satt för hand, marken har en annan bild än i spelet och allt som glimmar, disar eller rör sig saknas.
