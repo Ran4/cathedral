@@ -35,11 +35,23 @@ pub(super) fn timbrel(out: &mut [f32], shakes: &[Event]) {
     strokes(out, &takes, shakes, 0.004, 0x62b9_3cd7);
 }
 
-/// The room claps along: ten pairs of hands, none quite with another.
-pub(super) fn claps(out: &mut [f32], beats: &[Event]) {
-    let takes: Vec<&Take> = takes::claps().iter().collect();
-    // Each has its loudest at 50 ms.
-    strokes(out, &takes, beats, 0.050, 0x0c4e_71fb);
+/// The `nth` of the guests claps along, a little before or after the others, and with hands that
+/// are larger or smaller than theirs.
+pub(super) fn claps(out: &mut [f32], beats: &[Event], nth: u8) {
+    let takes = || takes::claps().iter().filter(|t| t.kind == nth % 2);
+    let takes: Vec<&Take> = takes()
+        .cycle()
+        .skip(nth.into())
+        .take(takes().count())
+        .collect();
+    let mut noise = Noise(0x0c4e_71fb ^ (u32::from(nth) + 1).wrapping_mul(0x9e37_79b9));
+    let (size, late) = (1.5 * noise.next(), 0.012 * noise.next());
+    for (turn, beat) in beats.iter().enumerate() {
+        // Each has its loudest at 10 ms.
+        let at = beat.at - 0.010 + late + 0.014 * noise.next();
+        let up = size + 0.4 * noise.next();
+        takes[turn % takes.len()].strike(out, at, up, beat.loud, 9.0, 1.0);
+    }
 }
 
 /// Those who listened and liked it: a full room for the band, and a few on a square for one who

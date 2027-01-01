@@ -1,5 +1,6 @@
 use super::*;
 use crate::smart_actors::music::Score;
+use cathedral_sim::round::ox_room::SEATS;
 
 /// The Ox lies askew. So far along its front, and into it.
 fn there(along: f32, into: f32, high: f32) -> Vec3 {
@@ -18,7 +19,7 @@ fn the_band_is_bright_in_the_room_and_dull_in_the_loft_over_it() {
     let hears = |part: Part, ear: Vec3| heard(part, Company::Ox, ear, None);
     for (along, into) in [(14.0, 23.0), (10.0, 10.0)] {
         let ear = there(along, into, 1.6);
-        assert_eq!(hears(fiddle, ear).0, 1.0, "{along} {into}");
+        assert!(hears(fiddle, ear).0 > 1.0, "{along} {into}");
         assert_eq!(hears(Part::Walls, ear).0, 0.0);
     }
     // The red chamber and its bed, and the corridor.
@@ -26,13 +27,13 @@ fn the_band_is_bright_in_the_room_and_dull_in_the_loft_over_it() {
         for high in [4.6, 5.5] {
             let ear = there(along, into, high);
             assert_eq!(hears(fiddle, ear).0, 0.0, "{along} {into} {high}");
-            let (gain, from, far) = hears(Part::Walls, ear);
+            let (gain, from) = hears(Part::Walls, ear);
             assert_eq!(gain, 1.0);
-            assert!(from.y < 0.0 && from.distance(ear) < far, "{from}");
+            assert!(from.y < 0.0 && from.distance(ear) < THROUGH_WALLS_M, "{from}");
         }
     }
     // In the lane: dull, and a little of it past the door.
-    let (bright, ..) = hears(fiddle, there(10.0, -1.5, 1.6));
+    let (bright, _) = hears(fiddle, there(10.0, -1.5, 1.6));
     assert!(bright > 0.2 && bright < 0.5, "{bright}");
 }
 
@@ -83,4 +84,46 @@ fn nothing_begins_while_the_city_is_adrift() {
     // A night: it was another tune before the eyes were open.
     assert!(frame(90.0, -20.0, true).is_empty());
     assert_eq!(frame(90.0, -20.0, false).len(), 1);
+}
+
+/// In the room the one before whom one stands is heard over all others, be it one of the four
+/// or a guest at a table, and each sound comes from whoever makes it.
+#[test]
+fn whoever_is_nearest_is_heard_most() {
+    let four = players::PLACES.iter();
+    let four = four.filter(|place| Company::Ox.members().contains(&place.who));
+    let places: Vec<Vec3> = four.map(|place| place.at.as_vec3()).collect();
+    assert_eq!(places.len(), 4);
+    let seats = SEATS.iter().map(|spot| spot.at.as_vec3());
+    let all: Vec<Vec3> = places.iter().copied().chain(seats).collect();
+    let room = all.iter().sum::<Vec3>() / all.len() as f32 + HEAD;
+    let one = Part::One(Player::Singer);
+    for (k, at) in all.iter().enumerate() {
+        let mouth = *at + HEAD;
+        let ear = mouth + (room - mouth).normalize_or_zero() * 0.7;
+        assert!(hungry_ox::within(ear), "{ear}");
+        let (own, from) = heard(one, Company::Ox, ear, Some(*at));
+        assert_eq!(from, mouth);
+        assert!(mouth.distance(ear) < INDOORS_M * SPATIAL_FULL_VOLUME_FRACTION);
+        for (other, place) in all.iter().enumerate().filter(|(other, _)| *other != k) {
+            let (gain, _) = heard(one, Company::Ox, ear, Some(*place));
+            let away = (*place + HEAD).distance(ear);
+            assert!(gain <= own, "{other} before {k}: {gain} {own}");
+            assert!(away < 2.0 || gain < 0.5 * own, "{other} before {k}: {gain} {own}");
+            assert!(away < INDOORS_M * SPATIAL_FULL_VOLUME_FRACTION, "{away}");
+        }
+        assert_eq!(heard(Part::Walls, Company::Ox, ear, None).0, 0.0);
+    }
+}
+
+/// On the square he is louder close by, and carries as far as before.
+#[test]
+fn the_hurdy_gurdy_is_louder_close_by() {
+    let at = Vec3::new(-5.375, 0.9, 239.875);
+    let gain = |away: f32| {
+        let ear = at + HEAD + Vec3::X * away;
+        heard(Part::One(Player::HurdyGurdy), Company::Wheel, ear, Some(at)).0
+    };
+    assert!(gain(1.0) > 1.5 * gain(4.0));
+    assert_eq!([gain(5.0), gain(30.0)], [1.0, 1.0]);
 }

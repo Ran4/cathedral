@@ -490,6 +490,14 @@ impl LocalEngine {
         ready.map(|(id, _)| id).collect()
     }
 
+    /// Who in the room of the Hungry Ox can sing along, and whether with the voice of a man.
+    pub(crate) fn ox_singers(&self, elapsed: f64) -> Vec<(cathedral_sim::ActorId, bool)> {
+        let city = self.round().zip(self.world());
+        city.map_or(Vec::new(), |(round, world)| {
+            round.ox_singers(world, self.kept_from_work(elapsed))
+        })
+    }
+
     /// Let the swallows read ahead on the very sky that feeds the bridge.
     pub(crate) fn weather_timeline(&self) -> Option<&cathedral_sim::WeatherTimeline> {
         self.engine.as_ref().map(Engine::weather_timeline)

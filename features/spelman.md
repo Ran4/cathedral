@@ -1,5 +1,4 @@
-Status: 2027-01-01 · Byggs ovanpå bygge 59 på grenen `claude/project-thread-yx52bf`. Allt är på plats utom de sjungna orden, som spelas in
-när Rasmus har godkänt rösten. Inte hört eller sett i spelet.
+Status: 2027-01-01 · Byggt ovanpå bygge 59 på grenen `claude/project-thread-yx52bf`. Inte hört eller sett i spelet.
 
 # Fler spelmän
 
@@ -10,7 +9,7 @@ I dag har staden en enda som spelar, den dåliga fiolspelaren ovanför Crookneck
 Hen hörs bara genom ett fönster. De musiker som finns i rollistan sitter på The Hungry Ox hela kvällen utan instrument.
 
 **Gränser:** inga nya personer i rollistan. Musiken skrivs som noter och görs till ljud av spelets egen kod. Spelet ringer aldrig någon
-tjänst för den. Rösterna är undantaget, se nedan. Ingen ny bakning av gångvägarna. Den stora värdshusfeaturen som Rasmus nämnde är något annat och byggs inte här.
+tjänst för den. Ingen ny bakning av gångvägarna. Den stora värdshusfeaturen som Rasmus nämnde är något annat och byggs inte här.
 
 ## När staden utspelar sig, och hur spelmän fungerade då
 
@@ -84,16 +83,23 @@ Sju stycken, 40 till 90 sekunder. Skrivna för spelet, i kyrkotonarter och med l
   sjunger, för klapparna och för tamburinen. `Instruments::default().with(Instrument::Fiddle, …)` sätter in ett annat: något som räknar fram
   tonerna (`Sound`) eller en färdig inspelning av varje låt (`Recorded`). Rörelserna går efter noterna och märker inget.
 - **Instrumenten är inspelade toner** (Rasmus 2027-01-01: "Spela in ljudet med elevenlabs också som i fioltråden", "få med en hurdy gurdy
-  också"). ElevenLabs har gjort en ton eller ett slag i taget: fiol, flöjt, trumma, luta, tamburin, vevlira med bordunsträngar, handklapp och två
+  också"). ElevenLabs har gjort en ton eller ett slag i taget: fiol, flöjt, trumma, luta, tamburin, vevlira med bordunsträngar, två par händer och två
   applåder. `scripts/music/takes.py` mäter tonhöjden och klipper, och koden sätter ihop dem efter noterna (`synth/takes.rs`): närmaste ton, stämd
   rätt, och omväxlande två när det finns två. En ton som är längre än tagningen går runt i dess mitt. Vad som frågades efter och hur det gick står i
   `crates/cathedral-music/assets/SOURCES.md`. Spelet behöver ingen nyckel och inga krediter.
-- **Rösterna:** de som räknas fram låter dåligt (Rasmus 2027-01-01). I stället sjunger ElevenLabs Music orden utan band, och varje stavelse flyttas
-  till sin not. Tagningarna läggs i spelet som ljudfiler, så att ingen nyckel och inga krediter behövs när man spelar.
+- **Sången är ElevenLabs** (Rasmus 2027-01-01 om de uträknade rösterna: "rösten är bajs, kan vi sjunga med elevenlabs eller nått istället?", och efter ett
+  prov: "kör på då, gör klart grejerna för typ 8k krediter"). ElevenLabs Music sjunger orden utan band på en egen melodi, och `scripts/music/voices.py`
+  flyttar varje stavelse till sin not. Petronel, Gudes andrastämma, Colm och sju gäster har var sin röst i de tre låtar som har ord. De färdiga sångerna ligger
+  i `crates/cathedral-music/assets/sung/` (9 MB). Ändras en not säger ett prov till, och då körs skriptet om. Det kostar inga krediter.
 - Ny liten crate, `crates/cathedral-music`: noterna, och det som gör dem till ljud. Den känner varken till spelet eller simuleringen, så att
   låtarna går att skriva ut som ljudfiler på några sekunder.
-- Varje instrument har ett eget ljud, som kommer från den som spelar. Det räknas ut på en egen tråd innan låten börjar, så att ingen bildruta väntar.
-- Genom väggen och golvet hörs bandet dovt. Kammaren som går att hyra ligger ovanpå (egen tråd).
+- **Var och en hörs från sin plats, och den man står närmast hörs mest** (Rasmus 2027-01-01: "det är inspelat som separata Tracks va? Så om man är
+  närmare sångaren låter han mer osv?"). Alla spår har samma klocka. I rummet räcker två steg för att en annan av de fyra ska höras mest (`near` i
+  `src/soundscape/players.rs`), och på torget är Colm starkare när man står framför honom.
+- Gästerna är sju egna spår. När en låt börjar får upp till fyra män och tre kvinnor eller barn som är på plats i rummet var sin röst och var sitt par
+  händer. De behåller dem till nästa låt, och den som går eller pratar med en är tyst under tiden.
+- Spåren räknas ut på en egen tråd innan låten börjar, så att ingen bildruta väntar.
+- Genom väggen och golvet hörs bandet dovt, alla som ett enda ljud. Kammaren som går att hyra ligger ovanpå (egen tråd).
 - Under samtal sänks musiken som allt annat ljud.
 - Instrumenten är former i händerna, som verktygen på Cinder Row. Stråken byter håll med noterna och trumpinnen slår på slagen.
 - `crates/cathedral-sim/src/music.rs` håller reda på vem som spelar vad och när. Det sparas med staden.
@@ -105,4 +111,5 @@ Sju stycken, 40 till 90 sekunder. Skrivna för spelet, i kyrkotonarter och med l
 - En låt man ber om börjar inom tio sekunder, också efter att staden sparats och laddats.
 - Ljudet: rätt tonhöjd på varje not, ingen övermodulering, instrumenten i takt, tyst efter sista tonen.
 - Händerna når instrumenten, och inget går in i kroppen.
+- Den man står framför hörs mest, var man än står i rummet.
 - Prompten är oförändrad för alla som varken spelar eller hör musik.

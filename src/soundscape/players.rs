@@ -10,7 +10,7 @@ use super::*;
 use crate::{
     city::hungry_ox,
     controller::PlayerCamera,
-    smart_actors::music::{NowPlaying, Piece, notes_of, scored},
+    smart_actors::music::{Guests, NowPlaying, Piece, notes_of, scored},
 };
 use bevy::{
     audio::{AddAudioSource, ChannelCount, Decodable, SampleRate, Source},
@@ -29,9 +29,17 @@ mod tests;
 const NEAR_M: f32 = 90.0;
 /// So far away one is when nobody makes any for them any more.
 const AWAY_M: f32 = 110.0;
-/// How far the players are heard in the open, and in their room.
+/// How far the players are heard in the open.
 const OUTDOORS_M: f32 = 52.0;
-const INDOORS_M: f32 = 46.0;
+/// An eighth of this is more than the room of the Ox is wide, so that in there [`near`] alone says
+/// how strong each of them is.
+const INDOORS_M: f32 = 112.0;
+/// So much of a sound in the room comes from its walls, as strong everywhere, and so much straight
+/// from whoever makes it, a metre away.
+const FROM_THE_WALLS: f32 = 0.4;
+const STRAIGHT: f32 = 1.2;
+/// Nobody is heard from nearer than this.
+const BEFORE_THEM_M: f32 = 0.9;
 /// How far what comes through the walls of the Ox carries.
 const THROUGH_WALLS_M: f32 = 40.0;
 /// At an open door this much of it comes past the walls, and none so far from there.
@@ -149,36 +157,23 @@ fn sixteen_bits(samples: &[f32]) -> Arc<[i16]> {
     samples.iter().map(whole).collect()
 }
 
-/// Who has a track of their own in a tune of this company.
-fn parts(company: Company) -> &'static [Player] {
-    match company {
-        Company::Ox => &[
-            Player::Fiddle,
-            Player::PipeAndTabor,
-            Player::Gittern,
-            Player::Singer,
-            Player::Room,
-        ],
-        Company::Wheel => &[Player::HurdyGurdy],
-    }
-}
-
-/// Who that is in the city. The guests sing along from everywhere.
-fn who_plays(player: Player) -> Option<&'static str> {
+/// Who that is in the city. Each of the guests sings from where they sit.
+fn who_plays(player: Player, guests: &Guests) -> Option<&str> {
     Some(match player {
         Player::Fiddle => players::FIDDLER,
         Player::PipeAndTabor => players::PIPER,
         Player::Gittern => players::GITTERN,
         Player::Singer => players::SINGER,
         Player::HurdyGurdy => players::WHEEL,
-        Player::Room => return None,
+        Player::Guest(nth) => return guests[usize::from(nth)].as_ref().map(|id| &*id.0),
     })
 }
 
 async fn record(tune: Tune, company: Company) -> Tracks {
     let notes = Arc::new(Performance::new(notes_of(tune), scored(company)));
-    let making: Vec<_> = parts(company)
-        .iter()
+    let all = notes.company.players().iter();
+    let making: Vec<_> = all
+        .filter(|&&player| !notes.part(player).is_empty())
         .map(|&player| {
             let notes = notes.clone();
             let track = async move { (player, cathedral_music::render(&notes, player)) };
@@ -263,25 +258,39 @@ fn make(
     }
 }
 
+/// How far a track carries when it is as strong as it can be.
+fn carries(part: Part, company: Company) -> f32 {
+    match (company, part) {
+        (Company::Wheel, _) => OUTDOORS_M,
+        (Company::Ox, Part::Walls) => THROUGH_WALLS_M,
+        (Company::Ox, Part::One(_)) => INDOORS_M,
+    }
+}
+
+/// How strong somebody is who plays or sings so far away in the same room. It falls off faster than
+/// in a real one, for the four stand no more than a metre from each other, and whoever one stands
+/// before is to be heard over those beside them.
+fn near(away: f32) -> f32 {
+    FROM_THE_WALLS + STRAIGHT * away.max(BEFORE_THEM_M).powf(-1.5)
+}
+
 /// How strong a track is, and where it comes from, for whoever listens at `ear`. Both count over the
 /// street, and `at` is where whoever plays stands.
-fn heard(part: Part, company: Company, ear: Vec3, at: Option<Vec3>) -> (f32, Vec3, f32) {
-    let here = at.unwrap_or(ear);
+fn heard(part: Part, company: Company, ear: Vec3, at: Option<Vec3>) -> (f32, Vec3) {
+    let here = at.unwrap_or(ear) + HEAD;
     if company == Company::Wheel {
-        return (1.0, here + HEAD, OUTDOORS_M);
+        return (near(here.distance(ear)).max(1.0), here);
     }
     let from = hungry_ox::heard_from(ear);
     if hungry_ox::below(ear) {
-        let gain = if part == Part::Walls { 0.0 } else { 1.0 };
-        // The guests sing from where they sit.
-        let here = at.map_or(from, |at| at + HEAD);
-        return (gain, here, INDOORS_M);
+        let near = || near(here.distance(ear));
+        return if part == Part::Walls { (0.0, from) } else { (near(), here) };
     }
     let past = PAST_THE_DOOR * (1.0 - from.distance(ear) / DOOR_M).clamp(0.0, 1.0);
     // Nothing comes by the door to whoever is over their heads.
     let past = if ear.y < 4.8 { past } else { 0.0 };
     let gain = if part == Part::Walls { 1.0 } else { past };
-    (gain, from, THROUGH_WALLS_M)
+    (gain, from)
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -315,23 +324,25 @@ fn play(
     };
     let strength = |part: Part, company: Company, piece: &Piece| {
         let who = match part {
-            Part::One(player) => who_plays(player),
+            Part::One(player) => who_plays(player, &now.guests),
             Part::Walls => None,
         };
-        let (gain, from, radius) = heard(part, company, ear, who.and_then(place));
-        let silent = who.is_some_and(|who| !now.ready.contains(&ActorId(who.into())));
+        let (gain, from) = heard(part, company, ear, who.and_then(place));
+        let plays = who.is_some_and(|who| now.ready.contains(&ActorId(who.into())));
+        let silent = part != Part::Walls && !plays;
         let over = piece.cut.is_some_and(|cut| clock >= cut);
         let coat = piece.tune == Tune::TheWaterKnowsOne
             && COATS.iter().filter_map(|coat| place(coat)).any(|coat| {
                 let stage = company.members()[0];
                 place(stage).is_some_and(|at| at.distance(coat) < COAT_M)
             });
+        // Nobody is louder than they are to whoever stands right before them.
+        let louder = gain * if coat { LOUDER } else { 1.0 };
         let gain = GAIN
-            * gain
+            * louder.min(near(0.0))
             * if silent || over { 0.0 } else { 1.0 }
-            * if coat { LOUDER } else { 1.0 }
             * if busy { UNDER_WORDS } else { 1.0 };
-        (gain, land.over(from), radius)
+        (gain, land.over(from))
     };
 
     let mut sounding: HashSet<Company> = HashSet::new();
@@ -343,7 +354,7 @@ fn play(
             continue;
         };
         sounding.insert(voice.company);
-        let (gain, from, _) = strength(voice.part, voice.company, piece);
+        let (gain, from) = strength(voice.part, voice.company, piece);
         // A string that is let go rings a moment, and whoever comes in is there at once.
         let pace = if gain < voice.gain { 0.12 } else { 0.06 };
         let pace = if busy || voice.gain > gain && gain > 0.0 { 0.25 } else { pace };
@@ -384,7 +395,7 @@ fn play(
         };
         let from = into.max(0.0);
         for (part, sound) in made.iter() {
-            let (gain, at, radius) = strength(*part, company, piece);
+            let (gain, at) = strength(*part, company, piece);
             // Whoever comes in the middle of it does not hear it begin with a bang.
             let gain = if from > 0.2 { 0.0 } else { gain };
             let track = tracks.add(Track {
@@ -403,7 +414,7 @@ fn play(
                 AudioPlayer(track),
                 PlaybackSettings::DESPAWN
                     .with_spatial(true)
-                    .with_spatial_scale(spatial_scale(radius))
+                    .with_spatial_scale(spatial_scale(carries(*part, company)))
                     .with_volume(Volume::Linear(gain)),
                 Transform::from_translation(at),
             ));

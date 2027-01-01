@@ -20,9 +20,33 @@ in another octave. What it is off is measured and taken away.
 | `gittern_*` | "One single plucked note on a small lute with gut strings, then silence. Note D4. Close-mic, completely dry" |
 | `tabor_*` | "One single strong stroke with a wooden stick on a small medieval tabor drum…", "One single soft tap with a wooden stick on a small medieval tabor drum…" |
 | `timbrel_*` | Single taps on a small medieval tambourine with a few brass jingles |
-| `claps_*` | "About ten people clapping their hands together in time to a song…" |
+| `clap_*` | "One single person clapping their hands together on the beat of a slow song, eight separate single claps with a clear pause between each, bare hands, close, dry wooden room, no music, no voices, nobody else" (two people, prompt influence 0.3) |
 | `applause_room` | "Twenty guests in a small wooden medieval tavern applauding after a song…" |
 | `applause_square` | "Five people in a market square clapping…" |
 
 The names of the takes say the note that came out, not always the one that was asked for. The rattle of the hurdy-gurdy
 is its lowest drone without its low notes, let through at each jerk of the wheel.
+
+## The songs
+
+`takes/voices/` has ten songs without a band from ElevenLabs Music (`eleven_music_v2_5`, 15 credits a second), sung to the words of the lore.
+The model makes a melody of its own. `scripts/music/voices.py` finds every syllable (wav2vec2) and moves its vowel to its beat and its pitch
+with the vocoder WORLD, evens out how loud the syllables are, and writes `sung/TUNE.WHO.sung`, which is all that the game reads: the notes that were sung
+to, and an mp3. Of 942 notes of the three who sing by themselves 904 are within a third of a semitone, and 1,127 of 1,176 of the guests. Most of the others are the very shortest. If a note is moved a test says so, and the
+script has to be run again. It costs nothing, for the takes stay as they are.
+
+All of them were asked for like this, with the range and the pace of the tune and with the words as lyrics: "Unaccompanied solo folk song, entirely a
+cappella. … an old English boatmen's hauling song in D Dorian with a wide rising and falling melody that climbs to A4, C5 and D5, 120 beats per minute, one clear note
+to each syllable, straight tone, crisp words. Solo voice only from first to last, dry close recording with no room sound." What stands for the dots is the voice:
+
+| Takes | Who |
+|---|---|
+| `petronel_*` | "One young grown woman with a bright, strong, earthy tavern voice, singing high in her chest voice" (Rasmus heard `petronel_water_1` and said go on; the others are brought to its colour) |
+| `gude` | "One grown woman of forty-five with a dark, husky, warm alto voice, singing the low harmony part" |
+| `colm_*` | "One old man of sixty with a worn, warm, rough baritone voice, a street storyteller" |
+| `guest_1` | "One big stout boatman of forty with a loud, rough, untrained bass-baritone voice, singing along heartily in a tavern" |
+| `guest_2` | "One thin young man of twenty-five with a plain, nasal, untrained tenor voice, singing along cheerfully in a tavern" |
+
+The model sings lower than it is asked to. For `petronel_three` and `colm_three` it took "at the very top of her range". The seven guests are
+`guest_1` twice, `guest_2`, Colm, Gude twice and Petronel, with longer and shorter throats, a little late and a little off. Each has a file of their own, for
+each is heard from where they sit: the first four from men, the others from women and children.

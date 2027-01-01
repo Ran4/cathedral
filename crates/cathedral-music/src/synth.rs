@@ -1,7 +1,7 @@
 //! The sound of each of the players, out of their strokes alone.
 
 use crate::Tune;
-use crate::arrange::{Company, Event, Performance, Player, Stroke};
+use crate::arrange::{Company, DEEP, Event, GUESTS, Performance, Player, Stroke};
 use crate::dsp::{Biquad, SR, filter, walls};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -23,15 +23,25 @@ pub enum Instrument {
     Gittern,
     Timbrel,
     HurdyGurdy,
-    /// The hands of the guests.
-    Claps,
-    /// The voices: the singer with the timbrel, Gude at the gittern, old Colm at the wheel, and
-    /// the whole room.
+    /// The voices: the singer with the timbrel, Gude at the gittern and old Colm at the wheel.
     Petronel,
     Gude,
     Colm,
-    Guests,
+    /// The voice and the hands of each of the guests.
+    Guest(u8),
+    Hands(u8),
 }
+
+/// What each of the guests has.
+const OF_A_GUEST: [[Instrument; 2]; GUESTS as usize] = {
+    let mut all = [[Instrument::Guest(0), Instrument::Hands(0)]; GUESTS as usize];
+    let mut nth = 0;
+    while nth < GUESTS {
+        all[nth as usize] = [Instrument::Guest(nth), Instrument::Hands(nth)];
+        nth += 1;
+    }
+    all
+};
 
 /// How strong a sound comes out.
 #[derive(Clone, Copy)]
@@ -43,20 +53,6 @@ enum Strength {
 }
 
 impl Instrument {
-    pub const ALL: [Self; 11] = [
-        Self::Fiddle,
-        Self::Pipe,
-        Self::Tabor,
-        Self::Gittern,
-        Self::Timbrel,
-        Self::HurdyGurdy,
-        Self::Claps,
-        Self::Petronel,
-        Self::Gude,
-        Self::Colm,
-        Self::Guests,
-    ];
-
     /// What `player` has in hand, and the voice.
     pub fn of(player: Player) -> &'static [Self] {
         match player {
@@ -65,7 +61,7 @@ impl Instrument {
             Player::Gittern => &[Self::Gittern, Self::Gude],
             Player::Singer => &[Self::Petronel, Self::Timbrel],
             Player::HurdyGurdy => &[Self::HurdyGurdy, Self::Colm],
-            Player::Room => &[Self::Guests, Self::Claps],
+            Player::Guest(nth) => &OF_A_GUEST[usize::from(nth)],
         }
     }
 
@@ -78,8 +74,8 @@ impl Instrument {
             Self::Tabor => stroke == Stroke::Drum,
             Self::Gittern => stroke == Stroke::Pluck,
             Self::Timbrel => stroke == Stroke::Shake,
-            Self::Claps => stroke == Stroke::Clap,
-            Self::Petronel | Self::Gude | Self::Colm | Self::Guests => stroke == Stroke::Sing,
+            Self::Hands(_) => stroke == Stroke::Clap,
+            Self::Petronel | Self::Gude | Self::Colm | Self::Guest(_) => stroke == Stroke::Sing,
         }
     }
 
@@ -93,10 +89,13 @@ impl Instrument {
             Self::Gude => Strength::Even(0.10),
             Self::Timbrel => Strength::Struck(0.055),
             Self::HurdyGurdy => Strength::Even(0.1),
-            Self::Claps => Strength::Struck(0.07),
+            Self::Hands(_) => Strength::Struck(0.04),
             Self::Petronel => Strength::Even(0.165),
             Self::Colm => Strength::Even(0.165),
-            Self::Guests => Strength::Even(0.10),
+            // All seven together are nearly as strong as the singer, and whoever sits beside one is
+            // heard over her while she is across the room.
+            Self::Guest(nth) if nth < DEEP => Strength::Even(0.06),
+            Self::Guest(_) => Strength::Even(0.04),
         }
     }
 }
@@ -135,8 +134,11 @@ fn reckoned(instrument: Instrument, played: &Performance, strokes: &[Event], out
         Instrument::Tabor => drums::tabor(out, strokes),
         Instrument::Gittern => plucked::gittern(out, strokes),
         Instrument::Timbrel => drums::timbrel(out, strokes),
-        Instrument::Claps => drums::claps(out, strokes),
-        who @ (Instrument::Petronel | Instrument::Gude | Instrument::Colm | Instrument::Guests) => {
+        Instrument::Hands(nth) => drums::claps(out, strokes, nth),
+        who @ (Instrument::Petronel
+        | Instrument::Gude
+        | Instrument::Colm
+        | Instrument::Guest(_)) => {
             sung::sing(out, who, played.tune, strokes);
         }
     }

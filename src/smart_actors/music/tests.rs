@@ -93,3 +93,22 @@ fn the_wheel_goes_round_whole() {
     let (_, stopped) = piece.at(190.0);
     assert!((30.3..31.3).contains(&stopped) && whole(stopped), "{stopped}");
 }
+
+/// Each of the voices of the guests has somebody of its own, as long as there are enough of them.
+/// Whoever had one keeps it in the next tune, and nobody has two.
+#[test]
+fn the_voices_go_to_those_who_are_there() {
+    let here = |men: &[&str], others: &[&str]| -> Vec<(ActorId, bool)> {
+        let of = |ids: &[&str], man| ids.iter().map(|id| (ActorId((*id).into()), man)).collect::<Vec<_>>();
+        [of(men, true), of(others, false)].concat()
+    };
+    let who = |guests: &Guests| -> Vec<String> {
+        guests.iter().map(|id| id.as_ref().map_or(String::new(), |id| id.0.to_string())).collect()
+    };
+    let none = Guests::default();
+    let few = give_voices(&none, &here(&["a", "b"], &["p", "q", "r", "s", "t", "u"]));
+    assert_eq!(who(&few), ["a", "b", "", "", "p", "r", "t"]);
+    let more = give_voices(&few, &here(&["c", "b", "d"], &["r", "u"]));
+    assert_eq!(who(&more), ["c", "b", "d", "", "u", "r", ""]);
+    assert_eq!(who(&give_voices(&more, &[])), [""; 7]);
+}

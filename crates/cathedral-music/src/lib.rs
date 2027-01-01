@@ -12,7 +12,7 @@ mod score;
 mod synth;
 mod tunes;
 
-pub use arrange::{Company, Event, Performance, Player, Stroke};
+pub use arrange::{Company, DEEP, Event, GUESTS, Performance, Player, Stroke};
 pub use synth::{Instrument, Instruments, Recorded, Sound, applause, mix, render, through_a_wall};
 
 /// Samples a second of all that this crate renders.

@@ -38,7 +38,9 @@ fn every_stroke_has_its_instrument() {
             }
         }
     }
-    assert_eq!(heard.len(), Instrument::ALL.len(), "{heard:?}");
+    let all = [Company::Band, Company::Alone].map(Company::players);
+    let all = all.into_iter().flatten().flat_map(|&p| Instrument::of(p));
+    assert_eq!(heard, all.copied().collect());
 }
 
 /// Any one of them can be given another sound, which gets its own notes, and the others keep

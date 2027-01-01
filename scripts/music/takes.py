@@ -63,10 +63,11 @@ STRUCK = {
         (0, "timbrel_2", 0.400, 0.35), (0, "timbrel_2", 5.780, 0.35), (0, "timbrel_2", 6.736, 0.35),
         (0, "timbrel_1", 6.866, 0.35),
     ],
-    # Ten people on the beat, which nobody hits quite together. The loudest of it is at 50 ms.
+    # One pair of hands, then another as kind 1. The loudest of a clap is at 10 ms.
     "claps": [
-        (0, "claps_1", 0.340, 0.40), (0, "claps_1", 1.320, 0.40), (0, "claps_1", 2.220, 0.40), (0, "claps_1", 3.165, 0.40),
-        (0, "claps_2", 0.620, 0.40), (0, "claps_2", 1.520, 0.40), (0, "claps_2", 3.370, 0.40), (0, "claps_2", 4.290, 0.40),
+        (0, "clap_1", 1.25, 0.25), (0, "clap_1", 2.29, 0.25), (0, "clap_1", 3.36, 0.25), (0, "clap_1", 7.39, 0.25),
+        (0, "clap_2", 1.68, 0.25, 1), (0, "clap_2", 2.55, 0.25, 1), (0, "clap_2", 3.43, 0.25, 1),
+        (0, "clap_2", 4.34, 0.25, 1), (0, "clap_2", 6.89, 0.25, 1),
     ],
     "applause": [(0, "applause_room", 0.0, 6.6), (0, "applause_square", 0.3, 4.6, 1)],
 }  # fmt: skip
@@ -220,7 +221,7 @@ def main():
                 sound = held(x[int(a * SR) : int(b * SR)], midi, 2.0 if kind else 1.5)
             else:
                 if name == "claps":
-                    a += np.argmax(strength(x[int(a * SR) : int((a + 0.16) * SR)], 8)) / SR - 0.050
+                    a += np.argmax(strength(x[int(a * SR) : int((a + 0.16) * SR)], 8)) / SR - 0.010
                 dull = 0.20 if name == "gittern" else 0.03 if name == "tabor" and kind else 0.0
                 sound = (*struck(x[int(a * SR) :], midi, b, dull), [], (0, 0))
             sounds.append([midi, (kind or [0])[0], *sound])
