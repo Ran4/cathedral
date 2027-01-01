@@ -3,7 +3,7 @@ the old oak and the lime of a room where one stands with the nose at the wall.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_closet.py [--png DIRECTORY]
 
-writes assets/textures/ox_clolin.ktx2, ox_clostr.ktx2, ox_cloash.ktx2, ox_clooak.ktx2 and ox_clolim.ktx2 with the tools of `paint.py`.
+writes assets/textures/ox_clolin.ktx2, ox_clostr.ktx2, ox_cloash.ktx2, ox_clobee.ktx2, ox_clooak.ktx2 and ox_clolim.ktx2 with the tools of `paint.py`.
 """
 import argparse
 import sys
@@ -71,6 +71,18 @@ def clooak():
     return np.clip(mix(c, (0.72, 0.58, 0.42), worn * 0.25), 0, 1)
 
 
+def clobee():
+    """Beech, lime and willow, which has no pores to speak of: pale, even, with the short dark flecks of beech, and brown where hands hold it."""
+    c, dark = grain(760, 13, (0.80, 0.665, 0.480), (0.66, 0.505, 0.335), 0.10, 0.22, 0.30)
+    fleck = np.clip(field(770, 200, 1.5, stretch=(1.4, 9)) * 7 - 5.6, 0, 1)
+    c = mix(c, c * (0.78, 0.69, 0.60), fleck * 0.30)
+    c = c * (0.90 + 0.20 * layers(771, (3, 8), stretch=(1, 4)))[..., None]
+    hand = np.clip(layers(775, (3, 7, 20), stretch=(1, 1.6)) * 2.6 - 1.35, 0, 1)
+    c = mix(c, c * (0.78, 0.69, 0.58), hand * 0.40)
+    nick = np.clip(field(778, 120, 1.9, stretch=(1, 14)) * 12 - 11.2, 0, 1)
+    return np.clip(mix(c, c * 0.45, nick * 0.5), 0, 1)
+
+
 def clolim():
     """Lime on daub, washed every other spring with a brush of bristle: coat on coat, sand, pits, hair-cracks, and what has rubbed off."""
     r = np.random.default_rng(700)
@@ -111,7 +123,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    for make in (clolin, clostr, cloash, clooak, clolim):
+    for make in (clolin, clostr, cloash, clobee, clooak, clolim):
         rgb = np.clip(make(), 0, 1)
         assert rgb.shape[:2] == (N, N)
         if a.png:
