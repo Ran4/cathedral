@@ -1,0 +1,264 @@
+Status: 2027-01-01 · **Spec skriven, inget byggt.** Byggs ovanpå bygge 59 på grenen `claude/project-thread-uxrpne` och går in tidigast i bygge 60.
+
+# Ett eget rum att hyra
+
+Rasmus 2027-01-01, när idén togs upp i ett röstsamtal: "Ja, men det låter ju roligt. Ta med det som en grej. Och när du väl
+bygger det här då, se till att den tråd som börjar bygga det här verkligen utreder ordentligt och gör det liksom till en stor
+feature, inte bara en liksom här bara minimum grej."
+
+Idén som hen sa ja till: du hyr ett rum ovanför ett värdshus och betalar per vecka med pengar du har tjänat. Du får en riktig
+nyckel. Där kan du sova, spara saker och ställa dem där du vill. Missar du hyran blir värden sur, och till slut byts låset.
+Grannarna lär känna dig, hälsar i trappan och märker när du kommer hem sent.
+
+Gränsen från Rasmus: **ingen ny person i rollistan.** Värd och grannar är folk som redan finns.
+
+## Det här blir det
+
+Du kliver in under den målade oxen på The Hungry Ox. Tre meter in i gången är det en öppning på höger hand, med en lykta och en
+trappa. Tredje steget knarrar. Där uppe ligger loftet: en smal korridor med grannarnas dörrar, och längst in, runt hörnet, din
+egen. Nyckeln går runt i låset. Rummet har snedslitna golvtiljor, ett fönster mot The Cut, en varm skorsten från Bertrans eld
+som går upp genom väggen, en målad skåpsäng med en oxe på dörrarna, en kista, ett bord och en hylla. Det luktar gryta. Under golvet
+sorlar krogen till klockan två.
+
+Du ställer ljuset i fönstret, lägger dig, hör klockorna i sömnen och vaknar när Dayspring ringer. Nere i gränden står Bertran
+redan vid sin gryta. "You were late. The stair told me."
+
+## Var, och varför just där
+
+**The Hungry Ox, rummet ovanför krogrummet.** Det finns redan i berättelsens värld. Om krögaren Bertran står det att hans mor Nan
+"will not take the room above your taproom because she says she is not finished yet". Gazetteern säger att huset har "loft lodging".
+Det finns alltså ett tomt rum, en värd med ett skäl att ha det tomt, och ett skäl att inte vilja hyra ut det till vem som helst.
+
+| Prövat | Varför inte |
+|---|---|
+| Renna Tapsters Bell and Ladle på Bellstand | inget rum är byggt i huset, och ingen text säger att hon hyr ut. Betriss Marle som granne hade varit fint |
+| Clemence Pikes pilgrimshärbärge vid Gradinen | licens, stängda priser och pilgrimer: en säng för natten, inte ett eget rum. Hon blir i stället den som ogillar ditt rum |
+| Pantbankens loft vid Tallage | rummen är byggda, men fallet An Alibi in Stone spelas där |
+| Ett hus som vetter mot en lugn gata | inget liv under golvet, och allt måste byggas från grunden |
+
+**Värd, inte värdinna.** Röstassistenten föreslog en värdinna. Bertran står redan i berättelsen som den som har rummet, och han är den
+mjukaste mannen under sitt tak: han driver aldrig in en skuld ("next week, next week"), gråter vid tredje versen och blir lätt sårad.
+Att göra just honom besviken känns mer än att bli utkastad av någon hård. Hans mor Nan är den hårda.
+
+**Grannarna** är fyra som i dag saknar fast säng men arbetar på krogen, och vars egna blad säger "a night-to-night lodging, easily
+lost". Nu bor de på loftet:
+
+| Vem | Dörr | Vad man märker |
+|---|---|---|
+| Gude Mere, krogkock, 32 (`p001l`) | den första till höger | pratar när hon är nervös, skrattar åt sig själv |
+| Lise Mere, pojken vid kannorna fast flicka, 17 (`p001f`) | samma rum som Gude | talar lågt men låter sig inte pratas över |
+| Rohese Dunn, diskar, 52 (`p001d`) | den andra till höger | ställer en rak fråga innan hon hjälper någon |
+| Jonet Pell, kock utan arbete, 47 (`p001m`) | till vänster | talar långsamt och prövar varje påstående |
+
+De arbetar till klockan 02:00, som allt krogfolk, och går sedan upp och lägger sig. De sover alltså när du vaknar, och de är på väg upp när
+du kommer hem riktigt sent. Att de får en säng ändrar var de är mellan 02 och 07, och ingenting annat.
+
+## Så ser huset ut
+
+Allt räknas från husets första hörn: `u` längs framsidan, `v` inåt och höjden över husets golv. Huset står fem grader snett.
+Rummen ligger på samma plats och samma höjd över husets golv i båda städerna. I den klättrande staden ligger krogrummet 0,60 m
+högre än gången, så dess tak slutar 3,72 m upp. Loftets golv ligger därför på 3,90 m i båda.
+
+```
+ v 27,55 ┌──────────────┬────────skorsten───┐
+         │              │                   │
+         │ (Bertrans    │   DITT RUM        ▒ fönster mot The Cut
+         │  linneförråd,│   4,7 x 6,2 m     │ v 22,03–23,03
+         │  slutet)     │   säng, kista,    │
+ v 21,2  │    ┌─────────┴──/dörr/───────────┤
+         │    │ korridoren runt hörnet      │
+ v 19,7  ├────┤   ┌─────────────────────────┤
+         │ C  │ k │ B  Rohese Dunn          ▒ v 16,5–17,5
+         │Jo- │ o ├─────────────────────────┤
+         │net │ r │ A  Gude och Lise Mere   ▒ v 10,6–11,6
+ v 9,3   └────┤ r └─────────────────────────┘
+              │ trappa, 19 steg à 19,5 cm
+ v 3,3   gången ← öppning i gångens högra vägg
+ v 0     ═══ dörren under den målade oxen ═══
+         u 9       u 11,25  12,45      u 19,55
+```
+
+* Trappan är brant men går att gå: 19,5 cm per steg, och spelaren kliver upp 22.
+* Fönstret är det fönster som huset redan har på utsidan (1,00 × 1,35 m, underkant 4,52 m). Det blir ett riktigt hål med glas
+  som man ser igenom på nära håll, som krogens två fönster.
+* Skorstenen ovanför Bertrans eld går upp genom rummets bortre vägg. Den är varm och blir rummets ljus på kvällen.
+* Ljudet: krogens sorl hörs dovt genom golvet och klarare med dörren öppen. Spelmännen som en annan tråd bygger hörs också.
+* **Ingen ny bakning.** Folk går på ett nät som bakas från det som stoppar en kropp i gatuhöjd. Allt nytt ligger över det, och trappans
+  fot fyller samma yta som väggen gjorde. Prov jämför hindren före och efter.
+* Det gamla rummet i Blender rörs inte. Öppningen i gången skärs ur formen när spelet startar, med en karm runt snittet.
+
+## Pengar och villkor
+
+| Val | Värde | Skäl |
+|---|---|---|
+| Hyra | 12 gnistor i veckan | en limpa kostar 2, en gesälls dag ger omkring 36. "Cloth-poor lodge high and lodge cheap" |
+| Pruta | ner till 8, upp till 16 | bara i samtal, om Bertran själv går med på det. Utan språkmodell är det alltid 12 |
+| Första veckan | i handen, eller på griffeltavlan | spelaren börjar utan en enda gnista. Bertran skriver upp folk i gränden för mindre |
+| Förfallodag | samma veckodag varje vecka, klockan 18 (Lamplight) | sju dygn efter att du flyttade in |
+| Hur man betalar | P hos Bertran, eller håll fram gnistor åt honom | båda räknas som hyra så länge du är skyldig något |
+| I förskott | högst fyra veckor | så att en lång frånvaro går att lösa |
+
+En speldag är en timme i verkligheten och en natt man sover igenom tar sekunder. En vecka är alltså ungefär fyra timmar för den som sover
+varje natt.
+
+## Besluten jag har tagit, lätta att ändra
+
+1. Bertran är värd i stället för en värdinna, av skälet ovan.
+2. Man får flytta in på kredit en vecka. Annars ser den som just börjat spela aldrig rummet.
+3. Det som ligger i rummet är alltid säkert. Ingen stjäl ur det, och även när låset är bytt får du ut dina saker.
+4. Man kan aldrig bli inlåst. Inifrån öppnas dörren utan nyckel.
+5. Staden lever natten på riktigt medan du sover, i hög fart bakom svart bild. Ingen hoppar till sin plats på morgonen.
+6. Sömnen kräver ingenting och ger ingen kraft. Trötthet för spelaren finns inte i spelet och läggs inte till här.
+7. Spelet sparar när du vaknar i din egen säng, på en egen plats (`room`), aldrig över dina egna sparningar.
+8. Hela funktionen fungerar utan språkmodell. Med språkmodell gör folk samma saker med egna ord.
+9. All text i spelet är på engelska, som resten av spelet.
+
+## Etapperna
+
+Varje etapp är spelbar för sig, går att pröva i båda städerna och pushas när den är grön.
+
+### R1 · Trappan, loftet och rummet
+
+**Vad spelaren upplever.** Öppningen i gången, trappan med det knarrande steget, korridoren med lyktan, grannarnas dörrar och ett rum att
+längta efter, men dörren är låst: en skylt säger "ROOM TO LET · ASK BERTRAN AT THE POT". Utifrån ser man ett fönster i The Cut som
+verkligen har ett rum bakom sig.
+
+* `assets/world/rooms.json`: fem rum (ditt, tre grannrum, loftet), fem dörrar, noder för trappan och fyra möbler (kistan, hyllan,
+  bordet, fönsterbrädan). Rum och möbler får stå snett: en ny rad `turn` ger hörnet och vinkeln, så att dörrar, räckvidd, hörsel och tak följer väggarna.
+* `src/city/hungry_ox/loft.rs`: hålrummen räknas ur en lista. Det som inte är hål är fast. Samma lista ger hinder, väggar, golv och tak, så
+  att det man ser alltid är det som stoppar.
+* Rummet och dess lampor ritas bara när man är på loftet, i trappan eller ser in genom fönstret.
+* Marken: loftet följer husets golv i den klättrande staden (`src/ground.rs`).
+* Tak: ingen regnar på i rummet. Karta, rykten och väder säger "a roof".
+
+**Kantfall.** Hoppar man i krogrummet ska man inte räknas som på loftet. Kameran får inte se ut genom en springa mellan golv och fasad.
+Gå baklänges nerför trappan. Flyga in genom väggen: dörren öppnas inifrån. Det som förr var fast bakom gångens vägg får
+inte släppa igenom någon till gatan. En NPC som hamnat i gången får inte ta trappan som genväg.
+
+**Prov.** Varje kant i `rooms.json` har golv under sig och luft över sig, i båda städerna. Hindren i gatuhöjd är desamma som före. En kropp
+går från gatan till rummets dörr till fots med spelets riktiga rörelse, i båda städerna. Hela huset är tätt: inga öppna kanter mot tomrum.
+
+### R2 · Hyran och nyckeln
+
+**Vad spelaren upplever.** Du frågar Bertran om rummet, med rösten, med text eller med P. Han torkar händerna, säger vad det kostar och att det var
+tänkt åt hans mor. Du betalar eller får skriva upp första veckan. Han lägger en nyckel i din hand. Skylten är borta nästa gång du går upp.
+
+* Ny modul `crates/cathedral-sim/src/tenancy.rs`, fältet `World.tenancy`. Lägen: ledigt, uthyrt, låset bytt.
+* P vid Bertran (inom 4 m): fråga om rummet, ta det, betala. Raden vid siktet säger alltid vad P gör just nu och vad det kostar.
+* I samtal: Bertran får ett stycke i sin prompt om rummet och ett verb, `let_room {"sparks": 12}`. Det är ett erbjudande som du själv tar med P.
+  Ingen annan persons prompt ändras.
+* Nyckeln är ett vanligt föremål (`key` med mönstret `ox chamber`). Den går att ge bort, lägga ner eller glömma. Bertran har en egen.
+* Ett blad i din ficka, "The reckoning for the room above the Ox", säger vad du har betalat och när nästa hyra ska in. Det läses som andra papper.
+* Journalen får en rad: hyran, dagen och hur det står till mellan dig och Bertran.
+
+**Kantfall.** Du har 11 gnistor. Gnistorna är lovade till någon annan (pantsatta i ett avtal): de räknas inte. Bertran är gripen, sover eller är inte på plats.
+Du flyttar ut: lämna nyckeln till honom, så slutar hyran och det som är betalt för hela veckor betalas tillbaka. Du tappar bort nyckeln: en ny kostar 4 gnistor.
+Fickorna är fulla. Du ger nyckeln till någon annan: den som har den kommer in. Du tar rummet två gånger.
+
+### R3 · Sömnen
+
+**Vad spelaren upplever.** P vid sängen och du ligger med huvudet på kudden. Du ser fönstret, skorstenen och taket. Skrivet över bilden:
+vilken klocka du vill vakna till. P igen, och ögonen faller ihop. I mörkret hör du klockorna räkna timmarna, svagt. Sedan ljusnar det, det är morgon,
+och The Cut nedanför fönstret har vaknat före dig. Folk kommer ut ur sina dörrar, för de har verkligen gått hem och sovit.
+
+* Simuleringen pumpas i hög fart medan bilden är svart. Hela natten lever på riktigt: folk går hem, vakten går sin rond, ugnarna tänds, hyran förfaller.
+  Hastigheten mäts i båda städerna innan den bestäms. Målet är högst tio verkliga sekunder för tio timmar.
+* Lägen som andra delar av spelet kan läsa: vaken, ligger, somnar, mörkt, natten går, vaknar. I läget mörkt kan något annat hålla kvar natten.
+  Där kopplas korpdrömmen in, som Rasmus har valt (egen tråd, `features/korpdrommen.md`).
+* Det man kan välja: Dayspring (förvalt från Lamplight till Kindling), eller någon av de andra sex klockorna inom ett dygn.
+* **Väcker i förtid:** en tangent, en knackning, att någon talar till dig, lagen, att skulden förfaller och Bertran kommer upp.
+* Ingen språkmodell anropas för folk omkring dig medan du sover. Nattens eftertanke (`night.rs`) hinner inte med sina omkring 38 frågor på
+  tio sekunder. Den får fortsätta under morgonen fram till High Wick de dagar du har sovit, annars tappar staden sitt minne.
+* När du vaknar sparas staden på platsen `room`.
+
+**Kantfall.** Du sover när en gripen ska dömas eller när en sak i fallet förfaller: då händer det, och du läser om det på morgonen. F9 och F6 i mörkret väntar tills du
+vaknat. Du har T på 60×: klockan går tillbaka till 1× när du vaknar. En röst talar när du somnar: den tonar ut. Fönstret minimeras. Du laddar en sparning som gjordes när
+du låg ner: du vaknar. Dörren är olåst: det är tillåtet, men det sägs.
+
+### R4 · Dina saker
+
+**Vad spelaren upplever.** Du ställer ljuset på fönsterbrädan, oxen du vann på tärning på bordet och filten på sängen. De står kvar där i morgon, nästa vecka
+och efter en laddning. Från The Cut ser du ljuset i ditt eget fönster.
+
+* Kistan, hyllan, bordet och fönsterbrädan är möbler som spelet redan kan: U tittar i dem.
+* **Ställ var du vill:** med en sak i handen visar siktet var den hamnar, på golvet, bordet, hyllan, sängen, kistlocket eller fönsterbrädan. P ställer den, hjulet vrider den, U tar upp den.
+  Sakerna ritas med samma former som i händerna.
+* Ljus och lampor går att tända (P när du siktar på dem). De lyser i rummet och syns utifrån i fönstret. De släcks när du somnar.
+* Högst 40 saker. Mynt och bunt läggs som en hög.
+
+**Kantfall.** En sak ovanpå en sak: den hamnar bredvid. En sak i dörröppningen eller i sängen du ska ligga i: nekas med ett skäl. Saken är lovad till någon.
+Bordet har saker när låset byts: allt ligger kvar. Mat blir inte gammal. Fler än 40. En fast sak i fallet An Alibi in Stone: den som vill ha den kan inte hämta den i ditt rum, och spelet säger det innan du ställer den.
+
+### R5 · Grannarna
+
+**Vad spelaren upplever.** Klockan två kommer stegen i trappan, en dörr, någon som skrattar lågt. Gude Mere nickar åt dig i korridoren. Andra veckan säger hon vad du heter,
+om du har sagt det. Kom hem klockan tre, och morgonen efter undrar Jonet Pell långsamt var du egentligen har varit.
+
+* De fyra får sina sängar på loftet. De går trappan, öppnar sina dörrar och syns gå in.
+* Det knarrande steget är ett ljud i staden. Den som ligger vaken eller halvt sover på loftet hör det, och den som står i gången ser dig.
+* `tenancy` minns de sju senaste gångerna du kom hem: när, och vem som hörde det. Det blir en rad i de grannarnas prompt och i Bertrans, och inget annat. Grannarna
+  håller reda på om de känner dig: främling, ansikte, granne. Det växer av möten på loftet, högst ett steg per dygn.
+* Utan språkmodell hälsar de med en nick eller en kort färdig rad när ni möts i korridoren, högst en gång per bell och granne.
+* De knackar inte i onödan. Du kan knacka på deras dörrar med O. De sover, svarar eller ber dig gå och lägga dig.
+
+**Kantfall.** Du kommer hem tre gånger samma natt: en rad, inte tre. Grannen sitter i Stone House: dörren är tyst. Du står i vägen i den smala korridoren: folk väntar som i staden.
+Du är inne i ditt rum när de går upp. Ingen granne hemma.
+
+### R6 · När hyran uteblir
+
+**Vad spelaren upplever.** Det är inte ett straff, det är Bertran som blir ledsen. Dag ett säger han "next week, next week" och menar det nästan. Dag två kommer han
+uppför trappan och knackar, och står och vrider på förklädet. Dag tre står det på dörren, med krita. Dag fyra passar nyckeln inte längre. Folk nere på krogen vet det före dig.
+
+| När | Vad som händer |
+|---|---|
+| Förfallodagen 18:00 | skulden skrivs på griffeltavlan. Bertran säger det nästa gång ni ses |
+| Dagen efter, 12:00 | han går upp och knackar, om du är hemma. Annars säger han det till grannarna |
+| Två dagar efter | sur: inga prutningar, inga vänliga rader. Ett besked med krita på dörren |
+| Tre dagar efter, 18:00 | låset byts. Nyckeln passar inte. Dina saker är kvar inne |
+| Sedan | P hos Bertran: betala skulden och 4 gnistor för låset, och du får en ny nyckel. Eller H: "let me fetch my things", så öppnar han en timme |
+
+* Ryktet: att du har mist rummet är en nyhet som sprids som andra, med Bertran som den som vet och grannarna som de som pratar. Betalar du tillbaka sprids det också.
+* Gjorde du honom besviken två gånger på en månad vill han ha två veckor i förskott.
+
+**Kantfall.** Du är i rummet när låset ska bytas: han väntar tills du går ut, och du kan alltid gå ut. Du sover: han väcker dig. Du sitter i Stone House: klockan står stilla tills dagen efter att du är fri.
+Du är skyldig mer än en vecka: högst två veckors hyra räknas. Bertran själv är gripen. Du betalar en del: då köper det dagar. Du har pengar men orkar inte gå ner: lägg dem på bordet med en lapp går inte, men han tar dem vid dörren när han knackar.
+En sparning från mitt i alltihop. Nyckeln är utlånad när låset byts.
+
+### R7 · Bertrans griffeltavla
+
+**Vad spelaren upplever.** Bakom tappen hänger tavlan med alla skulder som Bertran aldrig driver in. Du kan göra det åt honom. Någon betalar med en suck, någon säger
+nästa vecka, någon bjuder på en historia i stället. Du får behålla en del av det du kommer hem med, och det räcker till hyran.
+
+* Fem till sex skulder i taget, 4–12 gnistor, hos folk som finns och dricker där: Ewart Alder, Tobin Alder, Renn of the Slip, Ansel of Harne och några båtsmän till.
+* P hos Bertran: be om att få driva in en skuld. Han säger vem och hur mycket, och ser olycklig ut.
+* P hos gäldenären, eller ett samtal: de betalar, ber om tid eller vägrar. Det beror på vad de har i börsen och vem de är. Med språkmodell är det deras eget verb, `pay_tab`.
+* Du lämnar pengarna till Bertran och behåller var tredje gnista. Behåller du alltihop märker han det när gäldenären säger att det är betalt.
+* Nya skulder skrivs upp av sig själva under veckan. Räknat ska fyra skulder om veckan räcka till hyran.
+
+**Kantfall.** Gäldenären är fattig, gripen eller borta. Du har redan fått pengarna och sover på dem. Du är själv skyldig Bertran: då dras din del av på hyran om du vill. Skulden är betald av någon annan under tiden.
+
+### R8 · Nan och Clemence Pike
+
+**Vad spelaren upplever.** En morgon står Nan i din dörr med armarna i kors och ser på sängen som gjordes åt henne. Och en dag vill Clemence Pike, som har licens på
+sina egna sängar, veta vem som sover ovanför The Hungry Ox utan en.
+
+* Nan kommer upp första Bellday efter att du har flyttat in, går sakta i trappan, säger vad hon tycker och tar din tvätt mot en gnista i veckan om du vill.
+  Hon minns varje skuld på gatan, och hon säger till dig innan Bertran gör det.
+* Clemence Pike får veta om rummet när ryktet når henne. Hon går dit och frågar Bertran, dig och en granne. Det slutar på ett av tre sätt: Bertran köper licens och hyran går upp en gnista,
+  du säger att du är släkt och grannarna håller med eller inte, eller så lägger hon saken till handlingarna för att Nan går ner och talar med henne.
+
+**Kantfall.** Du har redan flyttat. Ryktet når aldrig Pike. Hon möter en stängd dörr. Nan är gripen eller sjuk.
+
+## Vad det kostar
+
+* **Sparningar från bygge 59 går inte att ladda i bygget som det här går in i.** Husets rum ingår i det som en sparning jämförs mot, och sparningens form får ett nytt fält
+  (`CHECKPOINT_VERSION` 9). Kvarnspelet, kartan och spelmännen ändrar samma siffra i samma bygge, så det blir en gång och inte fyra.
+* **Ingen ny bakning** av gångnäten. Visar proven motsatsen stannar jag och skriver det här.
+* **Språkmodellen:** inga nya anrop av sig själva. Bertrans prompt blir omkring 120 ord längre, grannarnas omkring 40. Alla andras är oförändrade tecken för tecken.
+* **Farten:** rummet ritas bara på nära håll. Räknat före bygget: under 40 meshar och tre lampor utan skuggor. Mäts den gemensamma natten.
+* **Filer som andra trådar också rör** är uppdelade med kvarnspelet, kartan och spelmännen 2027-01-01.
+
+## Vad som måste ses på datorn
+
+Trappan till fots upp och ner i båda städerna, rummet på morgonen och på kvällen med tänt ljus, fönstret utifrån i skymningen, en hel natts sömn med klockan i hand,
+sorlet genom golvet, en granne som går upp klockan två, och dörren med krita på.
