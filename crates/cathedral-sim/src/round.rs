@@ -10333,3 +10333,11 @@ fn decision_jitter(id: &ActorId, epoch: u64) -> f64 {
 
 #[cfg(test)]
 mod tests;
+
+/// The same tests, in the city that climbs.
+#[cfg(test)]
+#[path = "round/tests.rs"]
+mod climbing_tests;
+
+#[cfg(test)]
+mod city_tests;

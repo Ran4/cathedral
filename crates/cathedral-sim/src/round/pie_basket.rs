@@ -307,7 +307,7 @@ mod tests {
     use crate::{
         Significance,
         nav::LocalPathBudget,
-        round::tests::{nav, person, test_weather, weather_person},
+        round::tests::{person, test_weather, weather_person},
     };
 
     #[test]
@@ -372,7 +372,7 @@ mod tests {
         let clock = WorldClock::new(3600.0, Office::Dayspring, 2, 0.05);
         let time = clock.at(0.0);
         let seller = ActorId::from_raw(IDONEA);
-        for nav in [nav(), NavData::terraced().unwrap()] {
+        for nav in [NavData::level(), NavData::terraced().unwrap()] {
             let under_it = |kind, precipitation, basket_is_out: [bool; 2]| {
                 let mut world = World::new();
                 world.shelters = shelters.clone();
@@ -431,21 +431,22 @@ mod tests {
 
     #[test]
     fn three_exact_walks_loop_round_the_stall_at_the_mouth() {
-        let nav = nav();
-        let mouth = Corner::Mouth.at();
-        assert!(mouth.distance(nav.node_point(54)) < 2.5);
-        let name = nav.place("The Draper's Reach").unwrap();
-        assert!(mouth.distance(nav.node_point(name.node)) > 80.);
-        // A straight cut through Osanne's pitch here would be visible.
-        assert!(!nav.segment_walkable_exact(mouth, Corner::Stall.at()));
-        for corner in Corner::ALL {
-            let (a, b) = (corner.at(), corner.next().at());
-            let walk = nav.local_route(a, b, LocalPathBudget::VISIT).unwrap();
-            assert_eq!(walk.points.first(), Some(&a));
-            assert_eq!(walk.points.last(), Some(&b));
-            assert!((12.0..=30.0).contains(&walk.length_m));
-            for step in walk.points.windows(2) {
-                assert!(nav.segment_walkable_exact(step[0], step[1]), "{step:?}");
+        for nav in [NavData::level(), NavData::terraced().unwrap()] {
+            let mouth = Corner::Mouth.at();
+            assert!(mouth.distance(nav.node_point(54)) < 2.5);
+            let name = nav.place("The Draper's Reach").unwrap();
+            assert!(mouth.distance(nav.node_point(name.node)) > 80.);
+            // A straight cut through Osanne's pitch here would be visible.
+            assert!(!nav.segment_walkable_exact(mouth, Corner::Stall.at()));
+            for corner in Corner::ALL {
+                let (a, b) = (corner.at(), corner.next().at());
+                let walk = nav.local_route(a, b, LocalPathBudget::VISIT).unwrap();
+                assert_eq!(walk.points.first(), Some(&a));
+                assert_eq!(walk.points.last(), Some(&b));
+                assert!((12.0..=30.0).contains(&walk.length_m));
+                for step in walk.points.windows(2) {
+                    assert!(nav.segment_walkable_exact(step[0], step[1]), "{step:?}");
+                }
             }
         }
         assert_eq!(Corner::Stall.next(), Corner::NorthRow);

@@ -3,6 +3,7 @@
 //! frozen fixtures, the cold snapshot and the revision counter never move.
 
 mod prompt_support;
+mod streets;
 
 use cathedral_sim::{
     ActorId, Capabilities, Engine, EngineConfig, EngineMessage, FakeCognition, NavData, NullSight,
@@ -10,6 +11,7 @@ use cathedral_sim::{
 };
 use prompt_support::{actor, md_section, prompt_env, seed_world, sheet};
 use serde_json::json;
+use streets::streets;
 
 /// A compact all-walkable strip with four line nodes — the prompt tests' nav.
 fn line_nav() -> NavData {
@@ -35,8 +37,6 @@ fn line_nav() -> NavData {
 }
 
 /// The committed street graph, for the engine-level test.
-const NAV_JSON: &str = include_str!("../../../assets/world/navigation.json");
-const NAV_BIN: &[u8] = include_bytes!("../../../assets/world/navigation.bin");
 
 // ---------------------------------------------------------------- the wander
 
@@ -258,8 +258,7 @@ fn the_markdown_section_and_explainer_appear_only_with_a_dog() {
 /// ever bumps `world_revision` or triggers a `Snapshot`.
 #[test]
 fn dogs_ride_their_own_hot_channel_without_touching_the_revision() {
-    let nav =
-        std::sync::Arc::new(NavData::from_parts(NAV_JSON, NAV_BIN).expect("the committed nav"));
+    let nav = std::sync::Arc::new(streets());
     let mut engine = Engine::new(
         EngineConfig {
             nav: Some(nav.clone()),

@@ -14,21 +14,18 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "bread_line_tests.rs"]
 mod bread_line_tests;
 
-#[path = "city_tests.rs"]
-mod city_tests;
-
 #[path = "knowledge_tests.rs"]
 mod knowledge_tests;
 
 #[path = "motion_tests.rs"]
 mod motion_tests;
 
-const NAV_JSON: &str = include_str!("../../../../assets/world/navigation.json");
-const NAV_BIN: &[u8] = include_bytes!("../../../../assets/world/navigation.bin");
 const CATALOG: &str = include_str!("../../../../assets/sounds/catalog.toml");
 
+/// The streets of one city. `round.rs` takes this file in twice, and as `climbing_tests` it
+/// has those of the city that climbs.
 pub(super) fn nav() -> NavData {
-    NavData::from_parts(NAV_JSON, NAV_BIN).expect("the committed nav loads")
+    NavData::for_tests(module_path!())
 }
 
 /// One game day per real hour, opening on `office` — the shipped default clock.
@@ -39,11 +36,11 @@ fn clock_at(office: Office) -> WorldClock {
 
 /// As [`clock_at`], but on absolute day `day` — day 1 is an ordinary Second,
 /// day 2 a Highmarket, day 5 a Lowmarket ([`Weekday::of_day`]).
-fn clock_on(office: Office, day: i64) -> WorldClock {
+pub(super) fn clock_on(office: Office, day: i64) -> WorldClock {
     WorldClock::new(3600.0, office, day, 0.05)
 }
 
-fn player() -> ActorId {
+pub(super) fn player() -> ActorId {
     ActorId::from_raw("player")
 }
 
@@ -102,7 +99,7 @@ pub(super) fn person(
     })
 }
 
-fn base_world() -> World {
+pub(super) fn base_world() -> World {
     let mut world = World::new();
     world.sound_catalog = SoundCatalog::from_toml_str(CATALOG).expect("catalog loads");
     world
@@ -126,7 +123,7 @@ fn set_wallet(world: &mut World, actor: &ActorId, amount: u32) {
 }
 
 /// One engine-style beat: walk the movers a slice, then run the round.
-fn beat(
+pub(super) fn beat(
     round: &mut Round,
     world: &mut World,
     nav: &NavData,
@@ -139,7 +136,7 @@ fn beat(
 }
 
 /// A warm-exchange set of one, for driving [`tick`] mid-conversation.
-fn warm(id: &ActorId) -> BTreeSet<ActorId> {
+pub(super) fn warm(id: &ActorId) -> BTreeSet<ActorId> {
     BTreeSet::from([id.clone()])
 }
 
@@ -147,7 +144,7 @@ fn warm(id: &ActorId) -> BTreeSet<ActorId> {
 /// [`decide`] as two arguments. `day` is chosen to actually *fall* on that
 /// weekday (day 0 is a Bellday), so anything reading back across midnight —
 /// M5's office lag — sees a consistent date rather than an invented one.
-fn at_office(office: Office, weekday: Weekday) -> WorldTime {
+pub(super) fn at_office(office: Office, weekday: Weekday) -> WorldTime {
     let day = Weekday::ALL
         .iter()
         .position(|of_week| *of_week == weekday)
@@ -628,7 +625,7 @@ fn distance_to_polygon_xz(point: Vec3, polygon: &[[f64; 2]]) -> f64 {
 // active_leg — the schedule
 // --------------------------------------------------------------------------- //
 
-fn leg(from: Office, label: &str, only_on: Option<Vec<Weekday>>) -> RoundLeg {
+pub(super) fn leg(from: Office, label: &str, only_on: Option<Vec<Weekday>>) -> RoundLeg {
     RoundLeg {
         from,
         at: Vec3::new(0.0, WALK_Y, 0.0),
@@ -6311,72 +6308,71 @@ fn exact_office_bootstrap_stages_and_enters_only_the_scheduled_party_once() {
 #[test]
 fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
     let party = PartyId::from_raw("brede_wool_gate");
-    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
-        let drive = |rule: bool| {
-            let mut world = road_party_world();
-            let mut round = Round::new();
-            round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 2));
-            let lofts = nav.node_point(nav.place("Seven Lofts").unwrap().node);
-            for id in round.road_parties[&party].members.clone() {
-                let actor = &world.characters[&id];
-                let team = &round.road_parties[&party];
-                let run = cart_road::path(&nav, team, actor, lofts, Weekday::Highmarket);
-                set_route(&mut world, &id, run.expect("the run is open"));
+        let nav = nav();
+    let drive = |rule: bool| {
+        let mut world = road_party_world();
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 2));
+        let lofts = nav.node_point(nav.place("Seven Lofts").unwrap().node);
+        for id in round.road_parties[&party].members.clone() {
+            let actor = &world.characters[&id];
+            let team = &round.road_parties[&party];
+            let run = cart_road::path(&nav, team, actor, lofts, Weekday::Highmarket);
+            set_route(&mut world, &id, run.expect("the run is open"));
+        }
+        let walkers: Vec<ActorId> = (0..14)
+            .map(|n| ActorId::from_raw(format!("wlk{n:02}")))
+            .collect();
+        for (n, id) in walkers.iter().enumerate() {
+            let x = 25.6 + (n / 2) as f64 * 2.0;
+            let [north, south] = [310.2, 321.7].map(|z| Vec3::new(x, WALK_Y, z));
+            assert!(nav.segment_walkable_exact(north, south), "{x}");
+            let [from, to] = if n % 2 == 0 {
+                [north, south]
+            } else {
+                [south, north]
+            };
+            world.add_character(person(id.as_str(), from, None, Significance::Ambient));
+            set_route(&mut world, id, [to, from].repeat(10));
+        }
+        let (mut hit, mut waited) = (0, 0);
+        for _ in 0..1000 {
+            world.step_movement_with_round(0.05, &nav, None, rule.then_some(&round));
+            round.pull_wagons(&world, None, 0.05);
+            let wagon = round.road_parties[&party].wagon.as_ref();
+            let body = wagon.expect("it is in the city").outline(0.25);
+            for walker in walkers.iter().map(|id| &world.characters[id]) {
+                let at = walker.position_m();
+                hit += usize::from(wagon::crosses(&body, at, at));
+                waited += usize::from(walker.speed() == 0.0);
             }
-            let walkers: Vec<ActorId> = (0..14)
-                .map(|n| ActorId::from_raw(format!("wlk{n:02}")))
-                .collect();
-            for (n, id) in walkers.iter().enumerate() {
-                let x = 25.6 + (n / 2) as f64 * 2.0;
-                let [north, south] = [310.2, 321.7].map(|z| Vec3::new(x, WALK_Y, z));
-                assert!(nav.segment_walkable_exact(north, south), "{city} {x}");
-                let [from, to] = if n % 2 == 0 {
-                    [north, south]
-                } else {
-                    [south, north]
-                };
-                world.add_character(person(id.as_str(), from, None, Significance::Ambient));
-                set_route(&mut world, id, [to, from].repeat(10));
-            }
-            let (mut hit, mut waited) = (0, 0);
-            for _ in 0..1000 {
-                world.step_movement_with_round(0.05, &nav, None, rule.then_some(&round));
-                round.pull_wagons(&world, None, 0.05);
-                let wagon = round.road_parties[&party].wagon.as_ref();
-                let body = wagon.expect("it is in the city").outline(0.25);
-                for walker in walkers.iter().map(|id| &world.characters[id]) {
-                    let at = walker.position_m();
-                    hit += usize::from(wagon::crosses(&body, at, at));
-                    waited += usize::from(walker.speed() == 0.0);
-                }
-            }
-            let mut walkers = walkers.iter().map(|id| &world.characters[id]);
-            assert!(walkers.all(|walker| walker.speed() > 0.0), "they all go on");
-            (hit, waited, world, round)
-        };
-        let (blind, ..) = drive(false);
-        let (hit, waited, world, mut round) = drive(true);
-        // A trace, which no save has.
-        round.drain_food_log();
-        println!("WAGON_CITY {city} blind={blind} hit={hit} waited={waited}");
-        assert!(blind > 20 && hit == 0 && waited > 0, "{city} {blind} {hit} {waited}");
+        }
+        let mut walkers = walkers.iter().map(|id| &world.characters[id]);
+        assert!(walkers.all(|walker| walker.speed() > 0.0), "they all go on");
+        (hit, waited, world, round)
+    };
+    let (blind, ..) = drive(false);
+    let (hit, waited, world, mut round) = drive(true);
+    // A trace, which no save has.
+    round.drain_food_log();
+    println!("WAGON_CITY blind={blind} hit={hit} waited={waited}");
+    assert!(blind > 20 && hit == 0 && waited > 0, "{blind} {hit} {waited}");
 
-        // As the engine loads it: a save leaves out the places before the bread board.
-        let load = |saved: serde_json::Value| {
-            let mut loaded: Round = serde_json::from_value(saved).unwrap();
-            loaded.lay_bread_line(&nav);
-            loaded
-        };
-        let mut saved = serde_json::to_value(&round).unwrap();
-        assert!(load(saved.clone()) == round);
-        let old = saved["road_parties"][party.as_str()].as_object_mut();
-        assert!(old.unwrap().remove("wagon").is_some());
-        let mut loaded = load(saved);
-        assert!(loaded != round, "a wagon that a save loses is missed");
-        assert!(loaded.road_parties[&party].wagon.is_none());
-        loaded.pull_wagons(&world, None, 0.05);
-        assert!(loaded.road_parties[&party].wagon.is_some());
-    }
+    // As the engine loads it: a save leaves out the places before the bread board.
+    let load = |saved: serde_json::Value| {
+        let mut loaded: Round = serde_json::from_value(saved).unwrap();
+        loaded.lay_bread_line(&nav);
+        loaded
+    };
+    let mut saved = serde_json::to_value(&round).unwrap();
+    assert!(load(saved.clone()) == round);
+    let old = saved["road_parties"][party.as_str()].as_object_mut();
+    assert!(old.unwrap().remove("wagon").is_some());
+    let mut loaded = load(saved);
+    assert!(loaded != round, "a wagon that a save loses is missed");
+    assert!(loaded.road_parties[&party].wagon.is_none());
+    loaded.pull_wagons(&world, None, 0.05);
+    assert!(loaded.road_parties[&party].wagon.is_some());
 }
 
 /// Brede and both of his people stop for the player who stands before the horse. They go on
@@ -6385,55 +6381,54 @@ fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
 #[test]
 fn a_team_waits_for_the_player_before_the_horse_and_goes_on_after_ten_seconds() {
     let party = PartyId::from_raw("brede_wool_gate");
-    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
-        // Where the player is when the team has stood for so many steps. How many it stands in
-        // all, how near the merchant is then, and where he is after three quarters of a minute.
-        let drive = |player: &dyn Fn(usize) -> Option<Vec3>| {
-            let mut world = road_party_world();
-            let mut round = Round::new();
-            round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 2));
-            let lofts = nav.node_point(nav.place("Seven Lofts").unwrap().node);
-            let team = &round.road_parties[&party];
-            let (merchant, members) = (team.leader.clone(), team.members.clone());
-            for id in &members {
-                let actor = &world.characters[id];
-                let run = cart_road::path(&nav, team, actor, lofts, Weekday::Highmarket);
-                set_route(&mut world, id, run.expect("the run is open"));
-            }
-            let (mut stood, mut near) = (0, f64::INFINITY);
-            for _ in 0..900 {
-                let player = player(stood);
-                world.step_movement_with_round(0.05, &nav, None, Some(&round));
-                round.pull_wagons(&world, player, 0.05);
-                let mut team = members.iter().map(|id| &world.characters[id]);
-                if team.all(|member| member.speed() == 0.0) {
-                    stood += 1;
-                    let at = world.characters[&merchant].position_m();
-                    near = near.min(player.map_or(f64::INFINITY, |player| player.distance(at)));
-                }
-            }
-            (stood, near, world.characters[&merchant].position_m().x)
-        };
-        // On the wall road, some twenty seconds from the gate.
-        let before = Vec3::new(0.0, WALK_Y, 315.6);
-        let (stood, _, free) = drive(&|_| None);
-        assert!(stood == 0 && free > 40.0, "{city} {stood} {free}");
-        for off in [Vec3::Z * 1.8, Vec3::Y * 4.0] {
-            let (stood, _, x) = drive(&|_| Some(before + off));
-            assert!(stood == 0 && x == free, "{city} {off:?} {stood} {x}");
+        let nav = nav();
+    // Where the player is when the team has stood for so many steps. How many it stands in
+    // all, how near the merchant is then, and where he is after three quarters of a minute.
+    let drive = |player: &dyn Fn(usize) -> Option<Vec3>| {
+        let mut world = road_party_world();
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 2));
+        let lofts = nav.node_point(nav.place("Seven Lofts").unwrap().node);
+        let team = &round.road_parties[&party];
+        let (merchant, members) = (team.leader.clone(), team.members.clone());
+        for id in &members {
+            let actor = &world.characters[id];
+            let run = cart_road::path(&nav, team, actor, lofts, Weekday::Highmarket);
+            set_route(&mut world, id, run.expect("the run is open"));
         }
-
-        let (stood, near, x) = drive(&|_| Some(before));
-        println!("WAGON_WAITS {city} steps={stood} near={near:.2} x={x:.1} free={free:.1}");
-        assert!((195..=205).contains(&stood), "{city} {stood}");
-        assert!(near > 1.3 && near < 1.5, "{city} {near}");
-        // Past the player, and ten seconds behind.
-        assert!(x > 15.0 && x < free - 15.0, "{city} {x} {free}");
-
-        let (stood, _, x) = drive(&|stood| (stood < 60).then_some(before));
-        assert!((60..=62).contains(&stood), "{city} {stood}");
-        assert!(x < free - 3.0, "{city} {x} {free}");
+        let (mut stood, mut near) = (0, f64::INFINITY);
+        for _ in 0..900 {
+            let player = player(stood);
+            world.step_movement_with_round(0.05, &nav, None, Some(&round));
+            round.pull_wagons(&world, player, 0.05);
+            let mut team = members.iter().map(|id| &world.characters[id]);
+            if team.all(|member| member.speed() == 0.0) {
+                stood += 1;
+                let at = world.characters[&merchant].position_m();
+                near = near.min(player.map_or(f64::INFINITY, |player| player.distance(at)));
+            }
+        }
+        (stood, near, world.characters[&merchant].position_m().x)
+    };
+    // On the wall road, some twenty seconds from the gate.
+    let before = Vec3::new(0.0, WALK_Y, 315.6);
+    let (stood, _, free) = drive(&|_| None);
+    assert!(stood == 0 && free > 40.0, "{stood} {free}");
+    for off in [Vec3::Z * 1.8, Vec3::Y * 4.0] {
+        let (stood, _, x) = drive(&|_| Some(before + off));
+        assert!(stood == 0 && x == free, "{off:?} {stood} {x}");
     }
+
+    let (stood, near, x) = drive(&|_| Some(before));
+    println!("WAGON_WAITS steps={stood} near={near:.2} x={x:.1} free={free:.1}");
+    assert!((195..=205).contains(&stood), "{stood}");
+    assert!(near > 1.3 && near < 1.5, "{near}");
+    // Past the player, and ten seconds behind.
+    assert!(x > 15.0 && x < free - 15.0, "{x} {free}");
+
+    let (stood, _, x) = drive(&|stood| (stood < 60).then_some(before));
+    assert!((60..=62).contains(&stood), "{stood}");
+    assert!(x < free - 3.0, "{x} {free}");
 }
 
 /// M8: the Lantern Road party also comes in on the Lowmarket, the Tallage's
@@ -6462,39 +6457,38 @@ fn the_lantern_cart_stands_at_the_tallage_on_the_lowmarket() {
 /// climbs. Ewart is at his counter on both days here.
 #[test]
 fn the_lantern_merchant_buys_where_the_cart_stands_and_goes_to_no_counter() {
-    for nav in [nav(), NavData::terraced().unwrap()] {
-        for (day, stand, buys) in [(5, "The Tallage", false), (4, "The Draper's Reach", true)] {
-            let mut world = road_party_world();
-            let draper = person("e1skl", Vec3::ZERO, Some("merchant"), Significance::Minor);
-            world.add_character(draper);
-            let mut round = Round::new();
-            round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, day));
-            let [merchant, draper] = ["rlant", "e1skl"].map(ActorId::from_raw);
-            let counter = "ewart_cloth_drapers_reach";
-            let pitch = round.counters[counter].pitch;
-            let stand = nav.node_point(nav.place(stand).unwrap().node);
-            world.characters.get_mut(&draper).unwrap().state.position_m = pitch;
-            let waning = clock_on(Office::Waning, day).at(0.0);
-            assert!(round.counter_binding(&world, counter, waning).is_some());
+        let nav = nav();
+    for (day, stand, buys) in [(5, "The Tallage", false), (4, "The Draper's Reach", true)] {
+        let mut world = road_party_world();
+        let draper = person("e1skl", Vec3::ZERO, Some("merchant"), Significance::Minor);
+        world.add_character(draper);
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, day));
+        let [merchant, draper] = ["rlant", "e1skl"].map(ActorId::from_raw);
+        let counter = "ewart_cloth_drapers_reach";
+        let pitch = round.counters[counter].pitch;
+        let stand = nav.node_point(nav.place(stand).unwrap().node);
+        world.characters.get_mut(&draper).unwrap().state.position_m = pitch;
+        let waning = clock_on(Office::Waning, day).at(0.0);
+        assert!(round.counter_binding(&world, counter, waning).is_some());
 
-            // So far short of the stand and on the way there, or at it.
-            let mut trade = |short: f64| {
-                let state = &mut world.characters.get_mut(&merchant).unwrap().state;
-                state.position_m = stand + Vec3::X * short;
-                state.movement = None;
-                if short > 0.0 {
-                    set_route(&mut world, &merchant, vec![stand]);
-                }
-                round.tick_stock_plans(&mut world, &nav, waning, 0.0, &BTreeSet::new());
-                let walks = world.characters[&merchant].is_walking();
-                assert_eq!(walks, short > 0.0, "day {day}");
-                let errand = round.market_errands.get(&merchant);
-                errand.map(|errand| errand.phase)
-            };
-            assert_eq!(trade(7.0), None, "day {day}, before the cart stands");
-            let bought = buys.then_some(MarketErrandPhase::AtCounter);
-            assert_eq!(trade(0.0), bought, "day {day}");
-        }
+        // So far short of the stand and on the way there, or at it.
+        let mut trade = |short: f64| {
+            let state = &mut world.characters.get_mut(&merchant).unwrap().state;
+            state.position_m = stand + Vec3::X * short;
+            state.movement = None;
+            if short > 0.0 {
+                set_route(&mut world, &merchant, vec![stand]);
+            }
+            round.tick_stock_plans(&mut world, &nav, waning, 0.0, &BTreeSet::new());
+            let walks = world.characters[&merchant].is_walking();
+            assert_eq!(walks, short > 0.0, "day {day}");
+            let errand = round.market_errands.get(&merchant);
+            errand.map(|errand| errand.phase)
+        };
+        assert_eq!(trade(7.0), None, "day {day}, before the cart stands");
+        let bought = buys.then_some(MarketErrandPhase::AtCounter);
+        assert_eq!(trade(0.0), bought, "day {day}");
     }
 }
 
@@ -6958,14 +6952,14 @@ fn a_road_members_errand_arrives_with_a_percept_and_a_nudge() {
         "the round deliberately never enrols a road member"
     );
 
-    // Stand him a short street's walk from the Gradine and hand him the way
+    // Stand him a short street's walk from the Wickmarket and hand him the way
     // there: a road member is seeded no `places_known` of his own, so this is
     // the state `tell_way` — the only way he ever holds a handle — leaves him in.
-    let gradine_node = nav.place("The Gradine").expect("baked").node;
-    let entry = world.places.named("The Gradine").expect("baked");
-    let (place_id, gradine) = (entry.id.clone(), entry.point);
-    let up_the_street = nav.node_point(nav.adjacency()[gradine_node][0].to);
-    let start = gradine + (up_the_street - gradine).normalize() * 20.0;
+    let market = nav.place("The Wickmarket").expect("baked").node;
+    let entry = world.places.named("The Wickmarket").expect("baked");
+    let (place_id, stand) = (entry.id.clone(), entry.point);
+    let up_the_street = nav.node_point(nav.adjacency()[market][0].to);
+    let start = stand + (up_the_street - stand).normalize() * 20.0;
     assert!(
         nav.is_walkable(start.x, start.z),
         "the street midline is walkable"
@@ -6999,7 +6993,7 @@ fn a_road_members_errand_arrives_with_a_percept_and_a_nudge() {
     });
     let walker = &world.characters[&leader];
     assert!(
-        walker.position_m().distance(gradine) <= PLACE_ARRIVE_RADIUS_M + 0.5,
+        walker.position_m().distance(stand) <= PLACE_ARRIVE_RADIUS_M + 0.5,
         "the errand really was walked, not merely forgotten: {:?}",
         walker.position_m()
     );
@@ -7007,7 +7001,7 @@ fn a_road_members_errand_arrives_with_a_percept_and_a_nudge() {
         walker
             .inbox()
             .iter()
-            .any(|line| line == "You have arrived at The Gradine."),
+            .any(|line| line == "You have arrived at The Wickmarket."),
         "arrival is a percept for a road member too: {:?}",
         walker.inbox()
     );
@@ -7066,9 +7060,9 @@ fn a_road_members_follow_closes_to_conversation_distance() {
     let mut world = road_party_world();
     let leader = ActorId::from_raw("rbrde");
     let target = ActorId::from_raw("targt");
-    let gradine_node = nav.place("The Gradine").expect("baked").node;
-    let start = nav.node_point(gradine_node);
-    let up_the_street = nav.node_point(nav.adjacency()[gradine_node][0].to);
+    let market = nav.place("The Wickmarket").expect("baked").node;
+    let start = nav.node_point(market);
+    let up_the_street = nav.node_point(nav.adjacency()[market][0].to);
     let target_at = start + (up_the_street - start).normalize() * 12.0;
     world.add_character(person("targt", target_at, None, Significance::Major));
     world.nav = Some(std::sync::Arc::new(nav.clone()));

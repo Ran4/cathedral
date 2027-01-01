@@ -32,6 +32,27 @@ impl NavData {
         Self::from_parts(TERRACES_JSON, TERRACES_BIN)
     }
 
+    /// The streets of the city on level ground, as [`NavData::terraced`] has the others.
+    #[cfg(test)]
+    pub(crate) fn level() -> Self {
+        let json = include_str!("../../../../assets/world/navigation.json");
+        let bitset = include_bytes!("../../../../assets/world/navigation.bin");
+        Self::from_parts(json, bitset).expect("the committed nav loads")
+    }
+
+    /// The streets for the tests of a module. A file of tests whose people walk in the
+    /// streets is taken in twice, and the second module has `climbing` in its name: there
+    /// the same tests are in the city that climbs. `tests/climbing_tests.rs` does the same
+    /// for the tests outside the crate.
+    #[cfg(test)]
+    pub(crate) fn for_tests(module: &str) -> Self {
+        if module.contains("climbing") {
+            Self::terraced().expect("the committed nav of the terraces loads")
+        } else {
+            Self::level()
+        }
+    }
+
     /// Are these the streets of the terraced city?
     pub fn is_terraced(&self) -> bool {
         !self.walls.is_empty()

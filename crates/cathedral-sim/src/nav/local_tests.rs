@@ -21,11 +21,7 @@ fn p(x: f64, z: f64) -> Vec3 {
 
 #[test]
 fn measured_lanes_and_corner_connections_are_exactly_walkable() {
-    let nav = NavData::from_parts(
-        include_str!("../../../../assets/world/navigation.json"),
-        include_bytes!("../../../../assets/world/navigation.bin"),
-    )
-    .unwrap();
+    let nav = NavData::for_tests(module_path!());
     let mut checked = 0;
     let mut widest_spread = 0.0_f64;
     for a in 0..nav.node_count() {
@@ -213,11 +209,7 @@ fn local_navigation_rejects_unreachable_and_keeps_narrow_door_approach_safe() {
 
 #[test]
 fn resident_bake_capacity_connections_spacing_and_optional_metadata() {
-    let nav = NavData::from_parts(
-        include_str!("../../../../assets/world/navigation.json"),
-        include_bytes!("../../../../assets/world/navigation.bin"),
-    )
-    .unwrap();
+    let nav = NavData::for_tests(module_path!());
     let places = nav.resident_places();
     assert!(places.capacity() >= 2000, "capacity {}", places.capacity());
     assert!(places.patches.len() >= 500);

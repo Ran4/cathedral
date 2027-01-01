@@ -6,6 +6,7 @@
 //! what is said, and an escort leads a prisoner down its stair on the surface.
 
 mod prompt_support;
+mod streets;
 
 use std::{collections::BTreeSet, sync::Arc};
 
@@ -27,17 +28,12 @@ use cathedral_sim::{
     things::{self, Grant, Owned},
 };
 use serde_json::json;
+use streets::streets;
 
-const NAV_JSON: &str = include_str!("../../../assets/world/navigation.json");
-const NAV_BIN: &[u8] = include_bytes!("../../../assets/world/navigation.bin");
 const TICK: f64 = 0.05;
 
-fn street_nav() -> NavData {
-    NavData::from_parts(NAV_JSON, NAV_BIN).expect("the committed nav loads")
-}
-
 fn layered_nav() -> NavData {
-    street_nav()
+    streets()
         .with_rooms(ROOMS_JSON)
         .expect("the rooms layer attaches")
 }
@@ -213,7 +209,7 @@ fn street_links(nav: &NavData, layered: usize) -> Vec<usize> {
 
 #[test]
 fn with_rooms_appends_after_the_baked_nodes_and_links_each_foot() {
-    let street = street_nav();
+    let street = streets();
     let nav = layered_nav();
     let rooms = nav.rooms();
     let baked = nav.baked_node_count();
@@ -251,7 +247,7 @@ fn with_rooms_appends_after_the_baked_nodes_and_links_each_foot() {
 
 #[test]
 fn ground_routes_never_enter_the_layer() {
-    let street = street_nav();
+    let street = streets();
     let nav = layered_nav();
     let baked = nav.baked_node_count();
 
@@ -301,8 +297,8 @@ fn two_stair_rooms(foot: Vec3) -> String {
 /// here comes down in the yard behind the dev building.
 #[test]
 fn a_second_stair_is_a_way_up_and_down_and_never_a_way_through() {
-    let street = street_nav();
-    let nav = street_nav()
+    let street = streets();
+    let nav = streets()
         .with_rooms(&two_stair_rooms(Vec3::new(190.0, WALK_Y, -458.0)))
         .expect("both stairs have a street");
     let baked = nav.baked_node_count();
@@ -339,7 +335,7 @@ fn a_second_stair_is_a_way_up_and_down_and_never_a_way_through() {
 /// dev building's own ground storey.
 #[test]
 fn a_foot_no_street_reaches_is_refused_by_name() {
-    let error = street_nav()
+    let error = streets()
         .with_rooms(&two_stair_rooms(Vec3::new(178.0, WALK_Y, -458.0)))
         .expect_err("walled in");
     assert!(error.message.contains("back_foot"), "{error}");
@@ -489,7 +485,7 @@ fn on_layer_answers_only_off_the_walk_plane() {
     // Beside the stair, standing as a grounded player does and at walk height.
     assert_eq!(nav.on_layer(Vec3::new(171.5, 0.902, -451.5)), None);
     assert_eq!(nav.on_layer(Vec3::new(171.5, WALK_Y, -451.5)), None);
-    assert_eq!(street_nav().on_layer(Vec3::new(174.3, 2.5, -453.3)), None);
+    assert_eq!(streets().on_layer(Vec3::new(174.3, 2.5, -453.3)), None);
 
     assert_eq!(
         nav.on_layer(Vec3::new(174.3, 2.5, -453.3)),

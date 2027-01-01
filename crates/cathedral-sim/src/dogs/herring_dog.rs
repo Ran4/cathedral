@@ -11,13 +11,9 @@ const DT: f64 = crate::MOVEMENT_TICK_SECONDS;
 fn nav() -> &'static NavData {
     static NAV: OnceLock<NavData> = OnceLock::new();
     NAV.get_or_init(|| {
-        NavData::from_parts(
-            include_str!("../../../../assets/world/navigation.json"),
-            include_bytes!("../../../../assets/world/navigation.bin"),
-        )
-        .unwrap()
-        .with_rooms(crate::rooms::ROOMS_JSON)
-        .unwrap()
+        NavData::for_tests(module_path!())
+            .with_rooms(crate::rooms::ROOMS_JSON)
+            .unwrap()
     })
 }
 

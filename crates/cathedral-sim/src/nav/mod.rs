@@ -33,6 +33,10 @@ use crate::{math::Vec3, rooms::Rooms, terrain, work};
 mod local;
 #[cfg(test)]
 pub(crate) mod local_tests;
+// The same tests, in the city that climbs. So is every module of this name.
+#[cfg(test)]
+#[path = "local_tests.rs"]
+mod climbing_local_tests;
 pub mod residents;
 pub(crate) mod terraces;
 pub(crate) use local::LANTHORN;
@@ -1404,3 +1408,6 @@ impl Ord for HeapEntry {
 
 #[cfg(test)]
 mod navigation_tests;
+#[cfg(test)]
+#[path = "navigation_tests.rs"]
+mod climbing_navigation_tests;

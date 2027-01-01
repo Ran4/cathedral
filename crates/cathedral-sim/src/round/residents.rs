@@ -1203,5 +1203,9 @@ pub(super) fn tick(
 
 #[cfg(test)]
 mod tests;
+/// The same tests, in the city that climbs.
+#[cfg(test)]
+#[path = "residents/tests.rs"]
+mod climbing_tests;
 mod turns;
 mod visits;

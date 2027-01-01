@@ -1530,9 +1530,6 @@ mod tests {
     use crate::lore::{LoreProfile, Significance};
     use std::collections::{BTreeMap, BTreeSet};
 
-    const NAV_JSON: &str = include_str!("../../../../assets/world/navigation.json");
-    const NAV_BIN: &[u8] = include_bytes!("../../../../assets/world/navigation.bin");
-
     /// One fact, built here rather than through the loader: `pollen` is a child of
     /// `knowledge`, so the private `source` field is in reach and a test needs no
     /// JSON to ask a question about a number.
@@ -1779,18 +1776,20 @@ mod tests {
     /// search it replaced.
     #[test]
     fn the_ward_at_answer_never_changes_for_a_generated_citizen() {
-        let nav = crate::nav::NavData::from_parts(NAV_JSON, NAV_BIN).expect("the committed nav");
+        use crate::nav::NavData;
         let grid = ward_grid();
-        let stands = crate::crowd::spread_over_walkable(&nav, 1_000);
-        assert!(stands.len() >= 900, "the crowd stands on the shipped graph");
-        for point in stands {
-            assert_eq!(
-                grid.at(point),
-                grid.exact_at(point),
-                "a citizen stood at ({}, {}) would change ward",
-                point.x,
-                point.z
-            );
+        for nav in [NavData::level(), NavData::terraced().unwrap()] {
+            let stands = crate::crowd::spread_over_walkable(&nav, 1_000);
+            assert!(stands.len() >= 900, "the crowd stands on the shipped graph");
+            for point in stands {
+                assert_eq!(
+                    grid.at(point),
+                    grid.exact_at(point),
+                    "a citizen stood at ({}, {}) would change ward",
+                    point.x,
+                    point.z
+                );
+            }
         }
     }
 
