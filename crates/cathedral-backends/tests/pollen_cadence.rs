@@ -528,7 +528,7 @@ fn the_slow_end_may_never_leave_its_ward() {
     );
 }
 
-fn wards_of_the_slow_end() -> usize {
+fn wards_of_the_slow_end() -> u8 {
     if LEVEL.get() { 1 } else { 2 }
 }
 

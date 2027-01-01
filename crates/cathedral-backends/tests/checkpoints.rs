@@ -7807,6 +7807,12 @@ fn a_crowded_city_checkpoint_costs() {
 mod slow {
     #[test]
     #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn a_highmarket_goes_by_without_a_fault() {
+        super::whole_day::a_highmarket_goes_by_without_a_fault()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
     fn nobody_stands_in_anybody_all_day() {
         super::apart::nobody_stands_in_anybody_all_day()
     }
@@ -7985,3 +7991,6 @@ mod apart;
 
 #[path = "checkpoints/rain_work.rs"]
 mod rain_work;
+
+#[path = "checkpoints/whole_day.rs"]
+mod whole_day;
