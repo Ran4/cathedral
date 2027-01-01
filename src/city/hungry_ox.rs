@@ -355,9 +355,13 @@ fn across(along: f32) -> f32 {
 /// Is this in the room, the passage or the loft? The height is over their floors, and in the loft
 /// over that of the house.
 pub(crate) fn within(at: Vec3) -> bool {
+    below(at) || loft::zone(at).is_some()
+}
+
+/// Is this in the room or the passage, with no floor between them and it?
+pub(crate) fn below(at: Vec3) -> bool {
     let plan = own(at.xz());
-    let low = at.y < loft::UP && [ROOM, PASSAGE].iter().any(|part| part.contains(plan));
-    low || loft::zone(at).is_some()
+    at.y < loft::UP && [ROOM, PASSAGE].iter().any(|part| part.contains(plan))
 }
 
 /// Where somebody here hears the company in the room from, at the height of the heads of those who
