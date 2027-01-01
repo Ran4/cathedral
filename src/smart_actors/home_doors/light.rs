@@ -1,9 +1,10 @@
 //! A little reflected hearth light coming through the opening. The source
 //! sits just inside the latch jamb, on the street side of the moving wood.
+//! The room behind it is lit for as long, as it is behind the panes.
 
 use super::{HomeDoors, HomeLeaf, PlayerCamera, Threshold};
 use crate::smart_actors::WorldClockState;
-use bevy::prelude::*;
+use bevy::{light::NotShadowCaster, prelude::*};
 
 // The camera stays at daylight exposure. A smaller pool than a walker's
 // lantern, with the key directed across the boards instead of up the wall.
@@ -13,9 +14,16 @@ const LIMIT: usize = 2;
 // reflect about 1.5% in red. Peak linear red is then about 0.17 before
 // tone mapping, with the original darker streaks and joints intact.
 const BOUNCE_EXPOSURE: f32 = 96_000.;
+// The fire burns round the corner. What one sees of it on the walls is so
+// much of what the candle of a window gives the room behind the panes.
+const ROOM: f32 = 0.8;
 
 #[derive(Component)]
 pub(super) struct Spill(pub(super) Entity);
+
+/// The lit walls of the room behind a leaf.
+#[derive(Component)]
+pub(super) struct Room(pub(super) Entity);
 
 pub(super) fn install(app: &mut App) {
     app.add_systems(Update, (spill, reflect).chain());
@@ -100,10 +108,13 @@ fn spill(
 struct TimberPool {
     plain: Handle<StandardMaterial>,
     slots: [Slot; LIMIT],
+    room: Handle<Mesh>,
 }
 
 struct Slot {
     surface: Handle<StandardMaterial>,
+    /// Of the room. It adds its light, as the flames in the fire baskets do.
+    walls: Handle<StandardMaterial>,
     leaf: Option<Entity>,
 }
 
@@ -112,6 +123,7 @@ impl TimberPool {
         plain: &Handle<StandardMaterial>,
         materials: &mut Assets<StandardMaterial>,
         images: &mut Assets<Image>,
+        meshes: &mut Assets<Mesh>,
     ) -> Option<Self> {
         let mut wood = materials.get(plain)?.clone();
         let grain = images.get(wood.base_color_texture.as_ref()?)?;
@@ -121,16 +133,29 @@ impl TimberPool {
             plain: plain.clone(),
             slots: std::array::from_fn(|_| Slot {
                 surface: materials.add(wood.clone()),
+                walls: materials.add(StandardMaterial {
+                    base_color: Color::BLACK,
+                    alpha_mode: AlphaMode::Add,
+                    unlit: true,
+                    cull_mode: None,
+                    ..default()
+                }),
                 leaf: None,
             }),
+            room: meshes.add(crate::city::home_doors::firelit_room()),
         })
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn reflect(
+    mut commands: Commands,
     mut pool: Local<Option<TimberPool>>,
+    doors: Res<HomeDoors>,
     lights: Query<(&Spill, &SpotLight)>,
+    rooms: Query<(Entity, &Room)>,
     mut leaves: Query<&mut MeshMaterial3d<StandardMaterial>, With<HomeLeaf>>,
+    mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
@@ -139,7 +164,7 @@ fn reflect(
     if pool.is_none()
         && let Some(surface) = leaves.iter().next()
     {
-        *pool = TimberPool::prepare(&surface.0, &mut materials, &mut images);
+        *pool = TimberPool::prepare(&surface.0, &mut materials, &mut images, &mut meshes);
     }
     let Some(pool) = pool.as_mut() else { return };
 
@@ -156,6 +181,11 @@ fn reflect(
                 surface.0 = pool.plain.clone();
             }
             slot.leaf = None;
+        }
+    }
+    for (entity, room) in &rooms {
+        if !pool.slots.iter().any(|slot| slot.leaf == Some(room.0)) {
+            commands.entity(entity).despawn();
         }
     }
 
@@ -179,7 +209,8 @@ fn reflect(
         let color = original.base_color;
         let roughness = original.perceptual_roughness;
         let tint = color.to_linear();
-        let level = BOUNCE_EXPOSURE * (light.intensity / LUMENS);
+        let share = light.intensity / LUMENS;
+        let level = BOUNCE_EXPOSURE * share;
         let reflected = LinearRgba::rgb(tint.red * level, tint.green * level, tint.blue * level);
         let Some(mut local) = materials.get_mut(&slot.surface) else {
             continue;
@@ -192,9 +223,26 @@ fn reflect(
             local.base_color = color;
             local.perceptual_roughness = roughness;
         }
+        drop(local);
+        let glow = LinearRgba::gray(ROOM * share).into();
+        if let Some(mut walls) = materials.get_mut(&slot.walls)
+            && walls.base_color != glow
+        {
+            walls.base_color = glow;
+        }
         if slot.leaf.is_none() && surface.0 == pool.plain {
             surface.0 = slot.surface.clone();
             slot.leaf = Some(marker.0);
+            if let Some((door, _)) = doors.moving.get(&marker.0) {
+                commands.spawn((
+                    Name::new(format!("Room behind home door {}", door.node)),
+                    Room(marker.0),
+                    Mesh3d(pool.room.clone()),
+                    MeshMaterial3d(slot.walls.clone()),
+                    door.room(),
+                    NotShadowCaster,
+                ));
+            }
         }
     }
 }

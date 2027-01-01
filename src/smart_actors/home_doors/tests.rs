@@ -350,6 +350,7 @@ fn the_same_rig_steps_inside_loses_its_label_light_and_focus_then_walks_out() {
 fn light_app() -> App {
     let mut app = App::new();
     app.init_resource::<HomeDoors>()
+        .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<Image>>()
         .init_resource::<Assets<StandardMaterial>>()
         .insert_resource(WorldClockState {
@@ -384,7 +385,10 @@ fn timber_with_grain(app: &mut App, texture: Handle<Image>) -> Handle<StandardMa
 }
 
 fn surface(world: &World, leaf: Entity) -> &Handle<StandardMaterial> {
-    &world.get::<MeshMaterial3d<StandardMaterial>>(leaf).unwrap().0
+    &world
+        .get::<MeshMaterial3d<StandardMaterial>>(leaf)
+        .unwrap()
+        .0
 }
 
 #[test]
@@ -414,6 +418,9 @@ fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
     let mut beams = app
         .world_mut()
         .query::<(&light::Spill, &SpotLight, &GlobalTransform)>();
+    let mut rooms = app
+        .world_mut()
+        .query::<(&light::Room, &Transform, &MeshMaterial3d<StandardMaterial>)>();
     let mut fully_open = false;
     let mut sample = |app: &mut App| {
         app.update();
@@ -426,7 +433,7 @@ fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
         assert!(base.emissive_texture.is_none());
         assert!(world.get::<Lightmap>(leaf).is_none());
         if normal.dot(door.out) > 0.999_999 {
-            assert_eq!(beams.iter(world).count(), 0);
+            assert_eq!(beams.iter(world).count() + rooms.iter(world).count(), 0);
             assert_eq!(surface(world, leaf), &timber);
             return 0.;
         }
@@ -442,6 +449,14 @@ fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
         assert_eq!(reflected.emissive_exposure_weight, 1.);
         let level = reflected.emissive.red / base.base_color.to_linear().red;
         assert!((level / beam.intensity - 96. / 410.).abs() < 1e-5);
+        // The walls behind it brighten and darken with the same light, and only add to what is there.
+        let (room, at, walls) = rooms.single(world).unwrap();
+        assert!(room.0 == leaf && *at == door.room());
+        let walls = materials.get(&walls.0).unwrap();
+        assert!(walls.unlit && walls.alpha_mode == AlphaMode::Add);
+        let glow = walls.base_color.to_linear();
+        assert!(glow.red == glow.green && glow.red == glow.blue);
+        assert!((glow.red / beam.intensity - 0.8 / 410_000.).abs() < 1e-9);
         fully_open |= normal.dot(door.out) < 0.02;
         assert_eq!(mark.0, leaf);
         assert!(!beam.shadow_maps_enabled && !beam.contact_shadows_enabled);
@@ -506,7 +521,11 @@ fn cold_first_opening_keeps_the_pipeline_and_reflects_the_shipped_grain() {
     swing.advance(0.2);
     let leaf = app
         .world_mut()
-        .spawn((HomeLeaf, door.pose(swing.amount), MeshMaterial3d(timber.clone())))
+        .spawn((
+            HomeLeaf,
+            door.pose(swing.amount),
+            MeshMaterial3d(timber.clone()),
+        ))
         .id();
     app.world_mut()
         .resource_mut::<HomeDoors>()
@@ -557,7 +576,10 @@ fn cold_first_opening_keeps_the_pipeline_and_reflects_the_shipped_grain() {
         .resource::<Assets<Image>>()
         .get(first.emissive_texture.as_ref().unwrap())
         .unwrap();
-    assert_eq!(image.get_color_at(0, 0).unwrap().to_linear(), LinearRgba::BLACK);
+    assert_eq!(
+        image.get_color_at(0, 0).unwrap().to_linear(),
+        LinearRgba::BLACK
+    );
     // Within a single plank, beneath the latch. A flat patch of colour
     // or a gradient alone must not pass for the original wood grain.
     let (mut low, mut high) = (1_f32, 0_f32);
@@ -683,6 +705,18 @@ fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
             assert!(leaves.insert(marker.0));
         }
         assert!(leaves.len() <= 2 && !leaves.contains(&far));
+        let mut rooms = world.query::<(&light::Room, &Mesh3d, &MeshMaterial3d<StandardMaterial>)>();
+        let rooms: Vec<_> = rooms.iter(world).collect();
+        assert_eq!(
+            rooms
+                .iter()
+                .map(|(room, ..)| room.0)
+                .collect::<HashSet<_>>(),
+            leaves
+        );
+        for pair in rooms.windows(2) {
+            assert!(pair[0].1 == pair[1].1 && pair[0].2 != pair[1].2);
+        }
         for leaf in [near, next, third, far] {
             if world.get::<HomeLeaf>(leaf).is_some() {
                 assert!(world.get::<Lightmap>(leaf).is_none());
@@ -720,7 +754,9 @@ fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
         let selected = lit(&mut app);
         assert_eq!(selected.len(), 2);
         let materials = app.world().resource::<Assets<StandardMaterial>>();
-        assert_eq!(materials.len(), 3);
+        // The timber, and for each of the two its own and the walls of the room.
+        assert_eq!(materials.len(), 5);
+        assert_eq!(app.world().resource::<Assets<Mesh>>().len(), 1);
         assert_eq!(app.world().resource::<Assets<Image>>().len(), 2);
         for leaf in selected {
             let handle = surface(app.world(), leaf);

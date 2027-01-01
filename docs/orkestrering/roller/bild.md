@@ -51,7 +51,9 @@ Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses
 
 ### D. Sett, men inte beställt
 
-- Rummet innanför hemdörren på Fabric Way är kolsvart när dörren öppnas, fast fönstret bredvid lyser.
+- Rummet innanför hemdörren på Fabric Way var kolsvart när dörren öppnades, fast fönstret bredvid lyser. Till 59 har väggarna, golvet och taket
+  där inne samma eldsken som rummen bakom rutorna, så länge dörren står öppen i mörkret (`firelit_room` i `src/city/home_doors.rs`). Inte sett i
+  spelet. Bilden: Grigor Vell (`p000v`) går hem till nod 939 (300,4; 102,4) klockan 18. Stå 3 till 5 m framför dörren.
 - **The Cut behöver folk som står** (till 55, folk. Inne i 55:s nät, inte sett i spelet. Räknat: någon närmare än 30 m i varje bild). I 54 går i medel tre av de extra på gatan, men oftast mer än 30 m bort. Ställ två små grupper vid
   bodarna på norra sidan, x omkring −203, vid z 110 till 125 och 160 till 175. Mål: någon närmare än 30 m i två av tre bilder från `cut-syd`,
   `tp -212.9 0.91 97.1 180 3`, och `cut-mitt`, `tp -212.9 0.91 150 180 3`, klockan 10 till 11 med 1 000 extra.

@@ -5,6 +5,7 @@ use super::{
     Building, CutMarginProfile, FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind,
     add_oriented_box, detail_fade_range, oven, plan,
 };
+use crate::mesh_batch::{BatchScratch, batch_mesh};
 use bevy::{
     asset::RenderAssetUsages,
     image::ImageSampler,
@@ -56,6 +57,13 @@ impl Threshold {
         let eased = swing * swing * (3.0 - 2.0 * swing);
         Transform::from_translation(hinge)
             .with_rotation(Quat::from_rotation_y(yaw + 89_f32.to_radians() * eased))
+            .with_scale(Vec3::new(1.0, self.height / HEIGHT, 1.0))
+    }
+
+    /// Where `firelit_room` stands.
+    pub fn room(self) -> Transform {
+        Transform::from_translation(self.sill)
+            .with_rotation(Quat::from_rotation_y(self.out.x.atan2(self.out.z)))
             .with_scale(Vec3::new(1.0, self.height / HEIGHT, 1.0))
     }
 
@@ -285,6 +293,84 @@ pub(super) fn recess(
         panel(a, b, b + top, a + top, -right * side, 0.16);
     }
     wood.reset_brush();
+}
+
+/// What one sees of the room in the dark while the door stands open: the five
+/// returns of `recess` once more, a finger's breadth within them, in the light
+/// of a fire round the corner. The light has the colours and the falloff that
+/// it has behind the panes next to the door (`candlelight` in
+/// `window_glass.wgsl`). It is only added to the recess, which so looks the
+/// same by day. Counted from the sill, with +Z towards the street and the
+/// latch on +X, as high as the leaf.
+pub(crate) fn firelit_room() -> Mesh {
+    const WITHIN: f32 = 0.012;
+    /// Beyond the wall on the side of the latch, so that nobody sees the fire.
+    const FIRE: Vec3 = Vec3::new(0.95, 0.75, -1.35);
+    const AMBER: Vec3 = Vec3::new(1.0, 0.39, 0.075);
+    const CORE: Vec3 = Vec3::new(1.0, 0.72, 0.32);
+    let side = WIDTH * 0.5 - WITHIN;
+    let back = -RECESS - DEPTH + WITHIN;
+    let [foot, top, sill] = [WITHIN, HEIGHT - WITHIN, 0.02 - RECESS];
+    let mut room = BatchScratch::default();
+    // A panel from `from` along `u` and `v`, which has `shade` of the light that is there.
+    let mut panel = |from: Vec3, u: Vec3, v: Vec3, shade: f32| {
+        let cells = [u, v].map(|way| (way.length() / 0.2).ceil());
+        let first = room.positions.len() as u32;
+        let normal = u.cross(v).normalize();
+        for j in 0..=cells[1] as u32 {
+            for i in 0..=cells[0] as u32 {
+                let [a, b] = [i as f32 / cells[0], j as f32 / cells[1]];
+                let at = from + u * a + v * b;
+                let pool = 1.0 / (1.0 + 7.5 * at.distance_squared(FIRE));
+                let light = AMBER * (0.085 + 1.55 * pool) + CORE * (1.3 * pool * pool);
+                room.positions.push(at.to_array());
+                room.normals.push(normal.to_array());
+                room.uvs.push([a, b]);
+                room.colors.push((light * shade).extend(1.0).to_array());
+            }
+        }
+        let row = cells[0] as u32 + 1;
+        for j in 0..cells[1] as u32 {
+            for i in 0..cells[0] as u32 {
+                let a = first + j * row + i;
+                let quad = [a, a + 1, a + row + 1, a, a + row + 1, a + row];
+                room.indices.extend_from_slice(&quad);
+            }
+        }
+    };
+    let (across, up) = (Vec3::X * 2.0 * side, Vec3::Y * (top - foot));
+    let inward = Vec3::Z * (back - sill);
+    let corner = |x: f32, y: f32, z: f32| Vec3::new(x * side, y, z);
+    // The plaster of the back wall, in two bays between the posts and the rail of its timber.
+    const POST: f32 = 0.11;
+    const RAIL: f32 = 0.13;
+    let rail = 1.02;
+    for [low, high, shade] in [
+        [foot, rail, 1.0],
+        [rail, rail + RAIL, 0.16],
+        [rail + RAIL, top, 1.0],
+    ] {
+        let up = Vec3::Y * (high - low);
+        let posts = [-side, -0.17, side - POST];
+        for (k, x) in posts.into_iter().enumerate() {
+            panel(Vec3::new(x, low, back), Vec3::X * POST, up, 0.16);
+            if let Some(next) = posts.get(k + 1) {
+                let bay = Vec3::X * (next - x - POST);
+                panel(Vec3::new(x + POST, low, back), bay, up, shade);
+            }
+        }
+    }
+    panel(corner(-1.0, foot, sill), across, inward, 0.78);
+    panel(corner(-1.0, top, back), across, -inward, 0.35);
+    panel(corner(1.0, foot, back), -inward, up, 0.58);
+    panel(corner(-1.0, foot, sill), inward, up, 0.58);
+    batch_mesh(
+        room.positions,
+        room.normals,
+        room.uvs,
+        room.colors,
+        room.indices,
+    )
 }
 
 /// Local +Z faces the street. The pivot passes through the first plank,
