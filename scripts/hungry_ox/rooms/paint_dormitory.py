@@ -1,8 +1,8 @@
-"""Paint what is woven, tanned, plaited and thrown in the long white room of the Hungry Ox.
+"""Paint what is woven, tanned, plaited and thrown in the long white room of the Hungry Ox, and the lime on its walls.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_dormitory.py [--png DIRECTORY]
 
-writes assets/textures/ox_dormclo.ktx2, one picture for all of it, so that it costs the room no more than one cloth would. It has four
+writes assets/textures/ox_dormlim.ktx2, a wall from the floor at its foot to the joists, and ox_dormclo.ktx2, one picture for all the rest, so that it costs the room no more than one cloth would. It has four
 by four squares of 256, and each of them repeats. Every square gives back the same on the whole, so the brush in
 `the_dormitory.py` is the colour of the thing, and nothing shows where one runs into the next from afar.
 """
@@ -222,18 +222,61 @@ def sheet():
     return out
 
 
+def lime():
+    """A wall that has been limed each spring for eighty years: the strokes of the brush, the older coats where the last one scaled off, hair cracks,
+    the clay where something knocked on it, and damp from the foot up. The picture is as high as the room, 2.4 m, and repeats along the wall."""
+    f = paint.field
+    n = paint.N
+    y, x = np.mgrid[0:n, 0:n] / n
+    low = np.clip((y - 0.62) / 0.38, 0, 1)
+    hair = lambda seed, a, b: f(seed, 105, 1.0, stretch=(a, b)) - 0.5
+    across, upright = hair(301, 0.035, 1.1) + 0.8 * hair(302, 0.02, 0.5), hair(303, 1.1, 0.035) + 0.8 * hair(304, 0.5, 0.02)
+    which = np.clip((f(305, 7, 1.6) - 0.5) * 3 + 0.5, 0, 1)
+    brush = across * which + upright * (1 - which)
+    daub = paint.layers(310, (5, 11, 24))
+    grit = f(315, 260) - 0.5
+    coat = f(320, 7, 1.5) * 0.55 + f(321, 24, 1.3) * 0.30 + f(322, 70) * 0.15 + 0.34 * (f(323, 2.6, 1.5) - 0.5)
+    off = np.clip((coat + 0.06 * low - 0.80) / 0.02, 0, 1)  # Where the last coats have come off.
+    older = np.clip((coat + 0.06 * low - 0.90) / 0.012, 0, 1)
+    knock = f(330, 11, 1.5) * 0.7 + f(331, 45, 1.2) * 0.3
+    bare = np.clip((knock + 0.16 * low + 0.22 * (f(332, 3, 1.5) - 0.5) - 1.03) / 0.012, 0, 1)
+    step = 0.45 * off + 0.35 * older + 1.3 * bare
+    ridge = lambda seed, size: np.abs(f(seed, size, 1.0) - 0.5)
+    where = np.clip((f(345, 6, 1.5) - 0.50) * 4, 0, 1)
+    crack = np.clip(1 - ridge(340, 7) / 0.0045, 0, 1) * where + 0.6 * np.clip(1 - ridge(341, 16) / 0.006, 0, 1) * np.clip((f(346, 7, 1.5) - 0.62) * 5, 0, 1)
+    runs = np.clip(f(350, 46, 1.6, stretch=(1, 0.045)) - 0.62, 0, 1) * np.clip(f(351, 5, 1.6) - 0.35, 0, 1)
+    tide = np.clip((y - 0.86 - 0.10 * (f(355, 9, 1.4) - 0.5) - 0.05 * (f(356, 30) - 0.5)) / 0.012, 0, 1)
+    rim = np.exp(-(((y - 0.865 - 0.10 * (f(355, 9, 1.4) - 0.5) - 0.05 * (f(356, 30) - 0.5)) / 0.010) ** 2))
+    shade = 1 + 0.34 * brush + 0.10 * (f(312, 4) - 0.5) + 0.07 * grit
+    c = np.array((0.80, 0.775, 0.715))[None, None] * shade[..., None]
+    c = paint.mix(c, np.array((0.745, 0.70, 0.605)) * (shade * (0.97 + 0.25 * grit))[..., None], off)
+    c = paint.mix(c, np.array((0.66, 0.59, 0.47)) * (1 + 0.4 * grit)[..., None], older * 0.9)
+    clay = np.array((0.40, 0.305, 0.20)) * (0.85 + 0.35 * f(360, 60) + 0.25 * f(361, 200, 1, stretch=(0.15, 1.2)))[..., None]
+    c = paint.mix(c, clay, bare)
+    c = paint.mix(c, (0.60, 0.50, 0.34), runs * 1.1)
+    c = paint.mix(c, c * np.array((0.88, 0.84, 0.76)), tide)
+    c = paint.mix(c, (0.56, 0.47, 0.33), rim * 0.28)
+    c = c * (1 - 0.62 * crack)[..., None]
+    dx, dy = np.roll(daub, -3, 1) - np.roll(daub, 3, 1), np.roll(daub, -3, 0) - np.roll(daub, 3, 0)
+    c = c * np.clip(1 - 1.5 * (0.5 * dx + dy), 0.8, 1.2)[..., None]
+    dx, dy = np.roll(step, -1, 1) - np.roll(step, 1, 1), np.roll(step, -1, 0) - np.roll(step, 1, 0)
+    c = c * np.clip(1 + 0.16 * (dx * 0.5 + dy), 0.55, 1.25)[..., None]
+    return np.clip(c, 0.02, 1) ** (1 / 2.2)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    rgb = sheet()
-    if a.png:
-        from PIL import Image
+    paint.N = S * GRID
+    for name, make in (("ox_dormclo", sheet), ("ox_dormlim", lime)):
+        rgb = make()
+        if a.png:
+            from PIL import Image
 
-        a.png.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(np.uint8(rgb * 255 + 0.5)).save(a.png / "ox_dormclo.png")
-    else:
-        paint.N = S * GRID
-        raw = paint.ktx2(rgb)
-        (paint.OUT / "ox_dormclo.ktx2").write_bytes(raw)
-        print(f"{len(raw) / 1e6:.2f} MB")
+            a.png.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(np.uint8(rgb * 255 + 0.5)).save(a.png / f"{name}.png")
+        else:
+            raw = paint.ktx2(rgb)
+            (paint.OUT / f"{name}.ktx2").write_bytes(raw)
+            print(f"{name} {len(raw) / 1e6:.2f} MB")
