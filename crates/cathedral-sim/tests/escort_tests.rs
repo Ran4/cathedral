@@ -7,10 +7,13 @@ mod prompt_support;
 use std::sync::Arc;
 
 use cathedral_sim::{
-    ActorId, NavData, World,
+    ActorId, Capabilities, Cognition, CognitionBusy, Engine, EngineConfig, NavData, NullSight,
+    NullTranscription, NullTts, RequestId, TtsBackendKind, World, WorldSeed,
     custody::{self, CUSTODY_ESCORT_CONTACT_M, Confinement, Station},
 };
-use prompt_support::{actor, asset, repo_root, seed_world};
+use prompt_support::{
+    actor, areas, asset, catalog, demo_seed, prompt_env, repo_root, seed_world,
+};
 
 const OFFICER: &str = "k0fb1";
 const PRISONER: &str = "cb947";
@@ -80,4 +83,62 @@ fn nobody_is_led_into_a_house() {
             Confinement::InCharge
         );
     }
+}
+
+/// A mind for nobody: no turn is ever taken.
+struct Nobody;
+
+impl Cognition for Nobody {
+    fn request(&mut self, _: String) -> Result<RequestId, CognitionBusy> {
+        Err(CognitionBusy)
+    }
+}
+
+/// An engine on the demo seed in the level city, with nobody thinking.
+fn engine() -> Engine {
+    Engine::new(
+        EngineConfig {
+            nav: Some(Arc::new(level())),
+            ..EngineConfig::default()
+        },
+        &WorldSeed::from_json_str(&demo_seed()).expect("the demo seed"),
+        areas(),
+        catalog(),
+        prompt_env(),
+        Box::new(Nobody),
+        Box::new(NullTranscription),
+        Box::new(NullTts),
+        Box::new(NullSight),
+        Capabilities::new(false, false, false, false, false, TtsBackendKind::Off),
+        (cathedral_sim::Vec3::new(0.0, 0.91, 150.0), 0.0),
+        0,
+        0.0,
+    )
+    .expect("the seeded world has a player")
+}
+
+/// An officer may be taken in charge in the middle of a delivery: another of the
+/// law walks him off, and his feet are no longer his own. Whoever he was leading
+/// was then led about for the rest of the run, for no ceiling runs on a walk to
+/// a station. They go free, and are told why.
+#[test]
+fn whoever_is_led_by_an_officer_taken_in_charge_goes_free() {
+    let mut engine = engine();
+    let (led, taken, other) = (actor(PRISONER), actor(OFFICER), actor("sv3n1"));
+    let custody = &mut engine.world_mut().custody;
+    custody.seize(led.clone(), taken.clone(), None, a_station_far_off(), 0.0);
+    engine.poll(0.0, Vec::new());
+    assert!(engine.world().custody.holds(&led), "on the way to the gate");
+
+    let custody = &mut engine.world_mut().custody;
+    custody.seize(taken.clone(), other, None, a_station_far_off(), 0.0);
+    engine.poll(1.0, Vec::new());
+    let world = engine.world();
+    assert!(!world.custody.holds(&led), "nobody is left to lead them");
+    assert!(world.custody.holds(&taken), "and that frees no officer");
+    let told = world.characters[&led].inbox();
+    assert!(
+        told.iter().any(|line| line.contains("an officer taken in charge leads nobody")),
+        "{told:?}"
+    );
 }
