@@ -2039,6 +2039,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "cathedral-backends",
+ "cathedral-music",
  "cathedral-sim",
  "cpal",
  "crossbeam-channel",

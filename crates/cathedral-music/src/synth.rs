@@ -7,7 +7,10 @@ mod bowed;
 mod drums;
 mod pipe;
 mod plucked;
+mod strokes;
 mod voice;
+
+pub use strokes::{Slip, practise};
 
 /// All that one of them plays and sings, in one track as long as the tune.
 /// Every track is at the strength that it has beside the others.
@@ -21,7 +24,7 @@ pub fn render(played: &Performance, player: Player) -> Vec<f32> {
     let sung = chosen(|s| s == Stroke::Sing);
     match player {
         Player::Fiddle => {
-            bowed::fiddle(&mut out, &chosen(bowed), &chosen(|s| s == Stroke::Open));
+            strokes::fiddle(&mut out, &chosen(bowed), &chosen(|s| s == Stroke::Open));
             level(&mut out, 0.105);
         }
         Player::PipeAndTabor => {

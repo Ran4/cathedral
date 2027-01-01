@@ -13,7 +13,7 @@ mod synth;
 mod tunes;
 
 pub use arrange::{Company, Event, Performance, Player, Stroke};
-pub use synth::{applause, mix, render, through_a_wall};
+pub use synth::{Slip, applause, mix, practise, render, through_a_wall};
 
 /// Samples a second of all that this crate renders.
 pub const RATE: u32 = 32_000;

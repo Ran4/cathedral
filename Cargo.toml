@@ -8,6 +8,7 @@ members = [".", "crates/cathedral-sim", "crates/cathedral-backends", "crates/cat
 base64 = "0.22.1"
 cathedral-backends = { path = "crates/cathedral-backends" }
 cathedral-sim = { path = "crates/cathedral-sim" }
+cathedral-music = { path = "crates/cathedral-music" }
 crossbeam-channel = "0.5.15"
 # `serde`: checkpoints carry positions (`Vec3`) directly. Bevy turns this on too,
 # but only by feature unification, which `-p cathedral-sim` builds do not get.
@@ -34,6 +35,7 @@ bevy = { version = "0.19", default-features = false, features = ["3d", "ui", "be
 # The actor authority: the pure sim, plus the IO backends that feed it.
 cathedral-backends = { workspace = true }
 cathedral-sim = { workspace = true }
+cathedral-music = { workspace = true }
 cpal = "0.17.3"
 crossbeam-channel = { workspace = true }
 hound = { workspace = true }

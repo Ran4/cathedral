@@ -3,6 +3,7 @@
 //! with the rest before its entry counted in samples.
 
 use super::{Part, Take, pcm16_wav};
+use cathedral_music::{Event, Slip, Stroke};
 use std::f32::consts::TAU;
 
 const RATE: usize = 22_050;
@@ -33,6 +34,8 @@ fn noise(seed: &mut u32) -> f32 {
     *seed as i32 as f32 / i32::MAX as f32
 }
 
+/// The air as far as `take` gets with it, for the bow of somebody who is
+/// learning it (`cathedral_music::practise`, real strokes of a real beginner).
 fn rebec(take: Take) -> Vec<f32> {
     let unsteady = match take {
         Take::Sharp => 1.0,
@@ -41,75 +44,39 @@ fn rebec(take: Take) -> Vec<f32> {
         Take::SourEnding => 0.15,
         Take::Clean => 0.0,
     };
-    let mut pcm = Vec::with_capacity(AIR.len() * BAR);
-    let mut seed = 0x49c0_4da1;
-    for (bar, notes) in AIR.into_iter().enumerate() {
-        for &(step, beats) in notes {
-            let beat = pcm.len() % BAR / EIGHTH;
-            let (error, broken) = match (bar, beat, take) {
-                (3, 0, Take::Sharp) => (2, true),
-                (3, 0, Take::Flat) => (-1, true),
-                (7, 3, Take::SourEnding) => (-1, false),
-                _ => (0, false),
+    let bars = if take == Take::SixBars { 6 } else { AIR.len() };
+    let mut notes = Vec::new();
+    for (bar, line) in AIR.into_iter().enumerate().take(bars) {
+        let mut beat = 0;
+        for &(step, beats) in line {
+            let (error, slip) = match (bar, beat, take) {
+                (3, 0, Take::Sharp) => (2, Some(Slip::Sharp)),
+                (3, 0, Take::Flat) => (-1, Some(Slip::Flat)),
+                (7, 3, Take::SourEnding) => (-1, None),
+                _ => (0, None),
             };
-            let hz = 293.665 * 2.0_f32.powf(f32::from(step + error) / 12.0);
-            let accent = match beat {
-                0 => 1.0,
-                3 => 0.93,
-                _ => 0.81,
-            };
-            // The string's stick-slip sawtooth, coloured by the hollow
-            // body and a bright nasal bridge resonance. Limit the series
-            // even on the early, over-fingered high note.
-            let partials: [f32; 12] = std::array::from_fn(|i| {
-                let n = (i + 1) as f32;
-                let peak = |f: f32, width: f32| 1.0 / (1.0 + ((hz * n - f) / width).powi(2));
-                (0.90 + 0.53 * peak(610.0, 190.0) + 1.35 * peak(2250.0, 580.0)) / n
+            // Whoever is sure of the notes ties the short one to the long one before it.
+            let tied = unsteady < 0.3 && beats == 1 && matches!(beat, 2 | 5) && bar != 3;
+            notes.push(Event {
+                at: (bar * 6 + beat) as f32 * 0.2,
+                len: beats as f32 * 0.2,
+                stroke: Stroke::Bow { tied },
+                midi: 62 + i32::from(step + error),
+                loud: match beat {
+                    0 => 1.0,
+                    3 => 0.93,
+                    _ => 0.81,
+                },
+                grace: None,
+                syllable: "",
             });
-            let mut phase = 0.0;
-            let mut last_noise = 0.0;
-            let finger = noise(&mut seed) * unsteady * 0.022;
-            let length = beats * EIGHTH;
-            for i in 0..length {
-                let t = i as f32 / RATE as f32;
-                let left = (length - 1 - i) as f32 / RATE as f32;
-                let attack = ease(t / (0.024 + 0.023 * unsteady));
-                let lift = ease(left / if beats == 3 { 0.095 } else { 0.036 });
-                let slip = if broken { ease((t - 0.30) / 0.16) } else { 0.0 };
-                let vibrato = (TAU * 5.3 * t + beat as f32).sin() * ease(t / 0.16);
-                let wobble = (TAU * 3.8 * t).sin() * unsteady;
-                let grain = noise(&mut seed);
-                let bend = finger + 0.004 * vibrato + 0.009 * wobble - 0.022 * (1.0 - attack)
-                    + slip * (0.08 * grain - 0.18);
-                phase += TAU * hz * (1.0 + bend) / RATE as f32;
-                if phase >= TAU {
-                    phase -= TAU;
-                }
-                // Generate all twelve harmonics from a single sin/cos pair.
-                let (mut current, cosine) = phase.sin_cos();
-                let mut previous = 0.0;
-                let mut string = 0.0;
-                for weight in partials {
-                    string += current * weight;
-                    let next = 2.0 * cosine * current - previous;
-                    previous = current;
-                    current = next;
-                }
-                let rasp = (grain - last_noise)
-                    * (0.026 + 0.06 * unsteady + 0.16 * (1.0 - attack) + 0.62 * slip);
-                last_noise = grain;
-                let bow = accent * attack * lift * (0.93 + 0.07 * vibrato + 0.14 * wobble);
-                pcm.push(0.76 * bow * (0.41 * (string + rasp)).tanh());
+            if slip.is_some() {
+                return cathedral_music::practise(&notes, unsteady, slip);
             }
-            if broken {
-                return pcm;
-            }
-        }
-        if bar == 5 && take == Take::SixBars {
-            break;
+            beat += beats;
         }
     }
-    pcm
+    cathedral_music::practise(&notes, unsteady, None)
 }
 
 fn cat() -> Vec<f32> {
@@ -159,19 +126,19 @@ fn applause() -> Vec<f32> {
 }
 
 pub(super) fn render(part: Part) -> Vec<u8> {
-    let mut pcm = match part {
-        Part::Rebec(take) => rebec(take),
-        Part::Cat => cat(),
-        Part::Claps => applause(),
+    let (mut pcm, rate) = match part {
+        Part::Rebec(take) => (rebec(take), cathedral_music::RATE as usize),
+        Part::Cat => (cat(), RATE),
+        Part::Claps => (applause(), RATE),
     };
     // Two faint early reflections off the facing walls. Work backwards
     // so the taps only ever hear the dry sound.
     let dry = pcm.len();
-    pcm.resize(dry + RATE * 47 / 1000, 0.0);
+    pcm.resize(dry + rate * 47 / 1000, 0.0);
     for i in (0..dry).rev() {
         let sample = pcm[i];
-        pcm[i + RATE * 19 / 1000] += 0.115 * sample;
-        pcm[i + RATE * 47 / 1000] += 0.064 * sample;
+        pcm[i + rate * 19 / 1000] += 0.115 * sample;
+        pcm[i + rate * 47 / 1000] += 0.064 * sample;
     }
-    pcm16_wav(&pcm, RATE as u32)
+    pcm16_wav(&pcm, rate as u32)
 }
