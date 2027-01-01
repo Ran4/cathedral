@@ -76,13 +76,69 @@ pub enum DoorOp {
     Unlock,
 }
 
-/// A declared room: an axis-aligned box running to its wall centrelines.
-/// Everything outside every space is street, the stair and gallery included.
+/// How a building that stands askew in the plan lies in it: its first corner
+/// and the way along its front. What rooms.json writes `in` one counts x along
+/// that front and z into the house from it. The heights are the plan's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frame {
+    pub corner: [f64; 2],
+    /// Of length one.
+    pub along: [f64; 2],
+}
+
+impl Frame {
+    /// A place of the house, in the plan.
+    pub fn place(&self, own: Vec3) -> Vec3 {
+        let ([cx, cz], [ax, az]) = (self.corner, self.along);
+        Vec3::new(
+            cx + ax * own.x - az * own.z,
+            own.y,
+            cz + az * own.x + ax * own.z,
+        )
+    }
+
+    /// A place of the plan, as the house counts it.
+    pub fn own(&self, place: Vec3) -> Vec3 {
+        let (dx, dz) = (place.x - self.corner[0], place.z - self.corner[1]);
+        let [ax, az] = self.along;
+        Vec3::new(dx * ax + dz * az, place.y, dz * ax - dx * az)
+    }
+}
+
+/// A declared room: a box running to its wall centrelines, along the axes of
+/// the plan or of its house's [`Frame`]. A room with a corner in it is several
+/// boxes of one id. Everything outside every space is street, the stair and
+/// gallery included.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Space {
     pub id: String,
+    /// In the frame, where there is one.
     pub min: Vec3,
     pub max: Vec3,
+    pub frame: Option<Frame>,
+    /// Derived: the first box with this id, which stands for the whole room.
+    pub room: usize,
+}
+
+impl Space {
+    /// Whether `p`, a place of the plan, is in this box.
+    pub fn holds(&self, p: Vec3) -> bool {
+        inside(self.min, self.max, self.frame.map_or(p, |frame| frame.own(p)))
+    }
+
+    /// The box round it along the axes of the plan.
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        let Some(frame) = self.frame else {
+            return (self.min, self.max);
+        };
+        let (min, max) = (self.min, self.max);
+        [(min.x, min.z), (max.x, min.z), (max.x, max.z), (min.x, max.z)]
+            .map(|(x, z)| frame.place(Vec3::new(x, min.y, z)))
+            .into_iter()
+            .fold((frame.place(min), frame.place(max)), |(low, high), at| {
+                (low.min(at), high.max(at))
+            })
+    }
 }
 
 /// One walkable point of the layer, at body height (floor + [`WALK_Y`]).
@@ -90,6 +146,14 @@ pub struct Space {
 pub struct LayerNode {
     pub id: String,
     pub at: Vec3,
+}
+
+impl LayerNode {
+    /// Whether it is up on the wall of the city, or on one of the stairs there
+    /// (`scripts/wall/wall_nodes.py`).
+    pub fn is_on_the_wall(&self) -> bool {
+        self.id.contains("wall")
+    }
 }
 
 /// A doorway between two spaces (or a space and the street).
@@ -109,6 +173,9 @@ pub struct Threshold {
     pub between: [Option<usize>; 2],
     /// The key pattern that fits its lock, or `None` for a door without one.
     pub lock: Option<String>,
+    /// The space whose side of the door has a bolt and no keyhole: a hand
+    /// there locks and unlocks it with no key, so nobody is ever locked in.
+    pub latch: Option<usize>,
     pub initial: DoorState,
 }
 
@@ -168,9 +235,10 @@ pub struct Furniture {
     pub id: String,
     /// What the player is told, e.g. "the shelf".
     pub name: String,
-    /// Its box, which the host draws and collides.
+    /// Its box, which the host draws and collides, in its frame.
     pub min: Vec3,
     pub max: Vec3,
+    pub frame: Option<Frame>,
     /// Where somebody stands to use it, at body height: reach is measured
     /// from here.
     pub at: Vec3,
@@ -178,6 +246,53 @@ pub struct Furniture {
     pub space: usize,
     /// The key pattern that fits its lock, or `None` for one without.
     pub lock: Option<String>,
+}
+
+/// A flat place in a room that one may lie down on, or set a thing on: a bed,
+/// a table. Its box lies as its house does, and the top of it is the flat.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Surface {
+    pub id: String,
+    /// What the player is told, e.g. "the bed".
+    pub name: String,
+    pub min: Vec3,
+    pub max: Vec3,
+    /// The rectangles of it that something else takes up, from corner to
+    /// corner: what stands on a floor, or the room that a door needs.
+    pub taken: Vec<[f64; 4]>,
+    pub frame: Option<Frame>,
+    /// Derived: the space that its middle is in.
+    pub space: usize,
+}
+
+impl Surface {
+    /// How far a body at `p` is from the edge of it, across the ground: none
+    /// for one who stands on it.
+    pub fn away(&self, p: Vec3) -> f64 {
+        let own = self.frame.map_or(p, |frame| frame.own(p));
+        let past = |v: f64, low: f64, high: f64| (low - v).max(v - high).max(0.0);
+        past(own.x, self.min.x, self.max.x).hypot(past(own.z, self.min.z, self.max.z))
+    }
+
+    /// Whether a thing so wide, set down at `p`, lies well on it: most of it over
+    /// the flat, and none of it where something else is.
+    pub fn holds(&self, p: Vec3, breadth: f64) -> bool {
+        let own = self.frame.map_or(p, |frame| frame.own(p));
+        let inset = breadth * 0.6;
+        let within = |v: f64, low: f64, high: f64| {
+            // A thing wider than a shelf lies in the middle of it.
+            let room = ((high - low) * 0.5 - inset).max(0.03);
+            (v - (low + high) * 0.5).abs() <= room
+        };
+        let clear = |&[x0, z0, x1, z1]: &[f64; 4]| {
+            let past = |v: f64, low: f64, high: f64| (low - v).max(v - high).max(0.0);
+            past(own.x, x0, x1).hypot(past(own.z, z0, z1)) >= breadth * 0.8
+        };
+        breadth <= (self.max.x - self.min.x).min(self.max.z - self.min.z) * 0.75
+            && within(own.x, self.min.x, self.max.x)
+            && within(own.z, self.min.z, self.max.z)
+            && self.taken.iter().all(clear)
+    }
 }
 
 /// The parsed layer. Its nodes on the walk plane, each a stair's foot or a
@@ -189,6 +304,7 @@ pub struct Rooms {
     pub spaces: Vec<Space>,
     pub thresholds: Vec<Threshold>,
     pub furniture: Vec<Furniture>,
+    pub surfaces: Vec<Surface>,
     /// The box around every space, however many buildings they are in: outside
     /// it, [`Rooms::space_of`] answers with one test.
     bounds: Option<(Vec3, Vec3)>,
@@ -198,18 +314,32 @@ pub struct Rooms {
 #[serde(deny_unknown_fields)]
 struct RoomsDoc {
     schema_version: u32,
+    #[serde(default)]
+    frames: Vec<FrameDoc>,
     spaces: Vec<SpaceDoc>,
     nodes: Vec<NodeDoc>,
     edges: Vec<[String; 2]>,
     thresholds: Vec<ThresholdDoc>,
     #[serde(default)]
     furniture: Vec<FurnitureDoc>,
+    #[serde(default)]
+    surfaces: Vec<SurfaceDoc>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FrameDoc {
+    id: String,
+    corner: [f64; 2],
+    along: [f64; 2],
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SpaceDoc {
     id: String,
+    #[serde(rename = "in")]
+    frame: Option<String>,
     min: [f64; 3],
     max: [f64; 3],
 }
@@ -218,6 +348,8 @@ struct SpaceDoc {
 #[serde(deny_unknown_fields)]
 struct NodeDoc {
     id: String,
+    #[serde(rename = "in")]
+    frame: Option<String>,
     at: [f64; 3],
 }
 
@@ -226,9 +358,12 @@ struct NodeDoc {
 struct ThresholdDoc {
     id: String,
     name: String,
+    #[serde(rename = "in")]
+    frame: Option<String>,
     node: String,
     jambs: [[f64; 2]; 2],
     lock: Option<String>,
+    latch: Option<String>,
     initial: DoorState,
 }
 
@@ -237,10 +372,25 @@ struct ThresholdDoc {
 struct FurnitureDoc {
     id: String,
     name: String,
+    #[serde(rename = "in")]
+    frame: Option<String>,
     min: [f64; 3],
     max: [f64; 3],
     at: [f64; 3],
     lock: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SurfaceDoc {
+    id: String,
+    name: String,
+    #[serde(rename = "in")]
+    frame: Option<String>,
+    min: [f64; 3],
+    max: [f64; 3],
+    #[serde(default)]
+    taken: Vec<[f64; 4]>,
 }
 
 impl Rooms {
@@ -261,6 +411,26 @@ impl Rooms {
         if doc.nodes.is_empty() {
             return Err("rooms.json has no nodes".into());
         }
+        let mut frames = HashMap::new();
+        for frame in doc.frames {
+            let [x, z] = frame.along;
+            if (x.hypot(z) - 1.0).abs() > 1e-6 {
+                return Err(format!("frame {} has no way along its front", frame.id));
+            }
+            let (corner, along) = (frame.corner, frame.along);
+            frames.insert(frame.id, Frame { corner, along });
+        }
+        let frame_of = |id: Option<&String>| {
+            id.map(|id| {
+                let frame = frames.get(id).copied();
+                frame.ok_or_else(|| format!("rooms.json names a missing frame {id}"))
+            })
+            .transpose()
+        };
+        let placed = |frame: Option<Frame>, at: [f64; 3]| {
+            let at = Vec3::from_array(at);
+            frame.map_or(at, |frame| frame.place(at))
+        };
         let mut index = HashMap::new();
         for (i, node) in doc.nodes.iter().enumerate() {
             if index.insert(node.id.clone(), i).is_some() {
@@ -278,32 +448,37 @@ impl Rooms {
             .iter()
             .map(|[a, b]| Ok((resolve(a.as_str())?, resolve(b.as_str())?)))
             .collect::<Result<Vec<_>, String>>()?;
-        let spaces: Vec<Space> = doc
-            .spaces
-            .into_iter()
-            .map(|space| Space {
+        let mut spaces: Vec<Space> = Vec::new();
+        for space in doc.spaces {
+            let first = spaces.iter().position(|other| other.id == space.id);
+            spaces.push(Space {
+                room: first.unwrap_or(spaces.len()),
+                frame: frame_of(space.frame.as_ref())?,
                 id: space.id,
                 min: Vec3::from_array(space.min),
                 max: Vec3::from_array(space.max),
-            })
-            .collect();
+            });
+        }
         let bounds = spaces
             .iter()
-            .map(|space| (space.min, space.max))
+            .map(Space::bounds)
             .reduce(|(low, high), (min, max)| (low.min(min), high.max(max)));
         let mut rooms = Rooms {
             nodes: doc
                 .nodes
                 .into_iter()
-                .map(|node| LayerNode {
-                    id: node.id,
-                    at: Vec3::from_array(node.at),
+                .map(|node| {
+                    Ok(LayerNode {
+                        at: placed(frame_of(node.frame.as_ref())?, node.at),
+                        id: node.id,
+                    })
                 })
-                .collect(),
+                .collect::<Result<_, String>>()?,
             edges,
             spaces,
             thresholds: Vec::new(),
             furniture: Vec::new(),
+            surfaces: Vec::new(),
             bounds,
         };
 
@@ -314,21 +489,40 @@ impl Rooms {
             }
             let node = resolve(&threshold.node)?;
             let floor_y = rooms.nodes[node].at.y - WALK_Y;
-            let [[ax, az], [bx, bz]] = threshold.jambs;
+            let frame = frame_of(threshold.frame.as_ref())?;
+            let jambs = threshold.jambs.map(|[x, z]| {
+                let at = placed(frame, [x, 0.0, z]);
+                [at.x, at.z]
+            });
+            let [[ax, az], [bx, bz]] = jambs;
             if (bx - ax).hypot(bz - az) <= 0.0 {
                 return Err(format!("threshold {} has no width", threshold.id));
             }
+            let latch = match &threshold.latch {
+                Some(name) => Some(
+                    rooms
+                        .spaces
+                        .iter()
+                        .position(|space| space.id == *name)
+                        .ok_or_else(|| format!("no space {name} to latch {}", threshold.id))?,
+                ),
+                None => None,
+            };
             let mut door = Threshold {
                 id: threshold.id,
                 name: threshold.name,
                 node,
-                jambs: threshold.jambs,
+                jambs,
                 floor_y,
                 between: [None, None],
                 lock: threshold.lock,
+                latch,
                 initial: threshold.initial,
             };
             door.between = door.sides().map(|side| rooms.space_of(side));
+            if door.latch.is_some() && !door.between.contains(&door.latch) {
+                return Err(format!("{} does not open on its latch", door.id));
+            }
             rooms.thresholds.push(door);
         }
 
@@ -336,7 +530,8 @@ impl Rooms {
             if rooms.furniture(&piece.id).is_some() {
                 return Err(format!("rooms.json repeats furniture {}", piece.id));
             }
-            let at = Vec3::from_array(piece.at);
+            let frame = frame_of(piece.frame.as_ref())?;
+            let at = placed(frame, piece.at);
             let Some(space) = rooms.space_of(at) else {
                 return Err(format!(
                     "furniture {} is used from outside every room",
@@ -348,12 +543,39 @@ impl Rooms {
                 name: piece.name,
                 min: Vec3::from_array(piece.min),
                 max: Vec3::from_array(piece.max),
+                frame,
                 at,
                 space,
                 lock: piece.lock,
             });
         }
+
+        for flat in doc.surfaces {
+            if rooms.surface(&flat.id).is_some() {
+                return Err(format!("rooms.json repeats surface {}", flat.id));
+            }
+            let frame = frame_of(flat.frame.as_ref())?;
+            let (min, max) = (Vec3::from_array(flat.min), Vec3::from_array(flat.max));
+            let middle = [(min.x + max.x) * 0.5, max.y, (min.z + max.z) * 0.5];
+            let Some(space) = rooms.space_of(placed(frame, middle)) else {
+                return Err(format!("surface {} lies outside every room", flat.id));
+            };
+            rooms.surfaces.push(Surface {
+                id: flat.id,
+                name: flat.name,
+                min,
+                max,
+                taken: flat.taken,
+                frame,
+                space,
+            });
+        }
         Ok(rooms)
+    }
+
+    /// The flat place with id `id`.
+    pub fn surface(&self, id: &str) -> Option<&Surface> {
+        self.surfaces.iter().find(|flat| flat.id == id)
     }
 
     /// The piece of furniture with id `id`.
@@ -380,7 +602,8 @@ impl Rooms {
     }
 
     /// The space containing `p`, or `None` in the street. Bounds are
-    /// inclusive; on a face two spaces share, the first listed wins.
+    /// inclusive; on a face two spaces share, the first listed wins. A room of
+    /// several boxes answers with the first of them.
     pub fn space_of(&self, p: Vec3) -> Option<usize> {
         let (low, high) = self.bounds?;
         if !inside(low, high, p) {
@@ -388,7 +611,8 @@ impl Rooms {
         }
         self.spaces
             .iter()
-            .position(|space| inside(space.min, space.max, p))
+            .find(|space| space.holds(p))
+            .map(|space| space.room)
     }
 
     /// How far a sound made at `from` goes to reach `to`: straight across one
@@ -558,15 +782,26 @@ pub fn operate_door(
             format!("{name} is out of reach"),
         );
     }
+    let is_shut = world.door_states.get(door) != Some(&DoorState::Open);
+    if op == DoorOp::Open && is_shut && world.is_player(actor) {
+        crate::neighbours::knock(world, actor, door)?;
+    }
     let blocked = world.characters.values().any(|body| {
         body.state.presence == Presence::InCity && threshold.in_doorway(body.position_m())
     });
+    let latched = threshold.latch.is_some() && nav.rooms().space_of(at) == threshold.latch;
+    if is_shut
+        && !latched
+        && world.is_player(actor)
+        && let Some(reason) = crate::arrears::barred(world, door)
+    {
+        return refuse(ActionErrorCode::InvalidAction, reason);
+    }
     let keyless = || {
-        threshold
-            .lock
-            .as_deref()
-            .and_then(|pattern| world.usable_key(actor, pattern))
-            .is_none()
+        !latched
+            && crate::tenancy::lock_of(world, threshold)
+                .and_then(|pattern| world.usable_key(actor, pattern))
+                .is_none()
     };
     let state = world
         .door_states
@@ -586,6 +821,11 @@ pub fn operate_door(
     let (next, verb) = match (op, state) {
         (DoorOp::Open, DoorState::Closed) => (DoorState::Open, "opens"),
         (DoorOp::Open, DoorState::Open) => return refuse(no, format!("{name} is already open")),
+        // A door with a latch is a door to live behind: one press on it with
+        // the key in hand, or from within, turns the lock and opens it.
+        (DoorOp::Open, DoorState::Locked) if threshold.latch.is_some() && !keyless() => {
+            (DoorState::Open, "unlocks and opens")
+        }
         (DoorOp::Open, DoorState::Locked) => return refuse(no, format!("{name} is locked")),
         (DoorOp::Close, DoorState::Open) if blocked => {
             return refuse(no, format!("{name} would shut on someone standing in it"));
@@ -608,9 +848,7 @@ pub fn operate_door(
             return refuse(no, format!("{name} is not locked"));
         }
         (DoorOp::Lock | DoorOp::Unlock, _) if keyless() => {
-            let pattern = threshold
-                .lock
-                .as_deref()
+            let pattern = crate::tenancy::lock_of(world, threshold)
                 .expect("a lockless door was refused above");
             return refuse(no, no_key_reason(world, actor, name, pattern));
         }

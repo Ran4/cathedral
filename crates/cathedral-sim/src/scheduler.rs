@@ -183,6 +183,9 @@ pub struct NpcScheduler {
     running: bool,
     /// Whose prompt went out during this poll, for [`Self::take_submitted`].
     submitted: Option<ActorId>,
+    /// The player is asleep: nobody is asked for a turn.
+    #[serde(skip)]
+    resting: bool,
 }
 
 impl NpcScheduler {
@@ -214,6 +217,7 @@ impl NpcScheduler {
             provider_failures: 0,
             running: false,
             submitted: None,
+            resting: false,
         };
         scheduler.retune(minimum_delay_seconds, maximum_backoff_seconds);
         scheduler
@@ -255,6 +259,20 @@ impl NpcScheduler {
     /// harmless and loses nothing.
     pub fn close(&mut self) {
         self.running = false;
+    }
+
+    /// Ask nobody for a turn while the player sleeps. What is out comes home
+    /// and is applied. When the player wakes, those who were to have the next
+    /// word still have it, as far as [`crate::sleep::WORDS_KEPT`] goes: a whole
+    /// night's nudges, one provider call each, are for moments long gone, and
+    /// what was perceived waits in the inboxes for the next turn.
+    pub(crate) fn rest(&mut self, resting: bool) {
+        self.resting = resting;
+        let old = self
+            .priority_handoffs
+            .len()
+            .saturating_sub(crate::sleep::WORDS_KEPT);
+        self.priority_handoffs.drain(..old);
     }
 
     /// Remove departed actors from every pending lane without cancelling the
@@ -495,7 +513,7 @@ impl NpcScheduler {
         //    it, which is how one poll can apply and submit. Whether there is
         //    anyone to submit *for* is now `select_next_actor`'s answer alone —
         //    a non-empty `order` no longer means a turn is owed.
-        if self.running && self.in_flight.is_none() && now >= self.next_turn_at {
+        if self.running && !self.resting && self.in_flight.is_none() && now >= self.next_turn_at {
             self.submit_next_turn(now, world, idle, cognition, env, &mut events);
         }
 

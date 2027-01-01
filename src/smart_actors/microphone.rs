@@ -204,6 +204,15 @@ impl MicrophoneService {
         )
     }
 
+    /// Both ends, for the whole game: one that is rid of its events counts as broken, and is shut.
+    #[cfg(test)]
+    pub fn harness_for_tests() -> (Self, Receiver<MicrophoneCommand>, Sender<MicrophoneEvent>) {
+        let (mut service, commands) = Self::command_harness_for_tests();
+        let (events_tx, events) = bounded(16);
+        service.events = events;
+        (service, commands, events_tx)
+    }
+
     pub fn try_send(&self, command: MicrophoneCommand) -> Result<(), String> {
         self.commands
             .try_send(command)

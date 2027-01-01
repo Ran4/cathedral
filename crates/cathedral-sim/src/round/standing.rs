@@ -83,7 +83,8 @@ pub(super) fn in_the_nave(id: &ActorId, rank: usize) -> Option<Vec3> {
 /// passing takes no place.
 fn taken_about(world: &World, id: &ActorId, at: Vec3, reach: f64) -> Vec<Vec3> {
     let others = world.characters.iter();
-    let ends = others.filter(|(who, _)| *who != id && world.is_present(who));
+    let ends =
+        others.filter(|(id_of, who)| who.state.presence == crate::Presence::InCity && *id_of != id);
     let ends = ends.map(|(_, who)| {
         let walk = who.state.movement.as_ref();
         let end = walk.and_then(|walk| walk.path.last()).copied();
@@ -176,6 +177,14 @@ impl Round {
         !self.crowded && !taken_about(world, id, at, 0.0).is_empty()
     }
 
+    /// Whether somebody else has chosen to wait out the rain at `at`. They may still go by a stall on
+    /// the way, and then they neither stand there nor walk there yet.
+    pub(super) fn is_claimed(&self, id: &ActorId, at: Vec3) -> bool {
+        let claims = self.weather_shelter_intents.iter();
+        let mut others = claims.filter(|(who, _)| *who != id);
+        others.any(|(_, claim)| claim.target.distance(at) < ELBOW_ROOM_M)
+    }
+
     /// [`free_beside`], unless a test wants the city as it was before.
     pub(super) fn free_near(
         &self,
@@ -201,6 +210,10 @@ impl Round {
         id: &ActorId,
         at: Vec3,
     ) -> Option<Vec3> {
+        if nav.rooms().space_of(at).is_some() {
+            // Up in a room the way there ends on the very place.
+            return None;
+        }
         if let Some(place) = self.fixed_place(world, nav, id, at, world.current_time) {
             return Some(place);
         }
@@ -243,8 +256,9 @@ impl Round {
         anchor: Vec3,
         open: impl Fn(Vec3) -> bool,
     ) -> Option<Vec3> {
-        // A step of a few centimetres is left to the crowd.
-        const TOUCH_M: f64 = ELBOW_ROOM_M - 0.05;
+        // A walk in a crowd may end a few centimetres beside its point. So whoever lacks only that
+        // much room goes where they have as much to spare, or stays.
+        const SLACK_M: f64 = 0.05;
         let here = world.characters[id].position_m();
         // At home at night they are drawn within, and whoever is in custody stands where the law
         // puts them.
@@ -253,10 +267,17 @@ impl Round {
                 && !world.custody.holds(who)
                 && self.home_rest(world, who).is_none()
         };
-        let near = world.characters_within_refs(here, TOUCH_M, Some(id));
-        if self.crowded || !near.into_iter().any(seen) || !seen(id) {
+        let near = |reach| {
+            let near = world.characters_within_refs(here, reach, Some(id));
+            near.into_iter().any(seen)
+        };
+        if self.crowded || !near(ELBOW_ROOM_M - 1e-6) || !seen(id) {
             return None;
         }
+        let room = match near(ELBOW_ROOM_M - SLACK_M) {
+            true => ELBOW_ROOM_M,
+            false => ELBOW_ROOM_M + SLACK_M,
+        };
         // Whoever keeps a stall has to be at its board, and the visitors are drawn apart.
         let visits = LANTHORN_VISITORS.contains(&id.as_str()) && anchor == LANTHORN;
         if visits || self.by_the_stall(id, anchor).is_some() {
@@ -268,8 +289,10 @@ impl Round {
             false => ROUND_ARRIVE_RADIUS_M,
         };
         let far = here.distance(anchor).max(radius - 0.1);
+        let others = taken_about(world, id, here, DOORSTEP_M);
         let may = |p: Vec3| {
-            let near = p.distance(anchor) <= far;
+            let near =
+                p.distance(anchor) <= far && others.iter().all(|who| p.distance(*who) >= room);
             near && open(p) && (!post || self.leaves_room(world, nav, p))
         };
         free_beside(world, nav, id, here, DOORSTEP_M, may)
@@ -297,10 +320,16 @@ impl Round {
         post.then(|| stall.beside(at))
     }
 
+    /// Whether `p` is clear as below, and neither in the room of the Hungry Ox nor by a place where
+    /// somebody works or plays, which all belong to somebody.
+    pub(super) fn leaves_room(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
+        !ox_room::inside(p) && !at_work::taken(p) && self.is_clear(world, nav, p)
+    }
+
     /// Whether a body at `p` stands clear of the buyers at a stall, of the market's awnings,
-    /// which are for the rain, of what is drawn there, of the wagons, of the leaves of the great
-    /// gates, and of the room of the Hungry Ox and the places in the open houses, which all belong to somebody.
-    fn leaves_room(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
+    /// which are for the rain, of what is drawn there, of the wagons and of the leaves of the great
+    /// gates.
+    pub(super) fn is_clear(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
         let thing = |([x, z], off): &([f64; 2], f64)| p.distance(Vec3::new(*x, p.y, *z)) < *off;
         let mut awnings = world.shelters.shelters().iter();
         let walled = p.x > LANTHORN_CORNER[0] || p.z < LANTHORN_CORNER[1];
@@ -311,8 +340,6 @@ impl Round {
             && !(taken && LANTHORN.distance(p) <= ROUND_ARRIVE_RADIUS_M)
             && cart_road::leaves_room(nav, p)
             && gate_leaves::leave_room(p)
-            && !ox_room::inside(p)
-            && !at_work::taken(p)
     }
 
     /// Where `id` stands when their round takes them to `at`, the same every day. `None`
@@ -324,6 +351,10 @@ impl Round {
         id: &ActorId,
         at: Vec3,
     ) -> Option<Vec3> {
+        if nav.rooms().space_of(at).is_some() {
+            // Up in a room the way there ends on the very place.
+            return None;
+        }
         if let Some(place) = self.fixed_place(world, nav, id, at, world.current_time) {
             return Some(place);
         }
@@ -486,6 +517,8 @@ impl Round {
     ) -> Option<Vec3> {
         self.guard_place(world, nav, id, at)
             .or_else(|| self.prayer_place(id, at))
+            .or_else(|| self.playing_place(nav, id, at, time?))
+            .or_else(|| self.listening_place(world, nav, id, at, time?))
             .or_else(|| self.ox_place(world, nav, id, at))
             .or_else(|| self.open_work_place(nav, id, at, time?))
     }

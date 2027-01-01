@@ -297,7 +297,8 @@ crowd.
   y 4.25–9.0 (`city/mod.rs:707-710`). You cannot walk on them or under them. They are scenery.
   Exclude them; the Cut is crossed on the ground.
 - **The wall-walk.** A paving slab at y 14.12 running the whole curtain (`city/mod.rs:1686-1694`) —
-  standable, but **there is no stair up to it**. Exclude.
+  standable, but **there is no stair up to it**. Exclude. (Since build 61 there are two, and the way is on the rooms layer:
+  `features/uppe_pa_stadsmuren.md`. The plane still excludes it.)
 - **The Bellstand stair.** 14 real collider-backed steps, 3.15 m → 12.95 m (`city/mod.rs:1237-1284`).
   The only genuine vertical traversal in the city. Exclude from v1; the watch-bell tower's ringer can
   stand at the foot of it until someone wants to build multi-level nav for one staircase.

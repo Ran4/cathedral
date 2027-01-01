@@ -17,6 +17,9 @@ mod bread_line_tests;
 #[path = "knowledge_tests.rs"]
 mod knowledge_tests;
 
+#[path = "meeting_tests.rs"]
+mod meeting_tests;
+
 #[path = "motion_tests.rs"]
 mod motion_tests;
 
@@ -323,6 +326,10 @@ fn the_round_content_parses_and_every_destination_resolves() {
         // Sven and Ansel of Brede, who work where their sheets say and not where the others of
         // their trade nearest to home do.
         "sv3n1", "ecbrd",
+        // Colm Sedge and the boy who dances to his hurdy-gurdy.
+        "p009k", "p009l",
+        // Rohese Bram, who walks the top of the wall.
+        "p00a4",
     ]
     .into_iter()
     .collect();
@@ -2935,6 +2942,7 @@ fn a_night_trade_is_not_sent_home_by_curfew() {
             panic!("a tavern worker carries no taper")
         }
         Decision::ErrandWalk(_) | Decision::ErrandAct => panic!("nobody set an errand"),
+        Decision::WalkToStone(_) => panic!("nobody plays"),
     }
     // And their active Snuffing leg is a work post (the Hungry Ox / Bellstand).
     let leg = active_leg(&round.people[&id].legs, Office::Snuffing, Weekday::Bellday)
@@ -8620,6 +8628,37 @@ fn exposed_actor_uses_reachable_shelter_after_conversation_and_atomic_work() {
     assert!(round.weather_shelter(&world, &actor).is_none());
 }
 
+/// Whoever has chosen a place under a roof keeps it while they go by a stall first. Until
+/// 2027-01-01 the next one chose the same: in the city that climbs, Gile and a porter stood in
+/// each other at the Bellstand for two and a half minutes.
+#[test]
+fn nobody_chooses_the_place_under_a_roof_that_somebody_is_still_to_come_to() {
+    let nav = nav();
+    let start = nav.node_point(35);
+    let (first, second) = (ActorId::from_raw("first"), ActorId::from_raw("second"));
+    let mut world = base_world();
+    world.add_character(person("first", start, Some("baker"), Significance::Minor));
+    world.add_character(person("second", start, Some("baker"), Significance::Minor));
+    world.shelters = std::sync::Arc::new(
+        crate::ShelterMap::from_json_str(include_str!("../../../../assets/world/shelters.json"))
+            .expect("committed shelter data loads"),
+    );
+    let mut round = Round::default();
+    round.people.insert(first.clone(), weather_person(start));
+    round.people.insert(second.clone(), weather_person(start));
+    let choose = |round: &Round, id: &ActorId| {
+        choose_weather_shelter(round, &world, &nav, id, start, Office::Dayspring, 0.3).unwrap()
+    };
+    let alone = choose(&round, &second);
+    // The first has that very place, and stands in the street yet with something else to do.
+    round.weather_shelter_intents.insert(first.clone(), alone);
+    let beside = choose(&round, &second);
+    assert_eq!(beside.shelter, alone.shelter);
+    assert!(beside.target.distance(alone.target) >= 0.6, "{beside:?}");
+    // And nobody is in their own way.
+    assert!(!round.is_claimed(&first, alone.target));
+}
+
 /// A claim taken in the street dies at the holder's own door. The famished
 /// rung can send a shelter-seeker home to the hearth mid-walk; the stored
 /// claim sits above the round in `decide`, so without this release the fed
@@ -10011,6 +10050,13 @@ fn whoever_stands_in_somebody_steps_aside() {
     first.state.movement = None;
     first.state.position_m = aside;
     assert_eq!(round.step_out_of(&world, &nav, &other, at, anywhere), None);
+    // Whoever lacks a centimetre, or less, goes where there is more than enough.
+    for short in [0.59, 0.598] {
+        let close = at + (aside - at) * (short / aside.distance(at));
+        world.characters.get_mut(&one).unwrap().state.position_m = close;
+        let roomy = round.step_out_of(&world, &nav, &other, at, anywhere).expect("room beside");
+        assert!(roomy.distance(close) >= 0.65, "{roomy:?}");
+    }
 }
 
 /// The payoff, pinned where it actually happens: with a bed, `build_legs` stops

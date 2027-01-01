@@ -1,0 +1,7 @@
+namn	bygge	spak
+59	59	
+55	55	
+56	56	
+utan-59	59	CATHEDRAL_NO_FRONTS=south_service,south_service_low,north_service,weigh_north_lane,tallage_to_gradine,needle_foot,apse_lane,east_residential_2,east_wall_upper,east_wall_lower,maren_north_lane,loft_lane,stone_west_spur,sluice_lane,shambles_lane
+utan-nya	59	CATHEDRAL_NO_FRONTS=reed_cross,river_east_lane,eelback,cut_south_mid,river_ward_cross,cut_south_west,west_cut_link,wick_north,west_residential_1,west_residential_2,north_east_arc,north_arc_upper,north_inner_wall,north_ring_lower,east_inner_wall,east_ring_lower,south_service,south_service_low,north_service,weigh_north_lane,tallage_to_gradine,needle_foot,apse_lane,east_residential_2,east_wall_upper,east_wall_lower,maren_north_lane,loft_lane,stone_west_spur,sluice_lane,shambles_lane
+utan-tyg	59	CATHEDRAL_NO_SHEER=1

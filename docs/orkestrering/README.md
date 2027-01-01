@@ -46,9 +46,10 @@ En tråd på datorn går genom Remote Control, när användaren har kopplat in d
 3. Kom inte jobbet igång: säg till, och kör det inte direkt i stället. Det som startas utanför tjänsten hålls på de åtta små kärnorna.
 4. Byt aldrig gren och ändra inga andra filer i huvudmappen. Användaren spelar därifrån.
 
-## Läget 2026-12-31
+## Läget 2027-01-01
 
-- **develop** har bygge 54 och rösterna från ElevenLabs. Allt är grönt, sett i spelet och mätt. Bildrutan blev omkring 0,25 ms längre än i 52, av 7,3.
+- **develop** har bygge 59 (`037416e1`) och ovanpå det kvarnspelet, kartan i handen, lyktan, det egna rummet och korpdrömmen. Rasmus sa ja till att ta in det innan allt är sett och mätt. Alla prov är gröna. **54 är det senaste som är sett i spelet och mätt** (`2d6f6d98`). Fel rättas ovanpå.
+- Mätningen och bilderna görs efteråt på datorn: resten av 55, sedan `scripts/bild/natten-59/KORPLAN.md`.
 - **Undantag:** Stone Gate kostar 0,34 ms inne i valvet, och gränsen per port är 0,2. Den släpptes in ändå. Gör den lättare i 55 om det ryms.
 - **Grenarna `vertical/t0-*` och `vertical/t3c-*` är fria.** Sessionerna på datorn är klara med dem.
 - **55** (platserna vid murens fot, tolv fronter mitt emot dem) **är ditt från nu.** Planerna är godkända. Se rollfilerna för bellstand (norr och öster), wickmarket (söder och väster) och maren (fronterna). 55 ska till slut ligga ovanpå 54.

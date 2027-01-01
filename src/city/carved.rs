@@ -7,8 +7,8 @@
 //! else the city must still be what was baked, to the bit.
 
 use super::{
-    Building, CollisionWorld, add_footprint_colliders, building_verticals, plan, point_in_polygon,
-    segment_distance_squared,
+    Building, CollisionWorld, add_footprint_colliders, building_verticals, fronts::works, hungry_ox,
+    plan, point_in_polygon, segment_distance_squared,
 };
 use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
 use bevy::prelude::*;
@@ -59,14 +59,31 @@ pub(super) fn footprints(world: &CollisionWorld) -> Footprints {
 
 /// The solids of the level city as the streets are baked round them, in the order of the export.
 pub(super) fn exported(built: &CollisionWorld) -> Result<Footprints, String> {
-    as_baked(built, CARVED)
+    without_the_stair(as_baked(built, CARVED)?)
+}
+
+/// The loft of the Hungry Ox has its stair where a block of the house was solid. Nobody gets from
+/// there to anything but the passage, and all its steps and walls stand where the block stood, so
+/// the streets need not be baked again.
+fn without_the_stair(mut all: Footprints) -> Result<Footprints, String> {
+    let [then, now] = [false, true].map(|lofty| footprints(&hungry_ox::block(lofty)));
+    if let Some(ring) = now.iter().find(|ring| !then.iter().any(|old| within(ring, old))) {
+        return Err(format!("the Hungry Ox has a solid beside its old ones: {ring:?}"));
+    }
+    let at = all.windows(now.len()).position(|these| these == now);
+    let at = at.ok_or("the Hungry Ox does not stand as it is told")?;
+    drop(all.splice(at..at + now.len(), then));
+    Ok(all)
 }
 
 /// The solids with every carved house whole again. An error tells which row of
 /// the lists is not true.
 fn as_baked(built: &CollisionWorld, carved: &[Carved]) -> Result<Footprints, String> {
     let houses = plan::load().buildings;
+    // Nobody but the player goes up on the wall, and the streets are baked round what its stairs stand on.
+    let steps: Vec<_> = works::steps().collect();
     let mut all = footprints(built);
+    all.retain(|ring| !steps.contains(ring));
     for row in carved {
         let name = row.house;
         let at = houses.iter().position(|house| house.id == name);

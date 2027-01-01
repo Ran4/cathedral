@@ -309,6 +309,10 @@ fn read_early(assets: &AssetServer) -> ReadEarly {
     ReadEarly(assets.load(TO_THE_WINDOW))
 }
 
+/// The systems that bring the picture, take it away and paint it.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OpeningSet;
+
 pub struct OpeningPlugin;
 
 impl Plugin for OpeningPlugin {
@@ -374,6 +378,7 @@ impl Plugin for OpeningPlugin {
                     (wait_and_fade, paint).chain().run_if(is_up),
                 )
                     .chain()
+                    .in_set(OpeningSet)
                     // The frame that brings another city must not show it.
                     .after(SmartActorSet::DrainBridge),
             )

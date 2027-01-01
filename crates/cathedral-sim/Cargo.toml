@@ -15,3 +15,7 @@ serde_json = { workspace = true }
 # The two data-file formats the loaders parse from `&str`: world, area, lore,
 # and occupation JSON plus sound/prompt TOML. Pure parsers, no IO of their own.
 toml = { workspace = true }
+
+# The tunes have the same names and lengths in both, and nothing else here knows of the sound.
+[dev-dependencies]
+cathedral-music = { path = "../cathedral-music" }

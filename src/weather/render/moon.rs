@@ -2,7 +2,7 @@
 //! watches it. A saved world needs no additional clock or lunar state.
 
 use super::{
-    CloudLayer, SmoothedWeather, WorldClockState, direct_light_transmission,
+    CloudLayer, SmoothedWeather, direct_light_transmission,
     set_base_color_if_changed, smoothstep, solar_direction, tile_value_noise,
 };
 use bevy::{
@@ -11,6 +11,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
+use crate::smart_actors::WorldClockState;
 use cathedral_sim::Office;
 
 const CYCLE: i64 = 28;

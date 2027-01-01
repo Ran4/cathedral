@@ -18,7 +18,8 @@ och precis i tornens yta, och allt nytt ryms där eller sitter högre än 1,81 m
 | Sockel, strävpelare med ett steg, kragstenar under vaktgången, hål efter murarnas ställningar | byggteknik, loren säger inget |
 | Torn som inte är lika: grund av gråsten eller inte, gluggar i en eller två rader. Hörntornen är äldst | "Foundation, repair date, roof, stair, and attached use differ. None receives a grand proper name" (03) |
 
-**Ingen vakt går däruppe.** Gången har ingen trappa i spelet, så tecknen på vakt är saker och inte folk.
+**Ingen vakt går däruppe.** Gången har ingen trappa i spelet, så tecknen på vakt är saker och inte folk. (Från bygge 61 går det att gå där uppe mellan Stone Gate och
+tornet vid Harne Gate, och där går en vakt: `features/uppe_pa_stadsmuren.md`.)
 
 ## Ett eget drag per sträcka
 
@@ -43,7 +44,7 @@ och precis i tornens yta, och allt nytt ryms där eller sitter högre än 1,81 m
 * Muren vid Wool Gate i `gates.bin` (1140) är borttagen igen, för den är en del av det här.
 * Tornet vid Reed Postern (`gate_reed_1`) har murens sten och inget eget, för annars står en blek låda bredvid. Staden hänger fönstren, dörren och taket som förut.
 * En lagning av gråsten slutar i trappsteg, ett skift i taget, och murens egna stenar går in i den. Ingen sten är avskuren (1221).
-* De tre spjutspetsarna är bara form: inget att ta, och ingen regel. Bröstvärnet uppe på gången stoppar ingen, för dit når bara den som flyger.
+* De tre spjutspetsarna är bara form: inget att ta, och ingen regel. Bröstvärnet uppe på gången stoppar ingen, för dit når bara den som flyger. (Från bygge 60 stoppar det, på biten som går att gå på.)
 * Där muren slutar vid en port har den en gavel med hörnkedjor. Muren är ihålig, så utan den ser man in i den.
 * Den enkla formen får sitt ljus av den nära, medelvärdet över några meter. Tornens gluggar och strävpelarna finns i båda.
 * `CATHEDRAL_OLD_WALL=1` ritar de gamla lådorna, för att mäta och jämföra.

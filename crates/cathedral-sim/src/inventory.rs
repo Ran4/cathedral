@@ -633,6 +633,7 @@ impl World {
             None
         };
         self.things.placed.remove(item_id);
+        self.things.spots.remove(item_id);
         match merge_target {
             Some(target) => {
                 self.items.remove(item_id);

@@ -1,20 +1,25 @@
-//! The unattended game on the first flag behind the east Tallage bollard.
+//! The game on the first flag behind the east Tallage bollard
+//! (`features/kvarnspelet.md`): the scratches, the men as the engine says they
+//! lie ([`cathedral_sim::merels`]), and the player's [`hand`] over them.
 
-mod games;
+mod hand;
 mod model;
 #[cfg(test)]
 mod tests;
 
+pub use hand::MerelsHand;
+
 use super::{CUT_MARGIN_Y, CUT_STEP_M, CutBank};
-use crate::{
-    controller::PlayerController,
-    smart_actors::{WorldClockState, saving::WorldLoaded},
-};
+use crate::smart_actors::WorldClockState;
 use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, prelude::*};
-use cathedral_sim::Office;
+use cathedral_sim::{
+    WALK_Y,
+    merels::{MerelsView, Place, Point},
+};
 
 const BOLLARD_Z: f32 = 22.4;
-const WATCH_M: f32 = 15.0;
+/// How fast a man goes to where it is put, as the share of the way in a second.
+const PUT_DOWN: f32 = 14.0;
 
 fn centre() -> Vec3 {
     // At the 6 m floor repeat this is pixel (328, 829) of ombreval_paving.
@@ -26,56 +31,47 @@ fn centre() -> Vec3 {
     )
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Picture {
-    game: usize,
-    stage: usize,
-}
+/// What lies on the stone: a projection of
+/// [`cathedral_sim::EngineMessage::Merels`]. Nothing before the clock has run.
+#[derive(Resource, Debug, Default, Clone, PartialEq)]
+pub struct MerelsBoard(pub Option<MerelsView>);
 
-impl Picture {
-    fn due(clock: Option<&WorldClockState>) -> Option<Self> {
-        // The engine-free city has a fixed afternoon sun. During a normal
-        // start, wait for the real clock before setting out any men.
-        let Some(c) = clock else {
-            return Some(Self { game: 0, stage: 3 });
-        };
-        if !c.present || !(0.0..1.0).contains(&c.fraction) {
-            return None;
-        }
-        let stage = match c.office {
-            Office::Kindling => 0,
-            Office::Dayspring => 1,
-            Office::HighWick => 2,
-            Office::Waning => 3,
-            Office::Lamplight => 4,
-            Office::Snuffing | Office::Watch => 5,
-        };
-        // Day 2 is the first score. Snuffing spans midnight, and the Watch
-        // still finds last night's game. Reduce before adding for signed days.
-        let day = c.day.rem_euclid(games::GAMES.len() as i64) as usize;
-        let overnight = stage == 5 && c.fraction < Office::Kindling.start_fraction();
-        let game = (day + usize::from(!overnight)) % games::GAMES.len();
-        Some(Self { game, stage })
-    }
-}
+/// The middle of the board in the street as it is drawn.
+#[derive(Resource)]
+struct Flag(Vec3);
 
+/// One of the eighteen. Even ones are pebbles and odd ones chips of tile, as
+/// in [`MerelsView::men`].
 #[derive(Component)]
 struct Man(usize);
 
-pub(super) fn install(app: &mut App) {
-    app.add_message::<WorldLoaded>()
+#[derive(Component)]
+struct Ring;
+
+pub(crate) fn install(app: &mut App) {
+    app.init_resource::<MerelsBoard>()
+        .init_resource::<MerelsHand>()
+        .insert_resource(Flag(centre()))
         .add_systems(Startup, spawn)
-        .add_systems(Update, play);
+        .add_systems(Update, (hand::reach, lay, ring).chain());
 }
 
 fn spawn(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut board: ResMut<MerelsBoard>,
+    mut flag: ResMut<Flag>,
+    clock: Option<Res<WorldClockState>>,
     trial: Option<Res<super::terrain_trial::View>>,
 ) {
-    let flag = centre();
-    let flag = flag + Vec3::Y * trial.map_or(0., |view| view.flags(flag.xz()));
+    // The engine-free city has a fixed afternoon sun, and nobody to say what
+    // lies here.
+    if clock.is_none() {
+        board.0 = Some(MerelsView::without_a_clock());
+    }
+    let middle = centre();
+    flag.0 = middle + Vec3::Y * trial.map_or(0., |view| view.flags(middle.xz()));
     let matte = materials.add(StandardMaterial {
         perceptual_roughness: 0.91,
         reflectance: 0.18,
@@ -90,7 +86,7 @@ fn spawn(
         Name::new("The Cut · nine men's morris"),
         Mesh3d(meshes.add(model::scratches())),
         MeshMaterial3d(matte.clone()),
-        Transform::from_translation(flag),
+        Transform::from_translation(flag.0),
         NotShadowCaster,
         range.clone(),
     ));
@@ -112,42 +108,140 @@ fn spawn(
             range.clone(),
         ));
     }
+    commands.spawn((
+        Name::new("The point under the hand"),
+        Ring,
+        Mesh3d(meshes.add(model::ring())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgba(0.93, 0.91, 0.84, 0.42),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        })),
+        Transform::from_translation(flag.0),
+        NotShadowCaster,
+        Visibility::Hidden,
+    ));
 }
 
-fn play(
-    clock: Option<Res<WorldClockState>>,
-    player: Query<&Transform, (With<PlayerController>, Without<Man>)>,
-    mut loads: MessageReader<WorldLoaded>,
-    mut shown: Local<Option<Picture>>,
+/// Whether a place in the street is on the stone with its heaps, so that
+/// whatever is set down there would stand on the men.
+pub(crate) fn is_on_the_stone(at: Vec3) -> bool {
+    const HALF_M: Vec2 = Vec2::new(0.34, 0.5);
+    let off = (at.xz() - centre().xz()).abs();
+    off.x < HALF_M.x && off.y < HALF_M.y
+}
+
+fn on_the_stone(point: Point) -> Vec3 {
+    let [x, z] = point.offset_m();
+    Vec3::new(x as f32, 0.0, z as f32)
+}
+
+/// Where to hang over the stone with the crosshair on a point of the board or
+/// on its middle, as the drive action `tp` takes it: a place over the street,
+/// a yaw and a pitch. It is so steep that the crosshair finds the point in
+/// both cities, where the same height is not as far above the stone.
+pub fn over_the_stone(what: &str) -> Option<(Vec3, f32, f32)> {
+    const PITCH: f32 = -86.0;
+    /// From the eye down to the stone, about.
+    const DOWN_M: f32 = 1.4;
+    let what = what.trim();
+    let over = if what.eq_ignore_ascii_case("middle") {
+        Vec3::ZERO
+    } else {
+        on_the_stone(
+            Point::ALL
+                .into_iter()
+                .find(|point| format!("{point:?}").eq_ignore_ascii_case(what))?,
+        )
+    };
+    let back = DOWN_M / PITCH.to_radians().tan().abs();
+    let over = centre() + over + Vec3::X * back;
+    // With the Cut ahead, as from where whoever answers stands.
+    Some((over.with_y(WALK_Y as f32), 90.0, PITCH))
+}
+
+/// Where a man lies, from the middle of the stone. Those still to be laid are
+/// in a heap on the side away from the bollard, and those taken lie on the
+/// side towards it, the pebbles nearest the Cut.
+fn place(man: usize, at: Place) -> Vec3 {
+    let side = match at {
+        Place::On(point) => return on_the_stone(point),
+        Place::Hand => 1.0,
+        Place::Taken => -1.0,
+    };
+    let (row, column) = ((man / 2 / 3) as f32, (man / 2 % 3) as f32);
+    // Nobody lays them out with a rule.
+    let astray = Vec2::from_angle(man as f32 * 2.1) * 0.003;
+    let hand = if man.is_multiple_of(2) { -1.0 } else { 1.0 };
+    Vec3::new(
+        hand * (0.055 + 0.05 * column) + astray.x,
+        0.0,
+        side * (0.275 + 0.046 * row) + astray.y,
+    )
+}
+
+/// Put the men where the engine says that they lie, and the one in the hand
+/// under the hand.
+fn lay(
+    time: Res<Time>,
+    board: Res<MerelsBoard>,
+    hand: Res<MerelsHand>,
+    flag: Res<Flag>,
+    mut still: Local<bool>,
     mut men: Query<(&Man, &mut Transform, &mut Visibility)>,
-    trial: Option<Res<super::terrain_trial::View>>,
 ) {
-    let loaded = loads.read().count() > 0;
-    let due = Picture::due(clock.as_deref());
-    if *shown == due {
+    if *still && !board.is_changed() && !hand.is_changed() {
         return;
     }
-    // A load starts a different game world, even beside the stone. Otherwise
-    // wait for positive evidence of departure and take only the latest bell.
-    if !loaded
-        && shown.is_some()
-        && (due.is_none()
-            || !player.single().is_ok_and(|p| {
-                p.translation.xz().distance_squared(centre().xz()) > WATCH_M * WATCH_M
-            }))
-    {
-        return;
-    }
-    *shown = due;
-    let position = due.map_or([None; 18], |p| games::position(p.game, p.stage));
-    let flag = centre();
-    let flag = flag + Vec3::Y * trial.map_or(0., |view| view.flags(flag.xz()));
+    *still = true;
+    let share = 1.0 - (-PUT_DOWN * time.delta_secs()).exp();
     for (man, mut transform, mut visibility) in &mut men {
-        if let Some(point) = position[man.0] {
-            transform.translation = flag + point.offset();
+        let Some(view) = &board.0 else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        let lies = view.men[man.0];
+        let to = match lies {
+            Place::On(point) if hand.has_lifted() == Some(point) => flag.0 + hand.over(),
+            _ => flag.0 + place(man.0, lies),
+        };
+        if *visibility == Visibility::Hidden {
             *visibility = Visibility::Inherited;
-        } else {
-            *visibility = Visibility::Hidden;
+            transform.translation = to;
+            continue;
         }
+        let left = to - transform.translation;
+        if left.length_squared() < 1e-7 {
+            if transform.translation != to {
+                transform.translation = to;
+            }
+            continue;
+        }
+        *still = false;
+        // Over the others, and not through them.
+        let over = Vec3::Y * (0.5 * left.xz().length()).min(0.05);
+        transform.translation += (left + over) * share;
+    }
+}
+
+fn ring(
+    hand: Res<MerelsHand>,
+    flag: Res<Flag>,
+    mut rings: Query<(&mut Transform, &mut Visibility), With<Ring>>,
+) {
+    if !hand.is_changed() {
+        return;
+    }
+    for (mut transform, mut visibility) in &mut rings {
+        let Some(point) = hand.ringed() else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        let to = flag.0 + on_the_stone(point);
+        if transform.translation != to {
+            transform.translation = to;
+        }
+        visibility.set_if_neq(Visibility::Inherited);
     }
 }

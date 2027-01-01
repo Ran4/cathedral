@@ -162,6 +162,9 @@ fn dispatch(
         "stop" => stop(world, actor_id, args),
         "set_round" => set_round(world, actor_id, args),
         "tell_way" => tell_way(world, actor_id, args),
+        "point_on_map" => point_on_map(world, actor_id, args),
+        "agree_to_meet" => agree_to_meet(world, actor_id, args),
+        "give_light" => give_light(world, actor_id, args),
         "raise_notice" => raise_notice(world, actor_id, args),
         "settle_notice" => settle_notice(world, actor_id, args),
         "summon" => summon(world, actor_id, args),
@@ -173,6 +176,12 @@ fn dispatch(
         "scrub_mark" => scrub_mark(world, actor_id, args),
         "raise_word" => raise_word(world, actor_id, args),
         "recount" => recount(world, actor_id, args),
+        "play_tune" => {
+            args_object(args, &[], &["tune"])?;
+            crate::music::play_tune(world, actor_id, args)
+        }
+        "let_room" => let_room(world, actor_id, args),
+        "pay_tab" => pay_tab(world, actor_id, args),
         // Checked last, after every verb has had its chance to match.
         unknown => Err(ActionError::new(
             ActionErrorCode::UnknownVerb,
@@ -638,7 +647,11 @@ fn say(
         .filter(|_| world.voice_directions);
 
     let origin = world.characters[actor_id].position_m();
-    let hearers = world.characters_within(origin, HEARING_RADIUS_M, Some(actor_id));
+    // A shout gets down from the wall of the city.
+    let hearers = match how {
+        Some(Delivery::Shouting) => world.characters_within_a_shout(origin, HEARING_RADIUS_M, Some(actor_id)),
+        _ => world.characters_within(origin, HEARING_RADIUS_M, Some(actor_id)),
+    };
 
     let mut target: Option<ActorId> = None;
     if let Some(value) = target_value {
@@ -3274,6 +3287,42 @@ fn tell_way(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<Strin
     ))
 }
 
+/// `point_on_map`: a finger on the map the player holds out
+/// ([`crate::city_map::point_on_map`]).
+fn point_on_map(
+    world: &mut World,
+    actor_id: &ActorId,
+    args: &Value,
+) -> Result<String, ActionError> {
+    let parsed = args_object(args, &["place_id"], &[])?;
+    let place_id = parse_place_id(&parsed["place_id"])?;
+    crate::city_map::point_on_map(world, actor_id, place_id)
+}
+
+/// `agree_to_meet`: a promise to be at a place when the player comes
+/// ([`crate::city_map::agree_to_meet`]).
+fn agree_to_meet(
+    world: &mut World,
+    actor_id: &ActorId,
+    args: &Value,
+) -> Result<String, ActionError> {
+    let parsed = args_object(args, &["place_id"], &["when"])?;
+    let place_id = parse_place_id(&parsed["place_id"])?;
+    let at = optional_arg(parsed, "when").map_or(Ok("now"), |at| {
+        at.as_str().ok_or_else(|| {
+            ActionError::new(ActionErrorCode::InvalidArguments, "when must be a string")
+        })
+    })?;
+    crate::city_map::agree_to_meet(world, actor_id, place_id, at)
+}
+
+/// `give_light`: their own flame to the wick of the player's lantern
+/// ([`crate::player_lantern::give_light`]).
+fn give_light(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
+    args_object(args, &[], &[])?;
+    crate::player_lantern::give_light(world, actor_id)
+}
+
 /// `raise_notice` (`law_and_order.md` M3): a law-cast actor puts a wrong on
 /// the ward's tongues. The prose (`about`/`deed`/`where`) is what carriers
 /// hear and repeat — descriptions and places, never ids — while the optional
@@ -4562,6 +4611,33 @@ fn recount(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String
         "{} gives an account for the record",
         world.characters[actor_id].name()
     ))
+}
+
+/// The keeper of the room above the Ox names the player a price for it
+/// ([`crate::tenancy::name_price`]). It lets nothing by itself: the player
+/// takes the room at that price, or does not.
+fn let_room(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
+    crate::tenancy::name_price(world, actor_id, whole_sparks(args)?)
+}
+
+/// Somebody who owes Bertran of the Ox pays the player, who collects it
+/// ([`crate::slate::pay_tab`]).
+fn pay_tab(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
+    crate::slate::pay_tab(world, actor_id, whole_sparks(args)?)
+}
+
+/// The one argument of a verb that names a sum.
+fn whole_sparks(args: &Value) -> Result<u32, ActionError> {
+    let parsed = args_object(args, &["sparks"], &[])?;
+    parsed["sparks"]
+        .as_u64()
+        .and_then(|sparks| u32::try_from(sparks).ok())
+        .ok_or_else(|| {
+            ActionError::new(
+                ActionErrorCode::InvalidAction,
+                "sparks must be a whole number",
+            )
+        })
 }
 
 #[cfg(test)]

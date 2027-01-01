@@ -14,7 +14,7 @@ use super::{
     bridge::{BridgeCommand, BridgeHandle},
     hud::SmartActorHudState,
 };
-use crate::controller::PlayerController;
+use crate::{controller::PlayerController, dream::Brought};
 
 /// The slot F6 writes and F9 reads.
 pub const QUICKSAVE_SLOT: &str = "quick";
@@ -53,6 +53,7 @@ pub fn request_saves(
     runtime: Res<SmartActorRuntime>,
     handle: Res<BridgeHandle>,
     controller: Single<&PlayerController>,
+    dreams: Option<Res<Brought>>,
     mut hud: ResMut<SmartActorHudState>,
 ) {
     let mut slots: Vec<String> = requests.read().map(|request| request.slot.clone()).collect();
@@ -67,6 +68,7 @@ pub fn request_saves(
         let host = HostSave {
             pitch: controller.pitch(),
             flying: controller.flying,
+            dreams: dreams.as_ref().map_or_else(default, |dreams| dreams.0),
         };
         if let Err(error) = handle.try_send(BridgeCommand::Save { slot, host }) {
             hud.toast(error);

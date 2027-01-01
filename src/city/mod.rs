@@ -12,6 +12,7 @@ mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) use gates::grates::GateWatch;
+pub(crate) use hungry_ox::loft::pillow;
 pub(crate) mod bread_board;
 #[cfg(test)]
 mod carved;
@@ -36,16 +37,21 @@ pub(crate) mod green;
 pub(crate) mod home_doors;
 mod hung_lanterns;
 pub(crate) mod hungry_ox;
+mod lettering;
 pub(crate) mod ilvane;
 mod laundry;
 mod maren;
 mod market_stalls;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
+#[cfg(test)]
+pub(crate) use morris::install as lay_the_scratched_board;
+pub(crate) use morris::is_on_the_stone;
+pub use morris::{MerelsBoard, MerelsHand, over_the_stone};
 mod missing_hen;
 mod monuments;
 mod morris;
-mod north_tower;
+pub(crate) mod north_tower;
 mod oven;
 mod pack;
 mod paving;
@@ -54,7 +60,7 @@ mod plan;
 mod post_mill;
 pub(crate) mod puppet_booth;
 mod quay_ground;
-mod ravens;
+pub(crate) mod ravens;
 mod reed_poles;
 pub(crate) mod roofs;
 mod route_boards;
@@ -65,7 +71,7 @@ mod shop_signs;
 mod shutters;
 pub(crate) mod skinners;
 mod sluice;
-mod smoke;
+pub(crate) mod smoke;
 mod spans;
 mod stair_banners;
 mod stair_lanterns;
@@ -90,6 +96,7 @@ mod walking_levels;
 pub(crate) mod wall_ground;
 pub(crate) mod wall_rest;
 mod wall_stone;
+pub(crate) mod wall_walk;
 pub mod water;
 pub(crate) mod west_field;
 pub(crate) mod wickmarket;
@@ -101,7 +108,7 @@ pub(crate) use market_stalls::bread_awning;
 pub(crate) use paving::beside_the_plan;
 pub(crate) use surfaces::CobbleRoadNetwork;
 #[cfg(test)]
-pub(crate) use tests::{built_collision_world, built_terraces};
+pub(crate) use tests::{built_collision_world, built_level, built_terraces};
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -328,6 +335,8 @@ struct CityMaterials {
     timber: Handle<StandardMaterial>,
     door_timber: Handle<StandardMaterial>,
     dark_wood: Handle<StandardMaterial>,
+    /// For what has its light in its corners already, as in the loft of the Hungry Ox.
+    unlit_paint: Handle<StandardMaterial>,
     sign_paint: Handle<StandardMaterial>,
     iron: Handle<StandardMaterial>,
     bronze: Handle<StandardMaterial>,
@@ -1015,6 +1024,15 @@ fn build_city(
         &plan,
         trial,
     );
+    wall_walk::add_solids(&mut collision_world, &wall_stone::masonry(&plan, trial));
+    wall_walk::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &bridge,
+        &plan,
+        trial,
+    );
     gate_fires::spawn(
         &mut commands,
         &mut meshes,
@@ -1281,6 +1299,10 @@ fn create_materials(
         ),
         timber,
         door_timber: materials.add(door_timber),
+        unlit_paint: materials.add(StandardMaterial {
+            unlit: true,
+            ..default()
+        }),
         dark_wood: materials.add(StandardMaterial {
             base_color: Color::srgb(0.075, 0.045, 0.028),
             perceptual_roughness: 0.86,
@@ -1904,6 +1926,8 @@ fn build_buildings(
         let oak = gator::Look::of(inn).oak;
         hungry_ox::glaze(&mut windows, &mut frames, trial, oak);
         candles.keep_lit(&windows);
+        hungry_ox::loft::glaze(&mut windows, &mut frames, &mut shutters, trial);
+        candles.keep_lodgers(&windows, &hungry_ox::loft::PANES);
     }
 
     for (kind, mesh) in walls {
@@ -4125,7 +4149,15 @@ fn build_named_details(
         build_wharf_cranes(commands, meshes, materials);
     }
     willow::spawn(commands, mesh_assets, materials, plan, trial);
-    dev_house::build_dev_house(commands, meshes, materials, collision_world, trial);
+    let painted = hungry_ox::loft::Leaves::new(mesh_assets, &materials.unlit_paint);
+    dev_house::build_dev_house(
+        commands,
+        meshes,
+        materials,
+        &painted,
+        collision_world,
+        trial,
+    );
     tallage::build_tallage(
         commands,
         meshes,
@@ -8301,6 +8333,11 @@ pub(crate) fn laid_floors(view: &terrain_trial::View) -> Vec<Vec<crate::ground::
     houses
 }
 
+/// The way along the top of the wall, for whoever is up there in the city that climbs.
+pub(crate) fn wall_slopes(view: &terrain_trial::View) -> Vec<crate::ground::Slope> {
+    wall_walk::slopes(view, &wall_stone::masonry(&plan::load(), Some(view)))
+}
+
 fn point_in_polygon(point: Vec2, polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
     for (a, b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
@@ -8340,7 +8377,8 @@ fn build_fortifications(
     {
         let start = Vec2::from_array(*start);
         let end = Vec2::from_array(*end);
-        for (segment_start, segment_end) in wall_ranges_around_gates(start, end, &WALL_OPENINGS) {
+        let runs = wall_ranges_around_gates(start, end, &WALL_OPENINGS);
+        for (run, (segment_start, segment_end)) in runs.into_iter().enumerate() {
             spawn_wall_segment(
                 commands,
                 assets,
@@ -8349,6 +8387,7 @@ fn build_fortifications(
                 segment_start,
                 segment_end,
                 bays_in_a_gate(&plan.wall_polygon_xz, edge, segment_start, segment_end),
+                [edge as u32, run as u32],
             );
         }
     }
@@ -8433,7 +8472,7 @@ fn build_fortifications(
                 [point.x, point.y - tower_reach],
             ],
             0.0,
-            height + 5.7,
+            wall_walk::whole(index as u32 + 1, height + 5.7),
         );
     }
 
@@ -8543,6 +8582,8 @@ fn spawn_wall_segment(
     end: Vec2,
     // So many bays at its start are not built.
     left_out: usize,
+    // Its side of the wall, and which run of that it is.
+    [side, run]: [u32; 2],
 ) {
     let edge = end - start;
     let length = edge.length();
@@ -8566,16 +8607,18 @@ fn spawn_wall_segment(
             "Ombreval city wall",
         );
     }
-    spawn_masonry(
-        commands,
-        assets,
-        &materials.paving,
-        4.0,
-        Vec3::new(center.x, WALL_HEIGHT + 0.12, center.y),
-        Vec3::new(length, 0.24, WALL_THICKNESS + 1.5),
-        yaw,
-        "Ombreval wall walk",
-    );
+    if !wall_walk::goes_on(side, run) {
+        spawn_masonry(
+            commands,
+            assets,
+            &materials.paving,
+            4.0,
+            Vec3::new(center.x, WALL_HEIGHT + 0.12, center.y),
+            Vec3::new(length, 0.24, WALL_THICKNESS + 1.5),
+            yaw,
+            "Ombreval wall walk",
+        );
+    }
 
     for chunk in left_out..chunks {
         let a = start.lerp(end, chunk as f32 / chunks as f32);
@@ -8584,7 +8627,7 @@ fn spawn_wall_segment(
         let [min, max] = gates::postern::beside_the_way([a.min(b) - pad, a.max(b) + pad]);
         collision_world.add_box(
             Vec3::new(min.x, 0.0, min.y),
-            Vec3::new(max.x, WALL_HEIGHT + 0.5, max.y),
+            Vec3::new(max.x, wall_walk::ledge(side, run), max.y),
         );
     }
 }
@@ -9232,6 +9275,13 @@ mod tests {
 
     /// The terraced city as the game builds it, once this has its first update.
     pub(crate) fn built_terraces() -> App {
+        let mut app = built_level();
+        terrain_trial::View::terraces().stand(&mut app);
+        app
+    }
+
+    /// The same for the city on level ground.
+    pub(crate) fn built_level() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Mesh>()
@@ -9241,7 +9291,6 @@ mod tests {
             .init_resource::<CollisionWorld>()
             .init_resource::<gates::GateRuntime>()
             .add_systems(Startup, build_city);
-        terrain_trial::View::terraces().stand(&mut app);
         app
     }
 

@@ -209,9 +209,10 @@ fn navigation_a_search_gives_up_at_its_limit_and_not_before() {
     );
 }
 
-/// What a save holds for its city, since the streets were made anew on 2026-12-26. The game
-/// refuses a save with any other (`Checkpoint::verify`), so a change that fails here ends every
-/// game that somebody has saved.
+/// What a save holds for its city, since one can walk on its wall (`features/uppe_pa_stadsmuren.md`)
+/// and the Hungry Ox has its loft (`features/eget_rum.md`), for the rooms count too. The game refuses
+/// a save with any other (`Checkpoint::verify`), so a change that fails here ends every game that
+/// somebody has saved.
 #[test]
 fn navigation_the_saves_of_both_cities_still_load() {
     let areas = include_str!("../../../../assets/world/areas.json");
@@ -219,8 +220,8 @@ fn navigation_the_saves_of_both_cities_still_load() {
     let shelters = include_str!("../../../../assets/world/shelters.json");
     let shelters = crate::ShelterMap::from_json_str(shelters).unwrap();
     for (nav, saved) in [
-        (NavData::level(), 11777791060805814174),
-        (NavData::terraced().unwrap(), 17801928807585730973),
+        (NavData::level(), 13546984748532735972),
+        (NavData::terraced().unwrap(), 7569957840121572905),
     ] {
         let nav = nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();
         let now: u64 = crate::geometry_fingerprint(Some(&nav), &areas, &shelters);

@@ -47,7 +47,7 @@ impl Take {
 
     fn answer(self) -> Option<Part> {
         match self {
-            Self::Sharp | Self::Flat => Some(Part::Cat),
+            Self::Sharp | Self::Flat => Some(Part::Cat(self)),
             Self::SixBars | Self::SourEnding => None,
             Self::Clean => Some(Part::Claps),
         }
@@ -57,7 +57,7 @@ impl Take {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Part {
     Rebec(Take),
-    Cat,
+    Cat(Take),
     Claps,
 }
 
@@ -133,14 +133,16 @@ fn practise(
     let take = Take::on_day(day, opening_day);
     let busy = activity.is_some_and(|a| a.busy);
     for part in std::iter::once(Part::Rebec(take)).chain(take.answer()) {
+        // As loud in the lane as the strings that the game reckoned out until
+        // 2027, with the answers as strong beside them as when this was chosen.
         let (name, origin, radius, base_gain) = match part {
-            Part::Rebec(_) => ("Crookneck rebec", WINDOW, EARSHOT, 0.48),
-            Part::Cat => ("Crookneck roof reply", ROOF, 56.0, 0.53),
-            Part::Claps => ("Crookneck applause", OPPOSITE, 40.0, 0.62),
+            Part::Rebec(_) => ("Crookneck rebec", WINDOW, EARSHOT, 0.80),
+            Part::Cat(_) => ("Crookneck roof reply", ROOF, 56.0, 1.41),
+            Part::Claps => ("Crookneck applause", OPPOSITE, 40.0, 1.51),
         };
         let clip = practice.clips.entry(part).or_insert_with(|| {
             sources.add(AudioSource {
-                bytes: recording::render(part).into(),
+                bytes: recording::of(part).into(),
             })
         });
         let busy_gain = 0.10;

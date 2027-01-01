@@ -1,0 +1,279 @@
+//! The sound of each of the players, out of their strokes alone.
+
+use crate::Tune;
+use crate::arrange::{Company, DEEP, Event, GUESTS, Performance, Player, Stroke};
+use crate::dsp::{Biquad, SR, filter, walls};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+mod bowed;
+mod drums;
+mod pipe;
+mod plucked;
+mod sung;
+mod takes;
+
+/// What makes a sound of its own. Each can be made by something else than what this crate
+/// reckons out: see [`Instruments::with`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Instrument {
+    Fiddle,
+    Pipe,
+    Tabor,
+    Gittern,
+    Timbrel,
+    HurdyGurdy,
+    /// The voices: the singer with the timbrel, Gude at the gittern and old Colm at the wheel.
+    Petronel,
+    Gude,
+    Colm,
+    /// The voice and the hands of each of the guests.
+    Guest(u8),
+    Hands(u8),
+}
+
+/// What each of the guests has.
+const OF_A_GUEST: [[Instrument; 2]; GUESTS as usize] = {
+    let mut all = [[Instrument::Guest(0), Instrument::Hands(0)]; GUESTS as usize];
+    let mut nth = 0;
+    while nth < GUESTS {
+        all[nth as usize] = [Instrument::Guest(nth), Instrument::Hands(nth)];
+        nth += 1;
+    }
+    all
+};
+
+/// How strong a sound comes out.
+#[derive(Clone, Copy)]
+enum Strength {
+    /// Brought to this, measured where it sounds at all.
+    Even(f32),
+    /// Times this. A beat on a skin is as strong as it is struck.
+    Struck(f32),
+}
+
+impl Instrument {
+    /// What `player` has in hand, and the voice.
+    pub fn of(player: Player) -> &'static [Self] {
+        match player {
+            Player::Fiddle => &[Self::Fiddle],
+            Player::PipeAndTabor => &[Self::Pipe, Self::Tabor],
+            Player::Gittern => &[Self::Gittern, Self::Gude],
+            Player::Singer => &[Self::Petronel, Self::Timbrel],
+            Player::HurdyGurdy => &[Self::HurdyGurdy, Self::Colm],
+            Player::Guest(nth) => &OF_A_GUEST[usize::from(nth)],
+        }
+    }
+
+    /// Whether it is this that sounds at `stroke`, in the part of a player who has it.
+    pub fn sounds_at(self, stroke: Stroke) -> bool {
+        match self {
+            Self::Fiddle => matches!(stroke, Stroke::Bow { .. } | Stroke::Open),
+            Self::HurdyGurdy => matches!(stroke, Stroke::Bow { .. } | Stroke::Jerk),
+            Self::Pipe => stroke == Stroke::Blow,
+            Self::Tabor => stroke == Stroke::Drum,
+            Self::Gittern => stroke == Stroke::Pluck,
+            Self::Timbrel => stroke == Stroke::Shake,
+            Self::Hands(_) => stroke == Stroke::Clap,
+            Self::Petronel | Self::Gude | Self::Colm | Self::Guest(_) => stroke == Stroke::Sing,
+        }
+    }
+
+    /// Beside the others.
+    fn strength(self) -> Strength {
+        match self {
+            Self::Fiddle => Strength::Even(0.105),
+            Self::Pipe => Strength::Even(0.05),
+            Self::Tabor => Strength::Struck(0.13),
+            Self::Gittern => Strength::Even(0.07),
+            Self::Gude => Strength::Even(0.10),
+            Self::Timbrel => Strength::Struck(0.055),
+            Self::HurdyGurdy => Strength::Even(0.1),
+            Self::Hands(_) => Strength::Struck(0.04),
+            Self::Petronel => Strength::Even(0.165),
+            Self::Colm => Strength::Even(0.165),
+            // All seven together are nearly as strong as the singer, and whoever sits beside one is
+            // heard over her while she is across the room.
+            Self::Guest(nth) if nth < DEEP => Strength::Even(0.06),
+            Self::Guest(_) => Strength::Even(0.04),
+        }
+    }
+}
+
+/// Whatever can make the sound of an [`Instrument`] out of the notes.
+pub trait Sound: Send + Sync {
+    /// Writes what is heard of `strokes`, which are those of one instrument and by time, into
+    /// `out`: [`crate::RATE`] samples a second from the beginning of `played` to its end, silent
+    /// until now. The caller brings it to its strength beside the others.
+    fn play(&self, played: &Performance, strokes: &[Event], out: &mut [f32]);
+}
+
+impl<F: Fn(&Performance, &[Event], &mut [f32]) + Send + Sync> Sound for F {
+    fn play(&self, played: &Performance, strokes: &[Event], out: &mut [f32]) {
+        self(played, strokes, out);
+    }
+}
+
+/// What this crate makes by itself: the instruments out of single notes and strokes (`takes`), and
+/// the voices, which have sung every tune as it is written (`sung`).
+fn reckoned(instrument: Instrument, played: &Performance, strokes: &[Event], out: &mut [f32]) {
+    let bowed = |strokes: &[Event]| -> (Vec<Event>, Vec<Event>) {
+        let bowed = |e: &Event| matches!(e.stroke, Stroke::Bow { .. });
+        strokes.iter().partition(|e| bowed(e))
+    };
+    match instrument {
+        Instrument::Fiddle => {
+            let (bow, open) = bowed(strokes);
+            bowed::fiddle(out, &bow, &open);
+        }
+        Instrument::HurdyGurdy => {
+            let (keys, jerks) = bowed(strokes);
+            bowed::hurdy_gurdy(out, &keys, &jerks, played.tonic());
+        }
+        Instrument::Pipe => pipe::pipe(out, strokes),
+        Instrument::Tabor => drums::tabor(out, strokes),
+        Instrument::Gittern => plucked::gittern(out, strokes),
+        Instrument::Timbrel => drums::timbrel(out, strokes),
+        Instrument::Hands(nth) => drums::claps(out, strokes, nth),
+        who @ (Instrument::Petronel
+        | Instrument::Gude
+        | Instrument::Colm
+        | Instrument::Guest(_)) => {
+            sung::sing(out, who, played.tune, strokes);
+        }
+    }
+}
+
+/// Recordings of whole tunes, each from its beginning and at [`crate::RATE`]: a voice that has sung
+/// these very notes. A tune without one is silent.
+#[derive(Clone, Default)]
+pub struct Recorded(pub BTreeMap<Tune, Vec<f32>>);
+
+impl Sound for Recorded {
+    fn play(&self, played: &Performance, _strokes: &[Event], out: &mut [f32]) {
+        if let Some(take) = self.0.get(&played.tune) {
+            let len = take.len().min(out.len());
+            out[..len].copy_from_slice(&take[..len]);
+        }
+    }
+}
+
+/// What every instrument and every voice sounds like. Those that nobody has given another sound
+/// are reckoned out here.
+#[derive(Clone, Default)]
+pub struct Instruments(BTreeMap<Instrument, Arc<dyn Sound>>);
+
+impl Instruments {
+    /// The same, but `instrument` sounds like `sound`.
+    #[must_use]
+    pub fn with(mut self, instrument: Instrument, sound: Arc<dyn Sound>) -> Self {
+        self.0.insert(instrument, sound);
+        self
+    }
+
+    /// All that `player` plays and sings, in one track as long as the tune. Every track is at the
+    /// strength that it has beside the others.
+    pub fn render(&self, played: &Performance, player: Player) -> Vec<f32> {
+        let part = played.part(player);
+        let mut out = vec![0.0; (played.seconds * SR) as usize];
+        for &instrument in Instrument::of(player) {
+            let strokes = part.iter().filter(|e| instrument.sounds_at(e.stroke));
+            let strokes: Vec<Event> = strokes.copied().collect();
+            if strokes.is_empty() {
+                continue;
+            }
+            let mut alone = vec![0.0; out.len()];
+            match self.0.get(&instrument) {
+                Some(sound) => sound.play(played, &strokes, &mut alone),
+                None => reckoned(instrument, played, &strokes, &mut alone),
+            }
+            let gain = match instrument.strength() {
+                Strength::Even(to) => {
+                    level(&mut alone, to);
+                    1.0
+                }
+                Strength::Struck(gain) => gain,
+            };
+            add(&mut out, &alone, gain);
+        }
+        if played.company == Company::Band {
+            out = walls(&out, 0.20);
+        }
+        for sample in &mut out {
+            *sample = soften(*sample);
+        }
+        out
+    }
+}
+
+/// [`Instruments::render`], with every sound reckoned out.
+pub fn render(played: &Performance, player: Player) -> Vec<f32> {
+    Instruments::default().render(played, player)
+}
+
+/// Nothing is ever cut off square: what is over two thirds is rounded.
+fn soften(x: f32) -> f32 {
+    const KNEE: f32 = 0.66;
+    let over = x.abs() - KNEE;
+    if over <= 0.0 {
+        x
+    } else {
+        x.signum() * (KNEE + (1.0 - KNEE) * (over / (1.0 - KNEE)).tanh() * 0.98)
+    }
+}
+
+fn add(out: &mut [f32], other: &[f32], gain: f32) {
+    for (a, b) in out.iter_mut().zip(other) {
+        *a += b * gain;
+    }
+}
+
+/// Bring what sounds to one strength, measured where it does sound.
+fn level(samples: &mut [f32], to: f32) {
+    let loud: Vec<f32> = samples
+        .chunks(SR as usize / 20)
+        .map(|c| c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32)
+        .collect();
+    let top = loud.iter().copied().fold(0.0, f32::max);
+    let (sum, count) = loud
+        .iter()
+        .filter(|&&e| e > top * 0.01)
+        .fold((0.0, 0), |(s, n), e| (s + e, n + 1));
+    if count > 0 && sum > 0.0 {
+        let gain = to / (sum / count as f32).sqrt();
+        samples.iter_mut().for_each(|x| *x *= gain);
+    }
+}
+
+/// Several tracks as one.
+pub fn mix(tracks: &[(f32, &[f32])]) -> Vec<f32> {
+    let len = tracks.iter().map(|(_, t)| t.len()).max().unwrap_or(0);
+    let mut out = vec![0.0; len];
+    for (gain, track) in tracks {
+        add(&mut out, track, *gain);
+    }
+    out.iter_mut().for_each(|x| *x = soften(*x));
+    out
+}
+
+/// What is left of a track behind a wall or under a floor.
+pub fn through_a_wall(samples: &[f32]) -> Vec<f32> {
+    let mut out = samples.to_vec();
+    filter(
+        &mut out,
+        &mut [
+            Biquad::low(420.0, 0.7),
+            Biquad::low(900.0, 0.6),
+            Biquad::peak(130.0, 1.0, 4.0),
+        ],
+    );
+    out
+}
+
+/// Whoever listened to this company and liked it.
+pub fn applause(company: Company) -> Vec<f32> {
+    let mut out = drums::applause(company);
+    level(&mut out, 0.1);
+    out.iter_mut().for_each(|x| *x = soften(*x));
+    out
+}

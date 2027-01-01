@@ -13,6 +13,7 @@ import parts  # noqa: E402
 from parts import CUT, OAK, PICTURE, RUBBLE, RUST, UP, WALL, Side, corbels, coursed, ledge, noise, quoins, soiled, stains, unit, vec  # noqa: E402,F401
 
 import wall_plan  # noqa: E402
+import wall_way  # noqa: E402
 from wall_plan import REACH, THICK, WALK  # noqa: E402
 
 FOOT = -1.2
@@ -244,30 +245,54 @@ def slab(k, m, s, u, y, d, base, sides="fbulr", seed=3, top=None, step=None):
             m.face(p, s.way(way, 0, 0), [(d[0], -y[0]), (d[1], -y[0]), (d[1], -y[1]), (d[0], -y[1])], tones=list(soiled(stains(p, top, None, seed))))
 
 
+def outside(u, within):
+    """What of a stretch lies outside of others."""
+    parts_ = [u]
+    for lo, hi in within:
+        parts_ = [(p, q) for a, b in parts_ for p, q in ((a, min(b, lo)), (max(a, hi), b)) if q - p > 0.02]
+    return parts_
+
+
 def crown(k, piece, s, bare=()):
     """The battlements over the country. "Old crenellations may be filled" (`lore/places/03_new_places_and_infrastructure.md`): some of the
-    gaps were built up with rubble, and here and there a tooth has gone. Between them one sees whether anybody is on the walk."""
+    gaps were built up with rubble, and here and there a tooth has gone. Between them one sees whether anybody is on the walk.
+    Where one can go on it most of them are open, or there is no country to look at.
+    What stops a body goes to `k.solids`, as (from, to) along the wall and across it, and how high over the walk."""
     r = np.random.default_rng(900 + 31 * piece.edge + piece.first)
     y, d, base = WALK + FLOOR, (OVER - 0.46, OVER), campaign(piece.edge, 0)
     pitch = piece.bay / 3
+    # Within a tower that one goes through there are none.
+    within = wall_way.near(piece.edge, wall_way.CLEAR)
+    most = 0.5 if (piece.edge, piece.run) in wall_way.STRETCH else 0.22
+
+    def row(m, u, ys, *more):
+        for p, q in outside(u, within):
+            slab(k, m, s, (p, q), ys, *more)
+            if m is not k.cut:
+                k.solids.append(((p, q), (-THICK / 2 - d[1], -THICK / 2 - d[0]), ys[1] - y + (0.13 if ys[1] - y > 1.85 else 0.0)))
+
     for i in range(piece.count * 3):
         a = piece.u0 + pitch * i
         c = a + pitch / 2
         if any(lo < c < hi for lo, hi in bare):
             continue
         tone = base(c, 9.0)
-        slab(k, k.wall, s, (a, a + pitch), (y, y + 0.72), d, tone * 0.96, "fb", 41, y + 2.2)
+        row(k.wall, (a, a + pitch), (y, y + 0.72), d, tone * 0.96, "fb", 41, y + 2.2)
         tooth, gap = (c - 0.78, c + 0.78), noise([(c * 0.045, 0.0, piece.edge)], 51)[0]
         lost = r.random() < 0.07
         top = y + (0.72 + r.uniform(0.15, 0.5) if lost else 1.86)
-        slab(k, k.wall, s, tooth, (y + 0.72, top), d, tone * r.uniform(0.92, 1.06), "fblr" + ("u" if lost else ""), 42, top + 0.4)
+        row(k.wall, tooth, (y + 0.72, top), d, tone * r.uniform(0.92, 1.06), "fblr" + ("u" if lost else ""), 42, top + 0.4)
         if not lost:
-            k.plain(k.cut, s.frame(c, top, 0), (-0.84, 0.84), (0, 0.13), (d[0] - 0.05, d[1] + 0.06), CUT * vec(1.0, 0.96, 0.88) * r.uniform(0.62, 0.80), skip="d")
+            cap = CUT * vec(1.0, 0.96, 0.88) * r.uniform(0.62, 0.80)
+            # Whoever walks up there sees it from below too, for it juts out over their side.
+            # One that is within a tower is made of nothing, so that the dice fall as they did.
+            for p, q in outside((c - 0.84, c + 0.84), within) or [(c, c)]:
+                k.plain(k.cut, s.frame(c, top, 0), (p - c, q - c), (0, 0.13), (d[0] - 0.05, d[1] + 0.06), cap, skip="" if q > p else "lr")
         for lo, hi in ((a, tooth[0]), (tooth[1], a + pitch)):
-            if gap > 0.22:
-                slab(k, k.stone, s, (lo, hi), (y + 0.72, y + 1.78 + r.uniform(-0.12, 0.05)), (d[0] + 0.05, d[1] - 0.06), RUBBLE * vec(1.9, 1.75, 1.5), "fbu", 43, y + 4.0)
+            if gap > most:
+                row(k.stone, (lo, hi), (y + 0.72, y + 1.78 + r.uniform(-0.12, 0.05)), (d[0] + 0.05, d[1] - 0.06), RUBBLE * vec(1.9, 1.75, 1.5), "fbu", 43, y + 4.0)
             else:
-                slab(k, k.cut, s, (lo, hi), (y + 0.70, y + 0.76), (d[0] - 0.03, d[1] + 0.03), CUT * 0.86, "fbu", 44)
+                row(k.cut, (lo, hi), (y + 0.70, y + 0.76), (d[0] - 0.03, d[1] + 0.03), CUT * 0.86, "fbu", 44)
 
 
 # The towers.
@@ -282,7 +307,9 @@ def loops(t):
     """The slits of a tower on each of its sides, as (along, foot). Both of its forms have them."""
     r = np.random.default_rng(800 + t.index)
     rows = [t.high - 3.4] + ([9.2] if r.random() < 0.6 or t.corner else [])
-    return [[(12.0 * (i + 0.5) / n, y) for y, n in zip(rows, (3, 2)) for i in range(n) if r.random() < 0.85] for _ in range(4)]
+    out = [[(12.0 * (i + 0.5) / n, y) for y, n in zip(rows, (3, 2)) for i in range(n) if r.random() < 0.85] for _ in range(4)]
+    # Where one goes through, the room that one comes into has windows of its own there.
+    return [[(u, y) for u, y in side if not WALK - 1.4 < y < WALK + 3.5] for side in out] if t.index in wall_way.PASSES else out
 
 
 def old_foot(r, long, high):
@@ -310,38 +337,48 @@ def tower(k, t, river=None):
     string = 14.35
     # What the river has made of the colour of those that stand by it.
     wash = river if edge == 4 else None
-    for e, slits in enumerate(loops(t)):
+    ways = wall_way.openings(t) or [([], [])] * 4
+    for e, (slits, (doors, windows)) in enumerate(zip(loops(t), ways)):
         a, b = ring[e], ring[(e + 1) % 4]
         out = unit(np.cross(b - a, UP))
         out = out if out @ (a - middle) > 0 else -out
         s, long, seed = Side(a, b - a, out), 12.0, 3100 + 10 * t.index + e
         inward = out @ vec(*np.insert(wall_plan.RING.mean(0) - t.middle, 1, 0)) > 0
         slots = [(u - 0.13, u + 0.13, y, y + 1.10) for u, y in slits]
+        seen = [(u - half, u + half, wall_way.FLOOR + y0, wall_way.FLOOR + y1) for u, (half, _, y0, y1) in windows]
+        behind = [(u0, u1, wall_way.LOW, wall_way.HIGH) for u0, u1 in doors]
         soot = [(u, y, 0.13, r.uniform(1.4, 3.0)) for u, y in slits if r.random() < 0.6]
-        coursed(k, s, (0, long), (FOOT, t.high), WALL * tone, slots, 2.0, seed, t.high, 0.0, soot=soot, wash=wash, marks=MARKS if wash else ())
+        coursed(k, s, (0, long), (FOOT, t.high), WALL * tone, [*slots, *seen, *behind], 2.0, seed, t.high, 0.0, soot=soot, wash=wash, marks=MARKS if wash else ())
         if boulders:
             filled(k, s, old_foot(np.random.default_rng(seed), long, boulders), lambda *_: WALL * tone, seed, fill=RUBBLE, span=(0, long), wash=wash)
         for u0, u1, y0, y1 in slots:
             slit(k, s, u0, u1, y0, y1)
-        ledge(k, s, (0, long), string, 0.20, 0.13, CUT * 0.92, 4.0)
+        for hole in seen:
+            slit(k, s, *hole, through=True)
+        for u in outside((0, long), doors):
+            ledge(k, s, u, string, 0.20, 0.13, CUT * 0.92, 4.0)
         ledge(k, s, (0, long), t.high - 0.52, 0.30, 0.22, CUT * 0.92, 4.0)
         corbels(k, s, (0, long), t.high - 0.94, 0.42, 0.18, CUT * 0.84, 1.7)
-        quoins(k, a, (ring[e - 1] - a, b - a), (0.0, t.high - 0.94), base=CUT * (0.70 if boulders else 0.80), high=(0.40, 0.70) if t.corner else (0.36, 0.60))
+        # A corner that is behind a porch has none there.
+        open_ = any(u0 < 0.01 for u0, _ in doors)
+        for y in ((0.0, wall_way.LOW), (wall_way.HIGH, t.high - 0.94)) if open_ else ((0.0, t.high - 0.94),):
+            quoins(k, a, (ring[e - 1] - a, b - a), y, base=CUT * (0.70 if boulders else 0.80), high=(0.40, 0.70) if t.corner else (0.36, 0.60))
         for _ in range(14):
             u, y, w, h = r.uniform(0.9, 10.8), t.high - 1.2 - 8 * r.random() ** 1.6, r.uniform(0.3, 0.6), r.uniform(0.2, 0.34)
-            if not any(x0 - 0.7 < u < x1 + 0.7 and y0 - 0.6 < y < y1 + 0.5 for x0, x1, y0, y1 in slots):
+            if not any(x0 - 0.7 < u < x1 + 0.7 and y0 - 0.6 < y < y1 + 0.5 for x0, x1, y0, y1 in (*slots, *seen, *behind)):
                 k.tint(k.cut, CUT * r.choice([0.72, 1.05, 1.16]), 0.12)
                 k.cut.quad(*(s.at(u + p, y + q, 0.010) for p, q in ((-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h))), normal=s.out)
         yield s, inward, r
 
 
-def slit(k, s, u0, u1, y0, y1):
-    """A loop with dressed stones round it."""
-    k.dark.brush = vec(0.05, 0.043, 0.036)
-    k.dark.quad(s.at(u0, y0, -0.35), s.at(u1, y0, -0.35), s.at(u1, y1, -0.35), s.at(u0, y1, -0.35), normal=s.out)
-    k.wall.brush, k.wall.shift = WALL * 0.45, np.zeros(2)
-    for p, q, way in (((u0, y0), (u0, y1), (1, 0)), ((u1, y0), (u1, y1), (-1, 0)), ((u0, y0), (u1, y0), (0, 1)), ((u0, y1), (u1, y1), (0, -1))):
-        k.wall.quad(s.at(*p, 0), s.at(*q, 0), s.at(*q, -0.35), s.at(*p, -0.35), normal=s.way(*way, 0))
+def slit(k, s, u0, u1, y0, y1, through=False):
+    """A loop with dressed stones round it. One that goes `through` is the window of a room, and what is in it is with that."""
+    if not through:
+        k.dark.brush = vec(0.05, 0.043, 0.036)
+        k.dark.quad(s.at(u0, y0, -0.35), s.at(u1, y0, -0.35), s.at(u1, y1, -0.35), s.at(u0, y1, -0.35), normal=s.out)
+        k.wall.brush, k.wall.shift = WALL * 0.45, np.zeros(2)
+        for p, q, way in (((u0, y0), (u0, y1), (1, 0)), ((u1, y0), (u1, y1), (-1, 0)), ((u0, y0), (u1, y0), (0, 1)), ((u0, y1), (u1, y1), (0, -1))):
+            k.wall.quad(s.at(*p, 0), s.at(*q, 0), s.at(*q, -0.35), s.at(*p, -0.35), normal=s.way(*way, 0))
     for x in ((u0 - 0.17, u0), (u1, u1 + 0.17)):
         k.tint(k.cut, CUT * 0.86, 0.10)
         k.cut.quad(s.at(x[0], y0, 0.02), s.at(x[1], y0, 0.02), s.at(x[1], y1, 0.02), s.at(x[0], y1, 0.02), normal=s.out)

@@ -59,7 +59,7 @@ use cathedral_sim::{
     PollPart, PromptEnv, RequestId, ShelterMap, SoundCatalog, SpatialActorUpdate, SpeechEventId,
     SttBackendKind, SttSubmitError, Transcription, TranscriptionJobId, TranscriptionOutcome, Tts,
     TtsBackendKind, TtsOutcome, TtsRequest, TtsSpeaker, TtsSubmitError, Vec3 as SimVec3,
-    WeatherConfig as SimWeatherConfig, WeatherMode, WorldClock, WorldSeed,
+    WeatherConfig as SimWeatherConfig, WeatherMode, WorldClock, WorldSeed, sleep::STEP_SECONDS,
 };
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
 
@@ -76,8 +76,10 @@ use crate::{
     config::WeatherSettings,
     ground::{City, Ground},
     nav_overlay::streets,
+    dream::{Dream, is_on as is_dreamt},
     opening::{Opening, is_up},
     perf::{self, Probe},
+    sleep::{NIGHT_BUDGET, Sleep},
 };
 
 /// The asset half of the sim's authored data. Assets and lore ship with the
@@ -373,11 +375,15 @@ struct EngineSeed {
 }
 
 /// For measuring: with `CATHEDRAL_NO_VISITS=1` none of the extra residents goes on an errand
-/// between the bells.
+/// between the bells, and with `CATHEDRAL_NO_MUSIC=1` the players are silent.
 fn measured(mut engine: Engine) -> Engine {
     if std::env::var_os("CATHEDRAL_NO_VISITS").is_some() {
         info!("[visits] CATHEDRAL_NO_VISITS: the extra residents stay at their places");
         engine.keep_residents_home();
+    }
+    if std::env::var_os("CATHEDRAL_NO_MUSIC").is_some() {
+        info!("[music] CATHEDRAL_NO_MUSIC: nobody plays");
+        engine.stop_the_music();
     }
     engine
 }
@@ -463,10 +469,34 @@ impl LocalEngine {
         self.engine.as_ref().map(|engine| engine.world())
     }
 
-    /// Who the player is in an exchange with, by the host clock that [`Self::pump`] gets.
-    pub(crate) fn partner(&self, elapsed: f64) -> Option<&cathedral_sim::ActorId> {
+    /// Who lets their work be to talk with the player, by the host clock that [`Self::pump`] gets.
+    pub(crate) fn kept_from_work(&self, elapsed: f64) -> Option<&cathedral_sim::ActorId> {
         let engine = self.engine.as_ref()?;
-        engine.conversation_partner(elapsed + self.time_offset)
+        engine.kept_from_work(elapsed + self.time_offset)
+    }
+
+    /// What is being played in the city, and how far the clock that it goes by is ahead of that of
+    /// the host.
+    pub(crate) fn music(&self) -> Option<(&cathedral_sim::music::Music, f64)> {
+        let world = self.world().filter(|world| !world.music.off)?;
+        Some((&world.music, self.time_offset))
+    }
+
+    /// Who is at their place to play and has their hands at it.
+    pub(crate) fn players_ready(&self, elapsed: f64) -> Vec<cathedral_sim::ActorId> {
+        let Some((round, world)) = self.round().zip(self.world()) else {
+            return Vec::new();
+        };
+        let ready = round.players_ready(world, self.kept_from_work(elapsed)).into_iter();
+        ready.map(|(id, _)| id).collect()
+    }
+
+    /// Who in the room of the Hungry Ox can sing along, and whether with the voice of a man.
+    pub(crate) fn ox_singers(&self, elapsed: f64) -> Vec<(cathedral_sim::ActorId, bool)> {
+        let city = self.round().zip(self.world());
+        city.map_or(Vec::new(), |(round, world)| {
+            round.ox_singers(world, self.kept_from_work(elapsed))
+        })
     }
 
     /// Let the swallows read ahead on the very sky that feeds the bridge.
@@ -919,16 +949,23 @@ const PLAYER_ID: &str = "player";
 pub fn pump_local_engine(
     time: Res<Time>,
     opening: Option<Res<Opening>>,
+    dream: Option<Res<Dream>>,
+    sleep: Option<Res<Sleep>>,
     mut engine: NonSendMut<LocalEngine>,
     mut timer: Local<PumpTimer>,
 ) {
     let _span = perf::span(Probe::EnginePump);
-    if is_up(opening) && engine.engine.is_some() {
+    let held = sleep.is_some_and(|sleep| sleep.is_held());
+    if (is_up(opening) || is_dreamt(dream) || held) && engine.engine.is_some() {
         engine.stand_still(time.delta_secs_f64());
         return;
     }
     let started = std::time::Instant::now();
-    engine.pump(time.elapsed_secs_f64());
+    if engine.is_asleep() {
+        engine.pump_the_night(time.elapsed_secs_f64(), time.delta_secs_f64());
+    } else {
+        engine.pump(time.elapsed_secs_f64());
+    }
     // The whole sim runs inside this call on the main thread; the same rolling
     // report the pose system keeps, so a slow poll is attributable from
     // `logs.jsonl` instead of a profiler.
@@ -966,6 +1003,31 @@ impl LocalEngine {
     /// the opening picture, and no office comes. What is asked of it waits in the queue.
     fn stand_still(&mut self, seconds: f64) {
         self.time_offset -= seconds;
+    }
+
+    /// Whether the player sleeps, and the night is to be lived as fast as can be.
+    fn is_asleep(&self) -> bool {
+        let asleep = self.engine.as_ref().and_then(Engine::asleep);
+        asleep.is_some()
+    }
+
+    /// One frame of a night: as much of it as there is time for. The host's own time does not
+    /// count in it, so that a night is the same on a slow computer.
+    fn pump_the_night(&mut self, elapsed: f64, frame: f64) {
+        let started = Instant::now();
+        self.stand_still(frame);
+        while self.is_asleep() {
+            self.time_offset += STEP_SECONDS;
+            self.pump(elapsed);
+            if !self.is_asleep() {
+                // Who wakes is told of everything in this same frame, before the eyes open.
+                self.pump(elapsed);
+                return;
+            }
+            if started.elapsed() >= NIGHT_BUDGET {
+                return;
+            }
+        }
     }
 
     /// One pump. `now` is monotonic seconds since app start; the sim reads no
@@ -1243,6 +1305,7 @@ impl LocalEngine {
                 facing_yaw: player.facing_yaw() as f32,
                 pitch: host.pitch,
                 flying: host.flying,
+                dreams: host.dreams,
             }),
             Err(_) => warn!("[save] the saved player position does not fit the game"),
         }
@@ -1693,10 +1756,48 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
             position_m: to_sim(position_m),
             spatial_seq: to_seq(spatial_seq),
         },
+        BridgeCommand::PlayerLodging {
+            request_id,
+            act,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerLodging {
+            request_id,
+            act,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
+        },
+        BridgeCommand::PlayerSleep {
+            request_id,
+            until,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerSleep {
+            request_id,
+            until,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
+        },
+        BridgeCommand::PlayerWake => EngineCommand::PlayerWake,
+        BridgeCommand::PlayerMerels {
+            request_id,
+            hand,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerMerels {
+            request_id,
+            hand,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
+        },
         BridgeCommand::PlayerSight { actor_id, sighting } => EngineCommand::PlayerSight {
             actor_id: SimActorId::from_raw(actor_id.0),
             sighting,
         },
+        BridgeCommand::PlayerMap { held } => EngineCommand::PlayerMap { held },
+        BridgeCommand::PlayerMapFinger(at) => EngineCommand::PlayerMapFinger(at),
+        BridgeCommand::PlayerMapOver(at) => EngineCommand::PlayerMapOver(at),
+        BridgeCommand::PlayerLantern(act) => EngineCommand::PlayerLantern(act),
         BridgeCommand::PlayerShadow(shadow) => EngineCommand::PlayerShadow(shadow),
         BridgeCommand::PlayerSound { sound_id } => EngineCommand::PlayerSound { sound_id },
         BridgeCommand::PlayerGrabbed { holder_id } => EngineCommand::PlayerGrabbed {
@@ -1727,6 +1828,7 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
             EngineCommand::DebugSeize { officer, target }
         }
         BridgeCommand::DebugCommit { target } => EngineCommand::DebugCommit { target },
+        BridgeCommand::DebugRoom(what) => EngineCommand::DebugRoom(what),
         BridgeCommand::DebugSound {
             sound_id,
             position_m,
@@ -2319,10 +2421,10 @@ mod tests {
         let engine = harness.engine.engine.as_ref().unwrap();
         let checkpoint = engine.checkpoint(harness.now);
         println!("LIV_LEVEL_GEOMETRY {:#018x}", checkpoint.geometry);
-        assert_eq!(checkpoint.geometry, 0xa373_1e91_821a_079e);
+        assert_eq!(checkpoint.geometry, 0xbc00_8eda_91ed_9fe4);
         let written = serde_json::to_value(&checkpoint).unwrap();
         assert!(written.get("terraced").is_none());
-        assert_eq!(written["version"], 8);
+        assert_eq!(written["version"], 9);
     }
 
     /// The sim stays level under the city that climbs: the player comes in from the

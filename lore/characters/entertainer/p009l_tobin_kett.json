@@ -13,7 +13,8 @@
   "district": "Bell-and-Sluice streets",
   "knows": [
     "p008n",
-    "p008x"
+    "p008x",
+    "p009k"
   ],
   "father": null,
   "mother": "p008n",

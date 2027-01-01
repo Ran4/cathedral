@@ -36,8 +36,11 @@ En bild ska hålla i **båda städerna** (`terraces` och `level`), på dagen, kv
 | `indata/korningar.tsv` | 184 hela körningar från bygge 48 till 54, med 1 104 kameror. Sista kolumnen går rakt in i `CATHEDRAL_DRIVE` |
 | `indata/kameror-55.tsv`, `indata/dis-55.tsv`, `indata/korningar-55.tsv` | bygge 55: 213 lägen, disets 14 körningar med och utan spakarna, och de 33 färdiga körningarna, gjorda av `korningar55.py`. Domen står i `granskning-55.md` |
 | `indata/nacke-nara.tsv` | en körning, tolv bilder: fyra som böjer sig över sitt arbete, 45 och 80 cm bort. Ingen ljus kant eller springa får synas där halsen går ner i kragen. Inte körd än |
-| `natten-56/` | natten med bygge 56: en körplan för portarna på natten, tyget, stilarna, katedralen på håll, nacken och gatan mot Wickmarket, med mätningen mot 55. `rader.py` gör raderna. Inte körd än |
-| `natten-57/` | natten med bygge 57: de sexton nya filerna med fronter, småfelen ur `granskning-55.md` och mätningen mot 56. `kameror.tsv` har varje läge och vad det visar, `rader.py` gör raderna. Inte körd än, och ska inte köras före 55 och 56 |
+| `natten-56/` | natten med bygge 56: en körplan för portarna på natten, tyget, stilarna, katedralen på håll, nacken och gatan mot Wickmarket, med mätningen mot 55. **Körs inte:** `natten-58/` tar dess bilder. Tabellen över vad som ska synas gäller |
+| `natten-57/` | natten med bygge 57: de sexton nya filerna med fronter, småfelen ur `granskning-55.md` och mätningen mot 56. `kameror.tsv` har varje läge och vad det visar, **Körs inte:** `natten-58/` tar dess bilder. Tabellerna och `kameror.tsv` gäller |
+| `natten-58/` | en gemensam natt för 56, 57 och 58, tagen på bygge 58. **Körs inte:** `natten-59/` tar dess bilder, rad för rad |
+| `natten-59/` | **en gemensam natt för 56 till 59,** tagen på bygge 59: en körplan, en mätning mot 55 som själv tar reda på vilket bygge en sämre fart kommer från, och 1 068 bilder i tre delar med det viktigaste först. `kameror.tsv` har lägena för det nya i 59. Inte körd än, och ska inte köras före 55 |
+| `natten-60/` | natten med bygge 60: 60 mot 59 på tretton ställen, vad lyktan, dess skuggor, kartan och korpdrömmen kostar, och 304 bilder av brädet, kartan, lyktan, bandet, vevliran, det egna rummet och drömmen. Inte körd än, och ska inte köras före 59 |
 | `indata/facit/` | tolv bilder ur spelet i 53 och 54: så här bra ska det vara, och två tomma gator som 55 ska rätta |
 
 - `tp x y z yaw pitch`: `y` är höjden över gatan, och 0,91 till 0,95 är ögonhöjd. Yaw 0 ser mot −Z (öster), 90 mot −X (söder), 180 mot +Z

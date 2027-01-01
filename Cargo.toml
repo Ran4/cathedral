@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/cathedral-sim", "crates/cathedral-backends"]
+members = [".", "crates/cathedral-sim", "crates/cathedral-backends", "crates/cathedral-music"]
 
 # Shared across the game crate and the ported engine crates. Keep the version
 # requirements identical to what the bevy tree already resolves to (Cargo.lock)
@@ -8,6 +8,7 @@ members = [".", "crates/cathedral-sim", "crates/cathedral-backends"]
 base64 = "0.22.1"
 cathedral-backends = { path = "crates/cathedral-backends" }
 cathedral-sim = { path = "crates/cathedral-sim" }
+cathedral-music = { path = "crates/cathedral-music" }
 crossbeam-channel = "0.5.15"
 # `serde`: checkpoints carry positions (`Vec3`) directly. Bevy turns this on too,
 # but only by feature unification, which `-p cathedral-sim` builds do not get.
@@ -33,6 +34,7 @@ license = "MIT OR Apache-2.0"
 bevy = { version = "0.19", default-features = false, features = ["3d", "ui", "bevy_audio", "png", "wav", "mp3"] }
 # The actor authority: the pure sim, plus the IO backends that feed it.
 cathedral-backends = { workspace = true }
+cathedral-music = { workspace = true }
 cathedral-sim = { workspace = true }
 cpal = "0.17.3"
 crossbeam-channel = { workspace = true }
@@ -54,3 +56,7 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
+
+# A tune is made into sound while the city runs, and a slow one would begin late.
+[profile.dev.package.cathedral-music]
+opt-level = 3

@@ -207,6 +207,12 @@ like `"fish"` is an error, never a fallback.
   earshot a way you hold: the id is written into *their* `places_known` (the
   sheet is the model's memory) and one inbox line tells them. Targeted, never
   broadcast; eavesdroppers learn nothing.
+- `point_on_map {"place_id": "<pl_…>"}` — lay a finger on the map that the player
+  holds out, on a place you know; the player has it on their map, and its name.
+  Listed only for a reader of the map (below).
+- `agree_to_meet {"place_id": "<pl_…>", "when": "now|<an office>"}` — promise the
+  player to be at a place at a bell, from the Kindling to Lamplight. Only a promise
+  made with this verb takes them there.
 - `recount {}` — put what you just told the player about a matter on record as
   your account of it (see Inquiries below). It takes no arguments: it records
   the inquiry facts seated on this turn's sheet, so a reply cannot recount what
@@ -234,6 +240,68 @@ it — because past 20 m neither party *can* answer an offer that accept and
 decline both need 4 m for, and the units stay committed against eating or
 selling until something resolves it. Broadcast offers never lapse: they name
 nobody to drift from.
+
+## The map in the player's hand (`city_map.rs`)
+
+`World.city_map` has what the player holds out: the map up or away, the finger on it, whoever last
+pointed back, and the meetings. The host tells it (`PlayerMap`, `PlayerMapFinger`, and `PlayerMapOver`
+for the name under a finger that is not laid down, which nobody but the player sees) and gets
+`EngineMessage::CityMap` back when something in it has changed.
+
+- **Readers** are at most three people with a model, within a hand's reach and on the same side of the
+  wall. They are told where the finger lies, in `since_your_last_turn`, with the player's words or when it
+  is lifted, at the latest 4 s after it was laid down. Then the one the player faces gets a turn even if nobody said
+  anything. A finger that lay for less than half a second only passed by. To see a place on the map is
+  to know the way there, as with `tell_way`.
+- **The finger** means the nearest named place: on it within 25 m, else near it. Homes are never named.
+- **The prompt** has `map_before_you` and the two verbs only for a reader, and `agree_to_meet` for one
+  more game hour after the map is gone. Without a map it is the same as before, byte for byte
+  (`the_sheet_has_the_map_only_while_it_is_held_out`).
+- **A meeting** is one for each person, and a new one takes the place of the old. The round walks it
+  right after the dated errand: they set off in time to be there at the bell, wait two game hours, and turn to the
+  player who comes within 12 m. Curfew, custody, an order, food and water go before it. It is saved (checkpoint
+  format 9); the map and the finger are not, so a load puts the map away.
+
+`FakeCognition` points when it is asked where a place is, and agrees when it is asked to meet here.
+
+## The player's lantern (`player_lantern.rs`)
+
+`World.player_lantern` has where the player's own lantern is (at the belt, in the hand, or standing somewhere) and whether it
+burns. The host plays it and tells (`EngineCommand::PlayerLantern`), and gets `EngineMessage::PlayerLantern` back when something in
+it has changed. `LanternView.acts` counts what the host has told, so that it knows an old answer from a new one.
+
+- **The prompt** says that the player holds a lantern, and whether it burns, to whoever stands within a hand's reach of it. Until
+  the player has taken it up once, every sheet is the same as before, byte for byte.
+- **`give_light {}`** is listed for those of them who have a flame of their own (they are out after dark, when people carry lanterns,
+  or sit in the Hungry Ox), and only while the player's is out. They may say no. The flame is then the host's to keep: a run or a
+  storm puts it out there.
+- It is saved (checkpoint format 9). One that has stood somewhere since before the last morning is back at the belt, unlit, when it
+  is asked for from afar.
+
+`FakeCognition` gives a light when it is asked for one.
+
+## The room above the Ox (`tenancy.rs` and its neighbours)
+
+The player can rent a room over the taproom from Bertran (`g5brt`). `World.tenancy` has all of it, and the host gets it as
+`EngineMessage::Lodging` when something in it has changed. Without Bertran or the door `ox_chamber_door` there is no
+tenancy, and no prompt has a word of it. `features/eget_rum.md` tells what the player sees.
+
+- **`tenancy.rs`**: the price, the lease, the key and the reckoning. `tenancy::chance` says what one press does where the player
+  stands, in words, and `tenancy::act` does that and nothing else, so a new dealing goes into both. Times are in game days,
+  and the rent falls due in the tick, never in `act`.
+- **`arrears.rs`**: what comes of rent that is not paid. `arrears::stage` is worked out from `Lease::late`. The days stand still in custody.
+- **`neighbours.rs`**: the four who sleep up there, how well they know the lodger, and the homecomings that they heard.
+- **`slate.rs`**: who owes Bertran for ale, and getting it out of them.
+- **`callers.rs`**: Nan and Clemence Pike, who come about the room on their own feet. What takes somebody there is `callers::called`,
+  which the round asks before its own legs, as it does `arrears::called_up`.
+- **`keepsakes.rs`**: what lies about in the room, and where on the surfaces that `rooms.json` has there. The candles too.
+- **`sleep.rs`**: the night lived through. The host polls at `STEP_SECONDS` for as long as it lasts, and a thing that is to wake the player calls
+  `World::rouse`.
+- **Prompts**: `let_room` is listed for Bertran alone while the room is free and the player is by him, `pay_tab` for somebody who
+  owes him while the player is after it. The paragraphs are theirs alone. Everybody else's sheet is the same as before, byte for byte.
+- `tenancy::stage` is for scripted runs (`CATHEDRAL_DRIVE`'s `room`).
+
+Everything works without a model: the lines are in these files. It is saved (checkpoint format 9).
 
 ## Inquiries (`inquiry.rs`)
 
@@ -470,6 +538,28 @@ on apart from whoever stands at the node. A post's `leash_m` (every row of one
 person's alike) sets their round's leash as its `RoundEdit` lands, which is how
 the case pins its bench sergeant to his bench and a city without it leaves him
 his beat.
+
+## The top of the wall (`wall_top.rs`, `round/wall_guard.rs`)
+
+From the Stone Gate to the tower at the Harne Gate one can walk on the wall of the city, through seven towers
+(`features/uppe_pa_stadsmuren.md`). The way is on the rooms layer. `scripts/wall/wall_nodes.py` writes its nodes, all with
+ids on `wall_` or with one of three names, last into `rooms.json`; run it again after a change to `scripts/wall/wall_way.py`.
+Two stairs link it to the streets, at the Stone Gate and on the north wall. The walk plane and the bake know nothing of it.
+To the sim the wall stands 14.24 m over a flat city, and the host raises who is up there by the line of the wall.
+
+An ordinary voice goes no farther than `VOICE_CARRIES_UP_M` (8 m) up or down, so the street and the walk do not hear each
+other, and nobody in the street thinks that the player is near who is up there. A `say` with `how: shouting` gets there
+(`World::characters_within_a_shout`), and so do bells. The towers' rooms and the boarded corner are under a roof
+(`World::is_sheltered`).
+
+A round leg with `"doing": "patrol"` at such a place makes its holder go to and fro between the two `ENDS`. Only the wall
+captain, Rohese Bram (`p00a4`), has one. Where she is bound follows from where she is and what she is under way to, so the
+save has nothing new of it; at an end she leaves on the half hour. Food, sleep, the law and errands go before it, and she
+comes down by a stair for them; at a meal office she stays at her table until she is full (`eats`), or she would turn on the
+stair for the next bite. In rain she stands under the roof in the corner. Whoever talks with her up there has her
+company (`keep_company`): she stands while they stand and comes after when they go, and nothing of that holds her in the street.
+Her prompt says that she is up there, with the nearest of `from_the_wall` in `assets/prompts/strings.toml`. All of that is
+drawn in the game, so change it with the city.
 
 ## Things (`things.rs`)
 
@@ -775,6 +865,32 @@ only `Engine::new` installs a pack's rows. `assets/world/dev_orders.json` is
 the development pack, laid over `dev_rooms.json`, and
 `assets/world/dev_aftermath.json` M10's, laid over it too.
 
+## The scratched board (`merels.rs`)
+
+A game of nine men's morris lies where The Cut leaves The Tallage
+(`features/kvarnspelet.md`). The player has the pebbles and the street has the
+tiles. `World::merels` holds it, and `merels::board` has the one set of rules:
+the player's hand (`EngineCommand::PlayerMerels`), the street's own game, the
+answers and the looking ahead (`merels::mind`) all go through it.
+
+- **Who answers is somebody.** Nothing on the stone moves while the player is
+  within 15 m. Once they are not, `merels::tick` picks one of `REGULARS` near
+  the stone who has nothing better to do, the round walks them there
+  (`round::Decision::WalkToStone`), and they bend down and play. They turn round
+  if the player comes back first. `REGULARS` also says how many turns ahead each
+  looks. Nobody plays on a schedule while the player is not in the game: then the
+  stone shows a game from `merels::street` by the clock, free of charge.
+- **The rules are for people to tell.** `assets/prompts/strings.toml:
+  [merels]` has the text that a sheet gets as `the_scratched_board`, when
+  somebody has just mentioned the game in their hearing or when the player is at
+  the stone in their sight. It is the same for all who get it, and a test holds
+  it against the rules in the code. Whoever sees the stone also gets what stands
+  there, whose turn it is and what the player has just tried that was no move.
+  A sheet without it is as it was before, to the letter.
+- **The player is told no rule.** A refusal says only that it was no move, and
+  the nearest who saw it gets a turn to say why, at most once in 30 seconds.
+  Keep it so: the user has asked for it.
+
 ## Data, not code
 
 The data files below are the single source of truth for what would otherwise be
@@ -797,6 +913,14 @@ strings baked into Rust. The host reads them and passes strings to this crate:
 | `lore/core_lore/occupations.json` | Occupation display names, locations and valid character titles. |
 
 The loaders take `&str`, never a path: the host reads the file, or the crate embeds it.
+
+## Where the time goes
+
+Most of a tick goes to some 1 500 people, twenty times a second. `World::characters` is a `ById` and not a
+`BTreeMap` (`by_id.rs`): gone through in the same order, looked up in without a search, and slow only to put somebody new
+into. Use it as a `BTreeMap`; it has no `entry`. Most residents only stand there, and `round/residents.rs` passes over them:
+what is new in its `tick` has to be asked for in `is_at_rest` too. What was measured is in
+`features/implemented/snabbare_simulering.md`, and `cathedral-headless --frame-rate 116` measures it again.
 
 ## Tests
 

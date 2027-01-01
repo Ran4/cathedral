@@ -560,8 +560,14 @@ struct Twins {
 
 impl Twins {
     fn split(a: City) -> Self {
-        let bytes = a.capture();
-        let mut c = City::restored(&bytes, a.spatial_seq).expect("the capture restores");
+        Self::split_under(a, config(Office::Dayspring))
+    }
+
+    /// The same, for a city that has a plan to walk by.
+    fn split_under(a: City, config: EngineConfig) -> Self {
+        let checkpoint = serde_json::from_slice(&a.capture()).expect("a checkpoint decodes");
+        let restored = City::restore_under(checkpoint, a.spatial_seq, config);
+        let mut c = restored.expect("the capture restores");
         c.step_seconds = a.step_seconds;
         assert_same_world(&a, &c);
         Self { a, c, polls: 0 }
@@ -641,7 +647,7 @@ fn assert_same_world(a: &City, c: &City) {
         current_weather, shelters, nav, places, needle_claim, notices, custody, dogs, marks,
         mark_catalog, marks_enabled, mark_kinds, door_states, things, ward_moods, knowledge,
         fact_catalog, salience, knowledge_enabled, area_adjacency, household_doors, inquiries,
-        agreements, pollen_no_salience
+        agreements, merels, pollen_no_salience, music
     );
     panic!("the restored world differs in {fields:?} (empty: a crate-private field)");
 }
@@ -654,6 +660,7 @@ fn republished(message: &EngineMessage) -> bool {
             | EngineMessage::Dogs { .. }
             | EngineMessage::LawStanding { .. }
             | EngineMessage::ChalkStanding { .. }
+            | EngineMessage::Merels(_)
             | EngineMessage::WardHeat { .. }
             | EngineMessage::ResidentStates { .. }
             | EngineMessage::Case { .. }
@@ -852,6 +859,12 @@ fn the_shipped_city_round_trips_through_a_save_slot_unchanged() {
         host: HostSave {
             pitch: 0.25,
             flying: true,
+            dreams: save::Dreams {
+                nest: 0b10_0101,
+                had: 4,
+                nights: 1,
+                last: Some(13),
+            },
         },
     };
     save::write_slot(&dir, "roundtrip", &game).expect("writes");
@@ -7983,6 +7996,9 @@ mod ox_room;
 #[path = "checkpoints/at_work.rs"]
 mod at_work;
 
+#[path = "checkpoints/players.rs"]
+mod players;
+
 #[path = "checkpoints/outings.rs"]
 mod outings;
 
@@ -7994,3 +8010,9 @@ mod rain_work;
 
 #[path = "checkpoints/whole_day.rs"]
 mod whole_day;
+
+#[path = "checkpoints/night_in_bed.rs"]
+mod night_in_bed;
+
+#[path = "checkpoints/merels.rs"]
+mod merels;

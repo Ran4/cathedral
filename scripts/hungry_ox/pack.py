@@ -132,4 +132,5 @@ def main():
     (out / "hungry_ox.tsv").write_text("\n".join(lamps) + "\n")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -8,6 +8,8 @@
 
 #[path = "agreements_tests.rs"]
 mod agreements;
+#[path = "city_map_tests.rs"]
+mod city_map;
 #[path = "dogs_tests.rs"]
 mod dogs;
 #[path = "engine_tests.rs"]
@@ -18,5 +20,7 @@ mod marks;
 mod orders;
 #[path = "rooms_tests.rs"]
 mod rooms;
+#[path = "tenancy_tests.rs"]
+mod tenancy;
 #[path = "things_tests.rs"]
 mod things;

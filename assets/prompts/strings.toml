@@ -45,6 +45,8 @@ the_day_label = "The day:"
 grate_is_down = "The grate of this gate is down until Dayspring. The watch up in the tower lifts it for whoever calls from outside, and lets nobody out."
 # And by the Reed Postern.
 door_is_locked = "The door of the postern is locked until Dayspring. The watch turns the key for whoever knocks from outside, and lets nobody out."
+# For whoever is up on the wall of the city. `%s` is the nearest of `from_the_wall`, at the end of this file.
+up_on_the_wall = "You are fourteen metres over the street; nobody down there hears you unless you shout, and you hear nobody who talks there. %s"
 # The parenthesis after `**your_round**`.
 round_note = "your standing day, leg by leg; each begins when its bell rings"
 # The parenthesis after `**word_in_the_ward**` — the ward's live notices.
@@ -180,3 +182,55 @@ focus = "sustained attention"
 continuing = "ongoing exchange"
 invitation = "recent invitation"
 nearest = "proximity only"
+
+# The game scratched in the stone where the Cut leaves the Tallage
+# (`crates/cathedral-sim/src/merels.rs`). The eight rules from `lay` to `fair`
+# are the only ones there are, the code plays by them, and whoever is asked
+# has them word for word. A try that is no move is answered with the rule
+# that it broke, so they are also the reasons.
+[merels]
+# The parenthesis after `**the_scratched_board**`.
+note = "the game scratched in the stone where the Cut leaves the Tallage, pebbles against tiles; you have known since you were small how it goes, as everybody here does"
+lay = "Nine white pebbles play against nine chips of red tile, and white begins. By turns each side lays one on any empty point where the lines meet, until all eighteen are laid."
+slide = "Nothing is moved before all eighteen are laid. After that each turn moves one of your own along a line to the next empty point, never over another and never where no line goes."
+hop = "A side that is down to three may put any of them on any empty point."
+mill = "Three of your own in a row on one line is a mill. Making one, by laying or by moving, takes one of the other side's off the board, and your turn is not done before you have taken it. It is one even if two mills close at once."
+apart = "You take only when you have just made a mill. You may open a mill and close it again, and that takes one again."
+spare = "One that stands in a mill may not be taken while that side has any that does not."
+end = "A side that is down to two, or cannot move, has lost. If the same position comes a third time, nobody has won."
+fair = "One move each, by turns. What has been laid or moved stays."
+# Who plays. The tiles belong to nobody in particular.
+street = "The pebbles are for whoever wants to play. The tiles are the street's: now and then somebody who works or passes near walks up and answers, but only when whoever plays the pebbles has gone on their way, and never over their shoulder. Nobody cheats at it. What would be the use?"
+regular = "You are one of those who answer with the tiles when you have a moment."
+
+# What one sees from the top of the wall, from the Stone Gate round the north-east corner to the Harne Gate. `at` is x and z on the
+# map. All of it is drawn there (`features/uppe_pa_stadsmuren.md`), and no name is said that a guard may not know. The three missing
+# spearheads stick in the stone where the muster drills. One sees them from the street and not from the walk, so the wall captain, who
+# looks for them, has to hear of them from somebody.
+[[from_the_wall]]
+at = [351, 41]
+see = "On the country side the Lantern Road comes in to the Stone Gate between hedges and strips of rye, white with quarry lime near the gate; its carts come in at Dayspring on Second, Fifth and Lowmarket, and leave at Lamplight. On the city side the Lanthorn stands over all the roofs."
+[[from_the_wall]]
+at = [346, -59]
+see = "On the country side the land lies open, with the hedges of the Lantern Road off to the west. On the city side you look down into the yards at the foot of the wall. The wall has been mended for four hundred years, some twenty paces at a time, and never twice with the same stone."
+[[from_the_wall]]
+at = [340, -171]
+see = "On the city side, right below you, is the stretch of wall where the muster drills, with three rounds of lime to thrust at. The floor of the walk juts out over it, so nobody up here sees the stone itself. The muster's own stair comes up close by, with a rope across, and on the rack at its foot three hooks are empty."
+[[from_the_wall]]
+at = [336, -244]
+see = "On the country side there are strips of rye, stubble and green crop as far as one sees. On the city side, some fifty paces off, a white wooden goose flies out from a house front over the street, and from a front beside it two hands of wool as big as children stick up on poles, one red and one blue."
+[[from_the_wall]]
+at = [333, -309]
+see = "On the city side a stair comes up here, and somebody has made a bed for themselves under it. Over the roofs you see a gable with a sundial."
+[[from_the_wall]]
+at = [329, -378]
+see = "On the city side a red and yellow kite has stuck on a roof, where the children it belongs to cannot reach it. Nearer the wall hangs the alarm board of the wall guards, a beam of beech in two chains."
+[[from_the_wall]]
+at = [278, -464]
+see = "This is the north-east corner of the city, and here a roof of boards covers the walk, so it is dry in the rain. Under it lie the hoardings, the wooden galleries that are hung out over the country when somebody comes."
+[[from_the_wall]]
+at = [181, -471]
+see = "On the country side there are strips of rye and stubble out to the east. On the city side you look straight down on the roofs of the houses along the wall."
+[[from_the_wall]]
+at = [60, -469]
+see = "On the country side the Harne Road comes in to the Harne Gate between hedges and strips of rye. The walk ends at the tower of that gate, and there is no stair there: the nearest way down is the one beyond the corner, on the north side."

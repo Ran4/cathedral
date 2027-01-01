@@ -17,6 +17,7 @@ use crate::{
     NEEDLE_REROUTE_SECONDS, WALK_SPEED_MPS,
     areas::AreaMap,
     attention::DEFAULT_STAGE_RADIUS_M,
+    by_id::ById,
     character::{Character, Control, EconomicClass, Presence, StatusKind},
     clock::WorldTime,
     error::{SpatialUpdateError, SpatialUpdateErrorCode},
@@ -31,6 +32,7 @@ use crate::{
     rooms::{DoorState, Rooms, Threshold},
     snapshot::{ActorSnapshot, ItemSnapshot, OfferSnapshot, PublicSnapshot},
     sounds::SoundCatalog,
+    wall_top,
     weather::{Shelter, ShelterMap, WeatherSample},
 };
 
@@ -83,6 +85,14 @@ pub struct NeedleClaim {
     pub dir: Vec3,
 }
 
+/// What a neighbour scan asks for: who an ordinary voice gets to, who a shout does, or who is near at all.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Carries {
+    Voice,
+    Shout,
+    Anywhere,
+}
+
 /// A checkpoint carries the world's state; each `#[serde(skip)]` field is an
 /// asset, a config switch or scratch, and `Engine::restore` rebinds it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -90,7 +100,7 @@ pub struct World {
     /// Authoritative named geography used whenever a prompt is rendered.
     #[serde(skip)]
     pub area_map: AreaMap,
-    pub characters: BTreeMap<ActorId, Character>,
+    pub characters: ById<ActorId, Character>,
     /// Character insertion order — the round-robin turn order (D12).
     pub roster: Vec<ActorId>,
     pub items: BTreeMap<ItemId, Item>,
@@ -123,6 +133,10 @@ pub struct World {
     /// prompt says nothing about `how`, and a `how` that comes anyway is dropped.
     #[serde(skip)]
     pub voice_directions: bool,
+    /// What those who play are at (`features/spelman.md`). A save from before there was music has
+    /// none.
+    #[serde(default)]
+    pub music: crate::music::Music,
     #[serde(skip)]
     pub view_cone_degrees: f64,
     /// The rows `make_sound` and the world-sound triggers resolve against.
@@ -270,6 +284,26 @@ pub struct World {
     /// never part of the public snapshot: an accepted one's put-by sparks are
     /// a commitment ([`Self::agreed_quantity`]), which no stack shows.
     pub agreements: Vec<crate::agreements::Agreement>,
+    /// The room above the Ox and its lodger ([`crate::tenancy`]), in a world
+    /// that has its door and its keeper. Saved with the world, and never part
+    /// of the public snapshot.
+    pub tenancy: Option<crate::tenancy::Tenancy>,
+    /// What wakes the player, if they are asleep: whatever in the world would,
+    /// puts it here, and the engine takes it at the end of the poll
+    /// ([`crate::sleep`]).
+    #[serde(skip)]
+    pub rouse: Option<crate::sleep::Waking>,
+    /// The game scratched in the stone where the Cut leaves the Tallage
+    /// ([`crate::merels`]): how the men lie, and who is on the way to answer
+    /// the player. Saved, and published on its own channel when it changes.
+    pub merels: crate::merels::Merels,
+    /// The map in the player's hand ([`crate::city_map`]): where their finger
+    /// lies, who sees it, and the meetings agreed over it. Only the meetings
+    /// and who has seen the map within the hour are saved.
+    pub city_map: crate::city_map::CityMap,
+    /// The player's own lantern ([`crate::player_lantern`]): where it is and
+    /// whether it burns.
+    pub player_lantern: crate::player_lantern::PlayerLantern,
     /// Measurement lever, not gameplay: run the pickup roll and the deposit gate
     /// with the salience factor **deleted from the expression**, which is the
     /// baseline `--pollen-flat` has to reproduce. Never in `config.ron`; set only
@@ -314,7 +348,7 @@ impl Default for World {
     fn default() -> Self {
         Self {
             area_map: AreaMap::default(),
-            characters: BTreeMap::new(),
+            characters: ById::new(),
             roster: Vec::new(),
             items: BTreeMap::new(),
             item_catalog: ItemCatalog::embedded(),
@@ -327,6 +361,7 @@ impl Default for World {
             spatial_sequence: -1,
             sounds_enabled: true,
             voice_directions: false,
+            music: Default::default(),
             view_cone_degrees: DEFAULT_VIEW_CONE_DEGREES,
             sound_catalog: SoundCatalog::empty(),
             current_time: None,
@@ -345,6 +380,8 @@ impl Default for World {
             marks_enabled: true,
             mark_kinds: crate::marks::MarkKindSwitches::default(),
             door_states: BTreeMap::new(),
+            tenancy: None,
+            rouse: None,
             things: crate::things::Things::default(),
             ward_moods: BTreeMap::new(),
             knowledge: crate::knowledge::Knowledge::default(),
@@ -355,6 +392,9 @@ impl Default for World {
             household_doors: Arc::new(BTreeMap::new()),
             inquiries: Vec::new(),
             agreements: Vec::new(),
+            merels: crate::merels::Merels::default(),
+            city_map: crate::city_map::CityMap::default(),
+            player_lantern: crate::player_lantern::PlayerLantern::default(),
             pollen_no_salience: false,
             events: Vec::new(),
             copies: crate::work::CountsCopies,
@@ -379,7 +419,9 @@ impl World {
         self.shelters.label_at(position).or_else(|| {
             let nav = self.nav.as_ref();
             let room = nav.and_then(|nav| nav.rooms().space_of(position));
+            let on_the_wall = nav.is_some_and(|nav| wall_top::is_under_a_roof(nav.rooms(), position));
             let roof = room.is_some()
+                || on_the_wall
                 || crate::round::ox_room::inside(position)
                 || crate::round::at_work::under_a_roof(position);
             roof.then_some("a roof")
@@ -670,7 +712,18 @@ impl World {
         radius: f64,
         exclude: Option<&ActorId>,
     ) -> Vec<ActorId> {
-        self.neighbours_by_distance(origin, radius, exclude, false)
+        self.neighbours_by_distance(origin, radius, exclude, Carries::Voice)
+            .into_iter()
+            .map(|(_, id)| id.clone())
+            .collect()
+    }
+
+    /// [`characters_within`] for what is shouted, which also gets down into the street
+    /// from the wall of the city, and up again.
+    ///
+    /// [`characters_within`]: World::characters_within
+    pub fn characters_within_a_shout(&self, origin: Vec3, radius: f64, exclude: Option<&ActorId>) -> Vec<ActorId> {
+        self.neighbours_by_distance(origin, radius, exclude, Carries::Shout)
             .into_iter()
             .map(|(_, id)| id.clone())
             .collect()
@@ -702,7 +755,7 @@ impl World {
         radius: f64,
         exclude: Option<&ActorId>,
     ) -> Vec<&ActorId> {
-        self.neighbours_by_distance(origin, radius, exclude, false)
+        self.neighbours_by_distance(origin, radius, exclude, Carries::Voice)
             .into_iter()
             .map(|(_, id)| id)
             .collect()
@@ -713,7 +766,7 @@ impl World {
     ///
     /// [`characters_within`]: World::characters_within
     pub fn characters_within_through_walls(&self, origin: Vec3, radius: f64) -> Vec<ActorId> {
-        self.neighbours_by_distance(origin, radius, None, true)
+        self.neighbours_by_distance(origin, radius, None, Carries::Anywhere)
             .into_iter()
             .map(|(_, id)| id.clone())
             .collect()
@@ -723,13 +776,15 @@ impl World {
     /// senses rule of every neighbour scan, for one pair. Across one space
     /// distance is the caller's to judge; into another, what is said goes out
     /// through the open doorways between them ([`Rooms::sound_path`]) and
-    /// carries [`HEARING_RADIUS_M`] at most that way.
+    /// carries [`HEARING_RADIUS_M`] at most that way. Nor does it get up on the
+    /// wall of the city from the street, or down.
     pub fn hears_between(&self, a: Vec3, b: Vec3) -> bool {
         self.walled().is_none_or(|rooms| {
-            rooms.space_of(a) == rooms.space_of(b)
-                || rooms
-                    .sound_path(a, b, &self.door_states)
-                    .is_some_and(|way| way <= HEARING_RADIUS_M)
+            !wall_top::is_over_the_voice(rooms, a, b)
+                && (rooms.space_of(a) == rooms.space_of(b)
+                    || rooms
+                        .sound_path(a, b, &self.door_states)
+                        .is_some_and(|way| way <= HEARING_RADIUS_M))
         })
     }
 
@@ -742,15 +797,16 @@ impl World {
 
     /// The one scan and the one comparator behind every public form: everyone
     /// in inclusive range, paired with their squared distance, ordered by
-    /// distance then id. Unless `through_walls`, nobody a floor or a shut door
+    /// distance then id. Unless it carries anywhere, nobody a floor or a shut door
     /// away is in range: a body in another space than `origin` counts only
-    /// within `radius` of it out through the open doorways between them.
+    /// within `radius` of it out through the open doorways between them. Who is far
+    /// over or under `origin` hears no voice that is not raised.
     fn neighbours_by_distance(
         &self,
         origin: Vec3,
         radius: f64,
         exclude: Option<&ActorId>,
-        through_walls: bool,
+        carries: Carries,
     ) -> Vec<(f64, &ActorId)> {
         assert!(
             radius.is_finite() && radius >= 0.0,
@@ -759,7 +815,7 @@ impl World {
         let radius_squared = radius * radius;
         let walled = self
             .walled()
-            .filter(|_| !through_walls)
+            .filter(|_| carries != Carries::Anywhere)
             .map(|rooms| (rooms, rooms.space_of(origin)));
         let mut matches: Vec<(f64, &ActorId)> = self
             .characters
@@ -771,10 +827,11 @@ impl World {
                 let distance_squared = origin.distance_squared(at);
                 (distance_squared <= radius_squared
                     && walled.is_none_or(|(rooms, space)| {
-                        rooms.space_of(at) == space
-                            || rooms
-                                .sound_path(origin, at, &self.door_states)
-                                .is_some_and(|way| way <= radius)
+                        !(carries == Carries::Voice && wall_top::is_over_the_voice(rooms, origin, at))
+                            && (rooms.space_of(at) == space
+                                || rooms
+                                    .sound_path(origin, at, &self.door_states)
+                                    .is_some_and(|way| way <= radius))
                     }))
                 .then_some((distance_squared, character.id()))
             })
@@ -1080,12 +1137,14 @@ impl World {
                     let &(_, _, door) = locked
                         .iter()
                         .find(|(_, point, _)| next.distance(*point) < 0.01)?;
-                    let pass = door
-                        .lock
-                        .as_deref()
+                    let pass = crate::tenancy::lock_of(self, door)
                         .and_then(|pattern| self.usable_key(character.id(), pattern))
                         .map(Some)
-                        .or_else(|| crate::orders::may_open(self, character.id()).then_some(None));
+                        .or_else(|| {
+                            (crate::tenancy::keeps_key(self, character.id(), door)
+                                || crate::orders::may_open(self, character.id()))
+                            .then_some(None)
+                        });
                     Some((rank, pass, door))
                 })
                 .collect()
@@ -1186,7 +1245,12 @@ impl World {
                 // plane, or along a rooms-layer edge (the stair, an upper floor),
                 // whose height follows the planar progress.
                 if let Some(&waypoint) = movement.path.first() {
-                    let layer = off_plane(waypoint) || nav.on_layer(start).is_some();
+                    // The last hand's breadth of a stair that comes down in a
+                    // doorway is neither: too low for the layer, and the walk
+                    // plane has no ground there. It is still the edge's.
+                    let layer = off_plane(waypoint)
+                        || nav.on_layer(start).is_some()
+                        || (start.y > WALK_Y && !nav.is_walkable(start.x, start.z));
                     let to = Vec3::new(waypoint.x - start.x, 0.0, waypoint.z - start.z);
                     let distance = to.length();
                     let pace = crew_pace(id)
@@ -1436,10 +1500,10 @@ impl World {
             let avoid: Vec<usize> = locked
                 .iter()
                 .filter(|&&(_, _, door)| {
-                    door.lock
-                        .as_deref()
+                    crate::tenancy::lock_of(self, door)
                         .and_then(|pattern| self.usable_key(&id, pattern))
                         .is_none()
+                        && !crate::tenancy::keeps_key(self, &id, door)
                 })
                 .map(|&(node, _, _)| node)
                 .collect();
@@ -1862,6 +1926,12 @@ impl World {
             };
             // Quantity 0 included.
             self.item_catalog.validate_item(item)?;
+        }
+        for item_id in self.things.spots.keys() {
+            ensure!(
+                self.things.placed.contains_key(item_id),
+                "item {item_id} is set down and lies nowhere"
+            );
         }
         use crate::things::{How, Run};
         for method in &self.things.methods {

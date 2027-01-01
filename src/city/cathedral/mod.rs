@@ -20,7 +20,7 @@ pub(super) use carve::weather;
 
 use super::{CityMaterials, afar::of_the_church, terrain_trial};
 use crate::{
-    materials::load_repeating_texture, scene::nave::NaveRite, smart_actors::WorldClockState,
+    materials::load_repeating_texture, scene::nave::NaveRite, smart_actors::SkyClock,
     weather::WeatherReactiveMaterials,
 };
 use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, math::vec3, prelude::*};
@@ -133,7 +133,7 @@ const NOON: LinearRgba = LinearRgba::rgb(2.8, 2.4, 2.);
 /// Through the same glass by night: the candles of the nave, all of them.
 const CANDLES: LinearRgba = LinearRgba::rgb(0.95, 0.52, 0.24);
 
-pub(super) fn install(app: &mut App) {
+pub(crate) fn install(app: &mut App) {
     app.add_systems(PostStartup, mirror_the_sky)
         .add_systems(Update, light_windows);
 }
@@ -157,17 +157,20 @@ fn mirror_the_sky(
 /// put out one stroke at a time.
 fn light_windows(
     stuff: Option<Res<Stuff>>,
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     rite: Option<Res<NaveRite>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let Some(stuff) = stuff else { return };
     let day = clock
+        .as_deref()
         .filter(|clock| clock.present)
         .map_or(1., |clock| clock.brightness as f32);
     let burning = rite.map_or(1., |rite| rite.burning());
     let glow = window_glow(day, burning);
-    for window in [&stuff.glass, &stuff.rose] {
+    // In a dream all the candles behind the rose burn, and it is seen from the whole city.
+    let rose = if clock.is_dreamt() { NOON } else { glow };
+    for (window, glow) in [(&stuff.glass, glow), (&stuff.rose, rose)] {
         if materials.get(window).is_some_and(|m| m.emissive != glow)
             && let Some(mut material) = materials.get_mut(window)
         {

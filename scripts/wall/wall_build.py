@@ -19,6 +19,7 @@ import gatehouse  # noqa: E402
 import wall_plan  # noqa: E402
 import wall_postern  # noqa: E402
 import wall_traits  # noqa: E402
+import wall_way  # noqa: E402
 from wall_parts import CUT, OAK, WALL, Side, parts, soiled, stains, vec  # noqa: E402
 from wall_plan import REACH, THICK, WALK  # noqa: E402
 
@@ -185,6 +186,10 @@ def far_tower(t):
         for u, y in w.loops(t)[e]:
             k.dark.brush = vec(0.05, 0.043, 0.036)
             k.dark.quad(s.at(u - 0.19, y, 0.02), s.at(u + 0.19, y, 0.02), s.at(u + 0.19, y + 1.10, 0.02), s.at(u - 0.19, y + 1.10, 0.02), normal=s.out)
+        for u, (half, _, y0, y1) in (wall_way.openings(t) or [([], [])] * 4)[e][1]:
+            k.dark.brush = vec(0.05, 0.043, 0.036)
+            y0, y1, half = y0 + wall_way.FLOOR, y1 + wall_way.FLOOR, half + 0.05
+            k.dark.quad(s.at(u - half, y0, 0.02), s.at(u + half, y0, 0.02), s.at(u + half, y1, 0.02), s.at(u - half, y1, 0.02), normal=s.out)
         for x in ((0, 0.6), (11.4, 12)):
             k.cut.brush, k.cut.shift = CUT * 0.78, np.zeros(2)
             k.cut.quad(s.at(x[0], 0, 0.02), s.at(x[1], 0, 0.02), s.at(x[1], t.high - 0.9, 0.02), s.at(x[0], t.high - 0.9, 0.02), normal=s.out)

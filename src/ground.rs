@@ -76,8 +76,21 @@ struct Hill {
     /// The rows of stone beside them, in the same way.
     shoulders: Vec<(Rect, &'static Shoulder)>,
     floors: [Floor; HOUSES.len() + OX_FLOORS.len()],
+    /// The floor that the loft over the Hungry Ox counts from, as far as the room goes under it.
+    loft: Floor,
     /// The stones of each open house, in the box around it.
     laid: Vec<(Rect, Vec<Stone>)>,
+    /// The way along the top of the wall and its stairs, in the same way.
+    slopes: Vec<(Rect, Floor)>,
+}
+
+/// A floor high over the street that climbs from one end to the other. The sim is level up there too.
+pub(crate) struct Slope {
+    /// The middle of both ends, and half as broad as it is.
+    pub ends: [Vec2; 2],
+    pub half: f32,
+    /// How high the level ground of the sim is at either end.
+    pub y: [f32; 2],
 }
 
 /// A flat stone of the floor of an open house: its outline, which is convex, and its top.
@@ -106,7 +119,7 @@ struct Floor {
     /// are steps between, and those are a slope to a body, as every stair is.
     y: [f32; 2],
     /// The room is as low as the street outside. Otherwise only who is up in the
-    /// house stands on its floor.
+    /// house stands on its floor, or up on the wall.
     low: bool,
 }
 
@@ -125,12 +138,19 @@ const HOUSES: [([f32; 4], [f32; 2], bool); 3] = [
 /// its front and into it, from the corner by the lane of the painted ox.
 const OX: ([f32; 2], [f32; 2]) = ([-248.682_13, -351.675_17], [0.996_194_7, -0.087_155_74]);
 /// From where to where along the front and into the house, and how high at either end: the
-/// passage, its four steps, and the room with the walls that one goes in through.
-const OX_FLOORS: [([f32; 4], [f32; 2]); 3] = [
-    ([9.06, 0.0, 10.92, 16.35], [4.757, 4.757]),
-    ([9.06, 16.35, 10.92, 17.55], [4.757, 5.357]),
-    ([8.90, 17.55, 20.0, 28.0], [5.357, 5.357]),
+/// passage, its four steps, the stair to the loft with the rooms north of the public one, and that
+/// with the walls that one goes in through.
+const OX_FLOORS: [([f32; 4], [f32; 2]); 4] = [
+    ([9.06, 0.0, 10.92, 16.35], [OX_HOUSE_M; 2]),
+    ([9.06, 16.35, 10.92, 17.55], [OX_HOUSE_M, 5.357]),
+    ([10.92, 0.0, 20.0, 17.55], [OX_HOUSE_M; 2]),
+    OX_ROOM,
 ];
+const OX_ROOM: ([f32; 4], [f32; 2]) = ([8.90, 17.55, 20.0, 28.0], [5.357, 5.357]);
+const OX_HOUSE_M: f32 = 4.757;
+/// Whoever is this high over that floor is in the loft, which is as high over it in both cities. The
+/// room under it is not.
+const OX_LOFT_M: f32 = crate::city::hungry_ox::loft::UP;
 
 impl Ground {
     /// A city's ground for a test, without its landings, level places and kerbs.
@@ -160,13 +180,14 @@ impl Ground {
             low,
         });
         let (corner, along) = (Vec2::from(OX.0), Vec2::from(OX.1));
-        let ox = OX_FLOORS.map(|([u0, v0, u1, v1], y)| Floor {
+        let askew = |([u0, v0, u1, v1], y): ([f32; 4], [f32; 2])| Floor {
             corner: corner + along * u0 + along.perp() * v0,
             along,
             size: vec2(u1 - u0, v1 - v0),
             y,
             low: true,
-        });
+        };
+        let ox = OX_FLOORS.map(askew);
         let mut floors = houses.into_iter().chain(ox);
         let floors = std::array::from_fn(|_| floors.next().expect("as many as there are"));
         let around = |outline: [[f64; 2]; 4]| {
@@ -181,7 +202,9 @@ impl Ground {
             stairs: stairs.collect(),
             shoulders: shoulders.collect(),
             floors,
+            loft: askew((OX_ROOM.0, [OX_HOUSE_M; 2])),
             laid: Vec::new(),
+            slopes: Vec::new(),
         })))
     }
 
@@ -202,6 +225,25 @@ impl Ground {
             )
         };
         hill.laid = houses.into_iter().map(around).collect();
+        self
+    }
+
+    /// The same with the way up on the wall of the city. It is over the street, or over the place of the wall itself.
+    pub fn with_slopes(mut self, slopes: Vec<Slope>) -> Self {
+        let hill = self.0.as_mut().and_then(Arc::get_mut);
+        let hill = hill.expect("a city that climbs, and nobody has its ground yet");
+        let floor = |Slope { ends: [from, to], half, y }: Slope| {
+            let (way, long) = (to - from).normalize_and_length();
+            // Square to it is the way.
+            let along = -way.perp();
+            let corner = from - along * half;
+            let size = vec2(2.0 * half, long);
+            let around = Rect::from_corners(corner, corner + along * size.x)
+                .union(Rect::from_corners(to - along * half, to + along * half));
+            let floor = Floor { corner, along, size, y, low: false };
+            (around.inflate(0.1), floor)
+        };
+        hill.slopes = slopes.into_iter().map(floor).collect();
         self
     }
 
@@ -229,13 +271,18 @@ impl Ground {
 
     /// A place in the game that is written down by its height over the street.
     pub fn over(&self, place: Vec3) -> Vec3 {
-        place.with_y(place.y + self.y(place.xz()))
+        let hill = self.0.as_ref();
+        let loft = hill.and_then(|hill| hill.loft(place.xz(), place.y));
+        place.with_y(place.y + loft.unwrap_or_else(|| self.y(place.xz())))
     }
 
     /// A place of the sim, in the drawn city.
     pub fn raise(&self, at: SimVec3) -> SimVec3 {
         let Some(hill) = &self.0 else { return at };
         let plan = at.as_vec3().xz();
+        if let Some(floor) = hill.loft(plan, at.y as f32) {
+            return at.with_y(at.y + f64::from(floor));
+        }
         let street = || f64::from(hill.walk(plan));
         let y = match hill.floor(plan) {
             Some(floor) if floor.low => at.y + f64::from(floor.y),
@@ -265,6 +312,9 @@ impl Ground {
             ..at
         };
         let on = |y: f64| (at.y - y - WALK_Y).abs() < 0.35;
+        if let Some(floor) = hill.loft(plan, at.y as f32 - OX_HOUSE_M) {
+            return over(floor);
+        }
         match hill.floor(plan) {
             // Who climbs a stair is up to a step and a half off its slope, and is on the
             // plane all the same. So is who stands on the stones beside it.
@@ -329,6 +379,10 @@ impl Ground {
             // The map reads a ward's place in the plan, and lightning has one in the
             // sky. The others have none.
             EngineMessage::WardHeat { .. }
+            | EngineMessage::CityMap(_)
+            // The lantern raises the one place it has itself, for it knows a better one
+            // as long as nobody loads a city.
+            | EngineMessage::PlayerLantern(_)
             | EngineMessage::Lightning(_)
             | EngineMessage::Clock { .. }
             | EngineMessage::Weather(_)
@@ -345,8 +399,14 @@ impl Ground {
             | EngineMessage::PromptExchange { .. }
             | EngineMessage::Journal { .. }
             | EngineMessage::ChalkStanding { .. }
+            | EngineMessage::Merels(_)
             | EngineMessage::Case { .. }
             | EngineMessage::Things { .. }
+            | EngineMessage::Lodging(_)
+            // It counts as `rooms.json` does, and so does who draws it.
+            | EngineMessage::Room(_)
+            | EngineMessage::Asleep(_)
+            | EngineMessage::Woke { .. }
             | EngineMessage::Diagnostic(_) => {}
         }
     }
@@ -395,6 +455,12 @@ impl Stone {
 }
 
 impl Hill {
+    /// The floor that somebody counts from who is so high up over the room of the Hungry Ox that
+    /// they are in the loft.
+    fn loft(&self, plan: Vec2, up: f32) -> Option<f32> {
+        (up > OX_LOFT_M && self.loft.holds(plan)).then(|| self.loft.y(plan))
+    }
+
     fn floor(&self, plan: Vec2) -> Option<Under> {
         let open = self.laid.iter().filter(|(around, _)| around.contains(plan));
         let mut stones = open.flat_map(|(_, stones)| stones);
@@ -405,11 +471,16 @@ impl Hill {
                 steps: false,
             });
         }
-        let floor = self.floors.iter().find(|floor| floor.holds(plan))?;
+        let slopes = self.slopes.iter().filter(|(around, _)| around.contains(plan));
+        // A stair on the wall is no street: from its first step on one is off the plane there, as the guard is.
+        let slopes = slopes.map(|(_, floor)| (floor, false));
+        let of_houses = self.floors.iter().map(|floor| (floor, floor.y[0] != floor.y[1]));
+        let mut floors = of_houses.chain(slopes);
+        let (floor, steps) = floors.find(|(floor, _)| floor.holds(plan))?;
         Some(Under {
             y: floor.y(plan),
             low: floor.low,
-            steps: floor.y[0] != floor.y[1],
+            steps,
         })
     }
 
@@ -684,11 +755,20 @@ mod tests {
         let ground = Ground::of(City::Terraces);
         let rooms = Rooms::parse(ROOMS_JSON).unwrap();
         let mut faults = Vec::new();
-        for node in &rooms.nodes {
+        // Those on the wall are in `city::wall_walk`, which knows how that climbs.
+        for node in rooms.nodes.iter().filter(|node| !node.is_on_the_wall()) {
             let drawn = ground.raise(node.at);
             let street = ground.raise(node.at.with_y(0.0)).y;
             let door = |x, z| ground.raise(at(x, 0.0, z)).y;
+            let foot = rooms
+                .nodes
+                .iter()
+                .find(|node| node.id == "ox_foot")
+                .unwrap()
+                .at;
             let floor = match node.at.x {
+                // The loft of the Hungry Ox is over the floor of its passage, where the stair starts.
+                _ if node.id.starts_with("ox_") => door(foot.x, foot.z),
                 x if x < -170.0 => door(-198.2, 35.0),
                 x if x < 200.0 => door(171.0, -453.3),
                 _ => street,

@@ -193,8 +193,10 @@ impl Plumage<'_> {
 
 pub(super) fn draw(batch: &mut BatchScratch, pose: Pose, close: bool) {
     let mut p = Plumage(batch);
-    let root = Transform::from_translation(pose.feet)
+    let upright = Transform::from_translation(pose.feet)
         .with_rotation(Quat::from_rotation_y(-pose.facing.to_angle()));
+    let root = Transform::from_xyz(0., 0.2, 0.).with_rotation(pose.tumble);
+    let root = upright * root * Transform::from_xyz(0., -0.2, 0.);
     let Pose {
         peck, spread, beat, ..
     } = pose;
@@ -261,4 +263,69 @@ pub(super) fn draw(batch: &mut BatchScratch, pose: Pose, close: bool) {
             p.shaft(root * foot, root * (foot - Vec3::X * 0.041), 0.006, HORN);
         }
     }
+}
+
+/// What a raven sees of itself: its own bill, and the ends of its wings. `eye` looks along +X,
+/// and the wings go out from behind it.
+pub(super) fn draw_own(batch: &mut BatchScratch, eye: Transform, bird: OwnBody) {
+    let mut p = Plumage(batch);
+    let bill = eye * own_bill(bird.peck);
+    // So near the eye it is seen against the sky, and is dark.
+    let (bare, black) = (HORN * 0.42, COAL * 0.6);
+    // Without the head that it sits on, for the eye is inside that.
+    p.shell(
+        bill,
+        &[
+            [0.040, 0.004, 0., 0.],
+            [0.056, 0.003, 0.018, 0.0125],
+            [0.090, 0.005, 0.016, 0.0096],
+            [0.120, 0.003, 0.012, 0.0068],
+            [0.146, -0.004, 0.0075, 0.0042],
+            [0.163, -0.014, 0.0035, 0.0022],
+            [0.169, -0.030, 0., 0.],
+        ],
+        bare,
+    );
+    if bird.spread < 0.02 {
+        return;
+    }
+    // The long fingers alone, and further forward than they are: a bird that looks ahead sees
+    // nothing else of its wings, and that only at the edge of its eye.
+    let up = -0.13 + 0.42 * bird.beat.sin();
+    for side in [-1.0, 1.0] {
+        let wrist = vec3(0.24, -0.14 + 0.22 * bird.beat.sin(), side * (0.42 + 0.24 * bird.spread));
+        for i in 0..6 {
+            let u = i as f32 / 5.0;
+            let tip = vec3(0.50 + 0.42 * u, up + 0.11 * u, side * (1.0 - 0.27 * u));
+            let tip = wrist.lerp(tip, bird.spread);
+            p.feather(
+                eye * (wrist + vec3(0.03 * u, 0., 0.)),
+                eye * tip,
+                eye.rotation * vec3(0., bird.beat.cos(), -side * bird.beat.sin()),
+                0.023,
+                black.lerp(MANTLE, u * 0.3),
+            );
+        }
+    }
+}
+
+fn own_bill(peck: f32) -> Transform {
+    Transform::from_xyz(0.055 + 0.05 * peck, -0.070 - 0.012 * peck, 0.)
+        .with_rotation(Quat::from_rotation_z(-0.16 - 0.30 * peck))
+}
+
+/// Where something lies that the sleeper's own raven holds by the edge, with the end of its bill.
+/// It sticks out before the bill and is turned up towards the eye, or the bill would hide it.
+/// `eye` looks along +X.
+pub(crate) fn in_own_bill(eye: Transform, peck: f32) -> Transform {
+    let held = Transform::from_xyz(0.172, -0.003, 0.);
+    eye * own_bill(peck) * held.with_rotation(Quat::from_rotation_z(0.6))
+}
+
+/// How the sleeper's own raven holds itself.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct OwnBody {
+    pub spread: f32,
+    pub beat: f32,
+    pub peck: f32,
 }

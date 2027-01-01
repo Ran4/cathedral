@@ -41,12 +41,14 @@ pub mod one_shadow;
 pub mod outings;
 pub mod ox_room;
 pub mod pie_basket;
+pub mod players;
 pub mod procession;
 pub mod residents;
 pub mod seated;
 pub mod spare_shadow;
 mod stand_table;
 pub mod standing;
+mod wall_guard;
 mod wagon;
 mod waiting;
 
@@ -63,7 +65,9 @@ use crate::{
     THIRST_MAX, THIRST_PARCHED, THIRST_THIRSTY, WALK_SPEED_MPS, WALLET_SEED_MIN, WALLET_SEED_SALT,
     WALLET_SEED_SPREAD, WATER_DRAW_SECONDS, WELL_ARRIVE_RADIUS_M,
     WELL_KEEPER_SOUND_INTERVAL_SECONDS, WELL_QUEUE_SHORT,
+    by_id::ById,
     character::{Character, EconomicClass, IntentTarget, Movement, RoundEdit, VendorListing},
+    city_map,
     clock::{Office, Weekday, WorldClock, WorldTime},
     event::DomainEvent,
     gate_leaves,
@@ -301,6 +305,8 @@ pub enum Arrival {
     DrawWater,
     Stand,
     Rehearse,
+    /// To and fro along the top of the wall of the city ([`wall_guard`]).
+    Patrol,
 }
 
 // --------------------------------------------------------------------------- //
@@ -1204,7 +1210,7 @@ pub struct Round {
     /// crossing, no matter the debug time-scale or a change to it between two
     /// ticks (`WorldClock::offices_crossed_since`).
     last_office_days: f64,
-    people: BTreeMap<ActorId, Townsperson>,
+    people: ById<ActorId, Townsperson>,
     /// Old checkpoints have ordinary prayer legs and no visit in progress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spare_shadow: Option<spare_shadow::Visit>,
@@ -3361,7 +3367,8 @@ impl Round {
             let occupation = character.lore().and_then(|lore| lore.occupation_id.clone());
             let generated = character.lore().is_some_and(|lore| lore.generated);
 
-            let home = home_point(character, homes);
+            let home =
+                home_point(character, homes).or_else(|| crate::neighbours::bed_of(nav, id));
             if home.is_some() {
                 housed += 1;
             }
@@ -6240,6 +6247,7 @@ pub fn tick(
         now,
         in_conversation.contains(pie_basket::IDONEA),
     );
+    wall_guard::keep_company(round, world, nav, clock.at(now), player_id, in_conversation);
     run_ladder(round, world, nav, clock, now, in_conversation, &mut nudges);
     round.trace_cart_load_changes(world);
     nudges
@@ -6387,7 +6395,7 @@ fn tick_lamps(round: &mut Round, clock: &WorldClock, now: f64) {
 
 /// A small stable hash of a square name, folded into the Belwyn roll so two
 /// squares on one keeper's beat pick independently.
-fn stable_hash(text: &str) -> u64 {
+pub(crate) fn stable_hash(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
     })
@@ -6512,17 +6520,26 @@ fn tick_intents(
     // quiet: [`Round::tick_road_parties`] reads the intent *above* the trading
     // leg, so one dead errand parks a carrier at a frozen point — away from
     // their own counter — for the rest of the trip. Collected as a set, so the
-    // pass keeps one deterministic id order.
+    // pass keeps one deterministic id order. Only those with an intent, or still
+    // on the walk of one: nothing is done for anybody else, and nothing done
+    // for one of these gives somebody else an intent or such a walk.
+    let has_intent = |id: &ActorId| {
+        let character = world.characters.get(id);
+        character.is_some_and(|character| character.state.intent.is_some())
+    };
     let ids: BTreeSet<ActorId> = round
         .people
-        .keys()
-        .cloned()
+        .iter()
+        .filter(|(id, person)| person.travel_for_intent || has_intent(id))
+        .map(|(id, _)| id)
         .chain(
             round
                 .road_parties
                 .values()
-                .flat_map(|party| party.members.iter().cloned()),
+                .flat_map(|party| &party.members)
+                .filter(|id| has_intent(id)),
         )
+        .cloned()
         .collect();
     for id in ids {
         if !world.is_present(&id) {
@@ -6855,6 +6872,8 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
     // Read the office once for the whole cast — the hearth feeds only at a meal
     // office (the round's `home`/`sleep` legs then become supper).
     let meal_office = is_meal_office(clock.at(now).office);
+    // In the same order as the people, so nobody has to be looked for.
+    let mut residents = round.residents.people.iter_mut().peekable();
     for (id, person) in &round.people {
         if !world.is_present(id) {
             continue;
@@ -6892,11 +6911,10 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
         // through the meal offices and are never home, so without the tavern
         // branch they would decay to nothing forever.
         let position = character.position_m();
-        let resident_gain = round
-            .residents
-            .people
-            .get_mut(id)
-            .map(|r| residents::support_gain(r, character, nav, from_days, game_days));
+        while residents.next_if(|(other, _)| *other < id).is_some() {}
+        let resident_gain = residents
+            .next_if(|(other, _)| *other == id)
+            .map(|(_, r)| residents::support_gain(r, character, nav, from_days, game_days));
         let at_hearth = resident_gain.is_none()
             && meal_office
             && (person
@@ -8240,18 +8258,16 @@ fn run_ladder(
     // body mutates `round.people`/`world` needs the ids cloned into a buffer,
     // but the buffer's own allocation is reused (drained empty and restored),
     // not remade each 20 Hz tick. `mem::take` decouples it from `round` so the
-    // body borrows `round` freely.
+    // body borrows `round` freely. Residents have a ladder of their own, and who
+    // is one never changes.
+    let is_resident = |id: &ActorId| {
+        let character = world.characters.get(id);
+        character.is_some_and(residents::is_resident)
+    };
     let mut ids = std::mem::take(&mut round.ladder_scratch);
     ids.clear();
-    ids.extend(round.people.keys().cloned());
+    ids.extend(round.people.keys().filter(|id| !is_resident(id)).cloned());
     for id in ids.drain(..) {
-        if world
-            .characters
-            .get(&id)
-            .is_some_and(residents::is_resident)
-        {
-            continue;
-        }
         if !world.is_present(&id) {
             continue;
         }
@@ -8265,7 +8281,8 @@ fn run_ladder(
                 leg: round_leg(&round.people[&id], time)
                     .map(|leg| round.due_point(&id, leg.at, time)),
                 lamps: lamp_window(time.office),
-                errand: things::errand_live(world, &id, time.game_days()).is_some(),
+                errand: things::errand_live(world, &id, time.game_days()).is_some()
+                    || city_map::bound_for(world, &id).is_some(),
             };
             round.owed_at_hold.insert(id.clone(), owed);
         }
@@ -8378,6 +8395,7 @@ fn run_ladder(
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
                         && !outings::is_stop(&id, *target)
+                        && !wall_guard::is_turn(nav, *target)
                         && !seated::is_pitch(&id, *target)
                         && !pie_basket::is_pitch(&id, *target)
                         && hungry_ox::stand(&id) != Some(*target)
@@ -8402,7 +8420,11 @@ fn run_ladder(
         // stops them for the answer (`interrupt_for_conversation`); the walk
         // resumes on the next cadence, and `stop {}` is how the mind chooses to
         // stay instead.
-        let self_willed = matches!(decision, Decision::TravelIntent(_));
+        let self_willed = match decision {
+            Decision::TravelIntent(_) => true,
+            Decision::ErrandWalk(_) => city_map::goes_at_once(world, &id),
+            _ => false,
+        };
         if held && pressure.is_none() && !self_willed {
             continue;
         }
@@ -8443,7 +8465,9 @@ fn run_ladder(
                 | Decision::Rehearse(target) => under_way != Some(*target),
                 Decision::SeekShelter(intent) => under_way != Some(intent.target),
                 Decision::WalkToLamp(index) => under_way != Some(round.lamps[*index].position),
-                Decision::ErrandWalk(target) => under_way != Some(*target),
+                Decision::ErrandWalk(target) | Decision::WalkToStone(target) => {
+                    under_way != Some(*target)
+                }
                 Decision::EatHeld(_)
                 | Decision::ApproachWell
                 | Decision::ApproachStall(_)
@@ -8515,6 +8539,9 @@ enum Decision {
     /// The errand rung (M6): within reach of the piece the errand wants —
     /// make its next move ([`things::errand_act`]).
     ErrandAct,
+    /// The stone's rung: to the board scratched by the Cut, to answer the
+    /// player on it ([`crate::merels`]).
+    WalkToStone(Vec3),
     /// Rungs 11 & 12: drift toward a friend, or mill about near home.
     Wander(Vec3),
     /// A short, swept walk on the Bellstand paving. End at the chosen
@@ -8701,7 +8728,8 @@ fn choose_weather_shelter(
             shelter_spread_target(nav, shelter, id, index).and_then(|at| {
                 let reach = 2.0 * shelter.spread_radius_m;
                 let aside = |p| round.stalls.iter().all(|stall| stall.leaves_room(p));
-                round.free_near(world, nav, id, at, reach, |p| shelter.contains(p) && aside(p))
+                let open = |p| shelter.contains(p) && aside(p) && !round.is_claimed(id, p);
+                round.free_near(world, nav, id, at, reach, open)
             })
         };
         let Some(target) = target else {
@@ -9066,6 +9094,19 @@ fn decide_with_clock(
         };
     }
 
+    // Rung 8⅙ — the keeper of the Ox goes up about the rent, and waits at the
+    // door (`arrears.rs`), as two others come about the room (`callers.rs`).
+    // Below the needs and above the pot, as an order is.
+    if let Some(door) =
+        crate::arrears::called_up(world, id).or_else(|| crate::callers::called(world, id))
+    {
+        return if position.distance(door) <= ROUND_ARRIVE_RADIUS_M.min(0.6) {
+            (Decision::Stay, None)
+        } else {
+            (Decision::ErrandWalk(door), None)
+        };
+    }
+
     // Rung 8¼ — a dated errand (M6): at its office, fetch the item from the
     // furniture it lies in and put it where it goes. Below the needs (whose
     // walks wait while its thing is in hand, `carrying`), the flinch and a
@@ -9081,6 +9122,33 @@ fn decide_with_clock(
                 (Decision::ErrandWalk(piece.at), None)
             }
             _ => (Decision::ErrandAct, None),
+        };
+    }
+
+    // Rung 8⅜ — a promise to meet the player (`features/fysisk_karta.md`):
+    // go to the place in time for its bell, and stand there until they come
+    // or the wait is over (`city_map::tick`). Below the needs, a `go_to` and a
+    // dated errand, and above the lamps, the shelters and the round. A
+    // conversation holds it like an errand, except for the one in which they
+    // said they would come at once.
+    if let Some(at) = city_map::bound_for(world, id) {
+        return if city_map::is_there(world, position, at) {
+            (Decision::Stay, None)
+        } else {
+            (Decision::ErrandWalk(at), None)
+        };
+    }
+
+    // The stone — somebody who plays and is near goes to answer the player on
+    // the board scratched by the Cut. Chosen from those with a moment to spare
+    // ([`Round::may_step_aside`]) and dropped when they no longer have it, so
+    // everything above comes first, and a conversation holds it. What is done
+    // there is [`crate::merels::tick`]'s.
+    if let Some((stand, there)) = crate::merels::called(world, id) {
+        return if there {
+            (Decision::Stay, None)
+        } else {
+            (Decision::WalkToStone(stand), None)
         };
     }
 
@@ -9193,8 +9261,9 @@ fn decide_with_clock(
         && let Some(release_threshold) =
             weather_shelter_threshold(character, id, world.current_weather)
         && !round.is_called_to_the_ox(world, nav, id, time)
-        // Whoever works in a shop or a cloth hall is dry there.
+        // Whoever works in a shop or a cloth hall is dry there, and the wall has a roof of its own.
         && !round.works_under_a_roof(id, time)
+        && !round.walks_the_wall(id, time)
         && let Some(intent) =
             choose_roof(round, world, nav, id, position, office, release_threshold)
     {
@@ -9237,6 +9306,12 @@ fn decide_with_clock(
             } else {
                 (Decision::Travel(at), None)
             };
+        }
+        if wall_guard::eats(character, person.home, leg, time) {
+            return (Decision::Stay, None);
+        }
+        if let Some(to) = wall_guard::bound(world, nav, id, leg, time, person.travel_target) {
+            return (wall_guard::decide(nav, position, to), None);
         }
         if let Some(at) = seated::place(id, leg, time) {
             return if let Some(decision) = dinner {
@@ -9585,6 +9660,7 @@ fn apply_decision(
                 || pitch
                 || seated::is_pitch(id, target)
                 || hungry_ox::stand(id) == Some(target)
+                || wall_guard::is_turn(nav, target)
                 || hangman::local_walk(id, target)
             {
                 route_path_to_point(nav, id, position, target)
@@ -9744,7 +9820,7 @@ fn apply_decision(
             person.travel_target = None;
             person.travel_for_intent = false;
         }
-        Decision::ErrandWalk(target) => {
+        Decision::ErrandWalk(target) | Decision::WalkToStone(target) => {
             let position = world.characters[id].position_m();
             if let Some(path) = route_path_to_point(nav, id, position, target) {
                 set_route(world, id, path);
@@ -9789,6 +9865,47 @@ fn apply_decision(
             person.phase = Phase::Idle;
             person.travel_target = None;
             person.motion_cause = motion::MotionCause::Weather;
+        }
+    }
+}
+
+impl Round {
+    /// Whether somebody has a moment to spare for the board scratched by the
+    /// Cut ([`crate::merels`]): up and about, in no talk, and with nothing in
+    /// hand that the ladder puts before it or that they are in the middle of.
+    pub(crate) fn may_step_aside(&self, world: &World, id: &ActorId, time: WorldTime) -> bool {
+        let Some(person) = self.people.get(id) else {
+            return false;
+        };
+        world.is_present(id)
+            && matches!(person.phase, Phase::Idle | Phase::Travelling)
+            && person.food.is_none()
+            && !person.under_curfew(time)
+            && !self.owed_at_hold.contains_key(id)
+            && !self.market_errands.contains_key(id)
+            && !self.weather_shelter_intents.contains_key(id)
+            && world.characters[id].state.intent.is_none()
+            && !world.custody.holds(id)
+            && !world.custody.is_escorting(id)
+            && !things::examining(world, id)
+            && !things::walking(world, id)
+            && things::errand_live(world, id, time.game_days()).is_none()
+            && city_map::bound_for(world, id).is_none()
+            && crate::orders::lead_point(world, id).is_none()
+    }
+
+    /// Stop somebody on their way to `at`, if that is where they are going:
+    /// what they set out for is no longer to be done.
+    pub(crate) fn turn_back(&mut self, world: &mut World, id: &ActorId, at: Vec3) {
+        let Some(person) = self.people.get_mut(id) else {
+            return;
+        };
+        if person.phase == Phase::Travelling && person.travel_target == Some(at) {
+            person.phase = Phase::Idle;
+            person.travel_target = None;
+            if let Some(character) = world.characters.get_mut(id) {
+                character.state.movement = None;
+            }
         }
     }
 }
@@ -10107,6 +10224,10 @@ fn leg_line(leg: &RoundLeg) -> String {
         (Arrival::DrawWater, _) => format!("drawing water at {}", leg.label),
         (Arrival::Stand, _) => format!("standing at {}", leg.label),
         (Arrival::Rehearse, _) => format!("procession rehearsal at {}", leg.label),
+        (Arrival::Patrol, _) => {
+            let [from, to] = wall_guard::ENDS;
+            format!("walking the top of the city wall, from {from} to {to} and back")
+        }
     };
     let days = match &leg.only_on {
         None => String::new(),

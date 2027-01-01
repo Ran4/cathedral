@@ -851,3 +851,54 @@ mod slow {
         super::support_uses_game_time_does_not_mint_food_and_recovers_after_a_missed_meal()
     }
 }
+
+#[test]
+fn whoever_is_passed_over_would_have_done_nothing() {
+    // From before the first turns in until nearly all have.
+    let [(mut world, mut round, clock), mut other] = [(); 2].map(|_| {
+        let (world, round, _) = fixture(150, Office::Lamplight);
+        (world, round, WorldClock::new(1200.0, Office::Lamplight, 2, 0.0))
+    });
+    let people = round.residents.order.clone();
+    let mut walked = 0;
+    for step in 1..=2400 {
+        let now = step as f64 * 0.05;
+        // Somebody is talked to now and then, and somebody else is sent for.
+        let turn = step / 97;
+        let held: BTreeSet<_> = (step % 97 < 40)
+            .then(|| people[turn % people.len()].clone())
+            .into_iter()
+            .collect();
+        for (nobody, (world, round)) in
+            [(false, (&mut world, &mut round)), (true, (&mut other.0, &mut other.1))]
+        {
+            if step % 300 == 0 {
+                let id = &people[(turn * 7) % people.len()];
+                let to = &people[(turn * 7 + 1) % people.len()];
+                let point = world.characters[to].position_m();
+                world.characters.get_mut(id).unwrap().state.intent = Some(crate::TravelIntent {
+                    target: IntentTarget::Place {
+                        place_id: crate::PlaceId::from_raw("fixture"),
+                        name: "a neighbour".into(),
+                        point,
+                    },
+                    budget_seconds: 60.0,
+                    deadline: None,
+                });
+            }
+            PASS_OVER_NOBODY.set(nobody);
+            world.step_movement(0.05, nav(), None);
+            full_tick(world, round, &clock, now, &held);
+            PASS_OVER_NOBODY.set(false);
+        }
+        walked += world.characters.values().filter(|c| c.is_walking()).count();
+        if step % 60 == 0 {
+            assert!(world == other.0, "the people differ after {now} s");
+            assert!(round == other.1, "the round differs after {now} s");
+        }
+    }
+    let resting = round.residents.people.values();
+    let resting = resting.filter(|r| r.phase == ResidentPhase::Resting).count();
+    assert!(resting > people.len() / 2, "{resting} have turned in");
+    assert!(walked > 1000, "{walked}");
+}

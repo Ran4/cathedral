@@ -373,21 +373,29 @@ impl Round {
     }
 
     pub fn motion_cause(&self, world: &World, id: &ActorId) -> MotionCause {
-        if !world.custody.is_empty() && (world.custody.holds(id) || world.custody.is_escorting(id))
-        {
+        let leaves = |c: &Character| c.state.leaving_city;
+        let leaves = world.characters.get(id).is_some_and(leaves);
+        self.motion_cause_of(&world.custody, id, leaves, self.people.get(id))
+    }
+
+    /// [`Self::motion_cause`] for a caller that has looked them up already.
+    pub(super) fn motion_cause_of(
+        &self,
+        custody: &crate::custody::Custody,
+        id: &ActorId,
+        leaves: bool,
+        person: Option<&Townsperson>,
+    ) -> MotionCause {
+        if !custody.is_empty() && (custody.holds(id) || custody.is_escorting(id)) {
             return MotionCause::Custody;
         }
-        if world
-            .characters
-            .get(id)
-            .is_some_and(|c| c.state.leaving_city)
-        {
+        if leaves {
             return MotionCause::RoadParty;
         }
         if self.market_errands.contains_key(id) {
             return MotionCause::Market;
         }
-        let Some(person) = self.people.get(id) else {
+        let Some(person) = person else {
             return MotionCause::Other;
         };
         if person.food.is_some() {

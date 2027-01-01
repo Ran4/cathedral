@@ -42,6 +42,7 @@ use crate::{
     lore::PlanningWard,
     nav::LANTHORN,
     offer::Offer,
+    wall_top,
     world::World,
 };
 
@@ -56,6 +57,15 @@ const TURN_TEMPLATE: &str = "turn.j2";
 /// rule that matters: nobody can hear you, nothing you do is seen, and the only
 /// verbs are the ones that change what tomorrow looks like.
 const NIGHT_TEMPLATE: &str = "night.j2";
+
+/// What one sees from a place on the wall of the city.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WallSight {
+    /// Where on the map, in whole metres.
+    pub at: [i32; 2],
+    pub see: String,
+}
 
 /// The LLM-visible strings the sheet embeds (`assets/prompts/strings.toml`).
 ///
@@ -103,6 +113,10 @@ pub struct PromptStrings {
     pub grate_is_down: String,
     /// The same at the Reed Postern, that has a door.
     pub door_is_locked: String,
+    /// For whoever is up on the wall of the city. `%s` is what they see from there.
+    pub up_on_the_wall: String,
+    /// What one sees from up there, place by place. Whoever is there reads the nearest.
+    pub from_the_wall: Vec<WallSight>,
     /// The parenthesis after `**your_round**`.
     pub round_note: String,
     /// The parenthesis after `**word_in_the_ward**` — the ward's live notices.
@@ -135,6 +149,9 @@ pub struct PromptStrings {
     /// for everyone with no gating at all: there is no literacy state, and a
     /// mark's meaning is plain to anyone over seven who looks at it.
     pub marks_note: String,
+    /// What everybody knows of the game scratched in the stone by the Cut, its
+    /// rules word for word ([`crate::merels`]).
+    pub merels: crate::merels::MerelsStrings,
     /// The parenthesis after `**you_could_chalk**` — the handles `draw_mark`
     /// may name, so the model never has to invent one.
     pub chalkable_note: String,
@@ -271,6 +288,12 @@ pub struct PromptStrings {
 }
 
 impl PromptStrings {
+    fn sight_from_the_wall(&self, from: crate::math::Vec3) -> Option<&str> {
+        let far = |sight: &WallSight| f64::hypot(from.x - f64::from(sight.at[0]), from.z - f64::from(sight.at[1]));
+        let nearest = self.from_the_wall.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+        nearest.map(|sight| sight.see.as_str())
+    }
+
     fn accept_with(&self, item_id: &ItemId) -> String {
         self.accept_with.replacen("%s", item_id.as_str(), 1)
     }
@@ -520,11 +543,27 @@ struct Sheet<'a> {
     /// every frozen fixture's case, so the block costs the bless nothing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     what_you_know: Vec<KnownLine>,
+    /// The game scratched in the stone by the Cut ([`crate::merels`]): its
+    /// rules, and to whoever can see it how the men stand. Only for whoever is
+    /// at the stone with the player or has heard it spoken of; omitted
+    /// otherwise, which is nearly always.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    the_scratched_board: Vec<String>,
     /// The handles `draw_mark`'s `anchor` argument may name — everything
     /// chalkable within `CHALK_REACH_M`. Omitted when empty, and when the
     /// actor has no pen the verb is off the sheet anyway.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     you_could_chalk: Vec<String>,
+    /// The map the player holds out, and what their finger rests on
+    /// ([`crate::city_map`]), for whoever stands close enough to look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    map_before_you: Option<String>,
+    /// The lantern the player holds up ([`crate::player_lantern`]), for whoever could put a hand to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lantern_before_you: Option<String>,
+    /// The meeting they have promised to come to, while there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    your_meeting: Option<String>,
     /// The ward's live notices this actor carries (`law_and_order.md` M3) —
     /// what the ward is saying right now, newest first, capped at
     /// [`crate::notices::NOTICES_SHEET_MAX`] by [`ward_notice_lines`], which
@@ -599,6 +638,9 @@ struct YouAre {
     /// player sees.
     #[serde(skip_serializing_if = "Option::is_none")]
     the_gate: Option<String>,
+    /// Up on the wall of the city: how high one is there, and what one sees.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    the_wall: Option<String>,
     /// Actor-readable weather, including whether this particular body is under
     /// cover. Kept beside the clock instead of in history so current weather
     /// cannot evict dialogue.
@@ -806,6 +848,7 @@ fn render_prompt_with_seated(
     // The pen gates the verb, never the rule (`features/implemented/chalking_the_walls.md`
     // §2.6): the ward's own hand chalks without one. Scrubbing needs no pen —
     // a wet sleeve is a wet sleeve — only a mark within reach.
+    let has_merels = !sheet.the_scratched_board.is_empty();
     let has_chalk_verbs =
         !sheet.you_could_chalk.is_empty() && crate::actions::holds_a_chalk_pen(world, actor_id);
     let has_scrub_verb = sheet.marks_here.iter().any(|mark| mark.in_reach);
@@ -865,6 +908,17 @@ fn render_prompt_with_seated(
         &present,
     );
     let has_recount = !crate::inquiry::recountable(world, actor_id, &seated).is_empty();
+    // The room above the Ox is on its keeper's prompt alone (`tenancy`), so
+    // every other sheet keeps its exact bytes.
+    let lodging = crate::tenancy::briefing(world, actor_id);
+    let has_lodger = lodging.is_some();
+    let may_let = crate::tenancy::may_let(world, actor_id);
+    let may_pay = crate::slate::may_pay(world, actor_id);
+    // The map's paragraphs and verbs are for whoever has one before them, and the
+    // promise to meet also for an hour after.
+    let has_map = sheet.map_before_you.is_some();
+    let has_meeting_verb = crate::city_map::may_agree(world, actor_id);
+    let has_light_to_give = crate::player_lantern::may_give_light(world, actor_id);
     let sheet_md = sheet_markdown(&sheet, &env.strings);
     let emittable_sounds = world.sound_catalog.emittable_sound_ids().join(", ");
 
@@ -877,6 +931,8 @@ fn render_prompt_with_seated(
                 emittable_sounds,
                 voice_directions => world.voice_directions,
                 deliveries => Delivery::ALL.map(Delivery::word).join(", "),
+                you_play => crate::music::player_note(world, actor_id),
+                music => crate::music::heard_note(world, actor_id),
                 has_round,
                 has_ward_mood,
                 has_dogs,
@@ -892,6 +948,14 @@ fn render_prompt_with_seated(
                 has_scrub_verb,
                 has_raise_word,
                 has_recount,
+                has_lodger,
+                lodging,
+                may_let,
+                may_pay,
+                has_merels,
+                has_map,
+                has_meeting_verb,
+                has_light_to_give,
             })
         })
         .map(|prompt| (prompt, seated))
@@ -1309,12 +1373,25 @@ fn build_sheet<'a>(
         strings,
     );
 
+    let the_scratched_board = crate::merels::sheet_lines(
+        world,
+        actor,
+        &since_your_last_turn,
+        &recent_history,
+        &strings.merels,
+    );
+
     let position = actor.position_m();
+    let up_there = wall_top::rooms(world).is_some_and(|rooms| wall_top::is_up(rooms, position));
     // The areas are of the streets. Whoever works in an open house knows which one it is.
     let location_description = crate::round::at_work::room_of(actor.id(), position)
         .map(str::to_owned)
         .or_else(|| world.area_map.location_description(position))
         .unwrap_or_else(|| actor.location_description().to_string());
+    let location_description = match up_there {
+        true => format!("up on the city wall, {location_description}"),
+        false => location_description,
+    };
     let relation = |id| LoreRelation {
         id,
         name: world
@@ -1367,6 +1444,10 @@ fn build_sheet<'a>(
             the_gate: by_a_shut_gate(world, position).map(|gate| match gate {
                 LateGate::Grate => strings.grate_is_down.clone(),
                 LateGate::Door => strings.door_is_locked.clone(),
+            }),
+            the_wall: up_there.then(|| {
+                let sight = strings.sight_from_the_wall(position).unwrap_or_default();
+                strings.up_on_the_wall.replacen("%s", sight, 1).trim_end().to_string()
             }),
             weather: world.current_time.and_then(|_| {
                 world
@@ -1421,7 +1502,11 @@ fn build_sheet<'a>(
         dogs_nearby,
         marks_here,
         what_you_know,
+        the_scratched_board,
         you_could_chalk,
+        map_before_you: crate::city_map::sheet_line(world, actor.id()),
+        lantern_before_you: crate::player_lantern::sheet_line(world, actor.id()),
+        your_meeting: crate::city_map::meeting_line(world, actor.id()),
         word_in_the_ward: ward_notice_lines(world, actor.id()),
         since_your_last_turn,
         recent_history,
@@ -1796,6 +1881,7 @@ fn on_your_way(world: &World, actor: &Character, strings: &PromptStrings) -> Opt
     let name = crate::round::at_work::post_of(actor.id(), end)
         .map(str::to_owned)
         .or_else(|| crate::round::outings::bound_for(world, actor.id(), end))
+        .or_else(|| Some(wall_top::name_of(wall_top::rooms(world)?, end)?.to_owned()))
         .or_else(|| nearest().map(|place| place.name.clone()))
         .or_else(|| world.area_map.location_description(end))?;
     Some(strings.walking_to.replacen("%s", &name, 1))
@@ -1944,6 +2030,17 @@ fn sheet_markdown(sheet: &Sheet<'_>, strings: &PromptStrings) -> String {
         ));
     }
 
+    // What is pointed at, where the eyes are, and the promise that came of it.
+    if let Some(map) = &sheet.map_before_you {
+        sections.push(format!("**map_before_you** — {map}"));
+    }
+    if let Some(lantern) = &sheet.lantern_before_you {
+        sections.push(format!("**lantern_before_you** — {lantern}"));
+    }
+    if let Some(meeting) = &sheet.your_meeting {
+        sections.push(format!("**your_meeting** — {meeting}"));
+    }
+
     if !sheet.you_could_chalk.is_empty() {
         sections.push(bullet_section(
             &format!("**you_could_chalk** ({})", strings.chalkable_note),
@@ -1978,6 +2075,15 @@ fn sheet_markdown(sheet: &Sheet<'_>, strings: &PromptStrings) -> String {
             section.push_str(&line.word);
         }
         sections.push(section);
+    }
+
+    // The game by the Cut, for whoever is at it or has been asked about it.
+    if !sheet.the_scratched_board.is_empty() {
+        sections.push(bullet_section(
+            &format!("**the_scratched_board** ({})", strings.merels.note),
+            sheet.the_scratched_board.iter().cloned(),
+            "",
+        ));
     }
 
     // The ward's word — omitted entirely for the carrier-less majority, like
@@ -2158,6 +2264,9 @@ fn you_are_line(you_are: &YouAre, strings: &PromptStrings) -> String {
     }
     if let Some(gate) = &you_are.the_gate {
         line.push_str(&format!(" {gate}"));
+    }
+    if let Some(wall) = &you_are.the_wall {
+        line.push_str(&format!(" {wall}"));
     }
     if let Some(weather) = &you_are.weather {
         line.push_str(&format!(" {weather}."));
@@ -2341,6 +2450,7 @@ mod tests {
     fn strings() -> PromptStrings {
         PromptStrings {
             conversation: toml::from_str::<PromptStrings>(include_str!("../../../../assets/prompts/strings.toml")).unwrap().conversation,
+            merels: toml::from_str::<PromptStrings>(include_str!("../../../../assets/prompts/strings.toml")).unwrap().merels,
             unknown_person_name: "a stranger (you don't know their name)".into(),
             you_see_description: "people within 20 metres, nearest first".into(),
             nothing: "nothing".into(),
@@ -2360,6 +2470,8 @@ mod tests {
             the_day_label: "The day:".into(),
             grate_is_down: "The grate is down.".into(),
             door_is_locked: "The door is locked.".into(),
+            up_on_the_wall: "You are up on the wall. %s".into(),
+            from_the_wall: Vec::new(),
             round_note: "your standing day, leg by leg; each begins when its bell rings".into(),
             notices_note: "what the ward is saying; hearsay and descriptions, not proof".into(),
             ward_says_note: "how your ward feels this morning".into(),
@@ -2579,6 +2691,7 @@ same quarter or the same afternoon, you still do not know."#.into(),
                 the_hour: None,
                 the_day: None,
                 the_gate: None,
+                the_wall: None,
                 weather: None,
                 on_your_way: None,
                 position_m: Position {
@@ -2603,8 +2716,12 @@ same quarter or the same afternoon, you still do not know."#.into(),
             },
             dogs_nearby: Vec::new(),
             marks_here: Vec::new(),
+            the_scratched_board: Vec::new(),
             what_you_know: Vec::new(),
             you_could_chalk: Vec::new(),
+            map_before_you: None,
+            lantern_before_you: None,
+            your_meeting: None,
             word_in_the_ward: Vec::new(),
             since_your_last_turn: Vec::new(),
             recent_history: Vec::new(),

@@ -6,7 +6,7 @@
 //! the deliberately permeable structures (passages, awnings and well roofs)
 //! whose lower space matters to rain and listener audio.
 
-use bevy::prelude::*;
+use bevy::{math::DVec3, prelude::*};
 use serde::Deserialize;
 
 use crate::{
@@ -490,6 +490,12 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
+        // Up on the wall the rain ends on the walk, on the roof in the corner and on the towers.
+        if let Some(over) = crate::city::wall_walk::rain::over(x, z) {
+            sample.impact_y = self.ground.raise(DVec3::new(x.into(), over.y.into(), z.into())).y as f32;
+            sample.material = over.material;
+            sample.sheltered_listener = over.dry;
+        }
         // Here the two-metre cells used to leave the last 1.2 m of the
         // bread awning wet. Clip the rain and the listener to the same hem.
         if let Some(y) = crate::city::bread_awning::height(x, z) {
@@ -513,13 +519,14 @@ impl PrecipitationOcclusionMap {
             || ROOMS.iter().any(|room| self.is_in(room, position))
     }
 
-    /// Is the shade of the day as deep here as in a room? It is in Gaunt Passage and in the Hungry
-    /// Ox too. But the street goes on at both ends of the one and in the doors of the other, and in
+    /// Is the shade of the day as deep here as in a room? It is in Gaunt Passage, in the Hungry
+    /// Ox and in the towers that one goes through on the wall too. But the street goes on at both ends of the one and in the doors of the other, and in
     /// the rain or by night that is not to grow dark for who comes in.
     pub fn is_in_deep_shade(&self, position: Vec3) -> bool {
         self.is_indoors(position)
             || GAUNT_HALL.iter().any(|part| self.is_in(part, position))
             || crate::city::hungry_ox::within(self.ground.level(position))
+            || crate::city::wall_walk::rain::within(self.ground.level(position))
     }
 
     fn is_in(&self, &([x0, z0, x1, z1], top): &([f32; 4], f32), position: Vec3) -> bool {

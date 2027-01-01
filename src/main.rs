@@ -2,9 +2,11 @@ mod art_style;
 mod city;
 mod config;
 mod controller;
+mod dream;
 mod drive;
 mod fonts;
 mod ground;
+mod lantern;
 mod map;
 mod materials;
 mod mesh_batch;
@@ -14,6 +16,7 @@ mod perf;
 mod scene;
 mod screenshot;
 mod session_log;
+mod sleep;
 mod slope;
 mod smart_actors;
 mod soundscape;
@@ -32,6 +35,7 @@ use city::CityPlugin;
 use config::{PersistedConfig, load_config};
 use controller::ControllerPlugin;
 use fonts::CathedralFontsPlugin;
+use lantern::LanternPlugin;
 use map::MapPlugin;
 use nav_overlay::NavDebugPlugin;
 use scene::CathedralPlugin;
@@ -234,7 +238,7 @@ fn game() -> App {
     }
     app.add_plugins((
         CathedralFontsPlugin,
-        opening::OpeningPlugin,
+        (opening::OpeningPlugin, sleep::SleepPlugin),
         ControllerPlugin,
         art_style::ArtStylePlugin,
         CathedralPlugin,
@@ -244,10 +248,12 @@ fn game() -> App {
         CathedralScreenshotPlugin,
         NavDebugPlugin,
         MapPlugin,
+        LanternPlugin,
         WeatherPlugin::new(weather.clone()),
         perf::PerfPlugin,
         materials::PicturesPlugin,
     ))
+    .add_plugins(dream::DreamPlugin)
     // `CATHEDRAL_LOAD=<slot>` starts from a save. Read here, in the real
     // game's startup only, so no test ever boots from the developer's slot.
     .add_plugins(
@@ -266,6 +272,7 @@ fn game() -> App {
 fn lay_the_ground() -> (city::terrain_trial::View, ground::Ground) {
     let view = city::terrain_trial::View::terraces();
     let land = ground::Ground::on(view.feet()).with_floors(city::laid_floors(&view));
+    let land = land.with_slopes(city::wall_slopes(&view));
     start::done("ground");
     (view, land)
 }

@@ -61,6 +61,12 @@
             "path": "features/folk_i_de_stangda_bladen.md"
         },
         {
+            "path": "features/eget_rum.md"
+        },
+        {
+            "path": "features/fysisk_karta.md"
+        },
+        {
             "path": "features/the_cut_improvements/"
         },
         {
@@ -116,9 +122,25 @@
         },
         {
             "path": "features/vardshuskvallen.md"
+        },
+        {
+            "path": "features/kvarnspelet.md"
+        },
+        {
+            "path": "features/egen_lykta.md"
+        },
+        {
+            "path": "features/uppe_pa_stadsmuren.md"
+        },
+        {
+            "path": "features/spelman.md"
         }
     ],
     "finished": [
+        {
+            "path": "features/implemented/snabbare_simulering.md",
+            "when": "2027-01-01T1830"
+        },
         {
             "path": "features/implemented/roster_strommat_svar.md",
             "when": "2027-01-01T0955"

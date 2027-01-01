@@ -9,13 +9,18 @@ use super::{footing::Way, *};
 use crate::{
     ground::City,
     smart_actors::{
-        SmartActorSet, hands::ItemPropAssets, local_engine::LocalEngine, model::actor_id_from_sim,
+        SmartActorSet,
+        hands::ItemPropAssets,
+        local_engine::LocalEngine,
+        model::actor_id_from_sim,
+        music::{NowPlaying, Piece},
     },
 };
 use bevy::{light::NotShadowCaster, math::Affine3A};
 use cathedral_sim::round::at_work::{Craft, Place};
 use std::sync::OnceLock;
 
+pub(in crate::smart_actors) mod players;
 #[cfg(test)]
 mod tests;
 
@@ -121,6 +126,8 @@ pub(crate) struct Worker {
     wrists: [Quat; 2],
     shapes: [Shape; 2],
     tools: [Option<Entity>; 2],
+    /// The tune that they played last, or play now.
+    piece: Option<Piece>,
     /// How many blows have been struck, and whether one of them just now.
     blows: u32,
     rings: bool,
@@ -149,6 +156,9 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
             follow_round
                 .before_ignore_deferred(crate::smart_actors::hands::reconcile_hand_props)
                 .in_set(SmartActorSet::ReconcileMirror),
+            hand_out_the_notes
+                .after_ignore_deferred(crate::smart_actors::music::follow_music)
+                .before_ignore_deferred(animate_body_pose),
             tell_of_blows
                 .after_ignore_deferred(animate_body_pose)
                 .in_set(SmartActorSet::Present),
@@ -180,13 +190,14 @@ fn tools(place: &Place) -> [Option<&'static str>; 2] {
         Craft::Lean => [Some("work_spade"), None],
         Craft::Anvil => [Some("work_hammer"), Some("work_iron")],
         Craft::Paint => [Some("work_pane"), Some("work_brush")],
+        craft if craft.is_music() => players::tools(craft),
         _ => [None; 2],
     }
 }
 
-/// Whether there is a movement for it.
+/// Whether there is a movement for it. Whoever dances does that with the whole body, as others do.
 fn is_known(craft: Craft) -> bool {
-    craft != Craft::Idle
+    !matches!(craft, Craft::Idle | Craft::Dance)
 }
 
 /// Whether they keep hold of it when they are spoken to, and turn round with it in their hands.
@@ -194,7 +205,7 @@ fn keeps_hold(craft: Craft) -> bool {
     matches!(
         craft,
         Craft::Dig | Craft::Lean | Craft::Anvil | Craft::Paint
-    )
+    ) || craft.is_music()
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -222,8 +233,8 @@ fn follow_round(
         let all = round.at_work(world).into_iter();
         let all = all.filter(|(_, place)| office.is_some_and(|now| place.hours().contains(&now)));
         here.extend(all.map(|(id, place)| (actor_id_from_sim(&id), place)));
-        let partner = engine.partner(time.elapsed_secs_f64());
-        let these = round.busy(world, partner).into_iter();
+        let talks = engine.kept_from_work(time.elapsed_secs_f64());
+        let these = round.busy(world, talks).into_iter();
         busy.extend(these.map(|(id, _)| actor_id_from_sim(&id)));
     }
     // Nobody has their own things back before they have let go of the work.
@@ -270,6 +281,34 @@ fn follow_round(
         if let Some(place) = here.get(id) {
             let worker = Worker::at(place, city, busy.contains(id));
             worker.begin(&mut commands, &assets, root, transform, &left);
+        }
+    }
+}
+
+/// The hands of those who play go by the same notes as what one hears, and so does the boy who
+/// dances to them.
+fn hand_out_the_notes(
+    time: Res<Time>,
+    now: Option<Res<NowPlaying>>,
+    mut workers: Query<(&ActorId, &mut Worker, &mut BodyPoseState)>,
+) {
+    let Some(now) = now else {
+        return;
+    };
+    for (id, mut worker, mut pose) in &mut workers {
+        if worker.place.craft == Craft::Dance {
+            let elapsed = time.elapsed_secs_f64();
+            let piece = now.danced_to().filter(|piece| worker.busy && piece.is_on(elapsed));
+            let bar = piece.map(|piece| f64::from(piece.score.bar(piece.at(elapsed).1)));
+            pose.danced = bar.map(|bar| bar * std::f64::consts::TAU);
+            continue;
+        }
+        let same = |a: &Piece, b: &Piece| (a.tune, a.began, a.cut) == (b.tune, b.began, b.cut);
+        if let Some(piece) = now.of(id)
+            && worker.place.craft.is_music()
+            && worker.piece.as_ref().is_none_or(|had| !same(had, piece))
+        {
+            worker.piece = Some(piece.clone());
         }
     }
 }
@@ -348,6 +387,8 @@ impl Work {
             Some(bench) => [0.0, 0.0, 0.0, bench.ahead as f32, bench.high as f32, 0.0],
             // Rohese has it all in her hands, and lays it down on the table of her mother.
             None if place.craft == Craft::Paint => [0.555, 0.0, 0.0, 0.70, 0.8875, 0.065],
+            // All that these need they have in their arms.
+            None if place.craft.is_music() => [0.0; 6],
             None => return None,
         };
         let [aside, apart, spread, ahead, high, climbs] = cloth_of(place.who).unwrap_or(middle);
@@ -400,8 +441,8 @@ enum Hold {
     },
     /// The same between the thumb and the forefinger, as a pen is held.
     Pen { which: usize, along: f32 },
-    /// The fingertips on what lies here, and which way they point.
-    Flat { at: Vec3, fingers: Vec3 },
+    /// The fingertips on what is here, which way that looks, and which way they point.
+    Flat { at: Vec3, up: Vec3, fingers: Vec3 },
     /// An open hand under one of the tools: where the palm is on it, and which way the fingers
     /// point. The tool counts from its own middle, with the side that looks up along Z.
     Under {
@@ -442,6 +483,12 @@ fn stance(craft: Craft) -> Way {
     let (hips, tips, feet) = match craft {
         // From straight legs down into the grave.
         Craft::Dig | Craft::Idle => return Way::BY_ITSELF,
+        Craft::Fiddle
+        | Craft::PipeAndTabor
+        | Craft::Gittern
+        | Craft::Timbrel
+        | Craft::HurdyGurdy
+        | Craft::Dance => return players::STANCE,
         // A long step towards the heat, with the other leg to draw back on.
         Craft::Fire => (
             [0.0, -0.026, 0.0],
@@ -533,6 +580,8 @@ const NOTHING: Transform = Transform {
 fn laid(craft: Craft, work: Work) -> [Transform; 2] {
     let (tip, way) = match craft {
         Craft::Dig | Craft::Lean => return leaning(0.0).tools,
+        // It comes with them and goes with them.
+        craft if craft.is_music() => return [NOTHING; 2],
         Craft::Cloth | Craft::Linen => return work.cloth(),
         Craft::Paint => {
             let Work {
@@ -630,6 +679,13 @@ impl Moment {
                     along: mix(a, b),
                     thumb,
                 },
+                (Hold::Flat { at, up, fingers }, Hold::Flat { at: b, up: c, fingers: d }) => {
+                    Hold::Flat {
+                        at: at.lerp(b, part),
+                        up: up.lerp(c, part).normalize(),
+                        fingers: fingers.lerp(d, part).normalize(),
+                    }
+                }
                 (hold, _) => hold,
             }),
             elbows: std::array::from_fn(|k| self.elbows[k].lerp(other.elbows[k], part)),
@@ -731,6 +787,7 @@ fn glass(Work { ahead, up, .. }: Work, t: f32) -> Moment {
         hands: [
             Hold::Flat {
                 at: vec3(-0.04, up + 0.004, -ahead - 0.03),
+                up: Vec3::Y,
                 fingers: vec3(0.25, 0.0, -1.0),
             },
             Hold::Tool {
@@ -775,6 +832,7 @@ fn shears(work: Work, t: f32) -> Moment {
         hands: [
             Hold::Flat {
                 at: vec3(aside - 0.15 - 0.05 * smooths, up + 0.004, -ahead),
+                up: Vec3::Y,
                 fingers: turned * vec3(0.45, 0.0, -0.9),
             },
             Hold::Tool {
@@ -822,6 +880,7 @@ fn cloth(work: Work, t: f32, right_alone: bool) -> Moment {
             up + 0.004 + lift,
             -ahead + 0.02 + 0.02 * out,
         ),
+        up: Vec3::Y,
         fingers: turned * vec3(-0.25 * side, 0.0, -1.0),
     };
     let (left, right) = (
@@ -1273,6 +1332,7 @@ impl Worker {
             wrists: [Quat::IDENTITY; 2],
             shapes: [Shape::Loose; 2],
             tools: [None; 2],
+            piece: None,
             blows: 0,
             rings: false,
         }
@@ -1339,7 +1399,26 @@ impl Worker {
 
     /// Whether they only stand here: they wait, read, or receive people.
     pub(super) fn waits(&self) -> bool {
-        self.place.craft == Craft::Idle
+        matches!(self.place.craft, Craft::Idle | Craft::Dance)
+    }
+
+    /// Where their hands are, and the tools.
+    fn moment(&self, work: Work, now: f64, seed: u32) -> Moment {
+        let (craft, t) = (self.place.craft, self.time(now, seed));
+        let (now, stops) = if craft.is_music() {
+            let played = self.piece.as_ref().map(|piece| piece.at(now));
+            let played = played.as_ref().map(|(score, t)| (*score, *t));
+            let stopped = players::lowered(craft, played, t);
+            (players::playing(craft, played), Some((stopped, 0.0)))
+        } else {
+            (moment(craft, work, t), pause(craft, work, t))
+        };
+        match stops {
+            Some((stopped, swing)) if self.rests > 0.0 => {
+                now.towards(stopped, smoothstep(0.0, 1.0, self.rests), swing)
+            }
+            _ => now,
+        }
     }
 
     /// The round is not asked in every frame, and they may have turned since.
@@ -1456,7 +1535,9 @@ impl Worker {
         // They turn to it before they take it up.
         let turned = faces || keeps_hold(craft) && self.active();
         let goes = free && self.wants() && turned;
-        self.step(goes, faces && self.busy, now, dt);
+        let plays = || self.piece.as_ref().is_some_and(|piece| piece.is_on(now));
+        let at_it = faces && self.busy && (!craft.is_music() || plays());
+        self.step(goes, at_it, now, dt);
         if !self.active() {
             if was_active {
                 self.let_go(rig, palms, parts);
@@ -1471,12 +1552,7 @@ impl Worker {
             self.rings = blows > self.blows && self.rests == 0.0 && self.reach == 1.0;
             self.blows = blows;
         }
-        let mut work = moment(craft, place, t);
-        if self.rests > 0.0
-            && let Some((stopped, swing)) = pause(craft, place, t)
-        {
-            work = work.towards(stopped, smoothstep(0.0, 1.0, self.rests), swing);
-        }
+        let mut work = self.moment(place, now, seed);
         let held = smoothstep(0.0, 1.0, self.held);
         // What they keep hold of turns with them. The rest is where the work is.
         let there = frame_of(self.place, self.high);
@@ -1495,7 +1571,8 @@ impl Worker {
             }
         }
         let lies = laid(craft, place).map(|tool| seen_from(&frame, there * tool));
-        let behind = keeps_hold(craft) && (towards_it < 0.7 || craft == Craft::Paint);
+        let music = craft.is_music();
+        let behind = keeps_hold(craft) && (towards_it < 0.7 || craft == Craft::Paint || music);
         let tools = if behind && held < 1.0 {
             // Nothing flies through them to what is behind them, nor a pane over the table.
             let from = if held < 0.5 { lies } else { work.tools };
@@ -1515,7 +1592,8 @@ impl Worker {
             turn(foot, flat, parts);
         }
 
-        let breath = 0.010 * (t * 1.5).sin();
+        // What they play on goes with the chest, and with each breath of it that is theirs to give.
+        let breath = if music { 0.0 } else { 0.010 * (t * 1.5).sin() };
         // An iron lies further off than it is held.
         let hot = craft == Craft::Fire;
         let after_it = if hot { 0.6 * (w - held).max(0.0) } else { 0.0 };
@@ -1526,7 +1604,8 @@ impl Worker {
             * Quat::from_rotation_x(-lean);
         pose.torso.blend_over(JointDelta::from_rotation(bow), w);
         // Whose back goes further down has the head less bowed on it.
-        let bowed = (work.head - 0.6 * (self.further + after_it)).max(0.2);
+        let least = if music { -0.5 } else { 0.2 };
+        let bowed = (work.head - 0.6 * (self.further + after_it)).max(least);
         let head = Quat::from_rotation_x(-bowed) * Quat::from_rotation_y(work.look);
         let heed = smoothstep(0.0, 1.0, self.heed);
         pose.head.blend_over(JointDelta::from_rotation(head), heed);
@@ -1547,7 +1626,6 @@ impl Worker {
         let way = |way: Vec3| to_chest.transform_vector3(way).normalize();
         // Not every chest is as broad as it is deep, and a table is level all the same.
         let looks = |way: Vec3A| Vec3::from(chest.matrix3.transpose() * way).normalize();
-        let up = looks(Vec3A::Y);
 
         let mut stretch = 0.0_f32;
         let mut shapes = [Shape::Loose; 2];
@@ -1606,10 +1684,11 @@ impl Worker {
                     let at = from_shoulder(tool.transform_point(at));
                     Arm::under(side, at, looks(face), fingers, work.elbows[k])
                 }
-                Hold::Flat { at, fingers } => {
+                Hold::Flat { at, up, fingers } => {
                     if self.reach > 0.5 {
                         shapes[k] = Shape::Flat;
                     }
+                    let up = looks(body.matrix3 * (self.seen.matrix3 * Vec3A::from(up)));
                     Arm::rest_on(side, from_shoulder(at), up, way(fingers), work.elbows[k])
                 }
             };

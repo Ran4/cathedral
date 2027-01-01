@@ -1,5 +1,7 @@
 # Natten med bygge 57 på Rasmus dator
 
+**Ska inte köras: ersatt av [../natten-58/KORPLAN.md](../natten-58/KORPLAN.md),** som tar 56, 57 och 58 på samma natt. Tabellerna under "Vad som ska synas" gäller fortfarande.
+
 **Ska inte köras förrän både 55 och 56 är i develop,** med sina egna bilder och mätningar (`scripts/bild/natten-55` och `natten-56`). Fäller 56 på något ska det rättas först, för 57 ligger ovanpå.
 
 **Vad 57 är:** 56 och, ovanpå det:
@@ -12,13 +14,13 @@
 
 **Sparningar från 56 bör gå att ladda i 57:** det som en sparning jämförs med är oförändrat. Det är läst i koden, inte prövat.
 
-**Provat i molnet:** skripten med ett låtsasspel, och varje ny kamera ritad ur den klättrande stadens riktiga former (`scripts/afar/look.py`), utan ljus, dis och folk. **Inte provat:** det riktiga spelet, tjänsten och tiderna, som är räknade. Skripten är de från natten med 56. Har de ändrats på datorn under den natten: ta med ändringarna hit först.
+**Provat i molnet:** skripten med ett låtsasspel, och varje ny kamera ritad ur den klättrande stadens riktiga former (`scripts/afar/look.py`), utan ljus, dis och folk. **Inte provat:** det riktiga spelet, tjänsten och tiderna, som är räknade. Skripten är de från natten med 56 (`20500287`). Har de ändrats på datorn under den natten: ta med ändringarna hit först.
 
 ## Gäller hela natten
 
 - Allt tungt går genom byggtjänsten. Kör aldrig spelet, `cargo` eller `natt.py` direkt.
 - **Rör aldrig** Rasmus sparningar, `config.ron`, `.env` eller ospårade filer. Byt aldrig gren i huvudmappen. Radera inget, inte ens nattens egna mappar.
-- Jobben vaktar själva: de väntar tills ingen har rört datorn på tio minuter och inget tungt går, och stänger spelet om någon kommer.
+- Jobben vaktar själva: de väntar tills ingen har rört datorn på tio minuter och inget tungt går, och stänger spelet om någon kommer. Ett program som håller skärmen vaken räknas inte som en människa.
 - **Vill någon ha datorn:** `touch scripts/bild/natten-57/STOPP`. Ta bort filen och skicka stegen igen under ett nytt namn för att fortsätta. Inget färdigt görs om.
 - **Saknas något, eller svarar något inte som det står här:** skriv exakt vad, och stanna. Gå inte runt det.
 
@@ -77,7 +79,7 @@ bash scripts/bild/natten-57/skicka.sh a bygg prova fart bilder bilder2
 | 50 min | samma | `SKREV …/siffror-fart.md. 0 rader med för få lugna fönster` | Fler än fem: något annat går på datorn, `ut/andra.tsv` säger vad |
 | sedan varje timme | den som går | `KLAR` | `FÖLL`: skicka raderna under. Jobbet går vidare med nästa körning |
 
-`AVBRUTET: någon kom till datorn` är som det ska när någon sitter där. Slutar ett jobb med kod 75 räckte natten eller datorn inte till: skicka steget igen under namnet `b` om det finns tid.
+`AVBRUTET: någon kom till datorn` är som det ska när någon sitter där. Ett mätvarv som bryts görs klart (`KLAR SEDAN FÖRUT`) om det började för mindre än en timme sedan, annars om från början. `NATT_FORTSATT=0000` före `skicka.sh` gör alltid om. Slutar ett jobb med kod 75 räckte natten eller datorn inte till: skicka steget igen under namnet `b` om det finns tid.
 
 ## Lämna efter hand
 

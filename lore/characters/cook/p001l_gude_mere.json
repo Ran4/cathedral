@@ -13,11 +13,16 @@
   "district": "Bell-and-Sluice streets",
   "knows": [
     "p001g",
-    "p001h"
+    "p001h",
+    "p001f",
+    "p001d",
+    "p001m"
   ],
   "father": null,
   "mother": null,
-  "children": [],
+  "children": [
+    "p001f"
+  ],
   "spawn_location": {
     "x": -103.4268,
     "y": 0.91,

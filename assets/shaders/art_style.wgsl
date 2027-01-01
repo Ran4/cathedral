@@ -204,7 +204,10 @@ fn glass_air(c: vec3f, height: f32, wet: f32, wash: f32) -> vec3f {
 
 @fragment
 fn stained_glass(frag: FullscreenVertexOutput) -> @location(0) vec4f {
-    let s = surface(frag);
+    return glazed(frag, surface(frag));
+}
+
+fn glazed(frag: FullscreenVertexOutput, s: Surface) -> vec4f {
     let c = s.colour;
     let light = daylight(c);
     let st = select(s.tile * vec2f(0.183, 0.208), s.tile, s.sky);
@@ -247,3 +250,168 @@ fn stained_glass(frag: FullscreenVertexOutput) -> @location(0) vec4f {
     }
     return paint(col, s.alpha);
 }
+
+#ifdef DREAM
+// The sleeper is a raven over the town. The streets lie in white fog, which ends under the eaves,
+// and only one window is lit. See src/dream/look.rs for what the numbers are.
+struct Air {
+    place: vec4f,
+    heights: vec4f,
+    time: vec4f,
+    glows: array<vec4f, 4>,
+    hues: array<vec4f, 4>,
+    dust: array<vec4f, 2>,
+    thick: array<vec4f, 2>,
+}
+
+@group(0) @binding(7) var tops: texture_2d<f32>;
+@group(0) @binding(8) var tops_sampler: sampler;
+@group(0) @binding(9) var<uniform> air: Air;
+
+const STEPS = 10;
+// How far off the sky is, for the fog before it.
+const FAR_M = 1400.0;
+
+fn fog_top(at: vec2f) -> f32 {
+    let uv = (at - air.place.xy) * air.place.z;
+    let top = textureSampleLevel(tops, tops_sampler, uv, 0.0).r * air.heights.y + air.heights.x;
+    // It lies in long swells, and they drift.
+    let drift = vec2f(0.0021, 0.0009) * air.time.x;
+    let swell = textureSampleLevel(sheet, repeat_sampler, at * 0.0083 + drift, 2.0).b - 0.5;
+    let wisp = textureSampleLevel(sheet, repeat_sampler, at * 0.031 - drift * 2.3, 2.0).b - 0.5;
+    return top + 4.2 * swell + 1.9 * wisp;
+}
+
+// How much fog there is over this height, for a top at 0: the integral of 1 / (1 + exp(y)).
+fn over(y: f32) -> f32 {
+    return -log(1.0 + exp(-clamp(y, -60.0, 60.0)));
+}
+
+struct Veil {
+    // How much is seen through it, and where the thick of it begins.
+    clear: f32,
+    at: vec3f,
+}
+
+fn through_the_fog(eye: vec3f, ray: vec3f, far: f32) -> Veil {
+    let highest = air.place.w;
+    var begins = 0.0;
+    var ends = far;
+    if abs(ray.y) > 1e-4 {
+        let crossing = (highest - eye.y) / ray.y;
+        if eye.y > highest {
+            begins = select(far, max(crossing, 0.0), ray.y < 0.0);
+        } else if ray.y > 0.0 {
+            ends = min(far, crossing);
+        }
+    } else if eye.y > highest {
+        begins = far;
+    }
+    if begins >= ends {
+        return Veil(1.0, eye + ray * far);
+    }
+    let softness = air.heights.z;
+    var depth = 0.0;
+    var at = eye + ray * ends;
+    var found = false;
+    let step = (ends - begins) / f32(STEPS);
+    for (var i = 0; i < STEPS; i++) {
+        let from_here = begins + step * f32(i);
+        let middle = eye + ray * (from_here + 0.5 * step);
+        let top = fog_top(middle.xz);
+        let low = (eye.y + ray.y * from_here - top) / softness;
+        let high = (eye.y + ray.y * (from_here + step) - top) / softness;
+        var some = step / (1.0 + exp(clamp((middle.y - top) / softness, -60.0, 60.0)));
+        if abs(high - low) > 0.05 {
+            some = step * (over(high) - over(low)) / (high - low);
+        }
+        let more = depth + air.heights.w * some;
+        if !found && more > 0.7 {
+            let share = saturate((0.7 - depth) / max(more - depth, 1e-4));
+            at = eye + ray * (from_here + share * step);
+            found = true;
+        }
+        depth = more;
+    }
+    return Veil(exp(-depth), at);
+}
+
+// A round cloud that thins out from its middle, pressed flat.
+fn through_the_dust(eye: vec3f, ray: vec3f, far: f32, n: i32) -> f32 {
+    let cloud = air.dust[n];
+    let thick = air.thick[n];
+    if thick.x <= 0.0 {
+        return 1.0;
+    }
+    let squash = vec3f(1.0, 1.0 / thick.y, 1.0);
+    let to = (cloud.xyz - eye) * squash;
+    let way = ray * squash;
+    let long = length(way);
+    let dir = way / long;
+    let nearest = dot(to, dir);
+    let off = max(dot(to, to) - nearest * nearest, 0.0);
+    let wide = cloud.w;
+    let here = tanh(1.2 * (far * long - nearest) / wide) + tanh(1.2 * nearest / wide);
+    return exp(-thick.x * exp(-off / (wide * wide)) * 0.886 * wide * max(here, 0.0) / long);
+}
+
+// The light that the fog about a flame throws back on the way to what is seen.
+fn halo(eye: vec3f, ray: vec3f, far: f32, n: i32) -> vec3f {
+    let flame = air.glows[n];
+    if flame.w <= 0.0 {
+        return vec3f(0.0);
+    }
+    let to = flame.xyz - eye;
+    let nearest = dot(to, ray);
+    let off = sqrt(max(dot(to, to) - nearest * nearest, 0.04));
+    let light = (atan((far - nearest) / off) + atan(nearest / off)) / off;
+    return air.hues[n].rgb * flame.w * light * exp(-off / 16.0) * 0.55;
+}
+
+@fragment
+fn dream(frag: FullscreenVertexOutput) -> @location(0) vec4f {
+    let s = surface(frag);
+    var col = sqrt(glazed(frag, s).rgb);
+    let eye = view.world_position;
+    let ndc = vec3f(uv_to_ndc(frag.uv), 1e-6);
+    let ray = normalize(position_ndc_to_world(ndc, view.world_from_clip) - eye);
+    let far = select(s.metres, FAR_M, s.sky);
+    let day = air.time.z;
+
+    // The air is blue before the sun and rosy gold when it comes.
+    let up = saturate(ray.y * 2.2 + 0.12);
+    let cold = mix(vec3f(0.40, 0.46, 0.64), vec3f(0.20, 0.24, 0.47), up);
+    let warm = mix(vec3f(0.99, 0.83, 0.70), vec3f(0.62, 0.71, 0.88), up);
+    let haze = mix(cold, warm, day);
+    if s.sky {
+        // No line between the land and the sky.
+        col = mix(col, haze, 0.30 + 0.66 * exp(-4.6 * max(ray.y, 0.0)));
+    } else {
+        let thin = 1.0 - exp(-pow(far / 620.0, 1.6));
+        col = mix(col, haze, 0.82 * thin);
+    }
+
+    let veil = through_the_fog(eye, ray, far);
+    if veil.clear < 0.995 {
+        // Milk glass, in large panes that lie still on the fog, with thin lead between them.
+        let pane = textureSampleLevel(sheet, repeat_sampler, veil.at.xz * 0.0125, 1.0);
+        let grain = textureSampleLevel(sheet, repeat_sampler, veil.at.xz * 0.021 + 0.3, 2.0).b - 0.5;
+        let near = 1.0 - smoothstep(40.0, 420.0, distance(veil.at, eye));
+        var milk = mix(vec3f(0.60, 0.67, 0.82), vec3f(1.00, 0.945, 0.885), day);
+        milk *= 0.965 + 0.15 * grain + 0.13 * (pane.g - 0.5);
+        milk += vec3f(0.05, 0.01, -0.03) * (pane.b - 0.5);
+        milk = mix(milk, milk * vec3f(0.74, 0.77, 0.86), 0.55 * pane.r * near);
+        milk = mix(milk, haze, 0.96 * smoothstep(160.0, 1100.0, distance(veil.at, eye)));
+        col = mix(milk, col, veil.clear);
+    }
+    let clear = through_the_dust(eye, ray, far, 0) * through_the_dust(eye, ray, far, 1);
+    col = mix(mix(vec3f(0.40, 0.37, 0.38), vec3f(0.86, 0.77, 0.66), day), col, clear);
+
+    var light = vec3f(0.0);
+    for (var i = 0; i < 4; i++) {
+        light += halo(eye, ray, far, i);
+    }
+    col += light * (1.0 - 0.45 * day);
+    return paint(col, s.alpha);
+}
+#endif

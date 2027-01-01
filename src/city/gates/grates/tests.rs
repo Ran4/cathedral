@@ -44,6 +44,14 @@ pub(in crate::city::gates) struct Gates {
 impl Gates {
     /// As they are when the game starts in this office.
     pub(in crate::city::gates) fn at(office: Office) -> Self {
+        Self::among(office, |mut commands: Commands| {
+            spawn(&mut commands, None);
+            postern::spawn(&mut commands, 0.0);
+        })
+    }
+
+    /// Those that this puts there.
+    pub(in crate::city::gates) fn among(office: Office, build: fn(Commands)) -> Self {
         let mut app = App::new();
         app.init_resource::<Time<Real>>()
             .init_resource::<GateRuntime>()
@@ -51,10 +59,7 @@ impl Gates {
             .init_resource::<ChatInputState>()
             .add_message::<SoundscapeCue>()
             .insert_resource(clock(1, office))
-            .add_systems(Startup, |mut commands: Commands| {
-                spawn(&mut commands, None);
-                postern::spawn(&mut commands, 0.0);
-            })
+            .add_systems(Startup, build)
             .add_systems(Update, super::super::animate_gate_mechanisms);
         install(&mut app);
         app.world_mut().spawn((

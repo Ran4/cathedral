@@ -350,6 +350,10 @@ impl ItemPropAssets {
     pub(super) fn model(&self, key: &str) -> Handle<Mesh> {
         self.models[key].clone()
     }
+
+    pub(super) fn models(&self) -> impl Iterator<Item = (&'static str, &Handle<Mesh>)> {
+        self.models.iter().map(|(key, model)| (*key, model))
+    }
 }
 
 /// Creates the bounded shared handles every hand prop draws from. The body
@@ -405,11 +409,13 @@ fn spawn_prop_root(
 /// its colour before merging so a tied load costs one mesh instance in a crowd.
 pub(super) mod models {
     mod crafts;
+    mod instruments;
     mod loads;
     pub(super) mod pies;
     mod pillory;
     mod wares;
     use super::body::{Caps, Ring, loft, merge_meshes};
+    pub(in crate::smart_actors) use wares::{candle_dish, flame, linen};
     use bevy::{
         asset::RenderAssetUsages,
         camera::primitives::MeshAabb,
@@ -1166,6 +1172,15 @@ pub(super) mod models {
         add("work_cloth", crafts::cloth());
         add("work_pane", crafts::pane());
         add("work_brush", crafts::brush());
+        add("play_fiddle", instruments::fiddle());
+        add("play_bow", instruments::bow());
+        add("play_pipe", instruments::pipe_and_tabor());
+        add("play_stick", instruments::stick());
+        add("play_gittern", instruments::gittern());
+        add("play_quill", instruments::quill());
+        add("play_timbrel", instruments::timbrel());
+        add("play_wheel", instruments::hurdy_gurdy());
+        add("play_crank", instruments::crank());
         add("load_planks", loads::planks());
         add("load_sack", loads::sack());
         add("load_sack_down", loads::sack_down());

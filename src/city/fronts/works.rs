@@ -91,6 +91,65 @@ pub(in crate::city) fn add_solids(
 /// their walls.
 pub(in crate::city) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
     put(world, trial, "thing");
+    put(world, trial, STEP);
+}
+
+/// What one goes up on along the wall, and the rails beside it. Nobody of the city does, and the streets are baked round
+/// the things that these stand on.
+const STEP: &str = "step";
+
+/// The outlines of those steps in the level city.
+#[cfg(test)]
+pub(in crate::city) fn steps() -> impl Iterator<Item = Vec<[f32; 2]>> {
+    let lines = KNOWN.all().flat_map(|street| told(street, STEP));
+    let lines = lines.filter(|line| line.cities & city(line.house, None) != 0);
+    lines.map(|line| prism(&line.numbers).0)
+}
+
+/// A stair along the wall that one can go up: from its foot over a flight of stone to a landing, and from there on
+/// timber to its end, where a platform leads in over the wall.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::city) struct Climb {
+    /// How high its foot and its platform are.
+    pub low: f32,
+    pub high: f32,
+    /// The middle of its foot, of the upper end of its stone, of where its timber begins and of where that ends, and a
+    /// place where the platform meets the walk.
+    pub way: [Vec2; 5],
+    /// Where the leaf of its gate hangs.
+    pub hinge: Vec2,
+}
+
+/// Half as broad as such a stair (`stair` in `scripts/tally/wallfoot.py`).
+pub(in crate::city) const CLIMB_HALF_M: f32 = 0.525;
+
+impl Climb {
+    /// Up along it, and out from the wall.
+    pub fn ways(&self) -> [Vec2; 2] {
+        let up = (self.way[3] - self.way[0]).normalize();
+        let out = self.way[0] - self.hinge;
+        [up, (out - up * out.dot(up)).normalize()]
+    }
+}
+
+/// The stairs that one can go up, from the Stone Gate on.
+pub(in crate::city) fn climbs(view: Option<&View>) -> Vec<Climb> {
+    let lines = KNOWN.all().flat_map(|street| told(street, "climb"));
+    let here = lines.filter(|line| line.cities & city(line.house, view) != 0);
+    let mut all: Vec<Climb> = here
+        .map(|line| {
+            let lift = view.map_or(0.0, |view| view.town_lift(line.house));
+            let place = |k: usize| Vec2::new(line.numbers[2 + 2 * k], line.numbers[3 + 2 * k]);
+            Climb {
+                low: line.numbers[0] + lift,
+                high: line.numbers[1] + lift,
+                way: [0, 1, 2, 3, 4].map(place),
+                hinge: place(5),
+            }
+        })
+        .collect();
+    all.sort_by(|a, b| b.hinge.y.total_cmp(&a.hinge.y));
+    all
 }
 
 /// The solids with this word in the city that there is.

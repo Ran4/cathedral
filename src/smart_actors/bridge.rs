@@ -247,6 +247,33 @@ pub enum BridgeCommand {
         position_m: Position,
         spatial_seq: u64,
     },
+    /// The P key: what the last `EngineMessage::Lodging` said that it does
+    /// about the room above the Ox, in `PlayerDoor`'s shape and for its reason.
+    PlayerLodging {
+        request_id: String,
+        act: cathedral_sim::tenancy::LodgingAct,
+        position_m: Position,
+        spatial_seq: u64,
+    },
+    /// The eyes are shut, in the player's own bed, until that bell.
+    PlayerSleep {
+        request_id: String,
+        until: cathedral_sim::Office,
+        position_m: Position,
+        spatial_seq: u64,
+    },
+    /// A key in the dark. Fire-and-forget: the engine says what came of it.
+    PlayerWake,
+    /// The E key over the game scratched in the stone by the Cut
+    /// (`features/kvarnspelet.md`), in `PlayerDoor`'s shape and for its
+    /// reason. What lies there comes back as
+    /// [`cathedral_sim::EngineMessage::Merels`].
+    PlayerMerels {
+        request_id: String,
+        hand: cathedral_sim::merels::Hand,
+        position_m: Position,
+        spatial_seq: u64,
+    },
     /// What the camera makes of the one the engine names to watch (M10), by
     /// [`super::targeting::sighting`]. Fire-and-forget: sent on a change, and
     /// the engine breaks a watch under way that it says is lost.
@@ -254,6 +281,17 @@ pub enum BridgeCommand {
         actor_id: ActorId,
         sighting: cathedral_sim::things::Sighting,
     },
+    /// The player takes their map up, or puts it away (`features/fysisk_karta.md`).
+    /// Fire-and-forget, like the finger on it, which is at a place of the plan.
+    PlayerMap {
+        held: bool,
+    },
+    PlayerMapFinger(Option<(f64, f64)>),
+    /// The finger is over the map and not on it. The name of the place comes back.
+    PlayerMapOver(Option<(f64, f64)>),
+    /// What the player does with their lantern (`features/egen_lykta.md`).
+    /// Fire-and-forget.
+    PlayerLantern(cathedral_sim::player_lantern::LanternAct),
     /// The caster and the paving are visible to the same sun. None on loss.
     PlayerShadow(Option<cathedral_sim::round::one_shadow::Shadow>),
     /// Fire-and-forget deliberate player noise (the F key). No request_id and
@@ -331,6 +369,9 @@ pub enum BridgeCommand {
     DebugCommit {
         target: Option<String>,
     },
+    /// CATHEDRAL_DRIVE `room`: the short way to what the room above the Ox takes
+    /// days for.
+    DebugRoom(cathedral_sim::tenancy::Staged),
     /// CATHEDRAL_DRIVE stand-in for world sounds the sim cannot cause yet
     /// (nothing rings the town bell: no clock, no calendar).
     DebugSound {
@@ -423,6 +464,7 @@ pub enum BridgeEvent {
         facing_yaw: f32,
         pitch: f32,
         flying: bool,
+        dreams: cathedral_backends::save::Dreams,
     },
     /// A save slot was written, or why not, in words for the HUD toast.
     Saved(Result<String, String>),

@@ -38,6 +38,7 @@ pub(crate) mod local_tests;
 #[path = "local_tests.rs"]
 #[allow(clippy::duplicate_mod)] // the same tests in the other city
 mod climbing_local_tests;
+mod reach;
 pub mod residents;
 pub(crate) mod terraces;
 pub(crate) use local::LANTHORN;
@@ -732,38 +733,8 @@ impl NavData {
     /// marks the unreachable ones. One Dijkstra sweep answers a whole batch of
     /// reachability questions (every place, every door) at once.
     pub fn distances_from(&self, start: usize) -> Vec<Option<f64>> {
-        let mut dist = vec![None; self.nodes.len()];
-        let mut heap = BinaryHeap::new();
-        dist[start] = Some(0.0);
-        heap.push(HeapEntry {
-            cost: 0.0,
-            node: start,
-        });
-        let mut opened = 0;
-        while let Some(HeapEntry { cost, node }) = heap.pop() {
-            opened += 1;
-            if dist[node].is_some_and(|d| cost > d) {
-                continue;
-            }
-            for edge in &self.adjacency[node] {
-                if self.cuts_through(start, node, edge.to) {
-                    continue;
-                }
-                let next = cost + edge.cost;
-                if dist[edge.to].is_none_or(|d| next < d) {
-                    dist[edge.to] = Some(next);
-                    heap.push(HeapEntry {
-                        cost: next,
-                        node: edge.to,
-                    });
-                }
-            }
-        }
-        work::count(|work| {
-            work.routes += 1;
-            work.nodes += opened;
-        });
-        dist
+        let reach = self.reach(start).into_iter();
+        reach.map(|m| m.is_finite().then_some(m)).collect()
     }
 
     /// Approximate street distance for prompt estimates. The first query for
@@ -775,10 +746,8 @@ impl NavData {
             return None;
         }
         let row = self.distance_cache.0.get(goal)?.get_or_init(|| {
-            self.distances_from(goal)
-                .into_iter()
-                .map(|distance| distance.map_or(f32::INFINITY, |m| m as f32))
-                .collect()
+            let reach = self.reach(goal).into_iter();
+            reach.map(|m| m as f32).collect()
         });
         let distance = row[start];
         distance.is_finite().then_some(f64::from(distance))
@@ -842,8 +811,7 @@ impl NavData {
         let mut opened = 0;
         let route = ASTAR_SCRATCH.with_borrow_mut(|scratch| {
             let generation = scratch.begin(self.nodes.len());
-            scratch.g[start] = 0.0;
-            scratch.stamp[start] = generation;
+            scratch.nodes[start] = Reached { g: 0.0, came: u32::MAX, stamp: generation };
             scratch.heap.push(HeapEntry {
                 cost: heuristic(start),
                 node: start,
@@ -858,27 +826,27 @@ impl NavData {
                     let mut path = vec![goal];
                     let mut cur = goal;
                     while cur != start {
-                        cur = scratch.came[cur];
+                        cur = scratch.nodes[cur].came as usize;
                         path.push(cur);
                     }
                     path.reverse();
                     return Some(self.route_from_nodes(path));
                 }
-                let base = scratch.g[node];
+                let base = scratch.nodes[node].g;
                 for edge in &self.adjacency[node] {
                     if avoid.contains(&edge.to) || self.cuts_through(start, node, edge.to) {
                         continue;
                     }
                     let tentative = base + edge.cost;
-                    let known = if scratch.stamp[edge.to] == generation {
-                        scratch.g[edge.to]
+                    let reached = &mut scratch.nodes[edge.to];
+                    let known = if reached.stamp == generation {
+                        reached.g
                     } else {
                         f64::INFINITY
                     };
                     if tentative < known {
-                        scratch.stamp[edge.to] = generation;
-                        scratch.g[edge.to] = tentative;
-                        scratch.came[edge.to] = node;
+                        let came = node as u32;
+                        *reached = Reached { g: tentative, came, stamp: generation };
                         scratch.heap.push(HeapEntry {
                             cost: tentative + heuristic(edge.to),
                             node: edge.to,
@@ -1157,25 +1125,30 @@ thread_local! {
     static ASTAR_SCRATCH: RefCell<AStarScratch> = RefCell::new(AStarScratch::new());
 }
 
-/// Reusable `g` / `came` arrays for [`NavData::route_nodes_avoiding`], kept
+/// Reusable working set for [`NavData::route_nodes_avoiding`], kept
 /// current by a generation stamp instead of being refilled.
 struct AStarScratch {
-    /// Which search last wrote `g[node]` and `came[node]`. Anything not equal
-    /// to the current generation has not been reached by *this* search.
-    stamp: Vec<u32>,
+    nodes: Vec<Reached>,
     generation: u32,
-    g: Vec<f64>,
-    came: Vec<usize>,
     heap: BinaryHeap<HeapEntry>,
+}
+
+/// What a search knows of one node. Together, because a search goes from node to node all over
+/// the city and asks for all of it at each.
+#[derive(Clone, Copy)]
+struct Reached {
+    g: f64,
+    came: u32,
+    /// Which search last wrote this. Anything not equal
+    /// to the current generation has not been reached by *this* search.
+    stamp: u32,
 }
 
 impl AStarScratch {
     fn new() -> Self {
         Self {
-            stamp: Vec::new(),
+            nodes: Vec::new(),
             generation: 0,
-            g: Vec::new(),
-            came: Vec::new(),
             heap: BinaryHeap::new(),
         }
     }
@@ -1185,10 +1158,9 @@ impl AStarScratch {
     /// way out, because a search that finds its goal returns from the middle of
     /// the loop and leaves the rest of the frontier behind it.
     fn begin(&mut self, nodes: usize) -> u32 {
-        if self.stamp.len() != nodes {
-            self.stamp = vec![0; nodes];
-            self.g = vec![f64::INFINITY; nodes];
-            self.came = vec![usize::MAX; nodes];
+        let unreached = Reached { g: f64::INFINITY, came: u32::MAX, stamp: 0 };
+        if self.nodes.len() != nodes {
+            self.nodes = vec![unreached; nodes];
             self.generation = 0;
         }
         self.heap.clear();
@@ -1196,7 +1168,7 @@ impl AStarScratch {
         // clear the stamps that would otherwise read as current.
         self.generation = self.generation.wrapping_add(1);
         if self.generation == 0 {
-            self.stamp.fill(0);
+            self.nodes.fill(unreached);
             self.generation = 1;
         }
         self.generation
@@ -1398,12 +1370,10 @@ impl PartialOrd for HeapEntry {
 }
 impl Ord for HeapEntry {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        // Reversed so `BinaryHeap` (a max-heap) pops the smallest cost first.
-        other
-            .cost
-            .partial_cmp(&self.cost)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| self.node.cmp(&other.node))
+        // Reversed so `BinaryHeap` (a max-heap) pops the smallest cost first. No cost is
+        // below nothing, and of such numbers the bits have the same order.
+        let [this, that] = [self.cost, other.cost].map(f64::to_bits);
+        that.cmp(&this).then_with(|| self.node.cmp(&other.node))
     }
 }
 

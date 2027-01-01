@@ -513,6 +513,19 @@
     {"from": "lamplight", "at": "The Bellstand", "doing": "work"},
     {"from": "snuffing", "at": "The Bellstand", "doing": "work"}
   ]},
+  "p009k": {"_who": "Colm Sedge, storyteller, with his hurdy-gurdy: the Wickmarket by day, and the Bell and Ladle on his way home (crates/cathedral-sim/src/round/players.rs)", "curfew_exempt": true, "leash_m": 8.0, "legs": [
+    {"from": "watch", "at": "home", "doing": "sleep"},
+    {"from": "dayspring", "at": "The Wickmarket", "doing": "work"},
+    {"from": "waning", "at": "The Wickmarket", "doing": "work"},
+    {"from": "lamplight", "at": "The Bellstand", "doing": "work"},
+    {"from": "snuffing", "at": "The Bellstand", "doing": "work"}
+  ]},
+  "p009l": {"_who": "Tobin Kett, seven years old, who dances to it and goes home when it gets dark", "leash_m": 8.0, "legs": [
+    {"from": "watch", "at": "home", "doing": "sleep"},
+    {"from": "dayspring", "at": "The Wickmarket", "doing": "work"},
+    {"from": "waning", "at": "The Wickmarket", "doing": "work"},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
+  ]},
   "et7rd": {"_who": "Tam Rud, fuller", "legs": [
     {"from": "kindling", "at": "The Cut", "doing": "work"},
     {"from": "dayspring", "at": "Tenterhook Lane", "doing": "work"},
@@ -569,6 +582,11 @@
   "hrnsk": {"_who": "Renn Skell, gate guard (law_and_order.md M2 — the east gate on his father's roll, Dayspring to the Snuffing, exactly as his sheet has it; a gate keeper can take a report)", "leash_m": 8.0, "legs": [
     {"from": "kindling", "at": "home", "doing": "idle"},
     {"from": "dayspring", "at": "The Harne Gate", "doing": "stand"},
+    {"from": "snuffing", "at": "home", "doing": "sleep"}
+  ]},
+  "p00a4": {"_who": "Rohese Bram, wall captain (features/uppe_pa_stadsmuren.md — walks the top of the wall between the Stone Gate and the Harne Gate while the gates are open, and comes down by a stair to eat and to sleep)", "leash_m": 8.0, "legs": [
+    {"from": "kindling", "at": "home", "doing": "idle"},
+    {"from": "dayspring", "at": "the wall by the Stone Gate", "doing": "patrol"},
     {"from": "snuffing", "at": "home", "doing": "sleep"}
   ]},
   "p00a7": {"_who": "Renn Brant, wall guard (law_and_order.md M2 — posted off the wall to keep the Stone Gate, where the road parties and the late carts come through)", "leash_m": 8.0, "legs": [

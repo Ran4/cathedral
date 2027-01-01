@@ -69,6 +69,8 @@ use clap::{Parser, ValueEnum};
 
 #[path = "cathedral_headless/carts.rs"]
 mod carts;
+#[path = "cathedral_headless/costs.rs"]
+mod costs;
 
 /// The player id every seed world must carry.
 const PLAYER_ID: &str = "player";
@@ -278,10 +280,19 @@ struct Args {
     /// with the copies made of the world, the searches for a way, and the allocations
     ///
     /// Counts and not times, so a poll that would be a long frame in the game is found on
-    /// a busy machine too. A `[work-state]` line with a hash of the whole city, every ten
-    /// seconds, shows whether two builds play the same one.
+    /// a busy machine too. A `[work-state]` line every ten seconds shows whether two builds
+    /// play the same city: `hash` is the whole city as a save keeps it, and `told` everything
+    /// that the host has been told since the run began, in the order it was told.
     #[arg(long)]
     trace_work: bool,
+
+    /// with `--watch-clock`, poll so many times a second, as the game does in every picture, and
+    /// tell the time that it took: a `[cost]` line for each part of a poll, in ms
+    ///
+    /// Most polls of a game are between two steps of the city, so the median is what a picture costs
+    /// without one, and the 95th percentile what it costs with one.
+    #[arg(long, value_name = "POLLS")]
+    frame_rate: Option<f64>,
 
     /// with `--watch-clock`, tell whom the wagon of a road party goes through, in 0.05 s
     /// polls: a `[cart]` line for each, and a `[carts]` line at the end with how many
@@ -484,6 +495,24 @@ fn state_hash(engine: &Engine, now: f64) -> u64 {
     let mut hasher = DefaultHasher::new();
     saved.hash(&mut hasher);
     hasher.finish()
+}
+
+/// Every message of a run in one number, by what `Debug` says of it: that leaves nothing out,
+/// and a float to its last bit.
+struct Told(DefaultHasher);
+
+impl Told {
+    fn hear(&mut self, message: &EngineMessage) {
+        use std::fmt::Write;
+        write!(self, "{message:?}").expect("a hasher takes everything");
+    }
+}
+
+impl std::fmt::Write for Told {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.0.write(text.as_bytes());
+        Ok(())
+    }
 }
 
 fn main() -> ExitCode {
@@ -727,6 +756,10 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
         println!("[visits] CATHEDRAL_NO_VISITS: the extra residents stay at their places");
         engine.keep_residents_home();
     }
+    if std::env::var_os("CATHEDRAL_NO_MUSIC").is_some() {
+        println!("[music] CATHEDRAL_NO_MUSIC: nobody plays");
+        engine.stop_the_music();
+    }
     engine.world_mut().voice_directions = args.voice_directions;
 
     let mut runner = Runner {
@@ -743,6 +776,7 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
         census_by_area: args.census_by_area,
         trace_motion: args.trace_motion,
         trace_work: args.trace_work,
+        frame_rate: args.frame_rate,
         trace_carts: args.trace_carts,
         press_time: args.press_time.clone(),
         coherence: args.coherence,
@@ -986,6 +1020,8 @@ struct Runner {
     trace_motion: bool,
     /// `--trace-work`: count what every poll of a watched clock does.
     trace_work: bool,
+    /// `--frame-rate`: how often to poll in a second, and time each part.
+    frame_rate: Option<f64>,
     /// `--trace-carts`: tell whom the wagons go through.
     trace_carts: bool,
     /// `--press-time`: when to press T, in seconds since the run began.
@@ -1098,6 +1134,10 @@ impl Runner {
         if self.trace_motion || self.trace_work || self.trace_carts {
             step = 0.05;
         }
+        let mut costs = self.frame_rate.map(|_| costs::Costs::default());
+        if let Some(rate) = self.frame_rate {
+            step = 1.0 / rate;
+        }
         println!(
             "== watching {game_days} game day(s): {real_seconds:.0} s at {seconds_per_day:.0} s/day =="
         );
@@ -1138,6 +1178,7 @@ impl Runner {
         presses.sort_by(f64::total_cmp);
         let mut presses = presses.into_iter().peekable();
         let mut next_state = 10.0;
+        let mut told = Told(DefaultHasher::new());
         let mut pump_seconds = 0.0;
         let mut pump_count = 0u64;
         let mut snapshot_count = 0u64;
@@ -1171,10 +1212,16 @@ impl Runner {
                 .then(|| self.engine.motion_positions());
             let pump_start = self.trace_motion.then(std::time::Instant::now);
             let done = (Work::done(), ALLOCATIONS.load(Ordering::Relaxed));
-            let messages = self.engine.poll(self.now, commands);
+            let messages = match &mut costs {
+                Some(costs) => costs.poll(&mut self.engine, self.now, commands),
+                None => self.engine.poll(self.now, commands),
+            };
             let work = Work::since(done.0);
             let allocations = ALLOCATIONS.load(Ordering::Relaxed) - done.1;
             if self.trace_work {
+                for message in &messages {
+                    told.hear(message);
+                }
                 let snapshots = messages
                     .iter()
                     .filter(|message| matches!(message, EngineMessage::Snapshot(_)))
@@ -1197,8 +1244,9 @@ impl Runner {
                 );
                 if self.now - start + 1e-6 >= next_state {
                     println!(
-                        "[work-state] {{\"second\":{next_state},\"hash\":\"{:016x}\"}}",
-                        state_hash(&self.engine, self.now)
+                        "[work-state] {{\"second\":{next_state},\"hash\":\"{:016x}\",\"told\":\"{:016x}\"}}",
+                        state_hash(&self.engine, self.now),
+                        told.0.finish(),
                     );
                     next_state += 10.0;
                 }
@@ -1262,6 +1310,9 @@ impl Runner {
                 "[motion-cost] {{\"pump_seconds\":{pump_seconds},\"polls\":{pump_count},\"snapshots\":{snapshot_count},\"resident_status_updates\":{resident_update_count},\"mean_pump_ms\":{}}}",
                 pump_seconds * 1000.0 / pump_count.max(1) as f64
             );
+        }
+        if let Some(costs) = costs {
+            costs.report();
         }
         if let Some(mut carts) = carts {
             carts.finish();
@@ -2463,6 +2514,7 @@ mod tests {
             census_by_area: false,
             trace_motion: false,
             trace_work: false,
+            frame_rate: None,
             trace_carts: false,
             press_time: Vec::new(),
             coherence: false,

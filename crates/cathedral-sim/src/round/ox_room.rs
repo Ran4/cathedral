@@ -8,6 +8,7 @@
 //! The body stays on open ground, and only the game draws it on the seat. The places are from
 //! `scripts/hungry_ox`, seven tenths of a metre apart or more.
 use super::*;
+use crate::music::Company;
 
 /// The street node of the Ox, in the lane before the bays. Every save holds it as the post of
 /// those who work here, so it stays where it is.
@@ -163,14 +164,25 @@ fn can_stand(nav: &NavData, spot: &Spot) -> bool {
     nav.segment_walkable_exact(spot.at, spot.at)
 }
 
-/// In the room, which is a roof over whoever is there.
-pub(crate) fn inside(at: Vec3) -> bool {
+/// How far along the front and into the house that is.
+fn own(at: Vec3) -> [f64; 2] {
     let [corner, along, into] = HOUSE;
     let from = [at.x - corner[0], at.z - corner[1]];
-    let own = [along, into].map(|way| from[0] * way[0] + from[1] * way[1]);
+    [along, into].map(|way| from[0] * way[0] + from[1] * way[1])
+}
+
+/// In the room, which is a roof over whoever is there.
+pub(crate) fn inside(at: Vec3) -> bool {
     ROOM.iter()
-        .zip(own)
+        .zip(own(at))
         .all(|([low, high], own)| (*low..*high).contains(&own))
+}
+
+/// Within the walls of the house: in the room, in the passage that goes in to
+/// it from the Cut, or over them.
+pub(crate) fn within_the_house(at: Vec3) -> bool {
+    let [u, v] = own(at);
+    (0.0..20.0).contains(&u) && (0.0..28.0).contains(&v)
 }
 
 impl Round {
@@ -294,6 +306,20 @@ impl Round {
             spot.seat.is_some() && turned && who.speed() == 0.0
         });
         guests
+    }
+
+    /// Who can sing along with the four and clap in time: whoever is in their place in the room and
+    /// does not talk with the player (`talks`), first those who sit and then the others. With each
+    /// is whether the voice is that of a grown man.
+    pub fn ox_singers(&self, world: &World, talks: Option<&ActorId>) -> Vec<(ActorId, bool)> {
+        let mut all = self.ox_guests(world);
+        all.sort_by_key(|(_, spot)| spot.seat.is_none());
+        let own = |(id, _): (ActorId, Spot)| {
+            let lore = world.characters[&id].lore()?;
+            let sings = talks != Some(&id) && Company::of(&id).is_none();
+            sings.then(|| (id, lore.gender == "m" && lore.age >= 15))
+        };
+        all.into_iter().filter_map(own).collect()
     }
 
     pub(crate) fn face_ox_room(&self, world: &mut World, dt: f64, moved: &mut BTreeSet<ActorId>) {

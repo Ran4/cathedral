@@ -29,7 +29,7 @@ use crate::{
     materials::with_smaller_copies,
     mesh_batch::{BatchScratch, batch_mesh, idle_batch_mesh, write_batch_mesh_reusing},
     scene::Sun,
-    smart_actors::WorldClockState,
+    smart_actors::SkyClock,
 };
 
 use super::{
@@ -926,7 +926,7 @@ impl Sky {
 pub(super) fn compose_environment(
     mut commands: Commands,
     time: Res<Time>,
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     weather: Res<SmoothedWeather>,
     city: Option<Res<City>>,
     cover: Res<PrecipitationOcclusionMap>,
@@ -1721,6 +1721,7 @@ pub(super) fn animate_precipitation(
     mut rain_scratch: Local<BatchScratch>,
     mut splash_scratch: Local<BatchScratch>,
     mut columns: Local<RainColumns>,
+    mut fallen: Local<f32>,
 ) {
     let Some(state) = state else { return };
     let intensity = weather.precipitation.clamp(0.0, 1.0);
@@ -1759,6 +1760,9 @@ pub(super) fn animate_precipitation(
     let radius = 32.0;
     let fall_speed = 18.0 + intensity * 15.0;
     let span = 38.0;
+    // Counted frame by frame: the pace changes as a shower comes and goes, and the pace of now times all
+    // the time that has passed would throw every drop up or down by metres in each frame.
+    *fallen = (*fallen + time.delta_secs() * fall_speed / span).fract();
     let anchor_x = (camera_position.x / 4.0).floor() * 4.0;
     let anchor_z = (camera_position.z / 4.0).floor() * 4.0;
     if columns.anchor != Some([anchor_x, anchor_z]) {
@@ -1773,7 +1777,7 @@ pub(super) fn animate_precipitation(
         let seed = mix64(index as u64 ^ 0x12f4_98ab_73c1);
         let x = anchor_x + signed_unit(seed) * radius;
         let z = anchor_z + signed_unit(mix64(seed ^ 0x91e1)) * radius;
-        let phase = (elapsed * fall_speed / span + unit(mix64(seed ^ 0x3721)) as f32).fract();
+        let phase = (*fallen + unit(mix64(seed ^ 0x3721)) as f32).fract();
         let top_y = camera_position.y + 21.0 - phase * span;
         if index == columns.impacts.len() {
             columns.impacts.push(cover.sample(x, z).impact_y);
@@ -2153,7 +2157,7 @@ fn puddle_location_is_clear(nav: &cathedral_sim::NavData, center: Vec2) -> bool 
 }
 
 pub(super) fn update_weather_materials(
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     weather: Res<SmoothedWeather>,
     state: Option<Res<WeatherMeshes>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -2274,7 +2278,7 @@ pub(super) fn update_lightning_flashes(
     time: Res<Time>,
     mut flashes: Query<(Entity, &LightningFlash, &mut PointLight)>,
     rose: Res<WeatherRoseWindow>,
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -2295,6 +2299,7 @@ pub(super) fn update_lightning_flashes(
         // Keep the flash itself bright at night. Always work from the
         // original daylight glass, including on the last frame of a flash.
         let daylight = clock
+            .as_deref()
             .filter(|c| c.present)
             .map_or(1.0, |c| c.brightness as f32);
         let target = rose.baseline_emissive * (daylight + rose_boost);
@@ -2440,6 +2445,65 @@ mod tests {
         assert!(0.016 / 1.5 > 5.0 * seen(9.0), "as it was");
         assert!((streak_half_width(30.0, 1.0) - 0.016).abs() < 1e-6);
         assert!(streak_half_width(0.1, 0.0) > 0.0015);
+    }
+
+    /// A shower comes and goes, and the faster its drops fall the harder it rains. None of them goes up
+    /// again for that, nor down in a flash, however long the game has run.
+    #[test]
+    fn rain_that_begins_or_ends_falls_as_any_rain() {
+        let mut app = App::new();
+        let blank = || Mesh::new(default(), default());
+        let mut meshes = Assets::<Mesh>::default();
+        let (rain, impacts) = (meshes.add(blank()), meshes.add(blank()));
+        app.insert_resource(meshes)
+            .insert_resource(SmoothedWeather::default())
+            .insert_resource(PrecipitationOcclusionMap::default())
+            .insert_resource(WeatherMeshes {
+                rain: rain.clone(),
+                impacts,
+                rain_material: default(),
+                impact_material: default(),
+                puddle_material: default(),
+                cloud_materials: default(),
+                quality: WeatherQuality::High,
+                capacity: 200,
+                splash_stride: 4,
+                runoff_anchors: Vec::new(),
+                puddle_centers: Vec::new(),
+            })
+            .init_resource::<Time>()
+            .add_systems(Update, animate_precipitation);
+        // High over the plain outside the city, where no drop reaches the ground.
+        app.world_mut().spawn((
+            PlayerCamera,
+            GlobalTransform::from(Transform::from_xyz(5000.0, 100.0, 5000.0)),
+        ));
+        let step = 1.0 / 60.0;
+        let mut frame = |intensity: f32, seconds: f32| {
+            let past = std::time::Duration::from_secs_f32(seconds);
+            app.world_mut().resource_mut::<Time>().advance_by(past);
+            app.world_mut()
+                .resource_mut::<SmoothedWeather>()
+                .precipitation = intensity;
+            app.update();
+            let drops = app.world().resource::<Assets<Mesh>>().get(&rain).unwrap();
+            let corners = drops.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+            let corners = corners.as_float3().unwrap();
+            corners.chunks(4).map(|drop| drop[2][1]).collect::<Vec<_>>()
+        };
+        for each_second in [0.015, -0.015] {
+            let mut before = frame(0.5, 1800.0);
+            assert!(before.len() > 50, "{}", before.len());
+            for k in 1..120 {
+                let now = frame(0.5 + each_second * step * k as f32, step);
+                for (high, low) in before.iter().zip(&now) {
+                    // Those that have come to the end of their way begin it again.
+                    let fell = (high - low).rem_euclid(38.0);
+                    assert!((0.25..0.6).contains(&fell), "{fell} m in a frame");
+                }
+                before = now;
+            }
+        }
     }
 
     /// The ring of a drop faces up, is clear in the middle and ends in nothing.
