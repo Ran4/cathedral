@@ -109,7 +109,7 @@ class House:
             out["double"] = 5.0 if store else 3.5
         if len(self.ends) < 2 and self.wing() + 4.2 < long and self.wing_end() is not None:
             out["wing"] = 3.4 if trade else 2.8
-        if long > 10.2 and rise > 2.0:
+        if len(self.ends) < 2 and long > 10.2 and rise > 2.0:
             out["step"] = 2.6 if store else 1.8
         if not self.ends and self.beam is None and long > 2 * rise / PITCH + 1.6:
             out["hipped"] = 1.8 if self.use in ("residential", "workshop") else 1.0

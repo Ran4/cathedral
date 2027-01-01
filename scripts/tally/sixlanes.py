@@ -18,8 +18,8 @@ from kit import UP, Mason, Side, unit, vec
 from opposite import CHALK, HEMP, HUNG, WHITE, plain, pole_of
 from westside import keep, panel, sweep
 
-# What the picture of the oak has for a mean, so that a colour can be asked for as it will be seen.
-GRAIN = vec(0.180, 0.120, 0.075)
+# What the oak has for a mean in the game, its picture times its colour, so that a colour can be asked for as it will be seen.
+GRAIN = vec(0.146, 0.111, 0.084)
 MADDER, WELD, WOAD = vec(0.270, 0.070, 0.045), vec(0.360, 0.235, 0.055), vec(0.060, 0.110, 0.200)
 LINEN, IRON, INK, GOLD = vec(0.390, 0.365, 0.300), vec(0.036, 0.034, 0.034), vec(0.030, 0.027, 0.025), vec(0.420, 0.275, 0.070)
 # How thick what people walk past can be.

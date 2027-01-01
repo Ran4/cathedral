@@ -1136,8 +1136,8 @@ SIXLANES = (
     ),
     # From the crossing behind Cinder Row to the Cut.
     back(
-        "shambles_lane", (-165.0, 229.0), {"omb_f0350": 0, "omb_i0569": 2, "omb_f0348": 2, "omb_f0349": 0}, 31760, width=8.4,
-        across={"omb_i0569": ("toothache",)}, whole={"omb_i0569"}, bays={"omb_i0569"}, arms={"omb_f0350": (0.2, "wheel")}, hatches={"omb_f0350"}, pents={"omb_f0348"}, shops={"omb_f0348"},
+        "shambles_lane", (-165.0, 229.0), {"omb_f0350": 0, "omb_i0569": 2, "omb_f0348": 2, "omb_f0349": 0}, 31768, width=8.4,
+        across={"omb_i0569": ("toothache",)}, whole={"omb_i0569"}, taken={"omb_i0569": (-1.9, 1.9)}, bays={"omb_i0569"}, arms={"omb_f0350": (0.2, "wheel")}, hatches={"omb_f0350"}, pents={"omb_f0348"}, shops={"omb_f0348"},
     ),
 )
 
