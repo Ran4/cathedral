@@ -615,6 +615,8 @@ fn use_it(
                 // There is always room between one's own feet.
                 let at = feet;
                 lantern.go(Place::Standing { at, yaw });
+                let (at, yaw) = (on_the_plan(&around.land, at), yaw.into());
+                tell(&mut lantern, LanternAct::SetDown { at, yaw });
             }
             lantern.for_the_map = true;
         }

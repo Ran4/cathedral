@@ -336,6 +336,34 @@ fn the_map_has_the_hands_and_gives_them_back() {
     assert!(matches!(street.lantern().place, Place::Standing { .. }));
 }
 
+/// Where there is room for nothing else it stands between one's own feet, and the engine knows of it: a
+/// save has it there, and so has whoever asks where it is.
+#[test]
+fn the_engine_is_told_also_where_there_is_hardly_room() {
+    let mut street = Street::with_the_lantern_lit();
+    let mut walls = street.app.world_mut().resource_mut::<CollisionWorld>();
+    for (low, high) in [
+        ([-0.4, -0.4], [-0.25, 0.4]),
+        ([0.25, -0.4], [0.4, 0.4]),
+        ([-0.4, -0.4], [0.4, -0.25]),
+        ([-0.4, 0.25], [0.4, 0.4]),
+    ] {
+        let [low, high] = [(low, 0.0), (high, 3.0)].map(|([x, z], y)| Vec3::new(x, y, z));
+        walls.add_box(low, high);
+    }
+    street.hold(KeyCode::KeyM, FRAME);
+    street.seconds(1.0);
+    let Place::Standing { at, .. } = street.lantern().place else {
+        panic!("{:?}", street.lantern().place);
+    };
+    assert!(at.xz().length() < 0.1, "{at}");
+    let told = street.told();
+    let [LanternAct::SetDown { at, .. }] = told[..] else {
+        panic!("{told:?}");
+    };
+    assert!(at.x.abs() < 0.1 && at.z.abs() < 0.1, "{at:?}");
+}
+
 /// Whoever lies down sets the lantern beside the bed, where it burns on, and has it in the hand again
 /// when they get up. In the morning, when the city is told anew, it stands where it stood.
 #[test]
