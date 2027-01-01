@@ -1,7 +1,17 @@
-//! The days of the authored cast on the streets of the terraced city.
+//! The days of the authored cast on the streets of the terraced city, and what has to hold
+//! in both cities at once. The other tests of the round are in `tests.rs`.
 
-use super::*;
-use crate::nav::{LANTHORN, off_plane, terraces};
+use super::{
+    tests::{
+        at_office, base_world, beat, clock_on, leg, person, player, test_weather, warm,
+        weather_person,
+    },
+    *,
+};
+use crate::{
+    character::TravelIntent,
+    nav::{LANTHORN, off_plane, terraces},
+};
 
 /// The sheets of the authored cast. The road parties start outside the gates and have a
 /// road of their own.
@@ -98,7 +108,7 @@ fn in_a_hall_within(at: Vec3, off_m: f64) -> bool {
 // Slow: its #[test] is in `mod slow` at the end of this file.
 fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     let rooms = |nav: NavData| nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();
-    let [city, level] = [NavData::terraced().unwrap(), nav()].map(rooms);
+    let [city, level] = [NavData::terraced().unwrap(), NavData::level()].map(rooms);
     let (mut walks, mut metres, mut before, mut longest, mut step) = (0, 0.0, 0.0, 0.0, 0.0);
     let mut stuck = BTreeSet::new();
     let under: Vec<_> = (0..level.node_count())
@@ -237,7 +247,7 @@ fn nobody_stands_in_anybody_on_a_square() {
         });
         together
     };
-    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
         let leashes = [DEFAULT_ROUND_LEASH_M, 0.0];
         let [free, pinned] = leashes.map(|leash_m| half_seconds_together(&nav, leash_m));
         eprintln!("CITY_TOGETHER {city} free={free} pinned={pinned}");
@@ -269,7 +279,7 @@ fn the_cast(nav: &NavData) -> (World, Round) {
 /// places of their own.
 #[test]
 fn the_cast_stand_apart_at_their_posts() {
-    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
         let (world, round) = the_cast(&nav);
 
         let mut stand = [Vec::new(), Vec::new()];
@@ -334,7 +344,7 @@ fn the_cast_stand_apart_at_their_posts() {
 /// Whoever sells at a counter still stands near enough to it.
 #[test]
 fn nobody_has_their_place_in_the_way_of_the_wagons() {
-    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
         let (world, round) = the_cast(&nav);
         let clear = |at: Vec3| cart_road::leaves_room(&nav, at);
         let (mut places, mut in_the_way, mut sellers) = (0, 0, 0);
@@ -380,7 +390,7 @@ fn nobody_has_their_place_in_the_way_of_the_wagons() {
 /// when they stretch their legs, within a minute or two, and do not come back to it.
 #[test]
 fn whoever_stands_in_the_way_of_the_wagons_soon_leaves_it() {
-    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
         let work = "The Draper's Reach";
         let post = nav.node_point(nav.place(work).unwrap().node);
         let starts = std::iter::repeat(post);
@@ -429,7 +439,7 @@ fn everybody_has_a_place_in_the_nave_and_a_way_to_it() {
         let mut before = places[..k].iter();
         assert!(before.all(|other| at.distance(*other) >= 0.8), "{at:?}");
     }
-    for nav in [nav(), NavData::terraced().unwrap()] {
+    for nav in [NavData::level(), NavData::terraced().unwrap()] {
         let doors = nav.place("The Great Rose and eye").unwrap().node;
         for seat in [-2.875, 2.875] {
             let (_, way) = nav.nave_way(Vec3::new(seat, WALK_Y, 29.625)).unwrap();
@@ -467,7 +477,7 @@ fn the_congregation_comes_in_from_the_corner_and_leaves_a_row_at_a_time() {
         .collect();
     let visitor = ActorId::from_raw("c5tbo");
     let has_a_home = |id: &ActorId| id.as_str().ends_with(['1', '3', '5', '7', '9']);
-    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
         let corner = Vec3::new(-48.0, WALK_Y, -1.0);
         assert!(nav.is_walkable(corner.x, corner.z));
         let mut world = base_world();
@@ -572,7 +582,7 @@ fn an_errand_to_the_lanthorn_ends_in_its_nave() {
     use crate::character::IntentTarget;
     let clock = clock_on(Office::Dayspring, 1);
     let id = ActorId::from_raw("flock");
-    for nav in [nav(), NavData::terraced().unwrap()] {
+    for nav in [NavData::level(), NavData::terraced().unwrap()] {
         let mut nodes = (0..nav.baked_node_count()).map(|node| nav.node_point(node));
         let start = nodes.find(|at| (30.0..60.0).contains(&at.distance(LANTHORN)));
         let mut world = base_world();
@@ -618,7 +628,7 @@ fn the_watch_leave_the_middle_of_a_station_to_whoever_is_kept() {
     use crate::custody::{STATION_ARRIVE_RADIUS_M, STATION_PLACE_NAMES, cell_standings};
     let clock = clock_on(Office::HighWick, 1);
     let ids = ["p009w", "p009y", "p00a2"].map(ActorId::from_raw);
-    for nav in [nav(), NavData::terraced().unwrap()] {
+    for nav in [NavData::level(), NavData::terraced().unwrap()] {
         let mut world = base_world();
         world.nav = Some(std::sync::Arc::new(nav.clone()));
         // At a gate with leaves that is not the place itself, which lies in them.
@@ -684,7 +694,7 @@ fn the_watch_leave_the_middle_of_a_station_to_whoever_is_kept() {
 #[test]
 fn nobody_has_their_place_in_the_leaves_of_a_gate() {
     use crate::{custody, gate_leaves};
-    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+    for (city, nav) in [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())] {
         let (mut world, round) = the_cast(&nav);
         world.nav = Some(std::sync::Arc::new(nav.clone()));
         let mut keepers = BTreeSet::new();
@@ -748,7 +758,7 @@ fn nobody_has_their_place_in_the_leaves_of_a_gate() {
 /// leaves at the bell, and nobody comes before Dayspring. The two gates with a grate keep theirs all night.
 #[test]
 fn the_vaults_with_leaves_shelter_nobody_at_night() {
-    let nav = nav();
+    let nav = NavData::level();
     let shelters = include_str!("../../../../assets/world/shelters.json");
     let shelters = crate::ShelterMap::from_json_str(shelters).unwrap();
     let mut world = base_world();
@@ -794,7 +804,7 @@ fn the_vaults_with_leaves_shelter_nobody_at_night() {
 /// is late for the leaves ends there.
 #[test]
 fn nobody_sets_out_through_leaves_that_are_shut() {
-    let nav = nav();
+    let nav = NavData::level();
     let id = ActorId::from_raw("walks");
     let mut world = base_world();
     world.nav = Some(std::sync::Arc::new(nav.clone()));
@@ -836,7 +846,7 @@ fn nobody_sets_out_through_leaves_that_are_shut() {
 /// not come there yet (`orders::pursue`).
 #[test]
 fn whoever_is_on_the_way_to_a_cell_is_due_there() {
-    let nav = nav();
+    let nav = NavData::level();
     let [keeper, kept] = ["p009w", "kept0"].map(ActorId::from_raw);
     let mut world = base_world();
     world.nav = Some(std::sync::Arc::new(nav.clone()));
@@ -887,7 +897,7 @@ fn gile_sleeps_beside_the_way_through_bellfoot_passage() {
         };
         OPENINGS.map(from).into_iter().fold(f64::INFINITY, f64::min)
     };
-    for nav in [nav(), NavData::terraced().unwrap()] {
+    for nav in [NavData::level(), NavData::terraced().unwrap()] {
         assert!(hangman::local_walk(&gile, bed));
         // From the square at Lamplight, and from the node where an old save has him asleep.
         let node = nav.node_point(nav.place("Bellfoot Passage").unwrap().node);
@@ -932,7 +942,7 @@ fn gile_sleeps_beside_the_way_through_bellfoot_passage() {
 
 /// Both cities, with the doors and the rooms that the game has.
 fn cities_with_rooms() -> [(&'static str, NavData); 2] {
-    let cities = [("level", nav()), ("terraced", NavData::terraced().unwrap())];
+    let cities = [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())];
     cities.map(|(city, nav)| (city, nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap()))
 }
 
@@ -1381,7 +1391,7 @@ fn whoever_turns_from_the_work_lets_it_be() {
 /// street before it.
 #[test]
 fn water_for_a_cloth_hall_is_carried_into_it() {
-    let nav = nav();
+    let nav = NavData::level();
     let clock = clock_on(Office::Dayspring, 1);
     let place = at_work::PLACES.iter().find(|place| place.who == "p0069");
     let place = place.unwrap();
@@ -1491,7 +1501,7 @@ fn everybody_who_goes_out_has_a_place_at_every_stop() {
 /// the table says on every day but Bellday.
 #[test]
 fn whoever_goes_out_has_nothing_else_to_see_to() {
-    let (_, round) = the_cast(&nav());
+    let (_, round) = the_cast(&NavData::level());
     let out: Vec<_> = outings::everybody().collect();
     let who: BTreeSet<&str> = out.iter().map(|(who, _)| *who).collect();
     assert_eq!((out.len(), who.len()), (30, 30));
@@ -1697,6 +1707,55 @@ fn a_talk_keeps_whoever_is_out() {
         assert!(!one.is_walking(), "{city}");
         assert!(!one.inbox().iter().any(|line| line == DUTY_PRESSURE));
     }
+}
+
+/// The law takes whoever it seizes to the station nearest as the crow flies, and people draw from
+/// the well nearest to them in the same way. In the city that climbs that is the nearest to walk to
+/// as well, or as good as: a wall seldom lies between. In the level city the way is thirty metres
+/// longer than it need be, for there some streets end short of one another.
+#[test]
+fn the_nearest_station_and_well_are_not_behind_a_wall() {
+    let nav = NavData::terraced().unwrap();
+    let (world, round) = the_cast(&nav);
+    let ways = |to: Vec3| nav.distances_from(nav.nearest_node(to.x, to.z).unwrap());
+    // The mean of the ways to those chosen and to the nearest, the longest, and how many
+    // are more than sixty metres longer than they need be.
+    let sum_up = |name: &str, walks: Vec<[f64; 2]>| {
+        let mean = |k: usize| walks.iter().map(|walk| walk[k]).sum::<f64>() / walks.len() as f64;
+        let longest = walks.iter().map(|walk| walk[0]).fold(0.0, f64::max);
+        let round_about = walks.iter().filter(|[own, best]| own - best > 60.0).count();
+        let found = (mean(0) - mean(1), longest, round_about as f64 / walks.len() as f64);
+        println!("CITY_NEAREST {name} n={} {found:.3?}", walks.len());
+        found
+    };
+
+    let stations = crate::custody::STATION_PLACE_NAMES.iter();
+    let stations = stations.filter(|name| **name != crate::custody::STONE_HOUSE_PLACE_NAME);
+    let stations: Vec<_> = stations
+        .map(|name| {
+            let station = crate::custody::station_named(&world.places, name).unwrap();
+            (ways(station.point), station.point)
+        })
+        .collect();
+    let walks = (0..nav.baked_node_count()).step_by(7).map(|node| {
+        let chosen = crate::custody::nearest_station(&world.places, nav.node_point(node)).unwrap();
+        let own = stations.iter().find(|(_, at)| *at == chosen.point).unwrap();
+        let all = stations.iter().map(|(ways, _)| ways[node].unwrap());
+        [own.0[node].unwrap(), all.fold(f64::INFINITY, f64::min)]
+    });
+    let (more, longest, round_about) = sum_up("station", walks.collect());
+    assert!(more < 6.0 && longest < 550.0 && round_about < 0.02);
+
+    let wells: Vec<_> = round.sources.iter().map(|well| ways(well.draw_point)).collect();
+    assert!(round.sources.iter().all(|well| well.keeper.is_some()));
+    let walks = round.people.iter().filter_map(|(id, person)| {
+        let from = person.home.unwrap_or(world.characters[id].position_m());
+        let node = nav.nearest_node(from.x, from.z)?;
+        let all = wells.iter().map(|ways| ways[node].unwrap());
+        Some([wells[person.source?][node]?, all.fold(f64::INFINITY, f64::min)])
+    });
+    let (more, longest, round_about) = sum_up("well", walks.collect());
+    assert!(more < 15.0 && longest < 550.0 && round_about == 0.0);
 }
 
 /// It takes 23 s without the build cap. The everyday `cargo test --workspace` skips it, and

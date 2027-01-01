@@ -15,8 +15,10 @@ use cathedral_sim::{ActorId, Character, CharacterSheet, Control, PromptEnv, Worl
 
 #[path = "prompt_support/mod.rs"]
 mod prompt_support;
+mod streets;
 
-use prompt_support::{asset, repo_root};
+use prompt_support::asset;
+use streets::streets;
 
 /// The shipped prompt environment — `turn.j2` + `night.j2` + `strings.toml`.
 /// A sheet test that rendered from an inlined template would prove nothing.
@@ -32,12 +34,7 @@ fn prompt_env() -> PromptEnv {
 /// The real baked registry, against the real nav graph — the only thing that
 /// can catch a typo in an authored place name.
 fn real_place_registry() -> PlaceRegistry {
-    let nav_json = std::fs::read_to_string(repo_root().join("assets/world/navigation.json"))
-        .expect("the baked nav graph is readable");
-    let bitset = std::fs::read(repo_root().join("assets/world/navigation.bin"))
-        .expect("the baked bitset is readable");
-    let nav = NavData::from_parts(&nav_json, &bitset).expect("the baked nav graph parses");
-    PlaceRegistry::from_embedded(&nav).expect("the baked registry parses")
+    PlaceRegistry::from_embedded(&streets()).expect("the baked registry parses")
 }
 
 /// An LLM character at `x` on the axis, the `sim_tests.rs` shape.

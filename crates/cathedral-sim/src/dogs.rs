@@ -667,6 +667,11 @@ fn dog_hash01(salt: &str, id: &DogId, epoch: u64) -> f64 {
 
 #[cfg(test)]
 mod herring_dog;
+/// The same tests, in the city that climbs.
+#[cfg(test)]
+#[path = "dogs/herring_dog.rs"]
+#[allow(clippy::duplicate_mod)] // the same tests in the other city
+mod climbing_herring_dog;
 
 #[cfg(test)]
 mod tests {

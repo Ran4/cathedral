@@ -353,3 +353,5 @@ fn spare_shadow_never_borrows_a_missing_cleric_or_a_weekday() {
         assert!(lead.at.x.abs() > 3.75);
     }
 }
+
+on_level_ground![spare_shadow_whole_town_walks_in_lifts_once_and_walks_out];

@@ -17,11 +17,7 @@ fn people(nav: &NavData, only: Option<&BTreeSet<ActorId>>) -> (World, Round, Wor
 
 #[test]
 fn every_company_has_neighbours_who_can_stand_in() {
-    let level = NavData::from_parts(
-        include_str!("../../../../../../assets/world/navigation.json"),
-        include_bytes!("../../../../../../assets/world/navigation.bin"),
-    );
-    for nav in [level.unwrap(), NavData::terraced().unwrap()] {
+    for nav in [NavData::level(), NavData::terraced().unwrap()] {
         let (_, round, _) = people(&nav, None);
         let patches = &nav.resident_places().patches;
         let companies = patches.iter().filter(|patch| patch.is_company()).count();
@@ -197,11 +193,7 @@ fn people_stand_by_the_booths_of_the_cut() {
     /// In the city that climbs those farther out than this are in a lane of their own, below the
     /// street and behind its rail.
     const LANE_X: f64 = -219.0;
-    let level = NavData::from_parts(
-        include_str!("../../../../../../assets/world/navigation.json"),
-        include_bytes!("../../../../../../assets/world/navigation.bin"),
-    );
-    let cities = [level.unwrap(), NavData::terraced().unwrap()];
+    let cities = [NavData::level(), NavData::terraced().unwrap()];
     std::thread::scope(|scope| {
         for nav in &cities {
             scope.spawn(move || {

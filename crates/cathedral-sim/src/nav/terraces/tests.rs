@@ -12,9 +12,7 @@ pub(crate) const STEP_M: f64 = 0.27;
 type Xz = [f64; 2];
 
 fn level() -> NavData {
-    let json = include_str!("../../../../../assets/world/navigation.json");
-    let bits = include_bytes!("../../../../../assets/world/navigation.bin");
-    NavData::from_parts(json, bits).expect("the committed graph of the level city")
+    NavData::level()
 }
 
 fn city() -> NavData {
@@ -197,7 +195,7 @@ fn every_stair_is_open_from_its_foot_to_its_head() {
 }
 
 /// A walk that begins off the graph tries the nodes nearest as the crow flies. Beside a
-/// wall all of those could lie past it.
+/// wall all of those could lie past it. The way there goes round the wall.
 #[test]
 fn whoever_stands_in_the_street_finds_the_graph() {
     let nav = city();
@@ -208,7 +206,11 @@ fn whoever_stands_in_the_street_finds_the_graph() {
             let (x, z) = grid.centre(row, col);
             if nav.is_walkable(x, z) {
                 asked += 1;
-                assert!(nav.street_connector(at([x, z])).is_some(), "{x} {z}");
+                let found = nav.street_connector(at([x, z]));
+                let (_, walk) = found.unwrap_or_else(|| panic!("no way from {x} {z}"));
+                let mut steps = walk.points.windows(2);
+                let falls = steps.find(|step| nav.wall_between(step[0], step[1]));
+                assert!(falls.is_none(), "{x} {z} {falls:?}");
             }
         }
     }

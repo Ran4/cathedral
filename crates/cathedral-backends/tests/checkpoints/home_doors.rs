@@ -557,3 +557,8 @@ fn shared_frontages_wake_separately_and_keep_their_reserved_spots() {
         export(&dir, "shared11", checkpoint);
     }
 }
+
+on_level_ground![
+    the_porter_returns_the_regulars_finish_their_pots_and_the_same_man_leaves_at_kindling,
+    shared_frontages_wake_separately_and_keep_their_reserved_spots,
+];

@@ -58,6 +58,21 @@ const APSE: Stop = stop(126.375, -118.125, "the houses behind the Lanthorn");
 const BELL_WAY: Stop = stop(93.125, -136.625, "Bell Way");
 const BELLSTAND: Stop = stop(36.875, -139.625, "The Bellstand");
 
+/// Tilman Rue of the Custody goes to market on the afternoon of a Highmarket, and the puppets
+/// duck when the grey coat comes past their booth by the West Approach. In the city on level
+/// ground the way from home leads past it. In the one that climbs it comes down the great stair
+/// and ends short of the booth, so there Rue first walks the Approach to its end, and then back
+/// to the market.
+const RUE: &str = "ar5tl";
+const APPROACH: Stop = stop(-17.625, 289.125, "the end of the West Approach");
+/// By the clock: when Rue goes back. From home it takes until five to come there.
+const APPROACH_UNTIL: f64 = 17.5;
+
+/// Whether `who` is bound for the end of the Approach on that day, and from there.
+fn walks_the_approach(who: &ActorId, terraced: bool) -> bool {
+    terraced && who.as_str() == RUE
+}
+
 /// The tower that is building, over the works.
 const TOWER: [f64; 2] = [36.0, 66.0];
 
@@ -326,17 +341,21 @@ pub(super) fn is_stop(who: &ActorId, target: Vec3) -> bool {
     way_of(who.as_str()).is_some_and(|(_, _, way)| {
         let mut stops = way.climbing.iter().chain(way.level);
         stops.any(|(stop, _)| stop.at == target)
-    })
+    }) || who.as_str() == RUE && target == APPROACH.at
 }
 
 /// Everywhere that `who` goes between the bells in this city.
 pub(super) fn stops_of(who: &ActorId, terraced: bool) -> impl Iterator<Item = Vec3> {
     let way = way_of(who.as_str()).map(|(_, _, way)| way.stops(terraced));
-    way.into_iter().flatten().map(|(stop, _)| stop.at)
+    let stops = way.into_iter().flatten().map(|(stop, _)| stop.at);
+    stops.chain(walks_the_approach(who, terraced).then_some(APPROACH.at))
 }
 
 /// Where a walk of `who` that ends at `end` takes them, and what for, if they are out.
 pub(crate) fn bound_for(world: &World, who: &ActorId, end: Vec3) -> Option<String> {
+    if who.as_str() == RUE && APPROACH.at.distance(end) <= AT_STOP_M {
+        return Some(format!("{}, to look over the Highmarket", APPROACH.name));
+    }
     let (nth, _, way) = way_of(who.as_str())?;
     let terraced = world.nav.as_ref()?.is_terraced();
     way.now(nth, terraced, world.current_time?)?;
@@ -422,6 +441,12 @@ impl Round {
         id: &ActorId,
         time: WorldTime,
     ) -> Option<Vec3> {
+        if walks_the_approach(id, nav.is_terraced()) {
+            let leg = round_leg(self.people.get(id)?, time)?;
+            let market = leg.label == "The Wickmarket" && time.weekday == Weekday::Highmarket;
+            let goes = market && time.fraction * 24.0 < APPROACH_UNTIL;
+            return goes.then_some(APPROACH.at);
+        }
         self.way_now(world, nav, id, time).map(|(_, stop)| stop.at)
     }
 

@@ -1,12 +1,8 @@
 use super::*;
 
 fn cities() -> [(&'static str, NavData); 2] {
-    let level = NavData::from_parts(
-        include_str!("../../../../../../assets/world/navigation.json"),
-        include_bytes!("../../../../../../assets/world/navigation.bin"),
-    );
     [
-        ("level", level.unwrap()),
+        ("level", NavData::level()),
         ("terraces", NavData::terraced().unwrap()),
     ]
 }

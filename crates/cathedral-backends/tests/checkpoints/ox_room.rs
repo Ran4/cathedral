@@ -19,8 +19,7 @@ fn own(x: f64, z: f64) -> [f64; 2] {
 
 /// The streets of the level city and of the one that climbs.
 pub(super) fn cities() -> [Arc<NavData>; 2] {
-    let terraces = NavData::terraced().unwrap().with_rooms(ROOMS_JSON);
-    [Arc::clone(&assets().nav), Arc::new(terraces.unwrap())]
+    [true, false].map(|level| Arc::clone(&assets_of(level).nav))
 }
 
 fn sitters(city: &City) -> Vec<(ActorId, Spot)> {

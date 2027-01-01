@@ -12,6 +12,7 @@
 //! * 71 (the scripted conversation) is `e2e_fake.rs`.
 
 mod prompt_support;
+mod streets;
 
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -25,6 +26,7 @@ use cathedral_sim::{
 };
 use prompt_support::{areas, catalog, prompt_env};
 use serde_json::json;
+use streets::streets;
 
 // ---------------------------------------------------------------- test doubles
 
@@ -603,11 +605,8 @@ fn yaw_towards(harness: &Harness, actor: &str) -> f64 {
 /// The committed street graph — a valid `Some(nav)` so `tick_movement` runs. The
 /// mover's path is injected below and long enough never to need re-routing, so
 /// the map's geometry does not enter the assertions.
-const NAV_JSON: &str = include_str!("../../../assets/world/navigation.json");
-const NAV_BIN: &[u8] = include_bytes!("../../../assets/world/navigation.bin");
-
 fn real_nav() -> std::sync::Arc<NavData> {
-    std::sync::Arc::new(NavData::from_parts(NAV_JSON, NAV_BIN).expect("the committed nav loads"))
+    std::sync::Arc::new(streets())
 }
 
 /// Clock tests need a genuinely clear straight leg. (0,0) in the city asset

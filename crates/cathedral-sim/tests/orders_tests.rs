@@ -7,6 +7,7 @@
 //! for its subject, and takes them to the Stone House on finding them.
 
 mod prompt_support;
+mod streets;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -33,6 +34,7 @@ use cathedral_sim::{
 };
 use prompt_support::{compact, prompt_env, sheet};
 use serde_json::{Value, json};
+use streets::streets;
 
 // ------------------------------------------------------------------- fixtures
 
@@ -426,13 +428,9 @@ fn a_recall_found_first_or_alongside_gives_no_order() {
 
 static ROOMS_NAV: LazyLock<Arc<NavData>> = LazyLock::new(|| {
     Arc::new(
-        NavData::from_parts(
-            include_str!("../../../assets/world/navigation.json"),
-            include_bytes!("../../../assets/world/navigation.bin"),
-        )
-        .expect("the committed nav loads")
-        .with_rooms(ROOMS_JSON)
-        .expect("the rooms layer attaches"),
+        streets()
+            .with_rooms(ROOMS_JSON)
+            .expect("the rooms layer attaches"),
     )
 });
 
@@ -1252,8 +1250,10 @@ fn every_lead_failing_waits_for_the_next_bell() {
         }
         let time = engine.world().current_time.expect("a clock");
         let first = engine.round().leads_of(&actor(SCHOLAR), time)[0].label.clone();
+        // Where the gaoler waited can be the first of the places, which is then over at once.
+        let since = last_steps(&order, order.log.len() - suspended.log.len());
         assert_eq!(
-            last_steps(&order, 2),
+            since[..2],
             [
                 step(OrderState::Assigned, "sent after them"),
                 step(OrderState::Searching, &first),

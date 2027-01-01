@@ -62,7 +62,7 @@ fn crew(trip: usize) -> &'static [&'static str] {
 /// refused one would send the wagon down the footways, and there it meets steps.
 #[test]
 fn every_run_is_open_to_the_whole_team_in_both_cities() {
-    let level = crate::round::tests::nav();
+    let level = NavData::level();
     let climbs = NavData::terraced().unwrap();
     let mut refused = Vec::new();
     for (name, nav, runs) in [("level", &level, &LEVEL), ("terraced", &climbs, &TERRACED)] {
@@ -86,7 +86,7 @@ fn every_run_is_open_to_the_whole_team_in_both_cities() {
 /// It is tried round every stop, and in Tenterhook Lane, which both wagons pass on their way.
 #[test]
 fn the_room_that_is_kept_for_the_wagons_follows_their_runs() {
-    let level = crate::round::tests::nav();
+    let level = NavData::level();
     let climbs = NavData::terraced().unwrap();
     for (name, nav, runs) in [("level", &level, &LEVEL), ("terraced", &climbs, &TERRACED)] {
         let lead = |trip| run(nav, runs, trip, crew(trip)[0]).expect("a run");

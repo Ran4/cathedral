@@ -34,7 +34,7 @@ Output goes to `logs/capped_verification/claimed/<run-name>/output.log`, and
 plus `CATHEDRAL_HEADLESS=1`. The times here were measured at the old cap, 40% of one core:
 a debug rebuild took tens of minutes and the game ~60 s to show a city frame.
 
-The everyday `cargo test --workspace` skips the forty or so slowest tests (most of
+The everyday `cargo test --workspace` skips the seventy or so slowest tests (most of
 `pollen_cadence`, the longest `checkpoints` scenarios and a few unit tests, each in
 its file's `mod slow`). An acceptance gate runs both. With 8 threads the build takes
 about 3 minutes, the everyday tests 3 and the slow ones 2:

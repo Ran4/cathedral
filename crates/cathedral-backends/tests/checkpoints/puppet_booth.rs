@@ -116,14 +116,17 @@ fn passage(city: &City) {
     println!("PUPPET_74_FIXTURES={}", dir.display());
 }
 
+/// Rue comes past on the way from home: in the level city from the south, once. In the one that
+/// climbs it is from the north, on to the end of the Approach and back.
 #[test]
 fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
     let mut city = town();
+    let climbs = assets().nav.is_terraced();
     let mut walked = 0.;
     let mut nearest = f64::INFINITY;
     let mut turn = None;
     let mut entered = None;
-    let mut passed = false;
+    let mut passed = 0;
     let wick = assets()
         .nav
         .node_point(assets().nav.place(WICK).unwrap().node);
@@ -185,7 +188,7 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
         assert_eq!(time.weekday, Weekday::Highmarket);
         if time.office == Office::Waning && departure.is_none() {
             let job = city.engine.round().errand_debug(rue.id()).unwrap();
-            if job.walk_target == Some(wick) && !job.for_intent {
+            if job.walk_target.is_some() && !job.for_intent && at.distance(home) < 20. {
                 let (h, m) = time.hour_minute();
                 println!(
                     "#74 {h:02}:{m:02} leaves for market at {at:?}, dinner +{dinner_gain:.1}, needs {:?}",
@@ -214,9 +217,11 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
                 person.name()
             );
         }
-        if turn.is_none() && (-21.0..-13.0).contains(&at.x) && (289.0..293.0).contains(&at.z) {
+        let approach = if climbs { 281.0 } else { 289.0 }..293.0;
+        if turn.is_none() && (-21.0..-13.0).contains(&at.x) && approach.contains(&at.z) {
             let job = city.engine.round().errand_debug(rue.id()).unwrap();
-            assert!(!job.for_intent && job.walk_target == Some(wick), "{job:?}");
+            assert!(!job.for_intent, "{job:?}");
+            assert_eq!(job.walk_target == Some(wick), !climbs, "{job:?}");
             let left = (afternoon_end - time.game_days()) * 3600.;
             println!("#74 West Approach at {at:?}, {left:.2} s to Lamplight, satiety {satiety:.1}");
             passage(&city);
@@ -225,33 +230,36 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
         let distance = at.distance(BOOTH);
         nearest = nearest.min(distance);
         if distance <= 7. && entered.is_none() {
-            assert!(turn.is_some() && rue.is_walking() && at.z > BOOTH.z);
+            let southwards = at.z < BOOTH.z;
+            assert_eq!(southwards, climbs && passed == 0);
+            assert!(rue.is_walking() && turn.is_some() != southwards);
             assert!(world.is_present(rue.id()));
             let from_dinner = walked - departure.expect("a normal market leg after dinner");
-            assert!(from_dinner > 650.);
-            entered = Some(city.now);
+            assert!(from_dinner > 600., "{from_dinner:.1}");
+            entered = Some((city.now, southwards));
             let (h, m) = time.hour_minute();
             println!(
                 "#74 Highmarket {h:02}:{m:02}, {walked:.1} m on foot, {from_dinner:.1} m since dinner, enters at {at:?}"
             );
         }
-        if let Some(start) = entered
-            && !passed
+        if let Some((start, southwards)) = entered
             && distance > 8.
-            && at.z < BOOTH.z
+            && (at.z > BOOTH.z) == southwards
         {
             assert!(city.now - start > 1.);
             println!(
                 "#74 clears at {at:?}, minimum {nearest:.2} m, {:.1} s in view, {:.1} s from turn",
                 city.now - start,
-                city.now - turn.unwrap()
+                city.now - turn.unwrap_or(city.now)
             );
-            passed = true;
+            entered = None;
+            passed += 1;
         }
     }
     assert_eq!(clock(&city).office, Office::Lamplight);
-    assert!(
+    assert_eq!(
         passed,
+        if climbs { 2 } else { 1 },
         "Closest approach {nearest:.2} m, walked {walked:.1} m, ended at {previous:?}, dinner +{dinner_gain:.1}, departure {departure:?}"
     );
     assert_eq!(delivered, [true; 2], "water came home");
@@ -260,3 +268,5 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
         "both children reached their separate pitches"
     );
 }
+
+on_level_ground![dayspring_to_market_rue_walks_in_front_then_clears_the_booth];

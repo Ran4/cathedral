@@ -6,6 +6,7 @@
 //! engine tells the host what the player can read and what lies in reach.
 
 mod prompt_support;
+mod streets;
 
 use std::sync::{Arc, LazyLock};
 
@@ -23,14 +24,11 @@ use cathedral_sim::{
     },
 };
 use serde_json::json;
-
-const NAV_JSON: &str = include_str!("../../../assets/world/navigation.json");
-const NAV_BIN: &[u8] = include_bytes!("../../../assets/world/navigation.bin");
+use streets::streets;
 
 static NAV: LazyLock<Arc<NavData>> = LazyLock::new(|| {
     Arc::new(
-        NavData::from_parts(NAV_JSON, NAV_BIN)
-            .expect("the committed nav loads")
+        streets()
             .with_rooms(ROOMS_JSON)
             .expect("the rooms layer attaches"),
     )

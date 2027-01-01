@@ -480,3 +480,5 @@ fn pillory_two_full_market_walks_and_an_ordinary_dinner() {
         println!("PILLORY_71_FIXTURES={}", dir.display());
     }
 }
+
+on_level_ground![pillory_two_full_market_walks_and_an_ordinary_dinner];

@@ -1244,7 +1244,9 @@ facts are recorded below rather than changed.
    The lore had already answered it — *"Stone House rations and food carried in
    by kin are your present support"* — so **custody feeds and waters**: the gaol
    is a hearth, and thirst does not drain while the law is holding you. A keeper
-   who let their prisoners die would not be a keeper.
+   who let their prisoners die would not be a keeper. Since 2027-01-01 the keeper
+   also gives water with the food. Until then a prisoner who began the day parched
+   stayed so, and two of the eight did, in both cities.
 2. **The keeper's paragraph leaked to the next yard.** `keeps` grants release
    authority to any law-cast character within `HEARING_RADIUS_M` — right for the
    *verb*, because shouting "let them out" across a gate arch has always worked.

@@ -421,3 +421,5 @@ fn hangman_walks_from_dinner_to_the_lamplight_crowd_then_to_bellfoot() {
         println!("HANGMAN_70_FIXTURES={}", dir.display());
     }
 }
+
+on_level_ground![hangman_walks_from_dinner_to_the_lamplight_crowd_then_to_bellfoot];

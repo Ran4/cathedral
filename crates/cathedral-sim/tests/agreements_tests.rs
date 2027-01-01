@@ -28,15 +28,14 @@ use cathedral_sim::{
 use serde_json::{Value, json};
 
 mod prompt_support;
+mod streets;
 
-const NAV_JSON: &str = include_str!("../../../assets/world/navigation.json");
-const NAV_BIN: &[u8] = include_bytes!("../../../assets/world/navigation.bin");
+use streets::streets;
 
 /// The committed nav and its rooms layer, for the dev building's furniture.
 static NAV: LazyLock<Arc<NavData>> = LazyLock::new(|| {
     Arc::new(
-        NavData::from_parts(NAV_JSON, NAV_BIN)
-            .expect("the committed nav loads")
+        streets()
             .with_rooms(ROOMS_JSON)
             .expect("the rooms layer attaches"),
     )

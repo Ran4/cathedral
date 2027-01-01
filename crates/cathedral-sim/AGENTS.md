@@ -337,8 +337,17 @@ for that.
 What differs is the street graph. `NavData::terraced()` is baked by itself
 (`scripts/terrain/README.md`) and is closed at the walls and open at the stairs. Every
 node of the level city keeps its number, so homes, places and shelters are shared.
-`cathedral-headless` runs it, and `--city level` the other. A test loads one of them by
-name, and most still load the level one: pass a change of walking through both.
+`cathedral-headless` runs it, and `--city level` the other.
+
+**The tests walk in both.** In this crate a file of tests about streets is taken in twice,
+the second time in a module with `climbing` in its name, and `NavData::for_tests(module_path!())`
+gives each its city. The files under `tests/` that walk are taken in again by
+`tests/climbing_tests.rs`, and ask `streets()`. So a new test in one of these files runs in both
+by itself; a number that differs is told apart by `nav.is_terraced()`. The scenes in
+`cathedral-backends/tests/checkpoints` and `pollen_cadence.rs` play in the city that climbs, and
+those listed in an `on_level_ground![…]` in the level one as well, among the slow tests.
+`checkpoints/whole_day.rs` walks the whole cast through a Highmarket in both, against the
+walls, the lines at the stalls and wells, the wagon and the rain.
 
 **A wall between two terraces stops hands and not voices.** `World::wall_between(a, b)` is
 asked in plan, wherever the ground falls a metre or more between the two, and is always

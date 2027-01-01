@@ -13,8 +13,9 @@ const NAV_JSON: &str = include_str!("../../../../assets/world/navigation.json");
 const NAV_BIN: &[u8] = include_bytes!("../../../../assets/world/navigation.bin");
 const PLAN_JSON: &str = include_str!("../../../../lore/places/ombreval_buildings.json");
 
+/// The streets of one city: `mod.rs` takes this file in once for each.
 fn nav() -> NavData {
-    NavData::from_parts(NAV_JSON, NAV_BIN).expect("the committed navigation artifact loads")
+    NavData::for_tests(module_path!())
 }
 
 fn plan() -> Value {
@@ -122,9 +123,9 @@ fn navigation_the_nave_has_one_checked_way_out() {
     }
 }
 
-/// Jonet Ashe begins the day in a yard of the level city. The sixteen nodes nearest to it lie in
+/// Jonet Ashe begins the day in a yard. In the level city the sixteen nodes nearest to it lie in
 /// the streets behind the houses, and the way out is to the next one. While no more than sixteen
-/// were tried, the day passed there.
+/// were tried, the day passed there. In the other the nearest node is the way out.
 #[test]
 fn navigation_there_is_a_way_out_of_the_yard_where_jonet_ashe_begins() {
     let nav = nav();
@@ -133,8 +134,9 @@ fn navigation_there_is_a_way_out_of_the_yard_where_jonet_ashe_begins() {
     let out = nav.node_point(node);
     let nodes = (0..nav.baked_node_count()).map(|n| nav.node_point(n));
     let nearer = nodes.filter(|at| at.distance(yard) < out.distance(yard));
-    assert_eq!(nearer.count(), 16);
-    assert!((20.0..=30.0).contains(&walk.length_m), "{}", walk.length_m);
+    assert_eq!(nearer.count(), if nav.is_terraced() { 0 } else { 16 });
+    assert!(nav.is_terraced() || walk.length_m >= 20.0);
+    assert!(walk.length_m <= 30.0, "{}", walk.length_m);
     for post in ["The Wickmarket", "The Tallage"] {
         let post = nav.node_point(nav.place(post).unwrap().node);
         let way = nav.connected_route(yard, post, 0.4).unwrap().points;
@@ -145,10 +147,11 @@ fn navigation_there_is_a_way_out_of_the_yard_where_jonet_ashe_begins() {
 }
 
 /// Whoever stands where no street can be reached asks for a way every few seconds. It is
-/// searched for once.
+/// searched for once. Only the level city has such places, see
+/// `terraces/tests.rs: whoever_stands_in_the_street_finds_the_graph`.
 #[test]
 fn navigation_a_place_with_no_way_to_the_streets_is_searched_once() {
-    let nav = nav();
+    let nav = NavData::level();
     let ask = |nav: &NavData, from: Vec3| {
         let before = crate::work::Work::done();
         let found = nav.street_connector(from);
@@ -163,7 +166,7 @@ fn navigation_a_place_with_no_way_to_the_streets_is_searched_once() {
         assert_eq!(ask(asked, shut_in), (None, 0));
     }
     // What has been asked is no part of the city.
-    assert_eq!(nav, self::nav());
+    assert_eq!(nav, NavData::level());
     // Elsewhere there is a way, and it is the same every time.
     let street = nav.node_point(nav.place("The Wickmarket").unwrap().node);
     let (found, _) = ask(&nav, street);
@@ -180,31 +183,30 @@ fn navigation_a_search_gives_up_at_its_limit_and_not_before() {
         let found = search();
         (found, crate::work::Work::since(before).nodes)
     };
-    for nav in [nav(), NavData::terraced().unwrap()] {
-        let (mut near, mut round_about, mut far) = (0, 0, 0);
-        for start in (0..nav.baked_node_count()).step_by(431) {
-            for goal in (0..nav.baked_node_count()).step_by(397) {
-                let [a, b] = [start, goal].map(|n| nav.node_point(n));
-                let (way, all) = opened(&|| nav.route_nodes(start, goal));
-                let (within, some) = opened(&|| nav.route_nodes_within(start, goal, 130.0));
-                let short = way.filter(|way| way.length_m <= 130.0);
-                assert_eq!(within, short, "{start} to {goal}");
-                assert!(some <= all, "{start} to {goal}: {some} and {all}");
-                if a.distance(b) > 130.1 {
-                    assert_eq!(some, 1, "{start} to {goal}");
-                    far += 1;
-                } else if within.is_some() {
-                    near += 1;
-                } else {
-                    round_about += 1;
-                }
+    let nav = nav();
+    let (mut near, mut round_about, mut far) = (0, 0, 0);
+    for start in (0..nav.baked_node_count()).step_by(431) {
+        for goal in (0..nav.baked_node_count()).step_by(397) {
+            let [a, b] = [start, goal].map(|n| nav.node_point(n));
+            let (way, all) = opened(&|| nav.route_nodes(start, goal));
+            let (within, some) = opened(&|| nav.route_nodes_within(start, goal, 130.0));
+            let short = way.filter(|way| way.length_m <= 130.0);
+            assert_eq!(within, short, "{start} to {goal}");
+            assert!(some <= all, "{start} to {goal}: {some} and {all}");
+            if a.distance(b) > 130.1 {
+                assert_eq!(some, 1, "{start} to {goal}");
+                far += 1;
+            } else if within.is_some() {
+                near += 1;
+            } else {
+                round_about += 1;
             }
         }
-        assert!(
-            near > 10 && round_about > 10 && far > 100,
-            "{near} {round_about} {far}"
-        );
     }
+    assert!(
+        near > 10 && round_about > 10 && far > 100,
+        "{near} {round_about} {far}"
+    );
 }
 
 /// What a save holds for its city, since the streets were made anew on 2026-12-26. The game
@@ -217,7 +219,7 @@ fn navigation_the_saves_of_both_cities_still_load() {
     let shelters = include_str!("../../../../assets/world/shelters.json");
     let shelters = crate::ShelterMap::from_json_str(shelters).unwrap();
     for (nav, saved) in [
-        (nav(), 11777791060805814174),
+        (NavData::level(), 11777791060805814174),
         (NavData::terraced().unwrap(), 17801928807585730973),
     ] {
         let nav = nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();

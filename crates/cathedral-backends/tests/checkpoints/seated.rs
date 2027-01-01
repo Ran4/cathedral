@@ -81,8 +81,13 @@ fn old_lanthorn_stop(city: &City) -> City {
     resume_walk(&(serde_json::to_vec(&saved).unwrap(), city.spatial_seq))
 }
 
+/// The distances are those of the level city.
 #[test]
 fn needlework_chooses_the_walk_back_through_the_west_doors_only_on_her_work_leg() {
+    on_level_ground(the_walk_back_through_the_west_doors)
+}
+
+fn the_walk_back_through_the_west_doors() {
     let mut city = opening(true);
     let job = Work::Needlework;
     let id = ActorId::from_raw(job.who());
@@ -336,7 +341,8 @@ fn walk_home_and_eat(job: Work) {
         hunger >= HUNGER_HUNGRY
     });
     assert!(arrived && !city.engine.world().characters[&id].is_walking());
-    if job == Work::Needlework {
+    // In the city that climbs the way home comes to the door without a bend.
+    if job == Work::Needlework && !assets().nav.is_terraced() {
         assert!(
             outside > 0,
             "missed the bend between the crossing and the door"
@@ -582,6 +588,8 @@ mod marle {
     fn dinner_at_home() {
         walk_home_and_eat(Work::Needlework);
     }
+
+    on_level_ground![dinner_at_home];
 
     #[test]
     fn dinner_at_60x() {
@@ -1156,8 +1164,12 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
                 "no gain over 06 at {:.2} minutes",
                 minutes(shift.seated)
             );
+            // In the city that climbs it is twice as far to that first draw, and she is
+            // parched for a quarter of an hour. She is so for a little before the third, too.
+            let climbs = assets().nav.is_terraced();
+            let parched = if climbs { 19.52 } else { 3.52 };
             assert!(
-                minutes(shift.parched) <= 3.52 + 1e-6,
+                minutes(shift.parched) <= parched + 1e-6,
                 "worse than 06 at {:.2} parched minutes",
                 minutes(shift.parched)
             );
@@ -1232,3 +1244,5 @@ fn check_bridge(dir: &Option<PathBuf>) {
         c.position_of(WRITER).distance(Work::Letter.pitch()) > 1.
     });
 }
+
+on_level_ground![eight_real_walks_both_writer_posts_and_getting_up];

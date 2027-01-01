@@ -48,6 +48,13 @@ walks past the booth. His other days, sleep, speed and needs are
 unchanged. Guard orders, shelter and conversations still take priority.
 The other two clerks keep their rounds.
 
+In the city that climbs, the way to market comes down the great stair
+and ends short of the booth, so nobody ever came near it. Since
+2027-01-01 Rue there first walks the West Approach to its end and goes
+back to the market at half past five. Rue passes the booth at 17:00 and
+at 17:34, 4 m from it. This was tried in the simulation, not seen in the
+game.
+
 ## Performance
 
 The booth and each of the five moving pieces use one painted mesh.

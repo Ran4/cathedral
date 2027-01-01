@@ -4,13 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn nav() -> &'static NavData {
     static NAV: std::sync::OnceLock<NavData> = std::sync::OnceLock::new();
-    NAV.get_or_init(|| {
-        NavData::from_parts(
-            include_str!("../../../../assets/world/navigation.json"),
-            include_bytes!("../../../../assets/world/navigation.bin"),
-        )
-        .unwrap()
-    })
+    NAV.get_or_init(|| NavData::for_tests(module_path!()))
 }
 
 #[test]
