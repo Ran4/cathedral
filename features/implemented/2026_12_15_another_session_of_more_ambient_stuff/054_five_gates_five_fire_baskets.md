@@ -22,10 +22,14 @@ Keep the collision export, navigation, gate mechanisms and all routes intact.
 | Gate | X, Z in metres | Siting |
 |---|---|---|
 | Wool | −30.65, 355.40 | Against tower 2, opposite the route map |
-| Stone | 348.40, 105.65 | Beyond the inward swing, against tower 2 |
+| Stone | 336.20, 90.20 | Free between the towers, clear of the arc of a leaf and of the road |
 | Harne | 16.65, −464.35 | Right of the outward view, across from the tower door |
-| River | −355.40, −110.15 | Outboard of the hinges and lifting bar |
+| River | −340.84, −113.80 | Against the city-facing wall of tower 1 |
 | Reed | −308.11, −378.80 | Against the angled, city-facing wall next to the postern's walkable stop |
+
+The fires of Stone and River burned beyond the hinges until 2027-01-01,
+and so outside the leaves that the watch shuts at the Snuffing. Open, the
+leaves cover both walls of the passage.
 
 The centre of Reed Postern is *inside* its single solid tower. The
 nearest street-side wall is the place to see a fire there. At Wool the

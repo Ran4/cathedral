@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     city::{
         build_city,
+        coswald::tests::cities,
         gates::{GateLeaf, RiverGateBar},
         plan,
         route_boards::RoadSupplyRouteBoard,
@@ -13,6 +14,7 @@ use crate::{
 };
 use bevy::{
     asset::AssetPlugin,
+    math::vec3,
     mesh::{Indices, VertexAttributeValues},
     picking::mesh_picking::ray_cast::{Backfaces, ray_mesh_intersection},
     time::TimeUpdateStrategy,
@@ -46,6 +48,62 @@ fn vertices<'a>(world: &'a World, mesh: &Mesh3d) -> &'a [[f32; 3]] {
     points
 }
 
+/// How near the middle of a fire anything else is that the game draws, from just over the ground to over the
+/// flames, up to `reach`.
+fn nearest_drawn(world: &World, drawn: &[(&Mesh3d, &Transform)], foot: Vec3, reach: f32) -> f32 {
+    let meshes = world.resource::<Assets<Mesh>>();
+    let [low, high] = [vec3(-reach, 0.1, -reach), vec3(reach, 3.0, reach)].map(|at| foot + at);
+    let mut nearest = reach;
+    for (handle, pose) in drawn {
+        let Some(mesh) = meshes.get(&handle.0) else {
+            continue;
+        };
+        let points = vertices(world, handle);
+        let to_city = pose.compute_affine();
+        let city: Vec<Vec3> = points
+            .iter()
+            .map(|&at| to_city.transform_point3(at.into()))
+            .collect();
+        let ids: Vec<u32> = match mesh.indices() {
+            Some(ids) => ids.iter().map(|id| id as u32).collect(),
+            None => (0..points.len() as u32).collect(),
+        };
+        let beside = |corners: &&[u32]| {
+            let [a, b, c] = [0, 1, 2].map(|k| city[corners[k] as usize]);
+            a.min(b).min(c).cmple(high).all() && a.max(b).max(c).cmpge(low).all()
+        };
+        let near: Vec<u32> = ids
+            .chunks_exact(3)
+            .filter(beside)
+            .flatten()
+            .copied()
+            .collect();
+        if near.is_empty() {
+            continue;
+        }
+        for height in 1..30 {
+            for turn in 0..24 {
+                let way = Quat::from_rotation_y(turn as f32 * TAU / 24.0) * Vec3::X;
+                let ray = Ray3d::new(
+                    foot + Vec3::Y * height as f32 * 0.1,
+                    Dir3::new(way).unwrap(),
+                );
+                let hit = ray_mesh_intersection(
+                    ray,
+                    &to_city,
+                    points,
+                    None,
+                    Some(&near),
+                    None,
+                    Backfaces::Include,
+                );
+                nearest = hit.map_or(nearest, |hit| nearest.min(hit.distance));
+            }
+        }
+    }
+    nearest
+}
+
 #[test]
 fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
     let mut app = city();
@@ -57,16 +115,24 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
     let mut parts = world.query::<(&ChildOf, &Transform, &Mesh3d)>();
     let mut bar = world.query_filtered::<&Transform, With<RiverGateBar>>();
     let mut boards = world.query::<(&RoadSupplyRouteBoard, &Transform)>();
+    let mut all = world.query_filtered::<(Option<&Name>, &Mesh3d, &Transform), Without<ChildOf>>();
+    // Not the fires themselves. What hangs on something else is not there yet, and the leaves come below.
+    let own = [" iron fire basket", " firewood", "Gate flames and sparks"];
+    let drawn = all.iter(world).filter(|(name, _, _)| {
+        name.is_none_or(|name| !own.iter().any(|end| name.as_str().ends_with(end)))
+    });
+    let drawn: Vec<_> = drawn.map(|(_, mesh, pose)| (mesh, pose)).collect();
     let meshes = world.resource::<Assets<Mesh>>();
     let collision = world.resource::<CollisionWorld>();
     let plan = plan::load();
     let mut checked_leaves = 0;
-    for (gate, wall, tower) in [
-        ("Wool Gate", Vec3::NEG_X, "gate_wool_2"),
-        ("Stone Gate", Vec3::Z, "gate_stone_2"),
-        ("Harne Gate", Vec3::X, "gate_harne_1"),
-        ("River Gate", Vec3::NEG_Z, "gate_river_1"),
-        ("Reed Postern", Vec3::NEG_X, "gate_reed_1"),
+    for (gate, stone) in [
+        ("Wool Gate", Some((Vec3::NEG_X, "gate_wool_2"))),
+        // It stands free between the towers, for the leaves cover their walls when they are open.
+        ("Stone Gate", None),
+        ("Harne Gate", Some((Vec3::X, "gate_harne_1"))),
+        ("River Gate", Some((Vec3::NEG_X, "gate_river_1"))),
+        ("Reed Postern", Some((Vec3::NEG_X, "gate_reed_1"))),
     ] {
         let (_, light) = lights
             .iter(world)
@@ -90,41 +156,51 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
             .map(|p| Vec3::from_array(*p).xz().length())
             .fold(0., f32::max);
         assert!((foot - GROUND).abs() < 0.003 && (0.42..0.45).contains(&rim));
-        let face = collision.nearest_ray_hit(at, wall, 1.0).unwrap();
-        assert!(face > rim + 0.20 && !collision.contains_point(at));
-        // A two-sided wall can stop the ray yet shade the back of the
-        // stone. Check both winding and the actual interpolated normal.
-        let ray = Ray3d::new(at, Dir3::new(wall).unwrap());
-        let facing_fire = props.iter(world).any(|(name, handle, pose)| {
-            // The walls of the great gates are their own (`gates/works.rs`), and the oldest has a foot
-            // of boulders. The postern has the stone of the wall (`wall_stone.rs`).
-            let city = name.as_str().starts_with("Limestone buildings [");
-            let own = [" Gate walls", " Gate rubble", " Postern tower, stone"]
-                .map(|end| name.as_str().ends_with(end));
-            if !city && !own.contains(&true) {
-                return false;
-            }
-            let mesh = meshes.get(&handle.0).unwrap();
-            let Some(Indices::U32(ids)) = mesh.indices() else {
-                panic!("expected indexed limestone")
-            };
-            let normals = mesh
-                .attribute(Mesh::ATTRIBUTE_NORMAL)
-                .unwrap()
-                .as_float3()
-                .unwrap();
-            ray_mesh_intersection(
-                ray,
-                &pose.compute_affine(),
-                vertices(world, handle),
-                Some(normals),
-                Some(ids),
-                None,
-                Backfaces::Cull,
-            )
-            .is_some_and(|hit| (hit.distance - face).abs() < 0.01 && hit.normal.dot(-wall) > 0.98)
-        });
-        assert!(facing_fire, "{gate} must light the front of the stone");
+        assert!(!collision.contains_point(at));
+        if let Some((wall, tower)) = stone {
+            let face = collision.nearest_ray_hit(at, wall, 1.0).unwrap();
+            assert!(face > rim + 0.20);
+            // A two-sided wall can stop the ray yet shade the back of the
+            // stone. Check both winding and the actual interpolated normal.
+            let ray = Ray3d::new(at, Dir3::new(wall).unwrap());
+            let facing_fire = props.iter(world).any(|(name, handle, pose)| {
+                // The walls of the great gates are their own (`gates/works.rs`), and the oldest has a foot
+                // of boulders. The postern has the stone of the wall (`wall_stone.rs`).
+                let city = name.as_str().starts_with("Limestone buildings [");
+                let own = [" Gate walls", " Gate rubble", " Postern tower, stone"]
+                    .map(|end| name.as_str().ends_with(end));
+                if !city && !own.contains(&true) {
+                    return false;
+                }
+                let mesh = meshes.get(&handle.0).unwrap();
+                let Some(Indices::U32(ids)) = mesh.indices() else {
+                    panic!("expected indexed limestone")
+                };
+                let normals = mesh
+                    .attribute(Mesh::ATTRIBUTE_NORMAL)
+                    .unwrap()
+                    .as_float3()
+                    .unwrap();
+                ray_mesh_intersection(
+                    ray,
+                    &pose.compute_affine(),
+                    vertices(world, handle),
+                    Some(normals),
+                    Some(ids),
+                    None,
+                    Backfaces::Cull,
+                )
+                .is_some_and(|hit| {
+                    (hit.distance - face).abs() < 0.01 && hit.normal.dot(-wall) > 0.98
+                })
+            });
+            assert!(facing_fire, "{gate} must light the front of the stone");
+            let building = plan.buildings.iter().find(|b| b.id == tower).unwrap();
+            assert!(crate::city::point_in_polygon(
+                (at + wall * (face + 0.1)).xz(),
+                &building.polygon
+            ));
+        }
         if gate == "Wool Gate" {
             let (_, board) = boards
                 .iter(world)
@@ -134,14 +210,11 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
             println!("Wool Gate basket rim to board plane {gap:.2} m");
             assert!(gap > 10.0, "leave the map approach open");
         }
-        let building = plan.buildings.iter().find(|b| b.id == tower).unwrap();
-        assert!(crate::city::point_in_polygon(
-            (at + wall * (face + 0.1)).xz(),
-            &building.polygon
-        ));
-        if gate != "Reed Postern" {
-            let lintel = collision.nearest_ray_hit(at, Vec3::Y, 10.0).unwrap();
-            assert!((at.y + lintel - 8.5).abs() < 0.01);
+        let lintel = collision.nearest_ray_hit(at, Vec3::Y, 30.0);
+        if matches!(gate, "Wool Gate" | "Harne Gate") {
+            assert!((at.y + lintel.unwrap() - 8.5).abs() < 0.01);
+        } else {
+            assert!(lintel.is_none(), "{gate} fire has something over it");
         }
         let mut clearance = f32::INFINITY;
         for road in &plan.roads {
@@ -155,8 +228,17 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
                 clearance = clearance.min(d - road.width_m * 0.5 - rim);
             }
         }
-        println!("{gate} at {at:?}, wall {face:.2} m, road clearance {clearance:.2} m");
+        println!("{gate} at {at:?}, road clearance {clearance:.2} m");
         assert!(clearance > 1.0);
+        // Whoever keeps it when the leaves are shut is in the city, and so is the fire.
+        let own = sim::gate_leaves::LEAVES.iter();
+        for leaves in own.filter(|leaves| leaves.place.ends_with(gate)) {
+            let within = leaves.within(at.as_dvec3()) as f32;
+            assert!(within > rim + 1.0, "{gate} fire {within:.2} m within");
+        }
+        let nearest = nearest_drawn(world, &drawn, pose.translation, rim + 0.5);
+        println!("{gate}: the nearest that is drawn is {nearest:.2} m from the middle");
+        assert!(nearest > rim + 0.05, "{gate}: something stands in the fire");
         if gate == "River Gate" {
             // The bar translates vertically, its entire sweep is in this slab.
             let bar = bar.single(world).unwrap();
@@ -202,6 +284,56 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
             .nearest_ray_hit(eye, to_post, to_post.length())
             .is_some()
     );
+}
+
+/// No body stops anybody at a fire. So nobody has a way or a place through the two that stand where people go to and
+/// fro, in either city: not along the streets, however far to the side they keep, and not beside the wagons.
+#[test]
+fn nobody_goes_through_the_fires_within_the_leaves() {
+    const RIM_M: f64 = 0.44;
+    const BODY_M: f64 = 0.35;
+    // As `World::lane_of` has them keep to the right at the most, in what a body leaves of the breadth.
+    let aside = sim::LANE_KEEP_RIGHT_FRACTION + sim::LANE_JITTER_FRACTION;
+    let level = include_str!("../../../assets/world/navigation.json");
+    let climbs = include_str!("../../../assets/world/terraces/navigation.json");
+    for ((city, view, nav), json) in cities().into_iter().zip([level, climbs]) {
+        let net: serde_json::Value = serde_json::from_str(json).unwrap();
+        let edges: Vec<(usize, usize, f64)> = serde_json::from_value(net["edges"].clone()).unwrap();
+        assert!(edges.len() > 5_000);
+        let flat = |at: sim::Vec3| bevy::math::DVec2::new(at.x, at.z);
+        let node = |node: usize| bevy::math::DVec2::from(nav.node_xz(node));
+        for gate in ["Stone Gate", "River Gate"] {
+            let (_, fire) = BASKETS.into_iter().find(|(name, _)| *name == gate).unwrap();
+            // All three feet are on the ground there, for the whole basket has one height.
+            let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
+            for foot in [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y] {
+                let step = ground(fire.xz() + foot * 0.35) - ground(fire.xz());
+                assert!(step.abs() < 0.03, "{city:?} {gate}: a foot {step} m off");
+            }
+            let fire = fire.xz().as_dvec2();
+            let from = |a: bevy::math::DVec2, b: bevy::math::DVec2| {
+                let along = ((fire - a).dot(b - a) / a.distance_squared(b).max(1e-9)).clamp(0., 1.);
+                fire.distance(a.lerp(b, along))
+            };
+            let ways = edges.iter().map(|&(a, b, half)| {
+                from(node(a), node(b)) - aside * (half - BODY_M).max(0.0) - BODY_M - RIM_M
+            });
+            let way = ways.fold(f64::INFINITY, f64::min);
+            let spots = nav.resident_places().patches.iter().flat_map(|p| &p.spots);
+            let posts = sim::gate_leaves::LEAVES.iter().map(|gate| gate.post);
+            let places = spots.map(|spot| spot.position()).chain(posts);
+            let place = places.map(|at| flat(at).distance(fire) - BODY_M - RIM_M);
+            let place = place.fold(f64::INFINITY, f64::min);
+            let walks = sim::round::wagon_days(&nav).expect("both gates and every stand");
+            let legs = walks.iter().flat_map(|walk| walk.windows(2));
+            let wagon = legs.map(|leg| from(flat(leg[0]), flat(leg[1])) - RIM_M);
+            let wagon = wagon.fold(f64::INFINITY, f64::min);
+            println!(
+                "{gate} {city:?}: {way:.2} m to whoever walks, {place:.2} to who stands, {wagon:.2} to a wagon"
+            );
+            assert!(way > 0.2 && place > 0.8 && wagon > 1.6, "{city:?} {gate}");
+        }
+    }
 }
 
 fn projection(clock: sim::WorldClock, now: f64) -> WorldClockState {

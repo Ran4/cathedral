@@ -1,4 +1,4 @@
-//! The postern and the four vaults. Light and crackle both read this frame's
+//! The five gates of the city. Light and crackle both read this frame's
 //! office in Update. Only the short-lived motion uses elapsed seconds.
 
 use super::{CityMaterials, MeshData, add_log, add_oriented_box};
@@ -17,14 +17,20 @@ const GROUND: f32 = -0.035;
 const HEARTH: f32 = GROUND + 0.90;
 const TOP_LOG_ANGLE: f32 = 0.54;
 
-/// Sound and light originate among the logs. Stone and River swing inwards,
-/// so use the outboard half of the vault. Wool's other wall carries the
-/// route map. At Reed follow the angled face on the city side.
+/// Sound and light originate among the logs. Wool's other wall carries the
+/// route map. Stone and River have leaves that swing inwards, and are shut
+/// from the Snuffing while the fire still burns, so the watch has it within
+/// them (`cathedral_sim::gate_leaves`). Open they cover both walls of the
+/// passage, to beyond the towers. At Stone everybody who comes along the
+/// wall brushes the foot of the towers, so the fire stands free between them
+/// under the sky, clear of the arc of a leaf and of the road, where the
+/// soldiers wait. At River it stands against the tower, and so it does at
+/// Reed, on the angled face towards the city.
 pub(crate) const BASKETS: [(&str, Vec3); 5] = [
     ("Wool Gate", Vec3::new(-30.65, HEARTH, 355.40)),
-    ("Stone Gate", Vec3::new(348.40, HEARTH, 105.65)),
+    ("Stone Gate", Vec3::new(336.20, HEARTH, 90.20)),
     ("Harne Gate", Vec3::new(16.65, HEARTH, -464.35)),
-    ("River Gate", Vec3::new(-355.40, HEARTH, -110.15)),
+    ("River Gate", Vec3::new(-340.84, HEARTH, -113.80)),
     ("Reed Postern", Vec3::new(-308.11, HEARTH, -378.80)),
 ];
 
@@ -65,13 +71,7 @@ pub(super) fn spawn(
     for (i, (gate, at)) in BASKETS.into_iter().enumerate() {
         let base = Transform::from_xyz(at.x, GROUND, at.z);
         let (base, at) = if let Some(view) = trial {
-            // Only the River basket stands on a gate's measured level.
-            let lift = if gate == "River Gate" {
-                view.river.gate.bottom_y
-            } else {
-                view.ground(at.xz())
-            };
-            let lift = Vec3::Y * lift;
+            let lift = Vec3::Y * view.ground(at.xz());
             (
                 Transform::from_translation(base.translation + lift),
                 at + lift,

@@ -22,7 +22,8 @@ GATE = Gate(
     # There is lime in the ground too.
     flags=2.5,
 )
-# Where the watch has its fire, along the wall and in from the face towards the city.
+# Where the watch had its fire, along the wall and in from the face towards the city. That was outside the leaves, and it
+# stands within them now (`src/city/gate_fires.rs`), but the vault over the old place is still black.
 FIRES = ((-11.15, -5.40),)
 DEEP = 12.0
 # The wicket: where it is along the passage, and how wide and high.
