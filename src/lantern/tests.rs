@@ -336,6 +336,31 @@ fn the_map_has_the_hands_and_gives_them_back() {
     assert!(matches!(street.lantern().place, Place::Standing { .. }));
 }
 
+/// Whoever lies down sets the lantern beside the bed, where it burns on, and has it in the hand again
+/// when they get up. In the morning, when the city is told anew, it stands where it stood.
+#[test]
+fn the_lantern_stands_by_the_bed_of_whoever_lies_down() {
+    let mut street = Street::with_the_lantern_lit();
+    street.app.insert_resource(Sleep::in_bed());
+    street.seconds(1.0);
+    let Place::Standing { at, .. } = street.lantern().place else {
+        panic!("{:?}", street.lantern().place);
+    };
+    assert!(at.xz().length() < 0.9 && street.lantern().is_lit(), "{at}");
+    street.tap();
+    assert!(matches!(street.lantern().place, Place::Standing { .. }));
+    street.app.insert_resource(Sleep::default());
+    street.seconds(1.0);
+    assert_eq!(street.lantern().place, Place::Hand);
+
+    street.app.insert_resource(Sleep::in_bed());
+    street.seconds(1.0);
+    street.app.world_mut().write_message(WorldLoaded);
+    street.app.insert_resource(Sleep::default());
+    street.seconds(1.0);
+    assert_ne!(street.lantern().place, Place::Hand);
+}
+
 /// The game scratched in the stone by the Cut takes the other hand. The lantern stands beside it for the
 /// light, never among the men, and comes along when its owner goes.
 #[test]

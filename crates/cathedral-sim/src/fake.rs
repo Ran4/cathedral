@@ -46,6 +46,21 @@ const REPLY_DANCE: &str = concat!(
 /// something done (`M4_accounts_inquiries_findings.md`, acceptance 5).
 const REPLY_PROMISE: &str = r#"say {"target": "player", "text": "I will fetch the reeve."}"#;
 
+/// The keeper of the room above the Ox names his price for it
+/// (`features/eget_rum.md`).
+const REPLY_LET_ROOM: &str = concat!(
+    r#"say {"target": "player", "text": "The room over the taproom? Ten sparks a week, for you."}"#,
+    "\n",
+    r#"let_room {"sparks": 10}"#,
+);
+
+/// Somebody on his slate pays what they are asked for.
+const REPLY_PAY_TAB: &str = concat!(
+    r#"say {"target": "player", "text": "For Bertran. Here, then, and tell him I said so."}"#,
+    "\n",
+    r#"pay_tab {"sparks": 1}"#,
+);
+
 const REPLY_LIGHT: &str = concat!(
     r#"say {"target": "player", "text": "Hold it still, then. There."}"#,
     "\n",
@@ -76,6 +91,7 @@ const REPLY_RAISE_WORD: &str = concat!(
 ///    and `recount` it when the sheet lists that verb.
 /// 6. anyone asked to dance or wave → they say so and do it.
 /// 7. an offered word and the scripted salt assertion → a claim.
+///    The keeper of a room to let, asked about it → a price.
 /// 8. anyone else → a no-op turn.
 ///
 /// Before 5, whoever is told `play` and the name of a tune plays it, when the sheet lists that
@@ -157,6 +173,13 @@ pub fn fake_reply(prompt: &str) -> String {
     }
     if prompt.contains("raise_word {") && history.contains("short measure at the salt cellars") {
         return REPLY_RAISE_WORD.to_string();
+    }
+    // The keeper of the room above the Ox, asked about it in words.
+    if prompt.contains("let_room {") && history.contains("room") && history.contains('?') {
+        return REPLY_LET_ROOM.to_string();
+    }
+    if prompt.contains("pay_tab {") && history.contains("Bertran") && history.contains('?') {
+        return REPLY_PAY_TAB.to_string();
     }
     REPLY_NOOP.to_string()
 }

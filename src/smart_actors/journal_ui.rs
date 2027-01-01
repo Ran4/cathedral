@@ -456,23 +456,25 @@ pub(super) fn refresh_journal_ui(
     mut commands: Commands,
     state: Res<JournalUiState>,
     journal: Res<PlayerJournal>,
+    lodging: Option<Res<super::lodging::PlayerLodging>>,
     fonts: Option<Res<CathedralFonts>>,
     mut roots: Query<(Entity, Option<&Children>, &mut ScrollPosition), With<JournalEntriesRoot>>,
-    mut cached: Local<Option<(Vec<JournalRow>, Vec<String>)>>,
+    mut cached: Local<Option<(Vec<JournalRow>, Vec<String>, Vec<String>)>>,
 ) {
     let Ok((entity, children, mut scroll)) = roots.single_mut() else {
         return;
     };
-    let next = state
-        .open
-        .then(|| (build_rows(&journal), journal.standing.clone()));
+    let next = state.open.then(|| {
+        let room = lodging.map_or_else(Vec::new, |lodging| lodging.account.clone());
+        (build_rows(&journal), journal.standing.clone(), room)
+    });
     if *cached == next {
         return;
     }
     for child in children.into_iter().flatten() {
         commands.entity(*child).despawn();
     }
-    if let Some((rows, standing)) = &next {
+    if let Some((rows, standing, room)) = &next {
         let font = fonts
             .as_deref()
             .map(CathedralFonts::body)
@@ -480,6 +482,10 @@ pub(super) fn refresh_journal_ui(
         commands.entity(entity).with_children(|root| {
             for line in standing {
                 spawn_text(root, line, &font, 16.0, hud::OFFLINE);
+            }
+            // The room above the Ox, while there is anything between the player and its keeper.
+            for line in room {
+                spawn_text(root, line, &font, 16.0, hud::MUTED);
             }
             if rows.is_empty() {
                 spawn_text(root, "No words set down yet.", &font, 16.0, hud::MUTED);

@@ -241,6 +241,11 @@ Actions (each fires ~0.5 s after the previous):
   CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=900 \
     CATHEDRAL_DRIVE='wait-online; weather clear; sleep-sim 300; stone middle; hold KeyE 2; stone D6; shot aimed; key KeyE; sleep 1; tp -207.35 0.91 22.86 90 -62; shot laid; tp -168 0.91 22.86 90; sleep-sim 60; tp -207.35 0.91 22.86 90 -62; sleep 1; shot answered; quit' cargo run
   ```
+- `room let` / `room late <days>` / `room licence` / `room linen` — the short way to what the room above The Hungry Ox
+  (below) takes the player days for. `let` puts its key in the hand, with the first week on the slate, wherever the two of
+  them stand. After that, `late 2.5` makes the rent so many days overdue (from 2 it stands in chalk on the door, from 3
+  the lock is turned as soon as the player is out of the room), `licence` hangs the ward's licence by the door and `linen`
+  lays Nan's washing on the stool. The `[lodging] …` lines in `logs.jsonl` say what was done, or why not.
 - `frame <name-or-id> [distance [bearing_deg]]` — photograph a named actor:
   stand off their *front* by `distance` metres (default 2.6) at eye height and
   look back at them. The handle is a case-insensitive substring of the display
@@ -573,6 +578,46 @@ off, lock the service door first, before any overlay (`tp -189.95 4.24 33.2
 -90; key Quote; key KeyL`): asked at 09:58, after that lift had gone, she set
 off at 10:18, was turned round in the loft, and the row read `BROKEN OFF …
 they turned back before the end` at 10:23.
+
+The Hungry Ox has a loft over its taproom (`features/eget_rum.md`), and at the end of it behind a red door the room that
+Bertran (`g5brt`) lets. It is in the same place in both cities. Every key here wants the cursor, so press it before any
+overlay, and with the map away. On foot:
+
+```sh
+tp -238.28 0.91 -348.67 -85; key Quote      # the foot of the stair, from the passage
+tp -236.01 4.81 -342.85 -175 -2; key Quote  # the corridor, from the head of the stair
+tp -233.76 4.81 -332.60 -97 -2; key Quote   # round the corner, to the red door
+tp -231.10 4.81 -333.09 -175 -12; key Quote # before the door (O opens it, L locks it)
+tp -232.09 4.81 -332.95 -179; key Quote     # before the licence, once there is one
+tp -230.54 4.81 -331.28 -168 -11; key Quote # the room, from the door
+tp -229.80 4.81 -328.03 114 -38; key Quote  # by the bed (P lies down)
+tp -230.22 4.81 -330.00 97 -41; key Quote   # by the chest (U looks in)
+tp -228.99 4.81 -328.50 -85 -28; key Quote  # before the table
+tp -229.21 4.81 -329.89 -124 -44; key Quote # the stool with the linen
+tp -220.91 0.91 -332.52 104 28; key Quote   # its window, from the street
+```
+
+Within 4 m of Bertran, `key KeyP` asks about the room, takes it, pays and pays ahead, and `key KeyH` does the other thing
+that there is to do: fetch one's things after the lock was turned, or ask who owes him for ale. The line under the crosshair says what each
+does and what it costs. He answers with lines of his own, also without a model. Whoever owes him is asked with P too, and so is Nan (`e9nan`).
+
+By the bed P lies down, the wheel or the brackets choose the bell to wake at, and P again shuts the eyes. The night then goes by in some seconds of
+real time, whatever the pace of the clock: give it `sleep 20`.
+On waking the city is saved in the slot `room`. In the room, a digit key holds something out, the crosshair says where it would stand,
+`mouse Right` sets it down, `wheel 1` turns it, U takes it up again, and P lights or blows out a candle.
+
+From the Dayspring start, a room with everything in it, a night, and the morning:
+
+```sh
+CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=300 \
+  CATHEDRAL_DRIVE='wait-online; weather clear; room let; room licence; room linen; sleep 2; \
+  tp -233.76 4.81 -332.60 -97 -2; key Quote; sleep 1; shot red_door; tp -231.10 4.81 -333.09 -175 -12; key Quote; sleep 1; key KeyO; sleep 2; shot door_open; \
+  tp -230.54 4.81 -331.28 -168 -11; key Quote; sleep 1; shot room_day; tp -229.21 4.81 -329.89 -124 -44; key Quote; sleep 1; shot linen; \
+  key KeyT; key KeyT; sleep-sim 38; key KeyT; tp -230.54 4.81 -331.28 -168 -11; key Quote; sleep 1; shot room_night; \
+  tp -229.80 4.81 -328.03 114 -38; key Quote; sleep 1; shot by_the_bed; key KeyP; sleep 3; shot on_the_pillow; key KeyP; sleep 20; shot morning; quit' cargo run
+```
+
+The four who sleep up there come up the stair at two in the morning and are out in the street again by half past seven. Between those, `tp -230.77 4.81 -340.89 -135 -34` looks down on Gude Mere (`p001l`) in her bed.
 
 The orders pack (M7) goes over the rooms pack, in this order:
 `CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_orders.json` (a person

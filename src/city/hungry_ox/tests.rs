@@ -315,7 +315,13 @@ fn the_room_has_four_ways_in_and_nobody_is_caught_there() {
                 });
                 let between = at.x > 9.35 && at.x < 10.65 && at.y > 17.7 && at.y < 18.35;
                 assert!(
-                    !house || door || between || ROOM.contains(at) || PASSAGE.contains(at),
+                    !house
+                        || door
+                        || between
+                        || ROOM.contains(at)
+                        || PASSAGE.contains(at)
+                        // Up the stair. Whoever goes there by the steps is in `loft/tests.rs`.
+                        || (over > 0.1 && loft::zone(from_own(at).extend(0.9).xzy()) == Some(0)),
                     "climbs {climbs}: in the wall at {at}, {over} m up"
                 );
             }
@@ -460,7 +466,8 @@ fn only_what_was_in_the_way_is_walled_up() {
         .zip(&new)
         .map(|(a, b)| a.len() - b.len())
         .collect();
-    assert_eq!(gone, [1, 1, 1, 0]);
+    // Three of the Cut are those of the loft, which has its own.
+    assert_eq!(gone, [1, 4, 1, 0]);
     for (edge, window) in new
         .iter()
         .enumerate()
@@ -489,10 +496,12 @@ fn only_what_was_in_the_way_is_walled_up() {
     for climbs in [false, true] {
         let cut = cut(&house, &new, climbs).unwrap();
         let holes: usize = cut.iter().zip(&new).map(|(a, b)| a.len() - b.len()).sum();
-        assert_eq!(holes, HOLES.len());
+        assert_eq!(holes, HOLES.len() + loft::PANES.len() - 2);
         for hole in cut.iter().flatten().filter(|hole| hole.hash == 0) {
             // Its wall is stone up to there, with the first floor on it.
-            assert!(hole.max_y() < 3.0 && hole.min_y() > -0.01);
+            let low = hole.max_y() < 3.0 && hole.min_y() > -0.01;
+            let high = hole.min_y() > loft::FLOOR && hole.max_y() < loft::FLOOR + 2.0;
+            assert!(low || high);
         }
     }
     let another = plan::load().buildings.into_iter().find(|b| b.id != HOUSE);
@@ -526,7 +535,7 @@ fn sight(mesh: &MeshData, from: Vec3, way: Vec3, two_sided: bool) -> Option<f32>
 
 /// All that is drawn within: along the front, up from the floor of the house, and into it. It is
 /// sorted by where it stands in the plan.
-struct Drawn {
+pub(super) struct Drawn {
     faces: Vec<([Vec3; 3], bool)>,
     cells: HashMap<IVec2, Vec<usize>>,
 }
@@ -537,7 +546,7 @@ impl Drawn {
     const STRIDE: f32 = 0.1;
 
     fn of(pack: pack::Pack) -> Self {
-        let mut faces = Vec::new();
+        let mut meshes = Vec::new();
         for Batch { name, mut mesh, .. } in pack.batches {
             if name.starts_with('+') || name == "flame" {
                 continue;
@@ -548,15 +557,22 @@ impl Drawn {
             } else {
                 MeshData::default()
             };
-            for (mesh, two_sided) in [(mesh, thin), (glass, false)] {
-                faces.extend(self::faces(&mesh).map(|face| {
-                    let face = face.map(|at| {
-                        let plan = vec2(at.x, at.z);
-                        vec3(plan.dot(ALONG), at.y, plan.dot(INTO))
-                    });
-                    (face, two_sided)
-                }));
-            }
+            meshes.extend([(mesh, thin), (glass, false)]);
+        }
+        Self::all(&meshes)
+    }
+
+    /// These meshes, and whether each has two sides.
+    pub(super) fn all(meshes: &[(MeshData, bool)]) -> Self {
+        let mut faces = Vec::new();
+        for (mesh, two_sided) in meshes {
+            faces.extend(self::faces(mesh).map(|face| {
+                let face = face.map(|at| {
+                    let plan = vec2(at.x, at.z);
+                    vec3(plan.dot(ALONG), at.y, plan.dot(INTO))
+                });
+                (face, *two_sided)
+            }));
         }
         let mut cells: HashMap<IVec2, Vec<usize>> = HashMap::default();
         for (k, ([a, b, c], _)) in faces.iter().enumerate() {
@@ -573,7 +589,7 @@ impl Drawn {
     }
 
     /// Whether anything is drawn along a ray, up to this far off.
-    fn stops(&self, from: Vec3, way: Vec3, most: f32) -> bool {
+    pub(super) fn stops(&self, from: Vec3, way: Vec3, most: f32) -> bool {
         let steps = (most * way.xz().length() / Self::STRIDE).ceil().max(1.0);
         let mut last = None;
         (0..=steps as i32).any(|k| {
@@ -983,14 +999,17 @@ fn the_room_goes_and_comes_with_the_eye() {
     let world = app.world_mut();
     let room = world.spawn((Within, Visibility::default())).id();
     let camera = world.spawn((PlayerCamera, GlobalTransform::default())).id();
-    for (at, drawn) in [
-        (vec2(14.0, 22.0), true),
-        (vec2(-30.0, 20.0), false),
-        (vec2(25.0, 22.0), true),
-        (vec2(300.0, 150.0), false),
+    for (at, up, drawn) in [
+        (vec2(14.0, 22.0), 1.6, true),
+        (vec2(-30.0, 20.0), 6.0, false),
+        (vec2(25.0, 22.0), 6.0, true),
+        (vec2(300.0, 150.0), 6.0, false),
+        // From the stair one sees down into the passage, and from the chamber nothing of it.
+        (vec2(11.8, 8.0), 4.9, true),
+        (vec2(17.0, 24.0), 5.5, false),
     ] {
         let at = from_own(at);
-        let at = GlobalTransform::from_xyz(at.x, 6.0, at.y);
+        let at = GlobalTransform::from_xyz(at.x, up, at.y);
         app.world_mut().entity_mut(camera).insert(at);
         app.update();
         let seen = app.world().get::<Visibility>(room).unwrap();
@@ -1020,7 +1039,7 @@ fn the_doorways_have_the_colour_of_the_hour() {
 /// is asked.
 #[test]
 fn the_sky_stays_by_the_doors() {
-    let sky = |x: f32, y: f32| sky_within(from_own(vec2(x, y)));
+    let sky = |x: f32, y: f32| sky_within(from_own(vec2(x, y)).extend(0.9).xzy());
     for (x, y) in [(20.8, 22.2), (12.3, 28.6), (10.0, -0.6), (4.0, 10.0)] {
         assert_eq!(sky(x, y), None, "{x} {y}");
     }

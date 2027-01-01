@@ -14,7 +14,9 @@ pub mod actions;
 pub mod agreements;
 pub mod appearance;
 pub mod areas;
+pub mod arrears;
 pub mod attention;
+pub mod callers;
 pub mod character;
 pub mod checkpoint;
 pub mod city_map;
@@ -38,6 +40,7 @@ pub mod ids;
 pub mod inquiry;
 pub mod inventory;
 pub mod item;
+pub mod keepsakes;
 pub mod knowledge;
 pub mod lore;
 pub mod marks;
@@ -45,6 +48,7 @@ pub mod math;
 pub mod merels;
 pub mod music;
 pub mod nav;
+pub mod neighbours;
 pub mod night;
 pub mod notices;
 pub mod offer;
@@ -60,11 +64,14 @@ pub mod rooms;
 pub mod round;
 pub mod scheduler;
 pub mod seed;
+pub mod slate;
+pub mod sleep;
 pub mod snapshot;
 pub mod sounds;
 pub mod speech_router;
 pub mod status;
 pub mod street_surface;
+pub mod tenancy;
 pub mod terrain;
 pub mod things;
 pub mod traits;
@@ -102,8 +109,8 @@ pub use delivery::Delivery;
 pub use engine::{
     ActorMotion, Capabilities, CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState,
     CaseFinding, CaseInquiry, CaseOrder, CaseWarrant, CivicRope, Engine, EngineCommand,
-    EngineConfig, EngineMessage, EngineParts, EngineState, FurnitureHere, JournalEntry, Paper,
-    PollPart, WardHeatRow,
+    EngineConfig, EngineMessage, EngineParts, EngineState, FurnitureHere, JournalEntry, Lodging,
+    Paper, PollPart, WardHeatRow,
 };
 pub use error::{
     ActionError, ActionErrorCode, CommandError, CommandErrorCode, EngineInitError, PromptError,

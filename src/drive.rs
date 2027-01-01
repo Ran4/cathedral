@@ -25,7 +25,7 @@ use bevy::reflect::{TypeInfo, Typed};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::ui::UiSystems;
 use bevy::window::PrimaryWindow;
-use cathedral_sim::{StatusKind, WeatherKind};
+use cathedral_sim::{StatusKind, WeatherKind, tenancy::Staged};
 
 use crate::controller::{EYE_OFFSET, PlayerController, TeleportPlayer};
 use crate::ground::Land;
@@ -287,6 +287,9 @@ enum Action {
     Commit {
         target: Option<String>,
     },
+    /// The room above the Ox, as it is after days (`features/eget_rum.md`): `let`,
+    /// `late <days>`, `licence` or `linen`.
+    Room(Staged),
     /// Force the sim-owned weather authority, or clear back to its timeline.
     Weather {
         kind: Option<WeatherKind>,
@@ -364,6 +367,12 @@ impl Action {
             Self::Commit { target } => match target {
                 Some(target) => format!("commit {target}"),
                 None => "commit".into(),
+            },
+            Self::Room(what) => match what {
+                Staged::Let => "room let".into(),
+                Staged::Late(days) => format!("room late {days}"),
+                Staged::Licence => "room licence".into(),
+                Staged::Linen => "room linen".into(),
             },
             Self::Weather { kind: None, .. } => "weather timeline".into(),
             Self::Weather {
@@ -532,6 +541,7 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
         "commit" => Ok(Action::Commit {
             target: (!argument.is_empty()).then(|| argument.to_string()),
         }),
+        "room" => parse_room(argument, statement).map(Action::Room),
         "weather" => parse_weather(argument, statement),
         "tp" => {
             let numbers = argument
@@ -692,6 +702,24 @@ fn parse_seize(argument: &str, statement: &str) -> Result<Action, String> {
 /// `bell curfew` / `bell summons` / `bell knell <years>`. The knell's count is
 /// the dead's age, so it is required and validated here: an unparseable or
 /// absurd count must fail before the run rather than ring a lie.
+fn parse_room(argument: &str, statement: &str) -> Result<Staged, String> {
+    match argument.split_once(' ').unwrap_or((argument, "")) {
+        ("let", "") => Ok(Staged::Let),
+        ("licence", "") => Ok(Staged::Licence),
+        ("linen", "") => Ok(Staged::Linen),
+        ("late", days) => days
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|days| (0.0..=30.0).contains(days))
+            .map(Staged::Late)
+            .ok_or_else(|| format!("`room late` needs 0 to 30 days in `{statement}`")),
+        _ => Err(format!(
+            "`room` needs let, late <days>, licence or linen in `{statement}`"
+        )),
+    }
+}
+
 fn parse_bell(argument: &str, statement: &str) -> Result<Action, String> {
     let mut tokens = argument.split_whitespace();
     let pattern = match (tokens.next(), tokens.next()) {
@@ -886,6 +914,7 @@ enum Directive {
     Commit {
         target: Option<String>,
     },
+    Room(Staged),
     Weather {
         kind: Option<WeatherKind>,
         intensity: Option<f64>,
@@ -1055,6 +1084,7 @@ impl Scheduler {
             }
             Action::Scrub { anchor } => Some(Directive::Scrub { anchor }),
             Action::Commit { target } => Some(Directive::Commit { target }),
+            Action::Room(what) => Some(Directive::Room(what)),
             Action::Weather { kind, intensity } => Some(Directive::Weather { kind, intensity }),
             Action::Tp {
                 position,
@@ -1443,6 +1473,18 @@ fn run_drive_script(
                 "[drive] {now:.1}s warning: `status` needs smart actors"
             )),
         },
+        Some(Directive::Room(what)) => match bridge.as_deref() {
+            Some(bridge) => {
+                if let Err(error) = bridge.try_send(BridgeCommand::DebugRoom(what)) {
+                    drive_log(&format!(
+                        "[drive] {now:.1}s warning: room not sent: {error}"
+                    ));
+                }
+            }
+            None => drive_log(&format!(
+                "[drive] {now:.1}s warning: `room` needs smart actors"
+            )),
+        },
         Some(Directive::Commit { target }) => match bridge.as_deref() {
             Some(bridge) => {
                 if let Err(error) = bridge.try_send(BridgeCommand::DebugCommit {
@@ -1679,6 +1721,30 @@ mod tests {
 
     use super::*;
     use crate::controller::{PhysicalPosition, PlayerCamera, apply_teleports};
+
+    #[test]
+    fn the_room_above_the_ox_is_staged_in_words() {
+        let script = "room let; room late 2.5; room licence; room linen";
+        let actions = parse_script(script).unwrap();
+        let staged = [
+            Staged::Let,
+            Staged::Late(2.5),
+            Staged::Licence,
+            Staged::Linen,
+        ];
+        assert_eq!(actions, staged.map(Action::Room));
+        let said: Vec<String> = actions.iter().map(Action::describe).collect();
+        assert_eq!(said.join("; "), script);
+        for wrong in [
+            "room",
+            "room late",
+            "room late -1",
+            "room late soon",
+            "room let now",
+        ] {
+            assert!(parse_script(wrong).is_err(), "{wrong}");
+        }
+    }
 
     #[test]
     fn journal_pokes_preserve_names_and_sentences_and_reject_missing_parts() {

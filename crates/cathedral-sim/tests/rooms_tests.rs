@@ -73,12 +73,19 @@ fn rooms_json_is_well_authored() {
     for (i, a) in rooms.spaces.iter().enumerate() {
         for b in &rooms.spaces[i + 1..] {
             // Sharing a wall's face is how two rooms meet; sharing volume is not.
-            let overlap = a.min.x < b.max.x
-                && b.min.x < a.max.x
-                && a.min.y < b.max.y
-                && b.min.y < a.max.y
-                && a.min.z < b.max.z
-                && b.min.z < a.max.z;
+            // Those of one house are compared as it counts them, and the rest by
+            // the boxes round them in the plan.
+            let [(a_min, a_max), (b_min, b_max)] = if a.frame == b.frame {
+                [(a.min, a.max), (b.min, b.max)]
+            } else {
+                [a.bounds(), b.bounds()]
+            };
+            let overlap = a_min.x < b_max.x
+                && b_min.x < a_max.x
+                && a_min.y < b_max.y
+                && b_min.y < a_max.y
+                && a_min.z < b_max.z
+                && b_min.z < a_max.z;
             assert!(!overlap, "{} and {} overlap", a.id, b.id);
         }
     }

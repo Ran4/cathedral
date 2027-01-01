@@ -15,6 +15,7 @@ mod perf;
 mod scene;
 mod screenshot;
 mod session_log;
+mod sleep;
 mod slope;
 mod smart_actors;
 mod soundscape;
@@ -236,7 +237,7 @@ fn game() -> App {
     }
     app.add_plugins((
         CathedralFontsPlugin,
-        opening::OpeningPlugin,
+        (opening::OpeningPlugin, sleep::SleepPlugin),
         ControllerPlugin,
         art_style::ArtStylePlugin,
         CathedralPlugin,

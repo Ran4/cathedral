@@ -885,6 +885,12 @@ fn render_prompt_with_seated(
         &present,
     );
     let has_recount = !crate::inquiry::recountable(world, actor_id, &seated).is_empty();
+    // The room above the Ox is on its keeper's prompt alone (`tenancy`), so
+    // every other sheet keeps its exact bytes.
+    let lodging = crate::tenancy::briefing(world, actor_id);
+    let has_lodger = lodging.is_some();
+    let may_let = crate::tenancy::may_let(world, actor_id);
+    let may_pay = crate::slate::may_pay(world, actor_id);
     // The map's paragraphs and verbs are for whoever has one before them, and the
     // promise to meet also for an hour after.
     let has_map = sheet.map_before_you.is_some();
@@ -919,6 +925,10 @@ fn render_prompt_with_seated(
                 has_scrub_verb,
                 has_raise_word,
                 has_recount,
+                has_lodger,
+                lodging,
+                may_let,
+                may_pay,
                 has_merels,
                 has_map,
                 has_meeting_verb,

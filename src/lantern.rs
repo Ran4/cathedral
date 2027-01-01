@@ -33,6 +33,7 @@ use crate::{
     ground::{Ground, Land},
     map::MapState,
     opening::{self, Opening},
+    sleep::Sleep,
     smart_actors::{
         CarriedLight, ChatInputState, SmartActorHudState, SmartActorRuntime, WorldClockState,
         body::PresentGesture,
@@ -113,7 +114,7 @@ pub struct Lantern {
     gifts: u64,
     /// How long Q has been down. None when what it did is done.
     pressed: Option<f32>,
-    /// The map took the hands, and the lantern was set down for it.
+    /// The map took the hands, or the blanket, and the lantern was set down for it.
     for_the_map: bool,
     /// The game scratched in the stone took a hand, and it was set down for that.
     for_the_game: bool,
@@ -479,6 +480,7 @@ struct Hands<'w, 's> {
     opening: Option<Res<'w, Opening>>,
     map: Option<Res<'w, MapState>>,
     game: Option<Res<'w, MerelsHand>>,
+    sleep: Option<Res<'w, Sleep>>,
 }
 
 impl Hands<'_, '_> {
@@ -487,11 +489,17 @@ impl Hands<'_, '_> {
         self.chat.as_ref().is_none_or(|chat| !chat.open)
             && !self.opening.as_ref().is_some_and(|o| o.is_up())
             && !self.have_the_map()
+            && !self.are_in_bed()
             && (self.cursor.single()).is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None)
     }
 
     fn have_the_map(&self) -> bool {
         self.map.as_ref().is_some_and(|map| map.open)
+    }
+
+    /// From the pillow until the feet are on the floor again.
+    fn are_in_bed(&self) -> bool {
+        self.sleep.as_ref().is_some_and(|sleep| !sleep.is_up())
     }
 
     fn are_at_the_game(&self) -> bool {
@@ -573,8 +581,8 @@ fn use_it(
         }
     };
 
-    // The map takes both hands, and gives them back.
-    if hands.have_the_map() {
+    // The map takes both hands, and gives them back. So does the bed.
+    if hands.have_the_map() || hands.are_in_bed() {
         lantern.pressed = None;
         if lantern.place == Place::Hand {
             set_down(&mut lantern, true, &mut |_| {});

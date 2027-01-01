@@ -242,6 +242,9 @@ pub struct NightOffice {
     /// minute is a diagnosis where sixty a second is a flood.
     next_yield_report: f64,
     seeded: bool,
+    /// The player slept the night through, which took seconds: what it owes is
+    /// still good until this, in game days.
+    lie_in: f64,
     /// Run totals, for the closing diagnostic.
     reflected: u64,
     dropped: u64,
@@ -259,6 +262,7 @@ impl NightOffice {
             next_attempt_at: now,
             next_yield_report: now,
             seeded: false,
+            lie_in: f64::MIN,
             reflected: 0,
             dropped: 0,
         }
@@ -318,6 +322,12 @@ impl NightOffice {
                 None => self.dropped += 1,
             }
         }
+    }
+
+    /// Let last night's reflections wait until `until`, in game days: the
+    /// player sleeps, and the night goes by in seconds.
+    pub(crate) fn lie_in(&mut self, until: f64) {
+        self.lie_in = until;
     }
 
     pub fn enabled(&self) -> bool {
@@ -520,8 +530,18 @@ impl NightOffice {
     ) {
         let today = clock.at(now).day;
         // Rule 3, and the only place it needs stating: everything the night
-        // outran is dropped here, silently, with no percept and no retry.
-        while self.queue.front().is_some_and(|due| due.day != today) {
+        // outran is dropped here, silently, with no percept and no retry. A
+        // night that the player slept through goes on into the morning.
+        let first = if clock.game_days(now) < self.lie_in {
+            today - 1
+        } else {
+            today
+        };
+        while self
+            .queue
+            .front()
+            .is_some_and(|due| due.day < first || due.day > today)
+        {
             self.queue.pop_front();
             self.dropped += 1;
         }

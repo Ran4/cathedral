@@ -59,7 +59,7 @@ use cathedral_sim::{
     PollPart, PromptEnv, RequestId, ShelterMap, SoundCatalog, SpatialActorUpdate, SpeechEventId,
     SttBackendKind, SttSubmitError, Transcription, TranscriptionJobId, TranscriptionOutcome, Tts,
     TtsBackendKind, TtsOutcome, TtsRequest, TtsSpeaker, TtsSubmitError, Vec3 as SimVec3,
-    WeatherConfig as SimWeatherConfig, WeatherMode, WorldClock, WorldSeed,
+    WeatherConfig as SimWeatherConfig, WeatherMode, WorldClock, WorldSeed, sleep::STEP_SECONDS,
 };
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
 
@@ -78,6 +78,7 @@ use crate::{
     nav_overlay::streets,
     opening::{Opening, is_up},
     perf::{self, Probe},
+    sleep::{NIGHT_BUDGET, Sleep},
 };
 
 /// The asset half of the sim's authored data. Assets and lore ship with the
@@ -939,16 +940,22 @@ const PLAYER_ID: &str = "player";
 pub fn pump_local_engine(
     time: Res<Time>,
     opening: Option<Res<Opening>>,
+    sleep: Option<Res<Sleep>>,
     mut engine: NonSendMut<LocalEngine>,
     mut timer: Local<PumpTimer>,
 ) {
     let _span = perf::span(Probe::EnginePump);
-    if is_up(opening) && engine.engine.is_some() {
+    let held = sleep.is_some_and(|sleep| sleep.is_held());
+    if (is_up(opening) || held) && engine.engine.is_some() {
         engine.stand_still(time.delta_secs_f64());
         return;
     }
     let started = std::time::Instant::now();
-    engine.pump(time.elapsed_secs_f64());
+    if engine.is_asleep() {
+        engine.pump_the_night(time.elapsed_secs_f64(), time.delta_secs_f64());
+    } else {
+        engine.pump(time.elapsed_secs_f64());
+    }
     // The whole sim runs inside this call on the main thread; the same rolling
     // report the pose system keeps, so a slow poll is attributable from
     // `logs.jsonl` instead of a profiler.
@@ -986,6 +993,31 @@ impl LocalEngine {
     /// the opening picture, and no office comes. What is asked of it waits in the queue.
     fn stand_still(&mut self, seconds: f64) {
         self.time_offset -= seconds;
+    }
+
+    /// Whether the player sleeps, and the night is to be lived as fast as can be.
+    fn is_asleep(&self) -> bool {
+        let asleep = self.engine.as_ref().and_then(Engine::asleep);
+        asleep.is_some()
+    }
+
+    /// One frame of a night: as much of it as there is time for. The host's own time does not
+    /// count in it, so that a night is the same on a slow computer.
+    fn pump_the_night(&mut self, elapsed: f64, frame: f64) {
+        let started = Instant::now();
+        self.stand_still(frame);
+        while self.is_asleep() {
+            self.time_offset += STEP_SECONDS;
+            self.pump(elapsed);
+            if !self.is_asleep() {
+                // Who wakes is told of everything in this same frame, before the eyes open.
+                self.pump(elapsed);
+                return;
+            }
+            if started.elapsed() >= NIGHT_BUDGET {
+                return;
+            }
+        }
     }
 
     /// One pump. `now` is monotonic seconds since app start; the sim reads no
@@ -1713,6 +1745,29 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
             position_m: to_sim(position_m),
             spatial_seq: to_seq(spatial_seq),
         },
+        BridgeCommand::PlayerLodging {
+            request_id,
+            act,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerLodging {
+            request_id,
+            act,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
+        },
+        BridgeCommand::PlayerSleep {
+            request_id,
+            until,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerSleep {
+            request_id,
+            until,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
+        },
+        BridgeCommand::PlayerWake => EngineCommand::PlayerWake,
         BridgeCommand::PlayerMerels {
             request_id,
             hand,
@@ -1762,6 +1817,7 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
             EngineCommand::DebugSeize { officer, target }
         }
         BridgeCommand::DebugCommit { target } => EngineCommand::DebugCommit { target },
+        BridgeCommand::DebugRoom(what) => EngineCommand::DebugRoom(what),
         BridgeCommand::DebugSound {
             sound_id,
             position_m,
@@ -2354,7 +2410,7 @@ mod tests {
         let engine = harness.engine.engine.as_ref().unwrap();
         let checkpoint = engine.checkpoint(harness.now);
         println!("LIV_LEVEL_GEOMETRY {:#018x}", checkpoint.geometry);
-        assert_eq!(checkpoint.geometry, 0xa373_1e91_821a_079e);
+        assert_eq!(checkpoint.geometry, 0x0d7b_0032_0f5f_756f);
         let written = serde_json::to_value(&checkpoint).unwrap();
         assert!(written.get("terraced").is_none());
         assert_eq!(written["version"], 9);

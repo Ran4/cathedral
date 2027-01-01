@@ -16,7 +16,9 @@
 //! The doors and furniture here are every building's: each rooms.json doorway
 //! hangs a leaf that is never in the collision world (a [`DynamicBarrier`]
 //! stops the player while the door is shut), and each piece of its furniture
-//! (M6) is drawn and collided as its box, above the band the bake reads.
+//! (M6) is drawn and collided as its box, above the band the bake reads. Those of
+//! a house that stands askew (`frame`) are drawn and collided by that house:
+//! `hungry_ox/loft.rs` paints the leaves of the loft over the Hungry Ox.
 
 use bevy::prelude::*;
 use cathedral_sim::{
@@ -24,7 +26,7 @@ use cathedral_sim::{
     rooms::{DoorState, ROOMS_JSON, Rooms, Threshold},
 };
 
-use super::{CityMaterials, CityMeshes, spawn_box_named, spawn_mesh_named};
+use super::{CityMaterials, CityMeshes, hungry_ox, spawn_box_named, spawn_mesh_named};
 use crate::{
     controller::{CollisionWorld, DynamicBarrier, PlayerController},
     ground::Land,
@@ -165,7 +167,7 @@ fn parts() -> Vec<(Part, Vec3, Vec3)> {
         Vec3::new(hi.x + half, hi.y + 0.25, depth_hi),
     ));
     // Every piece of furniture (M6), each the box rooms.json gives it.
-    for piece in &rooms.furniture {
+    for piece in rooms.furniture.iter().filter(|piece| piece.frame.is_none()) {
         parts.push((Part::Furniture, piece.min.as_vec3(), piece.max.as_vec3()));
     }
     parts
@@ -263,17 +265,18 @@ pub(crate) fn door_leaves() -> Vec<(
                 .map(|[x, z]| Vec3::new(x as f32, door.floor_y as f32, z as f32));
             let width = hinge.distance(latch);
             let along = (latch - hinge) / width;
+            let high = hungry_ox::loft::doorway(&door.id).unwrap_or(DOOR_HEIGHT_M);
             // `between[1]`'s side of the wall, where `Rooms::parse` probes
             // against the jamb line's normal.
             let inward = Vec3::new(along.z, 0.0, -along.x);
             let hang = |direction: Vec3| {
                 Transform::from_translation(
-                    hinge + direction * width * 0.5 + Vec3::Y * DOOR_HEIGHT_M * 0.5,
+                    hinge + direction * width * 0.5 + Vec3::Y * high * 0.5,
                 )
                 .with_rotation(Quat::from_rotation_y((-direction.z).atan2(direction.x)))
                 .with_scale(Vec3::new(
                     width - 2.0 * LEAF_GAP_M,
-                    DOOR_HEIGHT_M - 2.0 * LEAF_GAP_M,
+                    high - 2.0 * LEAF_GAP_M,
                     LEAF_M,
                 ))
             };
@@ -281,7 +284,7 @@ pub(crate) fn door_leaves() -> Vec<(
             let barrier = DynamicBarrier {
                 half_size: Vec3::new(
                     along.x.abs() * width + inward.x.abs() * WALL_M,
-                    DOOR_HEIGHT_M,
+                    high,
                     along.z.abs() * width + inward.z.abs() * WALL_M,
                 ) * 0.5,
                 active: true,
@@ -372,11 +375,13 @@ pub(super) fn build_dev_house(
     commands: &mut Commands,
     meshes: &CityMeshes,
     materials: &CityMaterials,
+    painted: &hungry_ox::loft::Leaves,
     collision_world: &mut CollisionWorld,
     trial: Option<&super::terrain_trial::View>,
 ) {
     // This building is not in the plan and takes the ground at its stair foot.
-    // The other doors and furniture are the pawnshop's.
+    // The other doors and furniture are the pawnshop's, and the doors of the
+    // Hungry Ox.
     let lift = {
         let (lo, hi) = block(&dev_rooms());
         let yard = Rect::from_corners(lo.xz(), hi.xz()).inflate(2.);
@@ -384,6 +389,7 @@ pub(super) fn build_dev_house(
         let shop = super::tallage::trial_lift(trial);
         move |at: Vec3| Vec3::Y * if yard.contains(at.xz()) { here } else { shop }
     };
+    let inn = trial.map_or(0., |view| view.town_lift(hungry_ox::HOUSE));
     for (part, min, max) in parts() {
         let min = super::tallage::trial_foot(trial, min);
         let [min, max] = [min, max].map(|p| p + lift(min));
@@ -413,7 +419,10 @@ pub(super) fn build_dev_house(
     for ((leaf, transform), doorway) in door_leaves() {
         // The leaf keeps both its poses, for `sync_door_leaves` to hang it in.
         let ((leaf, transform), doorway) = {
-            let up = lift(transform.translation);
+            let up = match painted.of(&leaf.door.id) {
+                Some(_) => Vec3::Y * inn,
+                None => lift(transform.translation),
+            };
             let raise = |pose: Transform| pose.with_translation(pose.translation + up);
             let (barrier, solid, at) = doorway;
             let leaf = DoorLeaf {
@@ -423,13 +432,22 @@ pub(super) fn build_dev_house(
             };
             ((leaf, raise(transform)), (barrier, solid, raise(at)))
         };
-        commands.spawn((
+        let plain = || (meshes.cube.clone(), materials.dark_wood.clone());
+        let (mesh, paint) = painted.of(&leaf.door.id).unwrap_or_else(plain);
+        let (board, chalk) = (painted.board(&leaf.door.id), painted.chalk(&leaf.door.id));
+        let mut hung = commands.spawn((
             Name::new(format!("Door leaf {}", leaf.door.id)),
-            Mesh3d(meshes.cube.clone()),
-            MeshMaterial3d(materials.dark_wood.clone()),
+            Mesh3d(mesh),
+            MeshMaterial3d(paint),
             leaf,
             transform,
         ));
+        if let Some(board) = board {
+            hung.with_child(board);
+        }
+        if let Some(chalk) = chalk {
+            hung.with_child(chalk);
+        }
         commands.spawn((
             Name::new(format!("Doorway barrier {}", doorway.0.0)),
             doorway,
@@ -501,7 +519,14 @@ mod tests {
     /// on the walk plane is on ground the bake keeps walkable.
     #[test]
     fn the_built_rooms_agree_with_rooms_json() {
-        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        let mut rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        // The loft of the Hungry Ox has walls of its own, and a test of its own
+        // (`hungry_ox/loft/tests.rs`).
+        let loft = |id: &str| id.starts_with("ox_");
+        let nodes = &rooms.nodes;
+        rooms.edges.retain(|&(a, _)| !loft(&nodes[a].id));
+        rooms.thresholds.retain(|door| !loft(&door.id));
+        rooms.furniture.retain(|piece| !loft(&piece.id));
         let mut solids = dev_house_solids();
         solids.extend(tallage_solids());
         let at = |node: usize| rooms.nodes[node].at.as_vec3();

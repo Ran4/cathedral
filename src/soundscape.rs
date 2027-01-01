@@ -90,7 +90,9 @@ const CROSSED_BUCKET_DELAY_SECONDS: f64 = 1.15;
 const CROSSED_BUCKET_DURATION_SECONDS: f64 = 3.031;
 const CUE_COOLDOWN_PRUNE_INTERVAL_SECONDS: f64 = 60.0;
 const CUE_COOLDOWN_RETENTION_SECONDS: f64 = 120.0;
-/// Exact decoded duration of `assets/sounds/town_bell.mp3`, rounded up.
+/// One stroke, which every peal is made of.
+pub(crate) const TOWN_BELL: &str = "sounds/town_bell.mp3";
+/// Its exact decoded duration, rounded up.
 const TOWN_BELL_CLIP_SECONDS: f64 = 9.04;
 const MARKET_DOG_GLOBAL_COOLDOWN_SECONDS: f64 = 150.0;
 const SPARR_DOG_COOLDOWN_SECONDS: f64 = 240.0;

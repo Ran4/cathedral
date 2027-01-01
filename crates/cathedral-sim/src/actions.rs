@@ -180,6 +180,8 @@ fn dispatch(
             args_object(args, &[], &["tune"])?;
             crate::music::play_tune(world, actor_id, args)
         }
+        "let_room" => let_room(world, actor_id, args),
+        "pay_tab" => pay_tab(world, actor_id, args),
         // Checked last, after every verb has had its chance to match.
         unknown => Err(ActionError::new(
             ActionErrorCode::UnknownVerb,
@@ -4605,6 +4607,33 @@ fn recount(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String
         "{} gives an account for the record",
         world.characters[actor_id].name()
     ))
+}
+
+/// The keeper of the room above the Ox names the player a price for it
+/// ([`crate::tenancy::name_price`]). It lets nothing by itself: the player
+/// takes the room at that price, or does not.
+fn let_room(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
+    crate::tenancy::name_price(world, actor_id, whole_sparks(args)?)
+}
+
+/// Somebody who owes Bertran of the Ox pays the player, who collects it
+/// ([`crate::slate::pay_tab`]).
+fn pay_tab(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
+    crate::slate::pay_tab(world, actor_id, whole_sparks(args)?)
+}
+
+/// The one argument of a verb that names a sum.
+fn whole_sparks(args: &Value) -> Result<u32, ActionError> {
+    let parsed = args_object(args, &["sparks"], &[])?;
+    parsed["sparks"]
+        .as_u64()
+        .and_then(|sparks| u32::try_from(sparks).ok())
+        .ok_or_else(|| {
+            ActionError::new(
+                ActionErrorCode::InvalidAction,
+                "sparks must be a whole number",
+            )
+        })
 }
 
 #[cfg(test)]

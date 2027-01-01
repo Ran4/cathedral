@@ -247,6 +247,23 @@ pub enum BridgeCommand {
         position_m: Position,
         spatial_seq: u64,
     },
+    /// The P key: what the last `EngineMessage::Lodging` said that it does
+    /// about the room above the Ox, in `PlayerDoor`'s shape and for its reason.
+    PlayerLodging {
+        request_id: String,
+        act: cathedral_sim::tenancy::LodgingAct,
+        position_m: Position,
+        spatial_seq: u64,
+    },
+    /// The eyes are shut, in the player's own bed, until that bell.
+    PlayerSleep {
+        request_id: String,
+        until: cathedral_sim::Office,
+        position_m: Position,
+        spatial_seq: u64,
+    },
+    /// A key in the dark. Fire-and-forget: the engine says what came of it.
+    PlayerWake,
     /// The E key over the game scratched in the stone by the Cut
     /// (`features/kvarnspelet.md`), in `PlayerDoor`'s shape and for its
     /// reason. What lies there comes back as
@@ -352,6 +369,9 @@ pub enum BridgeCommand {
     DebugCommit {
         target: Option<String>,
     },
+    /// CATHEDRAL_DRIVE `room`: the short way to what the room above the Ox takes
+    /// days for.
+    DebugRoom(cathedral_sim::tenancy::Staged),
     /// CATHEDRAL_DRIVE stand-in for world sounds the sim cannot cause yet
     /// (nothing rings the town bell: no clock, no calendar).
     DebugSound {

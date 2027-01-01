@@ -192,6 +192,41 @@ pub(super) fn candle() -> Mesh {
     ])
 }
 
+/// What a candle stands in when nobody holds it, with its foot at the bottom.
+pub(in crate::smart_actors) fn candle_dish() -> Mesh {
+    painted([
+        (
+            CLAY,
+            solid(&[
+                Ring::new(0.000, 0.036, 0.036),
+                Ring::new(0.006, 0.046, 0.046),
+                Ring::new(0.016, 0.052, 0.052),
+                Ring::new(0.018, 0.049, 0.049),
+                Ring::new(0.009, 0.042, 0.042),
+                Ring::new(0.007, 0.021, 0.021),
+                Ring::new(0.024, 0.019, 0.019),
+                Ring::new(0.024, 0.014, 0.014),
+            ]),
+        ),
+        (
+            BONE,
+            oval(vec3(0.019, 0.004, 0.017), vec3(0.004, 0.0245, 0.003)),
+        ),
+    ])
+}
+
+/// The flame of a candle, from the tip of its wick up.
+pub(in crate::smart_actors) fn flame() -> Mesh {
+    solid(&[
+        Ring::new(-0.006, 0.0020, 0.0020),
+        Ring::new(0.002, 0.0062, 0.0062),
+        Ring::new(0.010, 0.0080, 0.0080),
+        Ring::new(0.022, 0.0058, 0.0058),
+        Ring::new(0.036, 0.0022, 0.0022),
+        Ring::new(0.044, 0.0004, 0.0004),
+    ])
+}
+
 /// Folded in three and shut with wax. It is held up by its edge, in the frame of the hand, and lies
 /// flat under the hand of whoever writes with it before them.
 pub(super) fn letter() -> Mesh {
@@ -632,6 +667,47 @@ pub(super) fn honeycomb() -> Mesh {
     parts.push((honey, oval(vec3(0.006, 0.013, 0.008), vec3(0.062, 0.024, 0.022))));
     parts.push((honey, oval(vec3(0.012, 0.003, 0.016), vec3(0.058, 0.0375, 0.014))));
     painted(parts)
+}
+
+/// What Nan leaves on the stool: a sheet, a towel and a shirt, folded, with the folds to the front,
+/// and a sprig on top. Its foot is at 0.
+pub(in crate::smart_actors) fn linen() -> Mesh {
+    let mut parts = Vec::new();
+    let mut up = 0.0;
+    for (dye, [wide, deep], high, folds) in [
+        (LINEN, [0.30, 0.25], 0.046, 3),
+        (BLUE, [0.27, 0.22], 0.022, 2),
+        (LINEN, [0.26, 0.23], 0.034, 2),
+        (RED, [0.20, 0.17], 0.012, 1),
+    ] {
+        let fold = high / folds as f32;
+        for k in 0..folds {
+            let y = up + (k as f32 + 0.5) * fold;
+            // Nobody folds them to the same line.
+            let shy = 0.004 * ((k * 2) % 3) as f32;
+            let size = vec3(wide, fold * 0.94, deep - fold);
+            parts.push((dye, block(size, vec3(shy, y, 0.0))));
+            let edge = (deep - fold) * 0.5;
+            let [a, b] = [-0.5, 0.5].map(|end| vec3(shy + wide * end, y, edge));
+            parts.push((dye, rod(a, b, fold * 0.47)));
+        }
+        up += high;
+    }
+    let sprig = herbs();
+    let sheets = painted(parts);
+    let low = lowest(&sprig);
+    let sprig = sprig
+        .translated_by(Vec3::Y * (up - low))
+        .rotated_by(Quat::from_rotation_y(0.5));
+    merge_meshes([sheets, sprig])
+}
+
+fn lowest(mesh: &Mesh) -> f32 {
+    let Some(VertexAttributeValues::Float32x3(at)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+    else {
+        return 0.0;
+    };
+    at.iter().map(|at| at[1]).fold(f32::MAX, f32::min)
 }
 
 /// Betony, tansy and what else grows by the wall, tied by the stalks and laid across the palm.

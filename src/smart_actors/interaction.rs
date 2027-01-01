@@ -9,6 +9,7 @@ use bevy::{
 };
 use cathedral_sim::{
     FurnitureHere,
+    neighbours::knocks,
     rooms::{DOOR_REACH_M, DoorOp, DoorState, ROOMS_JSON, Rooms, Threshold},
     things::FurnitureOp,
 };
@@ -24,6 +25,7 @@ use super::{
     bridge::{BridgeCommand, BridgeHandle, TranscriptionBackend},
     hud::SmartActorHudState,
     inventory_ui::{InventoryUiState, PlayerThings},
+    keepsakes::Keepsakes,
     microphone::{MicrophoneCommand, MicrophoneEvent, MicrophonePoll, MicrophoneService},
     model::{ActorId, ItemId, WorldMirror},
     speech::StopNpcSpeech,
@@ -152,6 +154,22 @@ pub enum PlayerIntent {
         spatial_seq: u64,
         position: Vec3,
     },
+    /// The P key, about the room above the Ox (`lodging.rs`).
+    Lodging {
+        request_id: String,
+        act: cathedral_sim::tenancy::LodgingAct,
+        spatial_seq: u64,
+        position: Vec3,
+    },
+    /// The eyes are shut until that bell (`crate::sleep`).
+    Sleep {
+        request_id: String,
+        until: cathedral_sim::Office,
+        spatial_seq: u64,
+        position: Vec3,
+    },
+    /// A key pressed in the dark.
+    Wake,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,6 +206,13 @@ pub(super) enum PendingKind {
     /// Leave asked of a piece's owner (M6), or a door's (M10). Nothing
     /// public changes, so the granted reply is the only word of it.
     Leave,
+    /// A dealing over the room above the Ox. What came of it is the reply.
+    Lodging,
+    /// Going to sleep. That it came about, the engine says for itself.
+    Sleep,
+    /// Something of the player's own set down, taken up or lit in their room.
+    /// One sees that it came about.
+    Keepsake,
     /// A hand on the scratched board. The board itself shows what came of it.
     Merels,
 }
@@ -207,6 +232,9 @@ impl PendingKind {
             | Self::Door
             | Self::Furniture
             | Self::Leave
+            | Self::Lodging
+            | Self::Sleep
+            | Self::Keepsake
             | Self::Merels => None,
         }
     }
@@ -214,7 +242,14 @@ impl PendingKind {
     fn expects_snapshot(&self) -> bool {
         !matches!(
             self,
-            Self::Recording | Self::DebugSay | Self::Say | Self::Leave | Self::Merels
+            Self::Recording
+                | Self::DebugSay
+                | Self::Say
+                | Self::Leave
+                | Self::Lodging
+                | Self::Sleep
+                | Self::Keepsake
+                | Self::Merels
         )
     }
 }
@@ -544,8 +579,13 @@ pub fn reconcile_interaction_state(
     focus: Res<ActorFocus>,
     mark_focus: Option<Res<crate::city::MarkFocus>>,
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
-    merels: Option<Res<crate::city::MerelsHand>>,
-    things: Option<Res<PlayerThings>>,
+    (things, merels, lodging, keepsakes, sleep): (
+        Option<Res<PlayerThings>>,
+        Option<Res<crate::city::MerelsHand>>,
+        Option<Res<super::lodging::PlayerLodging>>,
+        Option<Res<Keepsakes>>,
+        Option<Res<crate::sleep::Sleep>>,
+    ),
     land: Land,
     streets: Option<Res<crate::nav_overlay::Navigation>>,
     watch: Option<ResMut<crate::city::GateWatch>>,
@@ -631,7 +671,8 @@ pub fn reconcile_interaction_state(
             format!("{}{}\n{}{}", card.text, more, controls, waiting)
         });
 
-    hud.focus_hint = if runtime.interactions_enabled() {
+    // Whoever lies in bed reads what its own keys do, over the pillow.
+    hud.focus_hint = if runtime.interactions_enabled() && crate::sleep::is_up(sleep) {
         let hint = focus_hint(&mirror, &focus, state.selected_item.as_ref(), coin_count);
         // H asks a door's leave only with no piece of furniture in reach.
         let ask_leave = |door: &Threshold| {
@@ -641,7 +682,14 @@ pub fn reconcile_interaction_state(
         };
         let door = door_in_reach(land.level(player_position))
             .filter(|_| hint.is_empty())
-            .map(|door| door_hint(door, mirror.door(&door.id), ask_leave(door)));
+            .map(|door| {
+                let state = mirror.door(&door.id);
+                let here = land.level(player_position).as_dvec3();
+                if state != DoorState::Open && knocks(&ROOMS, &door.id, here) {
+                    return format!("O: knock on {}", door.name);
+                }
+                door_hint(door, state, ask_leave(door))
+            });
         let hint = merge_mark_hint(hint, mark_focus.as_deref(), chalk_prompt.as_deref());
         // A person under the crosshair wins the slot, as over chalk. The keys
         // of a door in reach and of chalk are different keys, so the two
@@ -661,9 +709,30 @@ pub fn reconcile_interaction_state(
         };
         // The furniture in reach (M6) takes only a line nothing else wants,
         // so everything above reads as it did before there was any.
-        match things.as_deref().and_then(|things| things.here.as_ref()) {
+        let line = match things.as_deref().and_then(|things| things.here.as_ref()) {
             Some(here) if line.is_empty() => furniture_hint(here),
             _ => line,
+        };
+        // The player's own things in their room. What a hand would do with them comes before
+        // what it would do with the piece that they lie on.
+        let selected = state.selected_item.as_ref().and_then(|id| mirror.item(id));
+        let selected = selected.map(|item| item.name.as_str());
+        let keepsakes = keepsakes.as_deref();
+        let line = match keepsakes.and_then(|keepsakes| keepsakes.hint(selected)) {
+            Some(hint) if line.is_empty() || focus.actor.is_none() => {
+                if keepsakes.is_some_and(Keepsakes::has_the_hand) || line.is_empty() {
+                    hint
+                } else {
+                    format!("{line}    {hint}")
+                }
+            }
+            _ => line,
+        };
+        // P is nobody else's key, so what it does here comes first.
+        let lights = keepsakes.is_some_and(|keepsakes| keepsakes.burns().is_some());
+        match lodging.filter(|_| !lights).and_then(|lodging| lodging.hint()) {
+            Some(hint) => format!("{hint}    {line}").trim_end().to_owned(),
+            None => line,
         }
     } else {
         String::new()
@@ -689,6 +758,7 @@ pub fn select_inventory_item(
     inventory: Option<Res<super::inventory_ui::InventoryUiState>>,
     journal: Option<Res<super::journal_ui::JournalUiState>>,
     menu: Option<Res<super::config_menu::ConfigMenuState>>,
+    keepsakes: Option<Res<Keepsakes>>,
     map: Option<Res<crate::map::MapState>>,
     mut state: ResMut<InteractionState>,
 ) {
@@ -699,6 +769,7 @@ pub fn select_inventory_item(
         || inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
         || menu.is_some_and(|menu| menu.open)
+        || keepsakes.is_some_and(|keepsakes| keepsakes.is_held())
     {
         return;
     }
@@ -942,7 +1013,7 @@ pub fn collect_sound_input(
 
 /// The rooms layer as the host reads it: the same `rooms.json` the engine
 /// walks, parsed once.
-static ROOMS: LazyLock<Rooms> =
+pub(crate) static ROOMS: LazyLock<Rooms> =
     LazyLock::new(|| Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses"));
 
 /// The door a hand at `at` works: the nearest one in reach on that floor. The rooms
@@ -1053,6 +1124,7 @@ pub fn collect_furniture_input(
     mut cursor: Query<&mut CursorOptions, With<PrimaryWindow>>,
     runtime: Res<SmartActorRuntime>,
     things: Res<PlayerThings>,
+    keepsakes: Option<Res<Keepsakes>>,
     players: Query<&GlobalTransform, With<PlayerController>>,
     land: Land,
     map: Option<Res<crate::map::MapState>>,
@@ -1075,6 +1147,10 @@ pub fn collect_furniture_input(
     }
     let Ok(player) = players.single() else { return };
     let position = player.translation();
+    if look && keepsakes.is_some_and(|keepsakes| keepsakes.has_the_hand()) {
+        // It takes up what lies there (`keepsakes::use_the_hand`).
+        return;
+    }
     if look {
         let Some(here) = things.here.as_ref() else {
             return;

@@ -213,6 +213,8 @@ eaten or sold until you retrieve_item it, and a mouth leaves it wet.
 A mouthful of drink can be swallowed, spat at someone within reach, or gargled;
 what you swallow whole and cannot digest passes through you in its own time.
 
+{% endif %}{% if has_lodger %}{{ lodging }}
+
 {% endif %}{% if has_chalk_verbs %}You are carrying chalk. The city writes on itself: a cross on a door means that
 household owes and has not paid, and a stall will refuse them. Anyone can read a
 mark and anyone can wipe one off, and nothing that reads a mark asks who drew
@@ -356,6 +358,8 @@ release {"person": "4bfk4"}                          # Let someone you have in c
 {% if you_play and you_play.ready %}play_tune {"tune": "The Dry Race"}                   # Break off what you play and strike up the tune somebody asked for; null lets the music rest a while
 {% endif %}{% if has_raise_word %}raise_word {"topic": "bread", "said": "the Wickmarket had no rye at all by midday"}  # Start a word going about something you have just been told and did not know; topics: bed, blood, law, omen, stranger, coin, bread, craft, talk
 {% endif %}{% if has_recount %}recount {}  # After telling the stranger what you know of the matter they asked about, put it on record as your account
+{% endif %}{% if may_let %}let_room {"sparks": 12}                               # Name the stranger your price for a week in the room above your taproom; they may take it or leave it
+{% endif %}{% if may_pay %}pay_tab {"sparks": 4}                                 # Put so many of your sparks in the hand of whoever collects for Bertran of the Ox
 {% endif %}set_goal {"goal": "Eat fish"}
 set_goal {"goal": null}                              # Clear your goal (achieved or given up)
 remember {"memory": "I like ships"}

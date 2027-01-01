@@ -81,6 +81,12 @@ impl PlayerLantern {
         self.lit
     }
 
+    /// The host has forgotten all it knew, as after a load: it counts its acts
+    /// from nothing again, and an old gift is no news.
+    pub(crate) fn tell_anew(&mut self) {
+        (self.gift, self.gifts, self.acts) = (None, 0, 0);
+    }
+
     fn is_held(&self) -> bool {
         self.place == LanternPlace::Hand
     }

@@ -73,11 +73,16 @@ pub(crate) fn bury_a_face(mut commands: Commands, assets: Option<Res<BodyAssets>
 pub(crate) fn move_faces(
     time: Res<Time>,
     reflex: Res<ReflexState>,
-    people: Query<(&ActorId, &BodyRig, &BodyPoseState)>,
+    people: Query<(
+        &ActorId,
+        &BodyRig,
+        &BodyPoseState,
+        Option<&abed::Sleeper>,
+    )>,
     mut faces: Query<(&mut MeshMorphWeights, Option<&mut Aabb>)>,
 ) {
     let (now, dt) = (time.elapsed_secs_f64(), time.delta_secs());
-    for (id, rig, state) in &people {
+    for (id, rig, state, abed) in &people {
         let Ok((mut face, bounds)) = faces.get_mut(rig.head) else {
             continue;
         };
@@ -92,7 +97,9 @@ pub(crate) fn move_faces(
         let [eyes, jaw] = &mut weights[..] else {
             continue;
         };
-        *eyes = lids(now, state.seed, state.carriage).max(state.idle_arms.prayer_weight());
+        *eyes = lids(now, state.seed, state.carriage)
+            .max(state.idle_arms.prayer_weight())
+            .max(abed.map_or(0.0, abed::Sleeper::lids));
         let open = if reflex.is_talking(id, now) {
             mouth(now, state.seed)
         } else {

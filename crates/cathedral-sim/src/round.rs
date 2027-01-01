@@ -3363,7 +3363,8 @@ impl Round {
             let occupation = character.lore().and_then(|lore| lore.occupation_id.clone());
             let generated = character.lore().is_some_and(|lore| lore.generated);
 
-            let home = home_point(character, homes);
+            let home =
+                home_point(character, homes).or_else(|| crate::neighbours::bed_of(nav, id));
             if home.is_some() {
                 housed += 1;
             }
@@ -9075,6 +9076,19 @@ fn decide_with_clock(
             (Decision::Stay, None)
         } else {
             (Decision::ErrandWalk(lead), None)
+        };
+    }
+
+    // Rung 8⅙ — the keeper of the Ox goes up about the rent, and waits at the
+    // door (`arrears.rs`), as two others come about the room (`callers.rs`).
+    // Below the needs and above the pot, as an order is.
+    if let Some(door) =
+        crate::arrears::called_up(world, id).or_else(|| crate::callers::called(world, id))
+    {
+        return if position.distance(door) <= ROUND_ARRIVE_RADIUS_M.min(0.6) {
+            (Decision::Stay, None)
+        } else {
+            (Decision::ErrandWalk(door), None)
         };
     }
 
