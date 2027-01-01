@@ -302,11 +302,9 @@ fn a_run_puts_it_out_and_a_walk_does_not() {
 fn a_storm_puts_it_out_and_a_shower_does_not() {
     for (gust, lives) in [(0.08, true), (0.45, true), (1.0, false)] {
         let mut street = Street::with_the_lantern_lit();
-        street.app.insert_resource(SmoothedWeather {
-            gust,
-            precipitation: 0.8,
-            ..default()
-        });
+        let mut weather = street.app.world_mut().resource_mut::<SmoothedWeather>();
+        weather.gust = gust;
+        weather.precipitation = 0.8;
         street.seconds(60.0);
         assert_eq!(street.lantern().is_lit(), lives, "{gust}");
     }
