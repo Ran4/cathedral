@@ -31,7 +31,7 @@ const CHEST: &str = "ox_chest";
 pub const BURNS_HOURS: f64 = 6.0;
 /// What one sets down is at least so wide and at most so, in metres from its
 /// middle, whatever the host makes of it.
-pub const BREADTHS: (f64, f64) = (0.03, 0.45);
+pub const BREADTHS: (f64, f64) = (0.03, 0.55);
 /// How much of their breadths two things on one flat may share. They are
 /// round for this, and few things are.
 const CLOSE: f64 = 0.8;
@@ -151,7 +151,7 @@ pub fn set_down(
     surface: &str,
     (at, yaw, breadth): (Vec3, f64, f64),
 ) -> Result<String, ActionError> {
-    if !within(world, actor) || !tenancy::is_let(world) {
+    if !within(world, actor) || !tenancy::is_home(world) {
         return Err(in_the_way("you put things down in a room of your own"));
     }
     if !(at.is_finite() && yaw.is_finite() && breadth.is_finite()) {
@@ -299,6 +299,11 @@ pub fn tick(world: &mut World) {
     if is_lit(world) {
         put_out(world, now(world) - BURNS_HOURS / 24.0);
     }
+}
+
+/// How many things the lodger has set down in the room.
+pub(crate) fn set_down_by_hand(world: &World) -> usize {
+    world.things.spots.len()
 }
 
 /// Everything of `player`'s in the room that they give up goes back to their

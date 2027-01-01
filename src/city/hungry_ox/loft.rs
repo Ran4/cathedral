@@ -417,7 +417,7 @@ pub(super) fn install(app: &mut App) {
         Update,
         (
             (light_the_candles, show_the_loft, (shine, chamber::relight)).chain(),
-            take_down_the_board,
+            (take_down_the_board, write_on_the_door, hang_the_licence),
         ),
     );
 }
@@ -501,6 +501,29 @@ pub(super) fn furnish(
             NotShadowCaster,
         ));
     }
+    let paper = palette.add(StandardMaterial {
+        unlit: true,
+        ..default()
+    });
+    let wall = Upstairs {
+        zone: 0,
+        evening: false,
+    };
+    commands
+        .spawn((
+            Name::new("By the red door"),
+            wall,
+            place,
+            Visibility::Hidden,
+        ))
+        .with_child((
+            Name::new("The licence for the bed"),
+            Licence,
+            Mesh3d(meshes.add(licence().into_mesh())),
+            MeshMaterial3d(paper),
+            Visibility::Hidden,
+            NotShadowCaster,
+        ));
     // For whoever is up there, and for what stands there. The surfaces have their light already.
     let lamps = told("lamp").map(|lamp| (lamp, false));
     for (lamp, evening) in lamps.chain(told("candle").map(|lamp| (lamp, true))) {
@@ -693,6 +716,51 @@ fn take_down_the_board(
     }
 }
 
+/// What the ward gives for a spark a week, on the wall beside the picture of the bed.
+#[derive(Component)]
+pub(crate) struct Licence;
+
+fn hang_the_licence(
+    lodging: Option<Res<crate::smart_actors::lodging::PlayerLodging>>,
+    mut papers: Query<&mut Visibility, With<Licence>>,
+) {
+    let is_licensed = lodging.is_some_and(|lodging| lodging.is_licensed);
+    for mut paper in &mut papers {
+        paper.set_if_neq(if is_licensed {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+/// What Bertran has written on the door of somebody who is behind with the rent, as it stands there.
+#[derive(Component)]
+pub(crate) struct Chalk(Option<String>);
+
+fn write_on_the_door(
+    lodging: Option<Res<crate::smart_actors::lodging::PlayerLodging>>,
+    meshes: Option<ResMut<Assets<Mesh>>>,
+    mut chalk: Query<(&mut Chalk, &mut Mesh3d, &mut Visibility)>,
+) {
+    let (Some(lodging), Some(mut meshes)) = (lodging, meshes) else {
+        return;
+    };
+    for (mut chalk, mut mesh, mut seen) in &mut chalk {
+        if chalk.0 == lodging.chalked {
+            continue;
+        }
+        chalk.0.clone_from(&lodging.chalked);
+        *seen = match &chalk.0 {
+            Some(words) => {
+                mesh.0 = meshes.add(chalked(words, vec3(1.0, 2.10, LEAF_M)).into_mesh());
+                Visibility::Inherited
+            }
+            None => Visibility::Hidden,
+        };
+    }
+}
+
 /// What the doors up here are drawn with. They hang where the light is as in `loft_bake.py`, so they
 /// take none of their own.
 pub(in crate::city) struct Leaves {
@@ -747,6 +815,20 @@ impl Leaves {
                 Mesh3d(self.board.clone()),
                 MeshMaterial3d(self.paint.clone()),
                 Transform::default(),
+            )
+        })
+    }
+
+    /// And what may come to stand on it in chalk.
+    pub(in crate::city) fn chalk(&self, door: &str) -> Option<impl Bundle + use<>> {
+        (door == "ox_chamber_door").then(|| {
+            (
+                Name::new("Chalk on the red door"),
+                Chalk(None),
+                Mesh3d(self.board.clone()),
+                MeshMaterial3d(self.paint.clone()),
+                Transform::default(),
+                Visibility::Hidden,
             )
         })
     }
@@ -815,6 +897,21 @@ fn planks(paint: [f32; 3], size: Vec3) -> MeshData {
     pressed(mesh, size)
 }
 
+/// Lines of chalk on the bare planks, over the ledge in the middle.
+fn chalked(words: &str, size: Vec3) -> MeshData {
+    let mut mesh = MeshData::default();
+    mesh.set_brush([1.9, 1.82, 1.66]);
+    let lines = words.lines().count() as f32;
+    for (nth, line) in words.lines().enumerate() {
+        let high = (size.x * 0.80 / lettering::width(line, 1.0)).min(0.115);
+        let up = 0.42 + ((lines - 1.0) * 0.5 - nth as f32) * 0.19;
+        // Nobody writes straight on a door at night.
+        let way = (Vec3::X + Vec3::Y * 0.025).normalize();
+        lettering::write(&mut mesh, line, vec3(0.0, up, 0.0212), way, Vec3::Z, high);
+    }
+    pressed(mesh, size)
+}
+
 /// "Room to let", on a board on the side of the corridor.
 fn to_let(size: Vec3) -> MeshData {
     let mut mesh = MeshData::default();
@@ -839,4 +936,61 @@ fn to_let(size: Vec3) -> MeshData {
         lettering::write(&mut mesh, line, face + Vec3::Y * up, Vec3::X, Vec3::Z, high);
     }
     pressed(mesh, size)
+}
+
+/// Where the middle of the licence is on the wall at the end of the corridor, along the front, up
+/// and into the house, and how far it reaches.
+const LICENCE: Vec3 = vec3(14.84, FLOOR + 1.56, 21.0);
+const LICENCE_HALF: Vec2 = vec2(0.20, 0.24);
+
+/// A blue board with a sheet of parchment, and the seal of the ward on two ribbons. It hangs near
+/// the lantern, so it has more light than the doors.
+fn licence() -> MeshData {
+    let out = -INTO;
+    // The way one reads, with one's back to the corridor.
+    let right = -ALONG;
+    let plan = ALONG * LICENCE.x + INTO * LICENCE.z;
+    let middle = vec3(plan.x, LICENCE.y, plan.y);
+    let at = |x: f32, y: f32, z: f32| {
+        let plan = right * x + out * z;
+        middle + vec3(plan.x, y, plan.y)
+    };
+    let mut mesh = MeshData::default();
+    let mut board = |colour: [f32; 3], [x, y, z]: [f32; 3], [wide, high]: [f32; 2]| {
+        mesh.set_brush(colour.map(|c| c * 0.62));
+        let half = vec3(wide, high, 0.005);
+        add_oriented_box(&mut mesh, at(x, y, z), half, right);
+    };
+    board(
+        BLUE.map(|c| c * 1.3),
+        [0.0, 0.0, 0.008],
+        LICENCE_HALF.into(),
+    );
+    board([0.80, 0.70, 0.50], [0.0, 0.0, 0.012], [0.178, 0.218]);
+    for y in [-0.098, 0.150] {
+        board(RED, [0.0, y, 0.0125], [0.150, 0.0035]);
+    }
+    // The ribbons, and the wax on them.
+    for (x, colour) in [(-0.022, GREEN), (0.022, OCHRE)] {
+        board(colour, [x, -0.185, 0.014], [0.013, 0.050]);
+    }
+    for (wide, high, z) in [
+        (0.040, 0.022, 0.0165),
+        (0.022, 0.040, 0.0165),
+        (0.032, 0.032, 0.018),
+    ] {
+        board(RED.map(|c| c * 1.5), [0.0, -0.150, z], [wide, high]);
+    }
+    let (right, out) = (vec3(right.x, 0.0, right.y), vec3(out.x, 0.0, out.y));
+    for (line, y, high, colour) in [
+        ("FABRIC WARD", 0.182, 0.032, RED),
+        ("LICENSED", 0.103, 0.044, [0.05, 0.03, 0.02]),
+        ("BED", 0.034, 0.044, [0.05, 0.03, 0.02]),
+        ("ONE LODGER", -0.030, 0.026, BLUE),
+        ("A SPARK A WEEK", -0.070, 0.022, BLUE),
+    ] {
+        mesh.set_brush(colour.map(|c| c * 0.62));
+        lettering::write(&mut mesh, line, at(0.0, y, 0.0185), right, out, high);
+    }
+    mesh
 }

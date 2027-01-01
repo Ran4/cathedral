@@ -782,6 +782,13 @@ pub fn operate_door(
         body.state.presence == Presence::InCity && threshold.in_doorway(body.position_m())
     });
     let latched = threshold.latch.is_some() && nav.rooms().space_of(at) == threshold.latch;
+    if is_shut
+        && !latched
+        && world.is_player(actor)
+        && let Some(reason) = crate::arrears::barred(world, door)
+    {
+        return refuse(ActionErrorCode::InvalidAction, reason);
+    }
     let keyless = || {
         !latched
             && crate::tenancy::lock_of(world, threshold)

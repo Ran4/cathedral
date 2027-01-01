@@ -477,6 +477,18 @@ fn the_doors_are_painted_planks() {
     }
     let board = to_let(vec3(1.0, 2.1, LEAF_M));
     assert!(board.positions.iter().all(|at| at[2] > 0.5));
+    for words in ["28 OWED\nPLEASE\nBERTRAN", "LOCK CHANGED\nASK BERTRAN"] {
+        let chalk = chalked(words, vec3(1.0, 2.1, LEAF_M));
+        assert!(chalk.positions.len() > 200);
+        for at in &chalk.positions {
+            // On the planks, and clear of the ledges.
+            assert!(
+                at[0].abs() < 0.45 && (0.046..0.354).contains(&at[1]),
+                "{at:?}"
+            );
+            assert!((0.34..0.40).contains(&at[2]), "{at:?}");
+        }
+    }
     let rooms = Rooms::parse(ROOMS_JSON).unwrap();
     let door = rooms
         .thresholds
@@ -489,6 +501,46 @@ fn the_doors_are_painted_planks() {
     let inward = vec2(along.y, -along.x);
     let corridor = hinge - inward;
     assert!(corridor.y < hinge.y, "the board hangs in the chamber");
+}
+
+/// The licence hangs on the free wall between the red door and the lantern, before nothing that is
+/// drawn there, and is read from the corridor.
+#[test]
+fn the_licence_hangs_beside_the_red_door() {
+    let of = |at: &[f32; 3]| {
+        let plan = vec2(at[0], at[2]);
+        vec3(plan.dot(ALONG), at[1], plan.dot(INTO))
+    };
+    let (low, high) = (
+        LICENCE - LICENCE_HALF.extend(0.03),
+        LICENCE + LICENCE_HALF.extend(0.0),
+    );
+    let paper = licence();
+    for (at, out) in paper.positions.iter().zip(&paper.normals) {
+        let (at, out) = (of(at), of(out));
+        let there = at.cmpge(low - 1e-3).all() && at.cmple(high + 1e-3).all();
+        assert!(there, "{at}");
+        assert!(
+            out.z < 0.5 || at.z > LICENCE.z - 0.02,
+            "{at} looks at the wall"
+        );
+    }
+    assert!(paper.positions.len() > 800, "nothing is written there");
+    // What one sees first at each place is the paper, and none of the letters is the wrong way round.
+    let mut drawn = 0;
+    for Batch { name, mesh, .. } in pack::read(LOFT, MAGIC, "hungry_ox_loft.bin").batches {
+        if !name.starts_with("0 ") {
+            continue;
+        }
+        for at in mesh.positions.iter().map(of) {
+            let before =
+                at.xy().cmpgt(low.xy() - 0.02).all() && at.xy().cmplt(high.xy() + 0.02).all();
+            let before = before && (LICENCE.z - 0.25..LICENCE.z - 0.004).contains(&at.z);
+            assert!(!before, "{name} hangs there, at {at}");
+            drawn += usize::from((at - LICENCE).length() < 1.0);
+        }
+    }
+    assert!(drawn > 50, "{drawn}: that is not the wall");
 }
 
 /// Who is up there counts from the floor of the house in both cities, and who is in the room below

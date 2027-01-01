@@ -1142,8 +1142,19 @@ pub struct Lodging {
     pub chance: Option<crate::tenancy::Chance>,
     /// Whether the player stands by a bed that they may sleep in.
     pub bed: bool,
-    /// Whether the room is the player's, so that no board hangs on its door.
+    /// Whether the room is let, so that no board hangs on its door.
     pub is_let: bool,
+    /// Whether it is the player's to live in: no longer once the lock has
+    /// been turned on them.
+    pub is_home: bool,
+    /// Whether they may fetch their things from it all the same.
+    pub is_fetching: bool,
+    /// What stands in chalk on the door, line by line.
+    pub chalked: Option<String>,
+    /// Whether the ward's licence hangs by the door, and whether clean linen
+    /// lies on the stool.
+    pub is_licensed: bool,
+    pub is_washed: bool,
     /// What the journal says of it; empty while there is nothing to say.
     pub account: Vec<String>,
     /// The last thing the player was told that answered no press, and how
@@ -6718,6 +6729,11 @@ impl Engine {
             chance: crate::tenancy::chance(world),
             bed: crate::sleep::may_sleep(world, &self.config.player_id).is_ok(),
             is_let: crate::tenancy::is_let(world),
+            is_home: crate::tenancy::is_home(world),
+            is_fetching: crate::arrears::is_fetching(world),
+            chalked: crate::arrears::chalked(world),
+            is_licensed: crate::callers::is_licensed(world),
+            is_washed: crate::callers::is_washed(world),
             account: crate::tenancy::account(world),
             notice: tenancy.notice.clone(),
         };

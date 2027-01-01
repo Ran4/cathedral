@@ -44,6 +44,7 @@ use super::forms::picture;
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
+pub(super) mod abed;
 pub(crate) mod at_work;
 pub(super) mod averted_gaze;
 pub(super) mod awning;
@@ -888,6 +889,9 @@ pub(super) fn spawn_body(
         commands
             .entity(root)
             .insert(seated::Seat::new(job, [left_foot, right_foot]));
+    }
+    if let Some(sleeper) = abed::Sleeper::of(actor_id) {
+        commands.entity(root).insert(sleeper);
     }
     if cathedral_sim::round::spare_shadow::mother_index(&actor_id.0).is_some() {
         spare_shadow::dress(commands, assets, root, &rig, fade, appearance);

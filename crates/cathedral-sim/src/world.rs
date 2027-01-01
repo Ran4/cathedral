@@ -1199,7 +1199,12 @@ impl World {
                 // plane, or along a rooms-layer edge (the stair, an upper floor),
                 // whose height follows the planar progress.
                 if let Some(&waypoint) = movement.path.first() {
-                    let layer = off_plane(waypoint) || nav.on_layer(start).is_some();
+                    // The last hand's breadth of a stair that comes down in a
+                    // doorway is neither: too low for the layer, and the walk
+                    // plane has no ground there. It is still the edge's.
+                    let layer = off_plane(waypoint)
+                        || nav.on_layer(start).is_some()
+                        || (start.y > WALK_Y && !nav.is_walkable(start.x, start.z));
                     let to = Vec3::new(waypoint.x - start.x, 0.0, waypoint.z - start.z);
                     let distance = to.length();
                     let pace = crew_pace(id)

@@ -54,6 +54,13 @@ const REPLY_LET_ROOM: &str = concat!(
     r#"let_room {"sparks": 10}"#,
 );
 
+/// Somebody on his slate pays what they are asked for.
+const REPLY_PAY_TAB: &str = concat!(
+    r#"say {"target": "player", "text": "For Bertran. Here, then, and tell him I said so."}"#,
+    "\n",
+    r#"pay_tab {"sparks": 1}"#,
+);
+
 const REPLY_RAISE_WORD: &str = concat!(
     r#"say {"target": "player", "text": "Is that so. I had not heard it."}"#,
     "\n",
@@ -122,6 +129,9 @@ pub fn fake_reply(prompt: &str) -> String {
     // The keeper of the room above the Ox, asked about it in words.
     if prompt.contains("let_room {") && history.contains("room") && history.contains('?') {
         return REPLY_LET_ROOM.to_string();
+    }
+    if prompt.contains("pay_tab {") && history.contains("Bertran") && history.contains('?') {
+        return REPLY_PAY_TAB.to_string();
     }
     REPLY_NOOP.to_string()
 }

@@ -1,4 +1,4 @@
-Status: 2027-01-01 · **R1, R2 och R3 byggda, inte sedda i spelet. R4 till R8 återstår.** Byggs ovanpå bygge 59 på grenen `claude/project-thread-uxrpne` och går in tidigast i bygge 60.
+Status: 2027-01-01 · **R1 till R5 byggda, inte sedda i spelet. R6, R7 och R8 återstår.** Byggs ovanpå bygge 59 på grenen `claude/project-thread-uxrpne` och går in tidigast i bygge 60.
 
 # Ett eget rum att hyra
 
@@ -188,11 +188,13 @@ du låg ner: du vaknar. Dörren är olåst: det är tillåtet, men det sägs.
 **Vad spelaren upplever.** Du ställer ljuset på fönsterbrädan, oxen du vann på tärning på bordet och filten på sängen. De står kvar där i morgon, nästa vecka
 och efter en laddning. Från The Cut ser du ljuset i ditt eget fönster.
 
-* Kistan, hyllan, bordet och fönsterbrädan är möbler som spelet redan kan: U tittar i dem.
-* **Ställ var du vill:** med en sak i handen visar siktet var den hamnar, på golvet, bordet, hyllan, sängen, kistlocket eller fönsterbrädan. P ställer den, hjulet vrider den, U tar upp den.
-  Sakerna ritas med samma former som i händerna.
-* Ljus och lampor går att tända (P när du siktar på dem). De lyser i rummet och syns utifrån i fönstret. De släcks när du somnar.
+* Kistan är en möbel som spelet redan kan: U tittar i den. Hyllan, bordet, spishyllan, fönsterbrädan, sängen, golvet och kistans lock är ytor.
+* **Ställ var du vill:** det du håller fram med siffertangenterna syns som av glas där siktet pekar, ljust där det går och rött där det inte går, med skälet på raden vid
+  siktet. Höger musknapp ställer det, hjulet vrider det, och U tar upp det som siktet vilar på. Sakerna ritas med samma former som i händerna. Det som är långt och smalt läggs på sidan.
+* Ljus och lampor går att tända (P när du siktar på dem). De lyser i rummet och syns utifrån i fönstret. De släcks när du somnar, och ett ljus är slut efter sex timmar.
 * Högst 40 saker. Mynt och bunt läggs som en hög.
+* Kistan går att titta i med U även när något står på locket.
+* Lämnar du rummet för gott får du med dig allt som står framme och allt i kistan.
 
 **Kantfall.** En sak ovanpå en sak: den hamnar bredvid. En sak i dörröppningen eller i sängen du ska ligga i: nekas med ett skäl. Saken är lovad till någon.
 Bordet har saker när låset byts: allt ligger kvar. Mat blir inte gammal. Fler än 40. En fast sak i fallet An Alibi in Stone: den som vill ha den kan inte hämta den i ditt rum, och spelet säger det innan du ställer den.
@@ -202,12 +204,16 @@ Bordet har saker när låset byts: allt ligger kvar. Mat blir inte gammal. Fler 
 **Vad spelaren upplever.** Klockan två kommer stegen i trappan, en dörr, någon som skrattar lågt. Gude Mere nickar åt dig i korridoren. Andra veckan säger hon vad du heter,
 om du har sagt det. Kom hem klockan tre, och morgonen efter undrar Jonet Pell långsamt var du egentligen har varit.
 
-* De fyra får sina sängar på loftet. De går trappan, öppnar sina dörrar och syns gå in.
+* De fyra får sina sängar på loftet. De går trappan, öppnar sina dörrar och syns gå in. Mellan 02 och 07 ligger de i sina sängar under var sitt randigt täcke, utan huva och med slutna ögon.
+  En hel natt i båda städerna är provad: klockan fyra ligger alla fyra i sina egna sängar bakom stängda dörrar, och halv åtta är alla nere.
 * Det knarrande steget är ett ljud i staden. Den som ligger vaken eller halvt sover på loftet hör det, och den som står i gången ser dig.
+* **Sent** betyder att du kom in från gatan mellan 21:00 och 05:00. Den som suttit i krogrummet hela kvällen och går upp har inte kommit hem sent.
 * `tenancy` minns de sju senaste gångerna du kom hem: när, och vem som hörde det. Det blir en rad i de grannarnas prompt och i Bertrans, och inget annat. Grannarna
-  håller reda på om de känner dig: främling, ansikte, granne. Det växer av möten på loftet, högst ett steg per dygn.
-* Utan språkmodell hälsar de med en nick eller en kort färdig rad när ni möts i korridoren, högst en gång per bell och granne.
-* De knackar inte i onödan. Du kan knacka på deras dörrar med O. De sover, svarar eller ber dig gå och lägga dig.
+  håller reda på om de känner dig: främling, ansikte, granne. Det växer av möten på loftet, högst ett steg per dygn, och efter tre dagar är man grannar.
+* Utan språkmodell hälsar de med en nick eller en kort färdig rad när ni möts i korridoren, högst en gång per bell och granne. Morgonen efter en sen kväll är det den de talar om.
+* Du kan knacka på deras dörrar med O. Sover de, eller är ingen hemma, är det tyst. Är du en främling säger de nej genom dörren. En granne släpper in dig.
+* Gude och Lise Mere bor ihop på loftet, och deras blad säger nu att de är mor och dotter, vilket namnen och åldrarna redan antydde. De fyra känner varandra. Bladen om var de bor är omskrivna.
+* Trappsteget och knackningen är två nya ljud, räknade fram i `scripts/sounds/house.py`. Ingen har lyssnat på dem än.
 
 **Kantfall.** Du kommer hem tre gånger samma natt: en rad, inte tre. Grannen sitter i Stone House: dörren är tyst. Du står i vägen i den smala korridoren: folk väntar som i staden.
 Du är inne i ditt rum när de går upp. Ingen granne hemma.
