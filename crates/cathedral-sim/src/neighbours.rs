@@ -545,20 +545,23 @@ pub(crate) fn knock(world: &mut World, player: &ActorId, door: &str) -> Result<(
     let Some((k, who)) = home.first() else {
         return no("you knock, and nobody answers".into());
     };
-    let name = world.characters[who].name();
-    if home.iter().all(|(_, who)| is_abed(world, who)) {
+    let awake = || home.iter().filter(|(_, who)| !is_abed(world, who));
+    let Some((_, answers)) = awake().next() else {
         const ASLEEP: [&str; 4] = [
             "Whoever it is, I am asleep! Oh. Now I am not.",
             "No.",
             "Is anything on fire? Then go to bed.",
             "I know what hour it is. Do you?",
         ];
+        let name = world.characters[who].name();
         return no(format!("“{}”, {name} says through the door", ASLEEP[*k]));
-    }
-    let known = tenancy.neighbours.known.get(who);
-    if known.is_some_and(|known| known.terms() == Terms::Neighbour) {
+    };
+    let known = &tenancy.neighbours.known;
+    let knows = |who| known.get(who).is_some_and(|it| it.terms() == Terms::Neighbour);
+    if awake().any(|(_, who)| knows(who)) {
         return Ok(());
     }
+    let name = world.characters[answers].name();
     no(format!("“Who is it?” {name} does not open"))
 }
 

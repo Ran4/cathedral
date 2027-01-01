@@ -949,6 +949,24 @@ fn one_knocks_at_a_neighbours_door() {
     let tenancy = ox.world.tenancy.as_mut().unwrap();
     tenancy.neighbours.known.insert(all[3].clone(), known);
     open(&mut ox, "ox_pell_door").unwrap();
+    // Gude and Lise share a room, and it is whoever is awake in there that answers.
+    ox.stand(node("ox_before_mere"));
+    let words = open(&mut ox, "ox_mere_door").unwrap_err();
+    assert!(words.contains("Gude Mere says through the door"), "{words}");
+    ox.place(&all[1], node("ox_mere_in"));
+    let words = open(&mut ox, "ox_mere_door").unwrap_err();
+    assert_eq!(words, "“Who is it?” Lise Mere does not open");
+    // Gude knows who it is, and sleeps.
+    let met = |ox: &mut Ox, who: &ActorId| {
+        let tenancy = ox.world.tenancy.as_mut().unwrap();
+        let known = neighbours::Known::met(3);
+        tenancy.neighbours.known.insert(who.clone(), known);
+    };
+    met(&mut ox, &all[0]);
+    let words = open(&mut ox, "ox_mere_door").unwrap_err();
+    assert_eq!(words, "“Who is it?” Lise Mere does not open");
+    met(&mut ox, &all[1]);
+    open(&mut ox, "ox_mere_door").unwrap();
     // Nobody is in, and the door has no lock, but one does not go in.
     ox.stand(node("ox_before_dunn"));
     ox.place(&all[2], BY_THE_POT);
