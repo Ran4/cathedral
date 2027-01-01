@@ -182,11 +182,35 @@ def brstone():
     return np.clip(out * (0.55 + 0.25 * lit(high, 1.9) + 0.20 * lit(layers(780, (7, 17, 38)), 9.0))[..., None], 0, 1)
 
 
+def brsack():
+    """Coarse cloth of hemp close by: threads over and under each other, none as thick as the next, with knots and slubs in them."""
+    r = np.random.default_rng(801)
+    n = 292  # Threads each way over the picture, which is half a metre.
+    wander = lambda seed: 1.5 * (layers(seed, (3, 7, 15)) - 0.5)
+    x, y = X * n + wander(802), Y * n + wander(803)
+    i, j = np.floor(x).astype(int) % n, np.floor(y).astype(int) % n
+    a, b = x - np.floor(x) - 0.5, y - np.floor(y) - 0.5
+    thick = lambda: np.clip(r.normal(0.44, 0.045, n), 0.30, 0.56)
+    ta, tb = thick()[i] * (1 + 0.5 * (field(804, 60) - 0.5)), thick()[j] * (1 + 0.5 * (field(805, 60) - 0.5))
+    up = (i + j) % 2 == 0  # Here the warp lies on top, and there the weft.
+    warp, weft = np.clip(1 - (a / ta) ** 2, 0, 1) ** 0.5, np.clip(1 - (b / tb) ** 2, 0, 1) ** 0.5
+    over = np.where(up, warp * (0.72 + 0.28 * np.cos(np.pi * b)), weft * (0.72 + 0.28 * np.cos(np.pi * a)))
+    under = np.where(up, weft, warp) * 0.50
+    high = np.maximum(over, under)
+    tone = np.where(over >= under, np.where(up, r.normal(1, 0.085, n)[i], r.normal(1, 0.085, n)[j]), np.where(up, r.normal(0.92, 0.07, n)[j], r.normal(0.92, 0.07, n)[i]))
+    # A slub: for a finger's breadth the thread is thick and pale.
+    slub = np.clip(field(806, 1).clip(0, 0) + np.where(up, field(807, 40), field(808, 40)) * 9 - 7.9, 0, 1)
+    out = mix((0.66, 0.60, 0.50), (0.80, 0.745, 0.64), layers(810, (5, 12, 40, 90)))
+    out = out * (tone * (0.40 + 0.60 * high) * (1 + 0.14 * slub))[..., None]
+    # Dirt that was never quite washed out, so faint that one does not see where the picture begins again.
+    return np.clip(out * (0.90 + 0.16 * layers(820, (4, 9, 21)))[..., None], 0, 1)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    for make, n in ((brmalt, 512), (brbarm, 512), (brcop, 512), (brwood, 1024), (brlime, 1024), (brstone, 1024)):
+    for make, n in ((brmalt, 512), (brbarm, 512), (brcop, 512), (brwood, 1024), (brlime, 1024), (brstone, 1024), (brsack, 1024)):
         sized(n)
         rgb = np.clip(make(), 0, 1)
         if a.png:
