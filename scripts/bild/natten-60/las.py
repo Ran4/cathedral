@@ -3,8 +3,9 @@
 
     las.py fart UT          UT/siffror-fart.md: hela bildrutan i 60 mot 59, plats för plats, och starten. UT/dom-fart.json: domen, för natt.py
     las.py lykta UT         UT/siffror-lykta.md: vad lyktan, dess skuggor och kartan kostar, plats för plats, klockan tio på kvällen
+    las.py drommen UT       UT/siffror-drommen.md: räcket i drömmen, raset och varvet med flocken, mot samma räcke vaken
 
-UT har mapparna `fart/spel-NAMN-VARV` och `lykta/…`. Talet för ett varv är medianen av fönstren på två sekunder där andra program tog under två
+UT har mapparna `fart/spel-NAMN-VARV`, `lykta/…` och `drommen/…`. Talet för ett varv är medianen av fönstren på två sekunder där andra program tog under två
 kärnor, och minst tre sådana krävs. Skillnaden är medianen av varvens, och ± är medelfelet mellan varven.
 """
 import csv
@@ -25,7 +26,9 @@ READY = "[opening] the city was ready after"
 
 
 def spot(text):
-    """Läget som tal, så att 95 och 95.0 är samma, och sist vad spelaren håller i: lyktan, kartan eller inget."""
+    """Läget som tal, så att 95 och 95.0 är samma, och sist vad spelaren håller i: lyktan, kartan eller inget. Drömmen har inget läge, bara sitt ord."""
+    if text.startswith("dream"):
+        return (0.0,) * 5 + (text,)
     numbers = tuple(float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", text.split(" (")[0].split(" [")[0]))
     return (numbers + (0.0, 0.0))[:5] + ("lyktan" if "(lantern lit)" in text else "kartan" if "[KeyM]" in text else "",)
 
@@ -153,13 +156,28 @@ def lantern(night, where):
     return out
 
 
+RAIL = "31 54 82.2 180 -18"
+DREAMT = (("dream", "räcket i drömmen"), ("dream fly shores", "kilarna och raset"), ("dream fly flock", "varvet med flocken"))
+
+
+def dream(night, where):
+    awake = spot(RAIL)
+    out = [f"# Vad korpdrömmen kostar mitt på dagen, mot samma räcke vaken\n\n{night.told}\n\nMålet är att räcket i drömmen inte kostar mer än vaken. Det som rör sig har ingen egen gräns, men ska inte hacka: se det längsta fönstret.\n",
+           "| Vad | Vaken, ms | I drömmen, ms | Skillnad | ± | Varven | | Längsta fönstret, ms |", "|---|---:|---:|---:|---:|---|---|---:|"]
+    for word, what in DREAMT:
+        at = spot(word)
+        longest = [total(w) for by_place, _ in night.runs.values() for w in by_place.get(at, []) if calm(w)]
+        out.append(f"| {what} | {number(night.level('drommen', awake))} | {number(night.level('drommen', at))} | {told(night.differ('drommen', 'drommen', at, than=awake), 0.0 if word == 'dream' else None)} | {number(max(longest, default=None))} |")
+    return out
+
+
 def number(value):
     return "–" if value is None else f"{value:.2f}"
 
 
 def main():
     what, where = sys.argv[1], Path(sys.argv[2])
-    text = "\n".join({"fart": timing, "lykta": lantern}[what](Night(where / what), where))
+    text = "\n".join({"fart": timing, "lykta": lantern, "drommen": dream}[what](Night(where / what), where))
     (where / f"siffror-{what}.md").write_text(text + "\n", encoding="utf8")
     print(text)
 

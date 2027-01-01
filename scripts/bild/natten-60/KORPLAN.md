@@ -9,12 +9,13 @@
 - **En egen lykta** på Q (`features/egen_lykta.md`)
 - **Spelmännen:** bandet på The Hungry Ox, Colm Sedges vevlira och fiolspelaren över Crookneck Lane med inspelade stråk (`features/spelman.md`)
 - **Ett eget rum att hyra** på loftet över The Hungry Ox, med trappa, grannar, säng, kista och sömn (`features/eget_rum.md`)
+- **Korpdrömmen,** som kommer första natten man sover där: riva tornet, stjäla till boet, flyga med flocken in i rosen (`features/korpdrommen.md`)
 
 **Räknat och provat i molnet:** SVITEN
 
 **Sparningar från 59 går inte att ladda i 60**, i någon av städerna: numret är 9 i stället för 8. Spelet säger det i en rad på skärmen.
 
-**Skripten** är natten-59:s med byggena, mätningarna och bilderna bytta. Uppdelningen i `las.py` är provad med låtsade loggar: kända skillnader hamnade på rätt rad. **Inte provat:** det riktiga spelet, tjänsten och tiderna.
+**Skripten** är natten-59:s med byggena, mätningarna och bilderna bytta. Uppdelningen i `las.py` är provad med låtsade loggar: kända skillnader hamnade på rätt rad. Drömmens tabell också. **Inte provat:** det riktiga spelet, tjänsten och tiderna.
 
 ## Gäller hela natten
 
@@ -29,9 +30,10 @@ Samma som i `../natten-59/KORPLAN.md` under samma rubrik. Filen att lägga för 
 | 2. `prova` | 5 min |
 | 3. `natten`: 60 mot 59, fyra varv om 7 min | 29 min |
 | lyktan och kartan, tre varv om 8 min | 25 min |
-| bilder, del 1: det som develop behöver | 31 min |
+| korpdrömmen, tre varv om 3,5 min | 10 min |
+| bilder, del 1: det som develop behöver | 37 min |
 | varv 5–8, bara på ställen där fyra varv inte räckte | 0–29 min |
-| bilder, del 2: den platta staden, stilarna, lyktan utan skuggor | 31 min |
+| bilder, del 2: den platta staden, stilarna, lyktan utan skuggor | 37 min |
 
 Räcker natten inte stryker jobbet själv nerifrån och räknar upp det sist (`HANN INTE`).
 
@@ -75,7 +77,7 @@ uv run --no-project --with pillow python scripts/bild/natten-60/leverera.py   # 
 git add scripts/bild/natten-60/ut && git commit -m "Pictures and numbers of build 60" && git push
 ```
 
-Säg till samordnaren, med SHA: vad som blev klart, raderna `HANN INTE` och `FÖLL`, `Median av alla platser`, ställena som är `över`, och de tre tabellerna i `siffror-lykta.md`. Döm inte bilderna, och radera inget.
+Säg till samordnaren, med SHA: vad som blev klart, raderna `HANN INTE` och `FÖLL`, `Median av alla platser`, ställena som är `över`, de tre tabellerna i `siffror-lykta.md`, och den i `siffror-drommen.md`. Döm inte bilderna, och radera inget.
 
 ## Vad som mäts
 
@@ -83,6 +85,7 @@ Release, 1920x1080, 1 000 extra invånare, den klättrande staden, vartannat var
 
 1. **60 mot 59 mitt på dagen,** på tretton ställen: åtta ur de gamla planerna och fem där något är nytt (brädet, vevliran, bandets rum, gränden utanför och kammarens fönster från The Cut). **Gränsen är 0,2 ms per ställe.** Där bandet och vevliran står är det dag, och bandet spelar inte då: det är rummet och noterna som laddas som syns. Starten läses ur samma körningar.
 2. **Lyktan och kartan klockan tio på kvällen,** på sex ställen, det sista i kammaren: inget i handen, lyktan tänd, kartan uppe, och en gång till med `CATHEDRAL_LANTERN_SHADOWS=0`. `siffror-lykta.md` har tre tabeller: lyktan, varav dess skuggor, och kartan. **Släckt eller i bältet får den inte kosta något.** Tänd får den kosta mer än 0,2 ms, och Rasmus säger hur mycket. Kartan har den vanliga gränsen.
+3. **Korpdrömmen mitt på dagen:** samma räcke högst upp på ställningen vaken, i drömmen, medan tornet rivs och under varvet med flocken. Räcket i drömmen får inte kosta mer än vaken. Det längsta fönstret säger om raset hackar.
 
 ## Vad som ska synas
 
@@ -114,6 +117,12 @@ Inget av det är sett i spelet. Kamerorna `bradet-*` är ur `features/kvarnspele
 | `rum-oppen-dorr`, **`rum-dag`, `-sangen`, `-kistan`, `-bordet`, `-linnet`, `-licensen`** | rummet i dagsljus: målad säng, kista, bord, fönster mot The Cut, Nans linne på pallen och tavlan vid dörren | svarta ytor, eller att de fyra på loftet saknar säng |
 | **`rum-kvall`, `-lykta-hand`, `-lykta-nere`** | rummet en mörk kväll, med lyktan i handen och på golvet | vita väggar, eller ljus genom golvet ner i krogen |
 | **`rum-pa-kudden`, `-morgon`, `-uppe`** | huvudet på kudden, rummet efter en natts sömn, och sedan på fötter | svart bild i `rum-morgon`: natten tog mer än 20 sekunder, skriv hur det ser ut i `rum-uppe` |
+| **`rum-drommen`, `-rycker-till`** | drömmen som kommer av sig själv första natten, och rummet igen, fortfarande natt, efter Esc | att drömmen inte kommer, eller att man vaknar på golvet |
+| **`drom-racket`, `-kilen`** | räcket högst upp, staden som målat glas över vit dimma, och kilen på nära håll. Näbben och vingspetsarna i kanten av bilden | gator och folk som syns, två solar, mätare eller text från den vakna staden |
+| **`drom-ras-01` till `-14`** | toppen av det norra tornet lutar, lossnar och rasar, en bild var 1,5 sekund | stenar som svävar eller går genom väggen, ett hål rakt in i tornet |
+| `drom-boet-1` till `-5` | det som glimmar, näbben om det, vägen hem och boet på ställningen | en sak som svävar bredvid näbben |
+| **`drom-flocken-1`, `-2`, `drom-rosen-01` till `-14`** | korparna framför en, rosfönstret som växer, de som slår i före en, och fallet mot marken | att man flyger igenom glaset eller fastnar i det |
+| `drom-vaken-esc`, `-vaken-slagen`, `drom-fonstret` | staden som vanligt efter drömmen, med folk, gator och rätt färger. Det enda lysande fönstret | att dimman, tystnaden eller de målade färgerna är kvar |
 | `rum-fonstret-dag`, `-kvall`, `rum-krita` | fönstret utifrån, och hyran i krita på dörren | |
 | `rum-gude`, `-lise`, `-rohese`, `-jonet` | de fyra som sover, klockan halv tre | att någon ligger bredvid sängen eller i väggen |
 | `vevliran-kvall-*` | Colm vid The Bell and Ladle på kvällen, med en lykta nära | |
@@ -132,6 +141,7 @@ Nattens körningar är ljudlösa och har den låtsade språkmodellen.
 - **Visa någon kartan:** pekar den andre rätt med riktig modell, och lovar den lagom ofta att komma?
 - **Rummet:** gå trappan upp och ner till fots, hör det tredje steget, sorlet genom golvet och knackningen på dörren. De två sista är uträknade ljud som ingen har hört. Bandet ska höras dovt där uppe och klart där nere.
 - **En hel natt:** P på kudden, välj klocka med hjulet. Är mörkret lagom långt, och går klockslagen jämnt?
+- **Korpdrömmen:** flyg själv (raden i `features/korpdrommen.md`), alla tre vägarna. Går den att styra, förstår man vad man ska göra, hörs vinden, vingarna och raset, och är det rätt att vakna när man slår i marken?
 - **Ställ saker:** håll fram något i rummet, ställ det på bordet och fönsterbrädan, vrid, ta upp. Träffar siktet?
 - **Bertran och de skyldiga,** med riktig modell: prutar han lagom, och betalar de som man frågar?
 - **Lyktan:** tänd den vid en eldkorg med Q, spring så att den slocknar, och be en vakt om eld. Hörs luckan och veken?

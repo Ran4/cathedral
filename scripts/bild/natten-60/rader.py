@@ -33,6 +33,7 @@ WINDOW = "-220.91 0.91 -332.52 104 28"  # dess fönster, från The Cut
 BELL = "26.4 0.95 -171.6 157 -4"  # Colm vid Bell and Ladle på kvällen
 # Så länge går det innan de är på plats. Varje körning börjar med att alla går hemifrån, och ingen går fortare för att klockan gör det.
 # Prövat med `cathedral-headless --fake --weather clear --watch-clock --trace-work`, dag 3: raderna `[music]` säger när en låt börjar.
+RAIL = "31 54 82.2 180 -18"  # räcket där man vaknar som korp, ur features/korpdrommen.md
 BAND = {"terraces": 485, "level": 668}  # alla fyra börjar på en låt efter 477 och 664 sekunder
 WHEEL = {"terraces": 300, "level": 342}  # Colm, pojken och två som lyssnar
 
@@ -45,15 +46,17 @@ DARK = [("lykta-wickmarket", MARKET), ("lykta-granden", LANE), ("lykta-butiken",
 
 
 def measuring():
-    """Två mätningar. `matning.tsv`: 60 mot 59 klockan 12. `lykta.tsv`: bara 60, efter klockan nio på kvällen, med lyktan i bältet, tänd med
-    skuggor och tänd utan, och med kartan uppe."""
+    """Tre mätningar. `matning.tsv`: 60 mot 59 klockan 12. `lykta.tsv`: bara 60, efter klockan nio på kvällen, med lyktan i bältet, tänd med
+    skuggor och tänd utan, och med kartan uppe. `drommen.tsv`: bara 60, räcket vaken och i drömmen, raset och varvet med flocken."""
     drive = old.tour(MEASURED)
     old.write("matning.tsv", HEAD, [(name, name, "", "high_wick", round(old.lasts(drive)), drive) for name in ("60", "59")])
     dark = "; ".join(["wait-online", "weather clear", forward(150), *[f"tp {at}; sleep 12; lantern lit; sleep 12; lantern away; key KeyM; sleep 12; key KeyM" for _, at in DARK], "quit"])
     old.write("lykta.tsv", HEAD, [(name, "60", lever, "snuffing", round(old.lasts(dark)), dark) for name, lever in (("skuggor", ""), ("utan-skuggor", "CATHEDRAL_LANTERN_SHADOWS=0"))])
     old.write("matkameror.tsv", ("namn", "tp", "plan"), [(*place, "60") for place in MEASURED] + [(*place, "lyktan") for place in DARK])
-    for name, drive, laps in (("60 mot 59", drive, 4), ("lyktan", dark, 3)):
-        print(f"{name}: {2 * old.lasts(drive) / 60:.0f} min per varv, {2 * laps * old.lasts(drive) / 60:.0f} min för {laps}")
+    asleep = f"wait-online; weather clear; tp {RAIL}; sleep 24; dream; sleep 24; dream fly shores; sleep 45; key Escape; sleep 4; dream; sleep 4; dream fly flock; sleep 90; quit"
+    old.write("drommen.tsv", HEAD, [("drommen", "60", "", "high_wick", round(old.lasts(asleep)), asleep)])
+    for name, drive, runs, laps in (("60 mot 59", drive, 2, 4), ("lyktan", dark, 2, 3), ("drömmen", asleep, 1, 3)):
+        print(f"{name}: {runs * old.lasts(drive) / 60:.1f} min per varv, {runs * laps * old.lasts(drive) / 60:.0f} min för {laps}")
 
 
 # ---- Bilderna ------------------------------------------------------------------------------------------------------------
@@ -121,10 +124,22 @@ def room(more):
     steps = ["wait-online; weather clear; room let; room licence; room linen; sleep 2", *[at(*place) for place in day],
              "tp -231.10 4.81 -333.09 -175 -12; key Quote; sleep 1; key KeyO; sleep 2; shot rum-oppen-dorr", *[at(*place) for place in within], f"tp {WINDOW}; sleep 1; shot rum-fonstret-dag",
              "tp -238.28 0.91 -348.67 -85; key Quote; sleep 1; hold KeyW 2; shot rum-till-fots-1; hold KeyW 2; shot rum-till-fots-2", forward(1780), f"tp {WINDOW}; sleep 1.5; shot rum-fonstret-kvall", at(CHAMBER, "rum-kvall"),
-             "lantern lit; sleep 4; shot rum-lykta-hand; lantern down; sleep 2; shot rum-lykta-nere; lantern up; sleep 1", "tp -229.80 4.81 -328.03 114 -38; key Quote; sleep 1; key KeyP; sleep 3; shot rum-pa-kudden; key KeyP; sleep 20; shot rum-morgon"]
+             "lantern lit; sleep 4; shot rum-lykta-hand; lantern down; sleep 2; shot rum-lykta-nere; lantern up; sleep 1", "tp -229.80 4.81 -328.03 114 -38; key Quote; sleep 1; key KeyP; sleep 3; shot rum-pa-kudden; "
+             # Första natten drömmer man alltid. Esc väcker, och samma natt drömmer man inte en gång till.
+             "key KeyP; sleep 9; shot rum-drommen; key Escape; sleep 3; shot rum-rycker-till; key KeyP; sleep 20; shot rum-morgon"]
     if more:
         steps.append("hold KeyW 0.5; sleep 2; shot rum-uppe; room late 2.5; tp -231.10 4.81 -333.09 -175 -12; key Quote; sleep 2; shot rum-krita")
     return "; ".join([*steps, "quit"])
+
+
+def dream():
+    """Korpdrömmen: räcket där man vaknar som korp, kilen, tornet som rasar, vägen till boet, och flocken in i rosfönstret. Korpen flyger själv."""
+    falls = "; ".join(f"shot drom-ras-{k:02}; sleep 1" for k in range(1, 15))
+    flock = "; ".join(f"shot drom-rosen-{k:02}; sleep 1" for k in range(1, 15))
+    return (f"wait-online; weather clear; dream; sleep 5; shot drom-racket; dream fly shores; sleep 12; shot drom-kilen; sleep 6; {falls}; key Escape; sleep 4; shot drom-vaken-esc; "
+            "dream; sleep 4; dream fly nest; " + "; ".join(f"sleep 15; shot drom-boet-{k}" for k in range(1, 6)) + "; key Escape; sleep 4; "
+            f"dream; sleep 4; dream fly flock; sleep 30; shot drom-flocken-1; sleep 30; shot drom-flocken-2; sleep 40; {flock}; sleep 8; shot drom-vaken-slagen; "
+            "dream; sleep 4; dream fly window; sleep 30; shot drom-fonstret; quit")
 
 
 def sleepers():
@@ -144,6 +159,7 @@ def pictures():
             ("vevliran-klattrande", "terraces", "high_wick", TALL, wheel("terraces")),
             ("rummet-klattrande", "terraces", "dayspring", TALL, room(True)),
             ("rummet-sovande", "terraces", "watch", TALL, sleepers()),
+            ("drommen-klattrande", "terraces", "dayspring", TALL, dream()),
         ],
         2: [
             ("lyktan-stilar", "terraces", "snuffing", TALL, styles()),
@@ -152,6 +168,7 @@ def pictures():
             ("bandet-platt", "level", "lamplight", TALL, band("level")),
             ("vevliran-platt", "level", "high_wick", TALL, wheel("level")),
             ("rummet-platt", "level", "dayspring", TALL, room(False)),
+            ("drommen-platt", "level", "dayspring", TALL, dream()),
             ("lyktan-utan-skuggor", "terraces", "snuffing", f"{TALL} CATHEDRAL_LANTERN_SHADOWS=0", lantern()),
         ],
     }

@@ -14,8 +14,9 @@ har=$(dirname "$(realpath -e "${BASH_SOURCE[0]}")")
 [[ $# -ge 2 && $1 =~ ^[a-z0-9]{1,8}$ ]] || { sed -n '2,9p' "${BASH_SOURCE[0]}"; exit 2; }
 forsok=$1; shift
 declare -A namn=([koll]=game-n60-$forsok-0-koll [bygg]=n60-$forsok-1-bygg [prova]=game-n60-$forsok-2-prova [natten]=measure-n60-$forsok-3-natten
-    [fart]=measure-n60-$forsok-4-fart [bilder]=game-n60-$forsok-5-bilder [bilder2]=game-n60-$forsok-6-bilder2 [lykta]=measure-n60-$forsok-7-lykta)
-declare -A gor=([koll]=koll [bygg]=bygg [prova]=prova [natten]=natten [fart]=fart [bilder]="bilder 1" [bilder2]="bilder 2" [lykta]=lykta)
+    [fart]=measure-n60-$forsok-4-fart [bilder]=game-n60-$forsok-5-bilder [bilder2]=game-n60-$forsok-6-bilder2 [lykta]=measure-n60-$forsok-7-lykta
+    [drommen]=measure-n60-$forsok-8-drommen)
+declare -A gor=([koll]=koll [bygg]=bygg [prova]=prova [natten]=natten [fart]=fart [bilder]="bilder 1" [bilder2]="bilder 2" [lykta]=lykta [drommen]=drommen)
 for steg in "$@"; do [[ -v namn[$steg] ]] || { echo "okänt steg: $steg"; exit 2; }; done
 for steg in "$@"; do [[ ! -e $huvud/$agare/jobs/${namn[$steg]}.sh ]] || { echo "${namn[$steg]} finns redan. Välj ett nytt NAMN."; exit 1; }; done
 tider=""

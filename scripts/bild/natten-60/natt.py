@@ -4,9 +4,10 @@
     natt.py koll      är datorn ledig? ändrar inget
     natt.py bygg      60 och 59 i release, var och en i sin egen kopia med sin egen byggyta. Finns natten med 59 kvar tas dess bygge
     natt.py prova     scripts/provspel/prova.sh på 60
-    natt.py natten    resten i ordning: mätningen mot 59 varv 1–4, lyktan tre varv, bilder 1, varv 5–8 på de ställen som är osäkra, bilder 2
+    natt.py natten    resten i ordning: mätningen mot 59 varv 1–4, lyktan tre varv, drömmen tre varv, bilder 1, varv 5–8 på de ställen som är osäkra, bilder 2
     natt.py fart      bara mätningen mot 59, `matning.tsv`, åtta varv
     natt.py lykta     bara mätningen av lyktan och kartan, `lykta.tsv`, sex varv
+    natt.py drommen   bara mätningen av korpdrömmen, `drommen.tsv`, sex varv
     natt.py bilder 1  bara bilderna i del 1 eller 2 av `bilder.tsv`
     natt.py vila      hur länge sedan någon rörde mus eller tangentbord, enligt skärmen (inget jobb)
 
@@ -678,6 +679,7 @@ def night():
 
     part("mätningen, varv 1–4", lambda: timing("matning.tsv", 4, "fart", left_in(1)))
     part("lyktan, varv 1–3", lambda: timing("lykta.tsv", 3, "lykta", left_in(1)))
+    part("drömmen, varv 1–3", lambda: timing("drommen.tsv", 3, "drommen", left_in(1)))
     part("bilder, del 1", lambda: pictures(1))
     part("mätningen, varv 5–8", more)
     part("bilder, del 2", lambda: pictures(2))
@@ -703,7 +705,7 @@ def main():
     if what == ["vila"]:
         print(rest_ms())
         return 0
-    jobs = {"koll": look, "bygg": build, "prova": smoke, "natten": night, "fart": lambda: timing("matning.tsv", 8, "fart"), "lykta": lambda: timing("lykta.tsv", 6, "lykta"), "bilder": lambda: pictures(int(what[1]))}
+    jobs = {"koll": look, "bygg": build, "prova": smoke, "natten": night, "fart": lambda: timing("matning.tsv", 8, "fart"), "lykta": lambda: timing("lykta.tsv", 6, "lykta"), "drommen": lambda: timing("drommen.tsv", 6, "drommen"), "bilder": lambda: pictures(int(what[1]))}
     if what[0] not in jobs:
         print(__doc__)
         return 2
