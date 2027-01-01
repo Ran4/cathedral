@@ -60,12 +60,23 @@ fn may_listen(nth: usize, time: WorldTime) -> bool {
     DAY.contains(&time.office) && since.rem_euclid(whole) < LISTENS_MIN
 }
 
+fn listens(world: &World, nth: usize, time: WorldTime) -> bool {
+    may_listen(nth, time) && world.music.hears_the_wheel()
+}
+
+fn before_the_wheel(nth: usize) -> Vec3 {
+    let [x, z] = LISTENERS[nth].1;
+    Vec3::new(x, WALK_Y, z)
+}
+
 impl Round {
     /// Where one of the [`LISTENERS`] stands while their round has them at `at`, on the market: before
-    /// the hurdy-gurdy, or at the place that is theirs all day.
+    /// the hurdy-gurdy, or at the place that is theirs all day, or beside it if somebody has taken it
+    /// while they listened.
     pub(super) fn listening_place(
         &self,
         world: &World,
+        nav: &NavData,
         id: &ActorId,
         at: Vec3,
         time: WorldTime,
@@ -75,12 +86,13 @@ impl Round {
         if leg.at != at || leg.label != WICKMARKET.post {
             return None;
         }
-        if may_listen(nth, time) && world.music.hears_the_wheel() {
-            let [x, z] = LISTENERS[nth].1;
-            return Some(Vec3::new(x, WALK_Y, z));
+        if listens(world, nth, time) {
+            return Some(before_the_wheel(nth));
         }
         let mut own = self.own_places.get(id)?.iter();
-        own.find(|[post, _]| *post == at).map(|[_, place]| *place)
+        let own = own.find(|[post, _]| *post == at).map(|[_, place]| *place)?;
+        let may = |p: Vec3| p == own || self.leaves_room(world, nav, p);
+        self.free_near(world, nav, id, own, standing::OWN_PLACE_M, may).or(Some(own))
     }
 
     /// Who stands before the hurdy-gurdy and listens now, and where.
@@ -88,14 +100,14 @@ impl Round {
         let Some(time) = world.current_time else {
             return Vec::new();
         };
-        let here = |(who, [x, z]): &(&'static str, [f64; 2])| {
+        let here = |(nth, (who, _)): (usize, &(&'static str, [f64; 2]))| {
             let (id, person) = self.people.get_key_value(*who)?;
-            let (leg, spot) = (round_leg(person, time)?, Vec3::new(*x, WALK_Y, *z));
-            let listens = self.listening_place(world, id, leg.at, time) == Some(spot);
+            let (leg, spot) = (round_leg(person, time)?, before_the_wheel(nth));
+            let listens = leg.label == WICKMARKET.post && listens(world, nth, time);
             let there = listens && self.settled(world, id, spot, leg.at);
             there.then(|| (id.clone(), spot))
         };
-        LISTENERS.iter().filter_map(here).collect()
+        LISTENERS.iter().enumerate().filter_map(here).collect()
     }
 
     /// Where `id` plays if their round has them at `at` now. At the Ox they have a seat for the
