@@ -16,7 +16,8 @@ GATE = Gate(
 )
 # How high the bar lies when the gate is shut.
 LOCKED = 3.25
-# Where the watch has its fire (`src/city/gate_fires.rs`), along the wall and in from the face towards the river.
+# Where the watch had its fire, along the wall and in from the face towards the river. That was outside the leaves, and it
+# stands within them now (`src/city/gate_fires.rs`), but the vault over the old place is still black.
 FIRES = ((-15.65, -1.60),)
 
 

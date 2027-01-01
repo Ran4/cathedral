@@ -54,4 +54,7 @@ Räkneprogrammen är `i_bladen.py` och `ut_ur_bladen.py` i `/mnt/project-files/p
 ## Kvar
 
 * Titta i spelet, en natt i Stone Gate: soldaterna innanför bladen, och bladen när de väntar på vagnen.
-* Eldkorgarna i de två portarna (`src/city/gate_fires.rs`, Stone Gate x 348,4 och River Gate x −355,4) brinner utanför de stängda bladen. Det är inte ändrat.
+* **Eldkorgarna** i de två portarna brann utanför de stängda bladen. Till 59 står de innanför (`src/city/gate_fires.rs`): i Stone Gate på
+  (336,2, 90,2), fritt mellan tornen, mellan bladets båge och gatan och under öppen himmel, två och en halv meter från soldaterna, och i River Gate på (−340,8, −113,8), mot
+  tornets vägg mot staden. De öppna bladen täcker båda väggarna i valven, så där finns ingen plats. Vid Stone Gate går folk tätt längs
+  tornens fot, så dit gick det inte heller. Sotet i valven över de gamla platserna är kvar. Inte sett i spelet.

@@ -55,7 +55,9 @@ Ringgatan `west_inner_wall` går i planen genom stadsmuren. Spelet lägger den n
 2. **Bygg och kör** `city::paving`, `city::gator`, `terrain_trial` och `weather`. Nytt prov: `the_street_within_the_west_wall_is_within_it`. Osäkrast: `draped_paving_keeps_its_plan_and_lies_on_the_one_ground`.
 3. **Slå in ytorna:** bellstand har 14 rader i `plots.tsv` på `vertical/t10-murfot-55` och wickmarket 12 på `vertical/t10-murfot-soder-55`. Behåll allas rader. Jag har provat alla 33 tillsammans mot gatans nya linje: inget krockar.
 4. **Kör `mask.py` igen** efter bakningen av 55.
-5. **Kvarstår att besluta:** kartan i spelet visar fortfarande gatan genom muren.
+5. Kartan i spelet (M och hörnet) har bara hus, trappor och murar, inga gator, så där syntes felet aldrig. Det fanns i stadsplanen i `lore/places`
+   (den som README visar) och i kartan över vakterna. Till 59 ritar `scripts/generate_top_down_map.py` gatorna efter `laid.tsv`.
+   Planens egna tal i `ombreval_buildings.json` är oförändrade, och bilden `ombreval_top_down_map_preview.png` är inte ritad om.
 
 ### D. Väntar på mätningar från användarens dator
 - **Starten:** målet är under 5 s, och den var 7,0 s i release i bygge 50. Två steg ligger i develop sedan 52. Behåll det första om det ger minst 0,3 s varmt. Spakar för jämförelsen: `CATHEDRAL_LATE_SKY=1` och `CATHEDRAL_KEEP_PICTURES=1`.

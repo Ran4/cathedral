@@ -155,3 +155,70 @@ fn one_dark_recess_instead_of_a_solid_panel_with_the_same_lintel_and_step() {
         assert!((b - a).cross(c - a).dot(Vec3::from_array(new.normals[i])) > 0.);
     }
 }
+
+/// The lit room has the shape of the dark one and lies just within it, whichever way the door faces and however
+/// high the street is before it. The open leaf leaves the better part of it to be seen.
+#[test]
+fn the_firelight_lies_on_the_walls_of_the_recess() {
+    let room = firelit_room();
+    let rows = |id| room.attribute(id).unwrap().as_float3().unwrap();
+    let (points, normals) = (rows(Mesh::ATTRIBUTE_POSITION), rows(Mesh::ATTRIBUTE_NORMAL));
+    let Some(bevy::mesh::VertexAttributeValues::Float32x4(colors)) =
+        room.attribute(Mesh::ATTRIBUTE_COLOR)
+    else {
+        panic!("no colours")
+    };
+    for (out, height) in [(Vec3::Z, HEIGHT), (Vec3::new(0.6, 0.0, -0.8), 2.155)] {
+        let foot = Vec3::new(40.0, 7.0, -30.0);
+        let door = Threshold {
+            node: 0,
+            sill: foot + Vec3::Y * STEP,
+            out,
+            height,
+        };
+        let mut dark = MeshData::default();
+        let seat = foot - out * RECESS;
+        recess(&mut dark, seat.xz(), foot.y, out, WIDTH, height + STEP);
+        let pose = door.room();
+        let mut on = [0; 5];
+        for (&at, &normal) in points.iter().zip(normals) {
+            let at = pose.transform_point(at.into());
+            let normal = pose.rotation * Vec3::from(normal);
+            // Of each panel the normal, and how far from it the corner is.
+            let panels = dark.positions.chunks(4).zip(dark.normals.chunks(4));
+            for (k, (corners, normals)) in panels.enumerate() {
+                let way = Vec3::from(normals[0]);
+                let from = (at - Vec3::from(corners[0])).dot(way);
+                assert!(from > 0.005, "{at} is {from} m before panel {k}");
+                if way.dot(normal) > 0.999 {
+                    assert!(from < 0.015, "{at} is {from} m before its own panel {k}");
+                    on[k] += 1;
+                }
+            }
+            assert!((at - door.sill).dot(out) < -0.09, "{at} is under the sky");
+        }
+        assert!(on.iter().all(|&corners| corners > 50), "{on:?}");
+    }
+    // Every face looks into the room.
+    let ids: Vec<usize> = room.indices().unwrap().iter().collect();
+    for corners in ids.chunks_exact(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(points[corners[k]]));
+        assert!((b - a).cross(c - a).dot(Vec3::from(normals[corners[0]])) > 0.0);
+    }
+    assert!(ids.len() / 3 < 1_500, "{}", ids.len() / 3);
+    // Warm everywhere, nowhere black and nowhere as bright as a pane, and brighter on the side of the latch.
+    let back = |side: f32| {
+        let on = points
+            .iter()
+            .zip(colors)
+            .filter(|(at, color)| at[2] < -1.78 && at[0] * side > 0.2 && color[0] > 0.1);
+        let on: Vec<f32> = on.map(|(_, color)| color[0]).collect();
+        on.iter().sum::<f32>() / on.len() as f32
+    };
+    let [hinge, latch] = [back(-1.0), back(1.0)];
+    println!("plaster on the side of the hinge {hinge:.3}, of the latch {latch:.3}");
+    assert!(hinge > 0.1 && latch > 1.8 * hinge);
+    for [red, green, blue, _] in colors {
+        assert!((0.01..1.2).contains(red) && red > green && green > blue);
+    }
+}

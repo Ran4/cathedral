@@ -256,7 +256,7 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
         }
     };
     follow("Stone Gate fire", &on_ground);
-    follow("River Gate fire", &|_| view.river.gate.bottom_y);
+    follow("River Gate fire", &on_ground);
     follow("The Bellstand pillory", &on_ground);
     follow("Mill trestle", &on_ground);
     follow("The Scold headstock", &on_house("named_bellstand_tower"));

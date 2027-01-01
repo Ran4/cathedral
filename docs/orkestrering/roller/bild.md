@@ -51,7 +51,9 @@ Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses
 
 ### D. Sett, men inte beställt
 
-- Rummet innanför hemdörren på Fabric Way är kolsvart när dörren öppnas, fast fönstret bredvid lyser.
+- Rummet innanför hemdörren på Fabric Way var kolsvart när dörren öppnades, fast fönstret bredvid lyser. Till 59 har väggarna, golvet och taket
+  där inne samma eldsken som rummen bakom rutorna, så länge dörren står öppen i mörkret (`firelit_room` i `src/city/home_doors.rs`). Inte sett i
+  spelet. Bilden: Grigor Vell (`p000v`) går hem till nod 939 (300,4; 102,4) klockan 18. Stå 3 till 5 m framför dörren.
 - **The Cut behöver folk som står** (till 55, folk. Inne i 55:s nät, inte sett i spelet. Räknat: någon närmare än 30 m i varje bild). I 54 går i medel tre av de extra på gatan, men oftast mer än 30 m bort. Ställ två små grupper vid
   bodarna på norra sidan, x omkring −203, vid z 110 till 125 och 160 till 175. Mål: någon närmare än 30 m i två av tre bilder från `cut-syd`,
   `tp -212.9 0.91 97.1 180 3`, och `cut-mitt`, `tp -212.9 0.91 150 180 3`, klockan 10 till 11 med 1 000 extra.
@@ -62,8 +64,10 @@ Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses
   **Se upp:** molnens färg räknas ur samma tal (`lit_clouds`), tak och hus på håll blir också ljusare, och kvällens dis är redan godkänt.
   Jämför `him-torn-vast-dag`, `him-torn-ost-dag`, `sken-1955` och `bort-1935` före och efter.
 - **Diset strax efter solnedgången** går från mörkblått till rosa i en smal, lodrät zon när man ser åt sydväst från ett torn (`sken-2005`). Den är lika
-  bred i 53 och 54, omkring 400 av 1 920 bildpunkter. Gör den gärna bredare, tillsammans med punkten ovan.
-- Edes röda märke på stängerna i väster är för starkt. Packas de om: `RUDDLE = vec(0.098, 0.034, 0.025)` i `scripts/west/poles.py`.
+  bred i 53 och 54, omkring 400 av 1 920 bildpunkter. **Rättat i 55** (`e7f72a17`, `GOLD_SPREADS_DEG` och `GOLD_THINS` i `src/weather/render.rs`):
+  räknat 598 bildpunkter mot 501. Bilden ur spelet är kvar att ta. `CATHEDRAL_DARK_HAZE=1` ger det gamla att jämföra med.
+- Edes röda märke på stängerna i väster var för starkt. Till 59: `RUDDLE = vec(0.098, 0.034, 0.025)` i `scripts/west/poles.py`, packat. Det röda är
+  0,58 av vad det var, formen är densamma. Inte sett i spelet: `tp` till räcket vid (186; 319), mitt på dagen.
 - Lyktorna i Tanners' Slip släcks också klockan 21 (användaren, 2026-12-31). Inte sett i spelet.
 
 ## 4. I molnet
