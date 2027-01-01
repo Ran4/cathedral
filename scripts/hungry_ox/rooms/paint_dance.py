@@ -162,13 +162,13 @@ def lime():
     size(M)
     X, Y = paint.X, paint.Y
     r = np.random.default_rng(31)
-    wave = 0.55 * paint.field(800, 5, 1.0, (1.5, 1.0)) + 0.50 * paint.field(801, 13, 1.0, (1.7, 1.0)) + 0.30 * paint.field(802, 31) + 0.045 * paint.field(806, 95)
+    wave = 0.75 * paint.field(800, 5, 1.0, (1.9, 1.0)) + 0.55 * paint.field(801, 13, 1.0, (1.7, 1.0)) + 0.30 * paint.field(802, 31) + 0.045 * paint.field(806, 95)
     strokes = np.zeros((M, M))
     image = Image.new("L", (M, M), 128)
     draw = ImageDraw.Draw(image)
     for _ in range(620):  # The strokes go every way, as wide as a hand.
         x, y, a, l, w = r.uniform(0, M), r.uniform(0, M), r.normal(pi / 2, 0.8), r.uniform(70, 190), int(r.uniform(16, 38))
-        tone = int(128 + r.normal(0, 26))
+        tone = int(128 + np.clip(r.normal(0, 26), -34, 40))
         for ox in (-M, 0, M):
             for oy in (-M, 0, M):
                 if -250 < x + ox < M + 250 and -250 < y + oy < M + 250:
@@ -188,7 +188,7 @@ def lime():
     strokes = strokes + 0.55 * (np.asarray(image.filter(ImageFilter.GaussianBlur(0.8)), float) / 255 - 0.5)
     ridge = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(ridge)
-    for _ in range(5):
+    for _ in range(12):
         x, y, a, l, bend = r.uniform(0, M), r.uniform(0, M), r.uniform(-0.7, 0.7), r.uniform(50, 170), r.uniform(-0.9, 0.9)
         p = [(x + l * e * cos(a + bend * e), y + l * e * sin(a + bend * e)) for e in np.linspace(0, 1, 10)]
         for ox in (-M, 0, M):
@@ -204,7 +204,7 @@ def lime():
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
     worn = paint.layers(805, (5, 17, 52, 130))
     gone = np.clip((worn - 0.625) * 9, 0, 1)
-    c = paint.mix(c, c * np.array([0.90, 0.87, 0.82]), gone * 0.42)
+    c = paint.mix(c, c * np.array([0.90, 0.87, 0.82]), gone * 0.30)
     c *= (1 - 0.10 * np.clip(np.roll(gone, (2, 1), (0, 1)) - gone, 0, 1) + 0.06 * np.clip(np.roll(gone, (-2, -1), (0, 1)) - gone, 0, 1))[..., None]
     smear = np.clip((paint.layers(811, (3, 9, 26), stretch=(1.6, 1.0)) - 0.52) * 5, 0, 1)  # And where it ran out of the brush it lies thicker and whiter.
     c = paint.mix(c, c * np.array([1.07, 1.085, 1.11]), smear * 0.7)
@@ -244,7 +244,7 @@ def lime():
         x, y, q = r.uniform(3, M - 3), r.uniform(3, M - 3), r.uniform(0.4, 1.1)
         draw.ellipse((x - q * 1.2, y - q, x + q * 1.2, y + q), fill=int(r.uniform(40, 150)))
     c *= (1 - 0.55 * np.asarray(pits, float) / 255)[..., None]
-    c *= (1 - 0.13 * np.clip(paint.layers(807, (4, 12, 40)) * 3 - 1.9, 0, 1))[..., None] * np.array([1, 1, 1])
+    c *= (1 - 0.05 * np.clip(paint.layers(807, (4, 12, 40)) * 3 - 1.9, 0, 1))[..., None] * np.array([1, 1, 1])
     return np.clip(c, 0, 1)
 
 

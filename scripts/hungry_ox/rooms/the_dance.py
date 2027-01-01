@@ -181,7 +181,7 @@ def leaf_at(k, p, way, long, wide, colour, fold=0.25, lobes=False):
         m.face([p, e, tip], up, [(0, 0), (long * 0.45, s * wide / 2), (long, 0)], [up - side * s * 0.5] * 3, [0.75, 1.0, 0.85])
 
 
-IVY = (vec(0.105, 0.112, 0.052), vec(0.130, 0.128, 0.058), vec(0.085, 0.098, 0.050), vec(0.160, 0.140, 0.066))
+IVY = (vec(0.125, 0.130, 0.060), vec(0.155, 0.148, 0.066), vec(0.105, 0.118, 0.058), vec(0.190, 0.160, 0.074))
 DRY = (vec(0.245, 0.162, 0.080), vec(0.30, 0.188, 0.095), vec(0.195, 0.138, 0.076), vec(0.34, 0.215, 0.115), vec(0.150, 0.112, 0.064))
 PETALS = (vec(0.215, 0.105, 0.075), vec(0.33, 0.235, 0.105), vec(0.36, 0.30, 0.205), vec(0.165, 0.095, 0.095))
 
@@ -208,7 +208,7 @@ def hang(a, b, drop, n):
     return [a + (b - a) * t - UP * drop * 4 * t * (1 - t) for t in np.linspace(0, 1, n + 1)]
 
 
-def garland(k, points, dense=30, leaf=0.055, flowers=0.07, bare=0.22, twigs=0.024, lobes=False):
+def garland(k, points, dense=30, leaf=0.055, flowers=0.07, bare=0.22, twigs=0.018, lobes=True):
     """Box, bay and willow on a cord, half a year old. Here and there it has dropped its leaves."""
     r = k.r
     long, phase = [0.0], r.uniform(0, 6)
@@ -233,11 +233,11 @@ def garland(k, points, dense=30, leaf=0.055, flowers=0.07, bare=0.22, twigs=0.02
         side = unit(np.cross(along, UP) + 1e-6)
         over = np.cross(side, along)
         thick = bunch(s)  # It was bound in bunches.
-        for _ in range(int(round(0.15 + 7.4 * thick * r.uniform(0.7, 1.2)))):
+        for _ in range(int(round(0.12 + 5.9 * thick * r.uniform(0.7, 1.2)))):
             q = r.uniform(0, 2 * pi)
             out = side * cos(q) + over * sin(q)
             way = along * r.uniform(0.1, 1.2) + out * r.uniform(0.25, 0.85) - UP * r.uniform(0.0, 1.5)
-            size = leaf * r.uniform(0.55, 1.45) * (0.85 + 0.40 * thick)
+            size = leaf * r.uniform(0.60, 1.55) * (0.85 + 0.40 * thick)
             green = r.random() < 0.58
             leaf_at(k, p + out * r.uniform(0.004, 0.018), way, size, size * (r.uniform(0.55, 0.85) if green else r.uniform(0.30, 0.55)), (IVY[int(r.integers(4))] if green else DRY[int(r.integers(5))]) * r.uniform(0.55, 1.40), r.uniform(0.3, 1.3), lobes and green)
         if r.random() < 0.18:  # A bare twig, or a straw of what it was bound with.
@@ -355,7 +355,7 @@ def near_feet(u, v, y=0.0):
 
 def under_foot(u, v, y=0.0):
     d = near_feet(u, v, y)
-    return 1 - 0.84 * float(np.exp(-((max(d, 0.0) / 0.070) ** 1.2))) if d < 0.4 else 1.0
+    return 1 - 0.90 * float(np.exp(-((max(d, 0.0) / 0.085) ** 1.2))) if d < 0.4 else 1.0
 
 
 def worn(u, v):
@@ -375,7 +375,7 @@ def boards(r):
     k, rng = r.k, r.r
     u0, u1, v0, v1 = r.spec.box
     m, n, seed = k.daboard, 29, 77
-    dirt, pale, tread = vec(0.078, 0.056, 0.040), vec(0.400, 0.338, 0.266), vec(0.188, 0.140, 0.099)
+    dirt, pale, tread = vec(0.078, 0.056, 0.040), vec(0.385, 0.326, 0.258), vec(0.205, 0.154, 0.110)
     spilt = [(rng.uniform(u0 + 0.6, u1 - 0.5), rng.uniform(19.0, v1 - 0.5), rng.uniform(0.08, 0.20), rng.uniform(0.25, 0.5)) for _ in range(16)]
     spilt = [q for q in spilt if hypot(q[0] - MID[0], q[1] - MID[1]) > 2.5]
     let_in = {13: (24.72, 25.36), 20: (20.66, 21.40)}  # Short pieces where a board was rotten.
@@ -407,9 +407,9 @@ def boards(r):
                 base = base + (dirt - base) * 0.75 * max(0.0, 1 - near / 0.95)
                 for u2, v2, du, dv in LIT:  # Before the windows a hundred summers have bleached it.
                     far, off_ = (u - u2) * du + (v - v2) * dv, (u - u2) * dv - (v - v2) * du
-                    base = base + (vec(0.440, 0.395, 0.325) - base) * 0.72 * np.exp(-(((far - 1.25) / 0.75) ** 2) - (off_ / (0.42 + 0.16 * max(0.0, far))) ** 2)
+                    base = base + (vec(0.440, 0.395, 0.325) - base) * 0.30 * np.exp(-(((far - 1.05) / 0.60) ** 2) - (off_ / (0.42 + 0.16 * max(0.0, far))) ** 2)
                 # What was spilt and trodden in goes over the boards as it will, and least where they dance.
-                grime = 0.62 * float(noise([(u * 1.15, 0.3, v * 0.95)], seed + 5)[0]) + 0.46 * float(noise([(u * 3.1, 0.8, v * 2.5)], seed + 6)[0])
+                grime = 0.46 * float(noise([(u * 2.0, 0.3, v * 0.9)], seed + 5)[0]) + 0.50 * float(noise([(u * 4.6, 0.8, v * 2.1)], seed + 6)[0])
                 base = base + (dirt * 1.25 - base) * min(0.72, max(0.0, grime * 2.1 - 0.06)) * (1 - 0.66 * min(1.0, max(0.0, w)))
                 for u2, v2, s2, much in spilt:
                     base = base * (1 - much * np.exp(-((hypot(u - u2, (v - v2) * 0.8) / s2) ** 4)))
@@ -567,6 +567,53 @@ def overhead(r):
 FLAMES = dict(front=((1.45, 1.95), (5.28, 1.66)), west=((6.95, 1.70), (3.80, 1.70)), end=((5.85, 1.66), (2.45, 1.66)), east=())
 
 
+LIME = {}  # How each wall is limed, for those who lay a shade on it.
+
+
+def shade(r, side, rows):
+    """The soft shade that a thing throws on the lime close behind it. `rows` are rows of (x, y, how much light is left).
+    It is the same lime, in the same place of the picture, so that nothing of its edge is seen."""
+    k, w = r.k, r.w[side]
+    stops, limed, pieces, here, tone = LIME[side]
+    m = k.plaster
+    k.tint(m, on_lime(WASH), 0.0)
+    flat = [q for row in rows for q in row]
+    j = int(np.searchsorted(stops, sum(q[0] for q in flat) / len(flat)))
+    lo, hi = (stops[j - 1] + 0.08 if j else 0.0), (stops[j] - 0.08 if j < len(stops) else w.long)
+    rows = [[(min(hi, max(lo, x)), y, t) for x, y, t in row] for row in rows]
+    here[0], m.shift = limed[j], np.asarray(pieces[j])
+    for one, two in zip(rows, rows[1:]):
+        for a, b, c, d in zip(one, one[1:], two[1:], two):
+            q = (a, b, c, d)
+            m.face([w.f.at(x, y, 0.0026) for x, y, t in q], w.f.z, [(x, -y) for x, y, t in q], tones=[tone(x, y) * t for x, y, t in q])
+
+
+def marks(r):
+    return {(n, b): len(r_.batches[b].p) for n, r_ in (("k", r.k), ("always", r.always)) for b in r_.batches}
+
+
+def shade_of(r, side, before, size=0.10, dark=0.50, soft=0.055, along=False, off=(0.010, -0.022), near=0.28):
+    """The shade of all that has been made since `before`, by the outline that it has against the wall."""
+    w = r.w[side]
+    p = np.array([q for (n, b), first in marks(r).items() for q in (r.k if n == "k" else r.always).batches[b].p[before.get((n, b), 0):first]]) - w.f.o
+    p = np.stack([p @ w.f.x, p @ w.f.y, p @ w.f.z], 1)
+    p = p[(p[:, 2] < near) & (p[:, 2] > 0.004)][:, :2] + np.asarray(off)
+    p = p[:, ::-1] if along else p
+    lo, hi = p[:, 1].min(), p[:, 1].max()
+    n = max(3, ceil((hi - lo) / size))
+    at = np.linspace(lo, hi, n + 1)
+    a, b = np.full(n + 1, np.nan), np.full(n + 1, np.nan)
+    for j, y in enumerate(at):
+        close = p[np.abs(p[:, 1] - y) < (hi - lo) / n * 0.75][:, 0]
+        if len(close):
+            a[j], b[j] = close.min(), close.max()
+    good = ~np.isnan(a)
+    a, b = np.interp(at, at[good], a[good]), np.interp(at, at[good], b[good])
+    row = lambda y, c, d, t: [(c - soft, y, 1.0), (c, y, t), (d, y, t), (d + soft, y, 1.0)]
+    rows = [row(lo - soft, a[0], b[0], 1.0), *(row(y, c, d, dark) for y, c, d in zip(at, a, b)), row(hi + soft * 0.5, a[-1], b[-1], 1.0)]
+    shade(r, side, [[(y, x, t) for x, y, t in q] for q in rows] if along else rows)
+
+
 def lime_wall(r, side, dado=(), frieze=True):
     """Lime with a wash of yellow earth on it, smoked, mended and rubbed, between the timbers of the house. `dado` is from
     where to where boards stand against it, behind the benches."""
@@ -593,7 +640,7 @@ def lime_wall(r, side, dado=(), frieze=True):
         if y > high - 0.18:  # Between the joists no brush has come for thirty years.
             return here[0] * vec(0.30, 0.27, 0.23)
         t = 1 - 0.30 * max(0, 1 - y / 0.7) - 0.34 * max(0, 1 - (high - y) / 0.75) - (0.40 if any(a - 0.1 < x < b + 0.1 for a, b in dado) else 0.14) * (1 + 0.9 * float(noise([(x * 1.7, 0.4, 0.1)], seed + 4)[0])) * np.exp(-(((y - 1.25) / 0.21) ** 2))
-        c = np.full(3, t * (1 + 0.15 * float(noise([(x * 0.9, y * 0.9, 0.3)], seed)[0]) + 0.08 * float(noise([(x * 2.9, y * 2.9, 0.7)], seed + 1)[0]))) * here[0]
+        c = np.full(3, t * (1 + 0.09 * float(noise([(x * 0.9, y * 0.9, 0.3)], seed)[0]) + 0.05 * float(noise([(x * 2.9, y * 2.9, 0.7)], seed + 1)[0]))) * here[0]
         for a, b, lo, hi in w.gaps:  # About a window it is whiter: what the brush had left over from its sides.
             if lo > 1:
                 c *= 1 + 0.42 * np.exp(-((hypot(max(a - x, x - b, 0), max(lo - y, y - hi, 0)) / 0.55) ** 2))
@@ -622,6 +669,7 @@ def lime_wall(r, side, dado=(), frieze=True):
             here[0] = limed[int(np.searchsorted(stops, (x0 + x1) / 2))]
             m.shift = np.asarray(pieces[int(np.searchsorted(stops, (x0 + x1) / 2))])
             m.face([w.f.at(x, y, 0) for x, y in q], w.f.z, [(x, -y) for x, y in q], tones=[tone(x, y) for x, y in q])
+    LIME[side] = (stops, limed, pieces, here, tone)
     k.tint(k.clay, WASH * 0.75, 0.0)
     edges = sorted({0.0, long, *(q for g in w.gaps for q in g[:2])})
     for x0, x1 in zip(edges, edges[1:]):  # A dark back, where the boards and the lime do not quite meet.
@@ -901,14 +949,14 @@ def horn(k, lamps, corner, across, up, normal, rows=6, cols=4, tone=1.0, low=0.3
     flat = lambda a, b: corner + across * a + up * b
     m, glow = k.wax, lamps.batches["flame"] if lamps else None
     seed = k.r.uniform(0, 9)
-    old = lambda a, b: vec(0.22, 0.135, 0.052) * tone * (1 - 0.55 * max(abs(2 * a - 1), abs(2 * b - 1)) ** 4) * (1 - 0.5 * max(0.0, b - 0.6) / 0.4) * (0.86 + 0.14 * sin(7 * a + 9 * b + seed))
+    old = lambda a, b: vec(0.22, 0.135, 0.052) * (0.42 if glow else 1.0) * tone * (1 - 0.55 * max(abs(2 * a - 1), abs(2 * b - 1)) ** 4) * (1 - 0.5 * max(0.0, b - 0.6) / 0.4) * (0.86 + 0.14 * sin(7 * a + 9 * b + seed))
 
     def light(a, b):
         d, e = (a - 0.5) * float(np.linalg.norm(across)), (b - low) * float(np.linalg.norm(up))
         near = np.exp(-((d / 0.019) ** 2) - ((e / 0.036) ** 2)) * 1.25
         wide = np.exp(-((d / 0.032) ** 2) - ((e / 0.052) ** 2))
         rim = np.clip(8 * min(a, 1 - a, b, 1 - b), 0, 1)
-        return (vec(0.95, 0.52, 0.17) * near + vec(0.55, 0.245, 0.060) * wide + vec(0.022, 0.0075, 0.0014)) * tone * (0.35 + 0.65 * rim)
+        return (vec(0.95, 0.52, 0.17) * near + vec(0.50, 0.215, 0.050) * wide + vec(0.010, 0.0035, 0.0007)) * tone * (0.35 + 0.65 * rim)
 
     xs, ys = (0, 0.18, 0.36, 0.5, 0.64, 0.82, 1) if cols > 2 else (0, 1), (0, 0.10, 0.20, 0.30, 0.42, 0.56, 0.76, 1)
     for a0, a1 in zip(xs, xs[1:]):
@@ -1024,12 +1072,12 @@ def arm(r, w, x, y, out=0.34):
 def tallow(r, f, high, thick=0.0165, strong=0, n=8):
     """A tallow candle that has burnt before: a hollow head, and runs down its side."""
     k, rng = r.always, r.r
-    base = WAX_ * rng.uniform(0.85, 1.05)
+    base = WAX_ * vec(1, 0.96, 0.86) * rng.uniform(0.58, 0.95)
     k.tint(k.wax, base, 0.04)
     k.lathe(k.wax, f, [(thick * 1.25, 0), (thick * 1.06, 0.010), (thick * 0.97, high * 0.7), (thick * 1.03, high), (thick * 0.72, high + 0.001), (0, high - 0.006)], n)
-    for _ in range(2):
-        a, y = rng.uniform(0, 2 * pi), rng.uniform(0.25, 0.8) * high
-        k.pole(f.at(thick * 0.96 * cos(a), high, thick * 0.96 * sin(a)), f.at(thick * 1.02 * cos(a), y, thick * 1.02 * sin(a)), 0.0030, base, k.wax, 3, 1.5, spread=0.03)
+    for _ in range(3):
+        a, y = rng.uniform(0, 2 * pi), rng.uniform(0.10, 0.8) * high
+        k.pole(f.at(thick * 0.96 * cos(a), high, thick * 0.96 * sin(a)), f.at(thick * 1.02 * cos(a), y, thick * 1.02 * sin(a)), 0.0036, base * rng.uniform(0.85, 1.15), k.wax, 3, 1.5, spread=0.03)
     k.pole(f.at(0, high - 0.008, 0), f.at(0.002, high + 0.014, 0.001), 0.0014, vec(1.2, 1.2, 1.2), k.iron, 4, 1.0)
     if strong:
         from loft import flame
@@ -1067,13 +1115,13 @@ def hoop(r):
         k.pole(p, top, 0.0055, HEMP * 0.62, k.rope_batch, 5, 1.0, ends=False)
         k.pole(p - UP * 0.085, p, 0.0075, HEMP * 0.58, k.rope_batch, 5, 1.0)
     k.lathe(k.rope_batch, f.on(0, 0.50, 0), [(0.006, -0.03), (0.017, -0.01), (0.019, 0.015), (0.012, 0.04), (0.007, 0.05)], 7)
-    strong = 128_000
+    strong = 150_000
     for j in range(12):
         a = 2 * pi * (j + 0.5) / 12 + rng.uniform(-0.05, 0.05)
-        g = f.on((R - 0.008) * cos(a), 0.072, (R - 0.008) * sin(a), turn=degrees(-a), roll=rng.uniform(-3, 3))
+        g = f.on((R - 0.008) * cos(a), 0.072, (R - 0.008) * sin(a), turn=degrees(-a), roll=rng.uniform(-6, 6), pitch=rng.uniform(-4, 4))
         k.tint(k.iron, IRON * 1.1, 0.1)
         k.lathe(k.iron, g, [(0.010, -0.002), (0.040, 0.004), (0.046, 0.013), (0.040, 0.009), (0.0, 0.006)], 8)
-        high = rng.uniform(0.045, 0.145)
+        high = rng.uniform(0.030, 0.150)
         # Two of them are burnt out, and nobody has put new ones in.
         if j in (4, 9):
             k.tint(k.wax, WAX_ * 0.7, 0.1)
@@ -1544,7 +1592,7 @@ def river_poles(r):
     k, rng, w = r.always, r.r, r.w["east"]
     a, b, deep = w.at(21.56), w.at(24.38), 0.095
     for j, (x0, x1, y, paint) in enumerate(((a + 0.02, b - 0.03, 1.83, MADDER * 0.8), (a + 0.13, b - 0.10, 1.955, WOAD))):
-        p, q = w.f.at(x0, y, deep), w.f.at(x1, y + 0.006, deep)
+        p, q = w.f.at(x0, y, deep), w.f.at(x1, y + 0.006 - (0.20 if j == 0 else 0), deep)  # The peg of the lower one has broken, and it hangs in a cord.
         bands = [0.0, 0.10, 0.17, 0.24, 0.31, 1.0]
         for i, (s, t) in enumerate(zip(bands, bands[1:])):
             colour = vec(0.30, 0.20, 0.115) if i == 4 or i == 0 else paint if i % 2 else BONE * 0.8
@@ -1560,16 +1608,24 @@ def river_poles(r):
     for x in (a + 0.46, b - 0.40):
         k.plain(k.oak, w.f, (x - 0.045, x + 0.045), (1.72, 2.02), (0.0, 0.028), WORN * 0.55, skip="b")
         for y in (1.79, 1.915):
+            if x > (a + b) / 2 and y < 1.8:
+                k.pole(w.f.at(x, y + 0.004, 0.02), w.f.at(x + 0.001, y + 0.008, 0.045), 0.013, WORN * 1.3, k.turned, 7, 0.7)
+                for s in (-0.012, 0.014):
+                    k.pole(w.f.at(x + s, 1.935, 0.085), w.f.at(x + s * 1.3, 1.632, 0.085 + 0.02 * (s > 0)), 0.0045, HEMP * 0.7, k.rope_batch, 5, 1.0, ends=False)
+                continue
             k.pole(w.f.at(x, y + 0.004, 0.02), w.f.at(x + 0.004, y + 0.026, 0.145), 0.014, WORN * 0.8, k.turned, 7, 0.85)
-    wreath(k, w.f.on((a + b) / 2 - 0.1, 1.89, 0.140), 0.27)
-    for x, colour, long in ((a + 0.78, MADDER, 0.52), (a + 0.83, FLAX, 0.31), (a + 1.33, WOAD, 0.44), (b - 1.02, WELD, 0.55), (b - 0.90, MADDER * 0.7, 0.26)):
-        y = 1.83 if rng.random() < 0.6 else 1.955
+    for y0, y1, x0, x1 in ((1.83, 1.63, a + 0.02, b - 0.03), (1.955, 1.961, a + 0.13, b - 0.10)):
+        line = [(x, y0 + (y1 - y0) * (x - x0) / (x1 - x0) - 0.045) for x in np.linspace(x0, x1, 13)]
+        shade(r, "east", [[(x, y + 0.035, 1.0) for x, y in line], [(x, y, 0.60) for x, y in line], [(x, y - 0.045, 1.0) for x, y in line]])
+    wreath(k, w.f.on(a + 0.92, 1.725, 0.135, roll=11), 0.255)
+    for x, colour, long in ((a + 0.60, MADDER, 0.38), (a + 1.36, FLAX, 0.31), (a + 1.44, WOAD, 0.52), (b - 0.72, WELD, 0.47), (b - 0.28, MADDER * 0.7, 0.26)):
+        y = 1.83 - 0.20 * (x - a) / (b - a) if rng.random() < 0.6 else 1.955
         k.tint(k.linen, colour, 0.05)
         k.lathe(k.linen, frame_to(w.f.at(x - 0.02, y, deep), w.f.x), [(0.0235, 0.0), (0.0245, 0.02), (0.0235, 0.042)], 9)
         ribbon(k, w.f.at(x, y - 0.018, 0.117), long, 0.036, colour, atan2(w.f.x[2], w.f.x[0]), 8, 0.03)
 
 
-def wreath(k, f, size, ears=56, leaves=115):
+def wreath(k, f, size, ears=34, leaves=130):
     """Willow bound round with wheat, leaves and flowers that have lost their colour. It lies in the plane of the frame."""
     r = k.r
     p = [f.at(size * cos(a), size * sin(a), 0) for a in np.linspace(0, 2 * pi, 19)]
@@ -1581,12 +1637,12 @@ def wreath(k, f, size, ears=56, leaves=115):
         out = f.way(cos(a) * sin(q), sin(a) * sin(q), cos(q))
         base = f.at(size * cos(a), size * sin(a), 0) + out * 0.022
         s = r.uniform(0.045, 0.085)
-        leaf_at(k, base, f.way(-sin(a), cos(a), 0) * 0.9 + out * r.uniform(0.35, 0.9), s, s * 0.42, DRY[int(r.integers(5))] * r.uniform(0.7, 1.4))
+        leaf_at(k, base, f.way(-sin(a), cos(a), 0) * 0.9 + out * r.uniform(0.35, 0.9), s, s * 0.55, (IVY[int(r.integers(4))] if r.random() < 0.6 else DRY[int(r.integers(5))]) * r.uniform(0.7, 1.4), lobes=True)
     for j in range(ears):
         a = 2 * pi * (j + r.uniform(0, 1)) / ears
         q = r.uniform(-1.2, 1.2)
         out = f.way(cos(a) * sin(q), sin(a) * sin(q), cos(q))
-        ear(k, f.at(size * cos(a), size * sin(a), 0) + out * 0.03, f.way(-sin(a), cos(a), 0) + out * r.uniform(0.15, 0.5), r.uniform(0.06, 0.085))
+        ear(k, f.at(size * cos(a), size * sin(a), 0) + out * 0.03, f.way(-sin(a), cos(a), 0) + out * r.uniform(0.02, 0.24), r.uniform(0.045, 0.07))
     for j in range(15):
         a, q = r.uniform(0, 2 * pi), r.uniform(-0.9, 0.9)
         out = f.way(cos(a) * sin(q), sin(a) * sin(q), cos(q))
@@ -1766,13 +1822,15 @@ def festoons(r):
         u, d = 0.62 + 0.62 * rng.random() ** 0.8, rng.normal(0, 0.22)
         a = rng.uniform(0, 2 * pi)
         leaf_at(k, at(u, 0.478 if u < 0.86 else 0.005, v + d), vec(cos(a), 0.10, sin(a)), rng.uniform(0.035, 0.07), rng.uniform(0.016, 0.03), DRY[int(rng.integers(5))] * rng.uniform(0.7, 1.4), 0.4)
+    before = marks(r)
     sheaf(k, r.w["west"].f.on(r.w["west"].at(19.42), 1.86, 0.05))
+    shade_of(r, "west", before, 0.09, 0.52, 0.05, off=(0.015, -0.020))
 
 
 def sheaf(k, f):
     """The last sheaf of the harvest, hung up by its stalks."""
     r = k.r
-    k.pole(f.at(0, -0.035, -0.05), f.at(0, -0.028, 0.085), 0.007, IRON, k.iron, 5, 1.0)
+    k.pole(f.at(0.004, -0.045, -0.05), f.at(0.006, -0.028, 0.062), 0.0045, IRON, k.iron, 5, 0.8)
     for j in range(52):
         a, q = r.uniform(0, pi), r.uniform(0, 1) ** 0.5
         top = f.at(0.055 * q * cos(a) * 1.3, 0.10 + r.uniform(-0.05, 0.07), 0.035 * q * sin(a) * 1.2)
@@ -1861,8 +1919,13 @@ def pegs(r):
     k.beam(w.f.at(0.16, y, 0.018), w.f.at(1.10, y, 0.018), 0.036, 0.115, WORN * 0.55, chip=0.008, cut=0.5)
     for x in (0.25, 0.44, 0.63, 0.99):
         k.pole(w.f.at(x, y, 0.02), w.f.at(x, y + 0.03, 0.125), 0.012, WORN * 0.85, n=6)
+    before = marks(r)
     mantle(k, w.f.on(0.27, y, 0.0), 1.02, vec(0.135, 0.098, 0.066), 3)
+    shade_of(r, "east", before, 0.12, 0.45, 0.06, off=(-0.012, -0.02))
+    before = marks(r)
     mantle(k, w.f.on(0.63, y, 0.0), 0.74, vec(0.115, 0.130, 0.090), 8, 0.02, 0.140, hood=False)
+    shade_of(r, "east", before, 0.12, 0.45, 0.06, off=(-0.012, -0.02))
+    before = marks(r)
     # A hood with its cape, hung by the face of it, and its long tail down beside it.
     red = vec(0.150, 0.062, 0.044)
     worn_cloth(k, w.f.on(0.99, y, 0.0), hung(0.40, 0.105, 21, -0.02, 0.050, 20, 6), (0.025, 0.06), red, w.f.z)
@@ -1870,6 +1933,9 @@ def pegs(r):
     tail = [w.f.at(1.035 + 0.012 * sin(5 * t), y - 0.03 - 0.55 * t, 0.115 - 0.05 * t) for t in np.linspace(0, 1, 8)]
     for a, b, q in zip(tail, tail[1:], np.linspace(1, 0.5, 7)):
         k.pole(a, b, 0.016 * q, red * 1.05, k.linen, 6, 0.93, ends=False)
+    shade_of(r, "east", before, 0.10, 0.45, 0.06, off=(-0.012, -0.02))
+    bar = lambda x0, x1, y, down, dark: shade(r, "east", [[(x, y + 0.015, 1.0) for x in np.linspace(x0, x1, 5)], [(x, y, dark) for x in np.linspace(x0, x1, 5)], [(x, y - down, 1.0) for x in np.linspace(x0, x1, 5)]])
+    bar(0.15, 1.11, y - 0.05, 0.075, 0.5)
 
 
 def draped(wide, deep, over, seed, n=20, m=13):
@@ -1971,6 +2037,9 @@ def serving(r):
         plank(k, g, (0, long), (0.0, 0.19), 0.0, 0.028, PINE * 0.55, parts=4)
         for a in (0.16, long - 0.18):
             k.beam(g.at(a, -0.03, 0.14), g.at(a, -0.19, 0.0), 0.035, 0.045, WORN * 0.5, up=g.z, chip=0.004, ends=False)
+    for y in (1.42, 1.78):  # Under each shelf, and over it behind what stands there.
+        xs_ = np.linspace(w.at(2.05) - 0.01, w.at(2.05) + 1.51, 7)
+        shade(r, "end", [[(x, y - 0.24, 1.0) for x in xs_], [(x, y - 0.045, 0.52) for x in xs_], [(x, y + 0.03, 0.62) for x in xs_], [(x, y + 0.15, 1.0) for x in xs_]])
     low, up = shelf(1.42), shelf(1.78)
     x = 0.10
     for j, kind in enumerate(("staves", "clay", "staves", "", "turned", "clay", "", "staves", "staves")):
@@ -2393,6 +2462,7 @@ def credence(r):
     tub(k, f.on(0.72, 0.235, 0.20), 0.13, 0.17, solid=False, full=vec(0.05, 0.045, 0.038))
     k.jug(f.on(1.0, 0.235, 0.21, turn=-60), 0.085, 0.24, GREYWARE * 0.85, n=12)
     # The rail with what hangs on it.
+    before = marks(r)
     k.beam(w.f.at(w.at(26.72), 1.62, 0.014), w.f.at(w.at(25.62), 1.625, 0.014), 0.028, 0.065, WORN * 0.5, chip=0.005)
     rail = w.f.on(w.at(26.72), 1.62, 0.03)
     for x in (0.10, 0.27, 0.46, 0.70, 0.90, 1.02):
@@ -2413,6 +2483,7 @@ def credence(r):
     k.tint(k.iron, IRON * 1.6, 0.05)
     k.lathe(k.iron, rail.on(0.905, -0.19, 0.035, pitch=6), [(0.012, 0.0), (0.020, 0.03), (0.055, 0.09), (0.052, 0.09), (0.016, 0.03)], 12)
     mug(k, rail.on(1.02, -0.11, 0.055, roll=8), 0.038, 0.10, "staves")
+    shade_of(r, "west", before, 0.075, 0.55, 0.045, along=True)
 
 
 def candle_box(r, w, x, y):
@@ -2469,10 +2540,14 @@ def make(r):
     tabor(k, g, 0.150, 0.125)
     k.pole(g.at(-0.10, 0.137, 0.06), g.at(0.19, 0.136, -0.04), 0.0065, vec(0.42, 0.29, 0.16), k.turned, 6, 1.35)
     k.rope([g.at(0.11, 0.07, 0.115), g.at(0.13, 0.01, 0.16), g.at(0.10, -0.150, 0.17), g.at(0.22, -0.153, 0.24), g.at(0.31, -0.153, 0.18)], 0.006, vec(0.30, 0.19, 0.11), 5)
+    before = marks(r)
     fiddle(k, north.f.on(5.74, 1.24, 0.02, roll=3))
+    shade_of(r, "front", before, 0.07, 0.55, 0.045)
     curtain(r, east, 3.98, 4.34, 2.50, 0.05, vec(0.175, 0.118, 0.076), folds=5)
     k.pole(east.f.at(1.72, 2.545, 0.155), east.f.at(4.42, 2.54, 0.155), 0.013, IRON, k.iron, 7, 1.0)
+    before = marks(r)
     hobby_ox(r)
+    shade_of(r, "front", before, 0.11, 0.42, 0.075, off=(0.020, -0.030), near=0.40)
     staves(r)
     coffer(r, south.f.on(south.at(3.98), 0, 0.03))
     credence(r)
@@ -2482,17 +2557,19 @@ def make(r):
     shutter(r, south, 5.28, 5.66, 1.52, 2.57, -1)
     shutter(r, west, 4.07, 4.46, 1.52, 2.57, 1)
     # Three lanterns that are not alike, lit at dusk with the candles: nobody burns tallow by day in here. A fourth has lost a pane and has no candle in it.
-    wooden_lantern(r, arm(r, north, 1.45, 2.36, 0.34), 150_000, 0.074, 0.21, 0.06, turn=12)
+    wooden_lantern(r, arm(r, north, 1.45, 2.36, 0.34), 115_000, 0.074, 0.21, 0.06, turn=12)
     for p, make_, more in (((1.40, GIRDERS[1]), tin_lantern, dict(turn=40)), ((7.55, GIRDERS[2]), wooden_lantern, dict(turn=-20, half=0.066, high=0.235, base=WORN * 0.42))):
         q = HOUSE.at(p[0], LOW - 0.02, p[1])
         k.pole(q + UP * 0.03, q - UP * 0.012, 0.006, IRON, k.iron, 5, 1.0)
-        make_(r, q, 150_000, chain=0.10, **more)
+        make_(r, q, 105_000, chain=0.10, **more)
     wooden_lantern(r, arm(r, south, 3.55, 2.30, 0.28), 0, 0.080, 0.22, 0.05, turn=-35, lit=False, gone=0)
     sconce(r, south, 3.18, 1.76, 0, kind="broken")
     kinds = ["iron", "board", "clay", "iron", "board"]
     for w, (side, fires) in zip((north, west, south, east), (("front", FLAMES["front"][1:]), ("west", FLAMES["west"]), ("end", FLAMES["end"]), ("east", FLAMES["east"]))):
         for x, y in fires:
+            before = marks(r)
             sconce(r, w, x, y - 0.10, 100_000, r.r.uniform(0.06, 0.13), kinds.pop(0))
+            shade_of(r, side, before, 0.09, 0.55, 0.04, off=(0.0, -0.018))
     boards(r)
     # Where the ring goes, hand in hand.
     for j in range(10):
@@ -2504,7 +2581,7 @@ def make(r):
 TONE = dict(day=215.0, even=0.095, evening=3.2, glare=1.35)
 # What the walls and bodies throw about: less than elsewhere, for here it is to be dark between the flames.
 FILL = [((1.45 + 2.0 * i * 1.5, 1.4, 18.2 + 2.9 * j), 420) for i in range(3) for j in range(4)]
-FINE = dict(daboard=0.25, sacking=0.25, sawn=0.30, plaster=0.170, oak=0.40)
+FINE = dict(daboard=0.25, sacking=0.25, sawn=0.30, plaster=0.178, oak=0.40)
 VIEWS = dict(
     stage=((4.6, 1.6, 22.4), (3.5, 1.2, 17.2), 62), poles=((3.2, 1.6, 23.0), (8.4, 1.25, 23.0), 62), ring=((1.6, 1.6, 26.4), (4.9, 1.9, 21.0), 70), settle=((3.0, 1.55, 21.3), (0.5, 0.9, 20.2), 60),
     serving=((2.9, 1.6, 25.1), (0.9, 1.0, 27.4), 60), tables=((5.9, 1.6, 20.4), (7.6, 0.8, 17.3), 62), south=((4.4, 1.6, 22.6), (4.6, 1.3, 27.5), 66), west=((5.2, 1.6, 24.4), (0.5, 1.15, 23.2), 62),
