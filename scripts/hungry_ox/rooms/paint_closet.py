@@ -3,7 +3,7 @@ the old oak and the lime of a room where one stands with the nose at the wall.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_closet.py [--png DIRECTORY]
 
-writes assets/textures/ox_clolin.ktx2, ox_clostr.ktx2, ox_cloash.ktx2, ox_clobee.ktx2, ox_clooak.ktx2 and ox_clolim.ktx2 with the tools of `paint.py`.
+writes assets/textures/ox_clolin.ktx2, ox_clostr.ktx2, ox_cloash.ktx2, ox_clobee.ktx2, ox_clopot.ktx2, ox_clooak.ktx2 and ox_clolim.ktx2 with the tools of `paint.py`.
 """
 import argparse
 import sys
@@ -60,13 +60,13 @@ def cloash():
 
 def clooak():
     """Oak that has been a shelf for eighty years: brown to the heart, with the silver in it, and rubbed pale where things are drawn over it."""
-    c, dark = grain(680, 16, (0.58, 0.455, 0.325), (0.43, 0.315, 0.21), 0.20, 0.5, 0.34)
+    c, dark = grain(680, 16, (0.58, 0.455, 0.325), (0.45, 0.335, 0.228), 0.11, 0.5, 0.30)
     silver = np.clip(field(690, 42, 1.3, stretch=(1.0, 3.5)) * 5 - 3.9, 0, 1) * (1 - dark)
     c = mix(c, (0.68, 0.56, 0.41), silver * 0.30)
     c = c * (0.91 + 0.18 * layers(691, (2, 6, 15), stretch=(1, 3.5)))[..., None]
     c = mix(c, (0.20, 0.135, 0.085), np.clip(layers(695, (4, 11), stretch=(1, 5)) * 1.2 - 0.62, 0, 0.24))
     check = np.clip(field(697, 90, 2.0, stretch=(1, 34)) * 12 - 11.35, 0, 1)
-    c = mix(c, (0.115, 0.075, 0.045), check * 0.6)
+    c = mix(c, (0.115, 0.075, 0.045), check * 0.32)
     worn = np.clip(field(698, 150, 1.1, stretch=(1.5, 9)) * 9 - 8.3, 0, 1)
     return np.clip(mix(c, (0.72, 0.58, 0.42), worn * 0.25), 0, 1)
 
@@ -81,6 +81,20 @@ def clobee():
     c = mix(c, c * (0.78, 0.69, 0.58), hand * 0.40)
     nick = np.clip(field(778, 120, 1.9, stretch=(1, 14)) * 12 - 11.2, 0, 1)
     return np.clip(mix(c, c * 0.45, nick * 0.5), 0, 1)
+
+
+def clopot():
+    """Glaze on a pot from the next town: thin where the fingers went round and thick between, run downwards, clouded by the smoke of the kiln, with
+    a few specks of iron no bigger than a pin's head."""
+    rings = layers(800, (34, 70), stretch=(24, 1)) - 0.5
+    cloud = layers(804, (2, 5, 11))
+    run = layers(808, (16, 40), stretch=(1, 7)) - 0.5
+    c = mix((0.69, 0.63, 0.545), (0.81, 0.76, 0.67), np.clip(cloud * 1.5 - 0.25, 0, 1))
+    c = c * (1 + 0.13 * rings + 0.09 * run)[..., None]
+    speck = np.clip(field(812, 150, 1.3) * 12 - 11.55, 0, 1)
+    c = mix(c, c * (0.42, 0.36, 0.32), speck * 0.5)
+    pale = np.clip(field(816, 60, 1.4) * 10 - 9.2, 0, 1)
+    return np.clip(mix(c, (0.90, 0.86, 0.78), pale * 0.22), 0, 1)
 
 
 def clolim():
@@ -102,7 +116,7 @@ def clolim():
         hairs = np.interp(v, np.linspace(-1, 1, 24), r.uniform(0.25, 1, 24))
         brush += inside * hairs * r.uniform(-0.6, 1.0)
     brush = np.tanh(brush * 0.8)
-    c = c * (np.clip(lit(swell * 0.85 + grit * 0.03 + brush * 0.012, 0.75), 0.86, 1.10) * (1 + 0.07 * sand + 0.030 * brush))[..., None]
+    c = c * (np.clip(lit(swell * 0.50 + grit * 0.03 + brush * 0.012, 0.75), 0.86, 1.10) * (1 + 0.07 * sand + 0.030 * brush))[..., None]
     pit = np.clip(field(717, 150, 1.2) * 11 - 10.45, 0, 1)
     c = mix(c, c * (0.70, 0.65, 0.57), pit * 0.5)
     # Where the last wash has rubbed off one sees the one before it, which smoke and hands have made yellow.
@@ -123,7 +137,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    for make in (clolin, clostr, cloash, clobee, clooak, clolim):
+    for make in (clolin, clostr, cloash, clobee, clooak, clopot, clolim):
         rgb = np.clip(make(), 0, 1)
         assert rgb.shape[:2] == (N, N)
         if a.png:
