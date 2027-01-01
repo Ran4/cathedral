@@ -170,6 +170,18 @@ impl<K: IdText, V> ById<K, V> {
         Some(value)
     }
 
+    pub fn retain(&mut self, mut keep: impl FnMut(&K, &mut V) -> bool) {
+        let all = std::mem::take(&mut self.keys).into_iter();
+        let all = all.zip(std::mem::take(&mut self.values));
+        for (id, mut value) in all {
+            if keep(&id, &mut value) {
+                self.keys.push(id);
+                self.values.push(value);
+            }
+        }
+        self.note_all();
+    }
+
     pub fn iter(&self) -> Iter<'_, K, V> {
         self.keys.iter().zip(&self.values)
     }
@@ -350,6 +362,10 @@ mod tests {
             }
         }
         assert!(map.len() > 20);
+        map.retain(|id, n| id.as_str().len() > 4 && *n % 2 == 0);
+        tree.retain(|id, n| id.as_str().len() > 4 && *n % 2 == 0);
+        assert!(map.iter().eq(&tree) && !map.is_empty());
+        assert!(tree.keys().all(|id| map.get(id) == tree.get(id)));
         let twice = [("b", 1), ("a", 2), ("b", 3)].map(|(id, n)| (ActorId::from_raw(id), n));
         let twice: ById<ActorId, i32> = twice.into_iter().collect();
         assert_eq!(format!("{twice:?}"), r#"{ActorId("a"): 2, ActorId("b"): 3}"#);
