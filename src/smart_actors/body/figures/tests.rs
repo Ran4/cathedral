@@ -640,11 +640,15 @@ fn the_neck_in_the_collar_is_dyed_as_the_nape() {
 fn a_sleeve_is_of_the_coat_of_its_other_colour_or_of_the_shirt() {
     let mut found = [0; 3];
     for look in looks() {
-        for seed in 0..12_u32 {
+        let mut cuts = HashSet::new();
+        for seed in 0..200_u32 {
             let look = AppearanceSnapshot {
                 palette_seed: seed.wrapping_mul(0x9E37_79B9),
                 ..look.clone()
             };
+            if !cuts.insert(BodyForm::of(&look, Tailoring::of(&look)).cut) {
+                continue;
+            }
             let class = class_index(look.outfit);
             let cloths = [
                 COATS[class][tint_index(look.palette_seed)],
