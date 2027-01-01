@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 59] = [
+const RULES: [Rules; 62] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -1030,6 +1030,56 @@ const RULES: [Rules; 59] = [
         least: 6_000,
         most: [9_000, 700],
     },
+    // The last houses in the east: from the small church down to the wall, and along it, above and below
+    // those that were first.
+    Rules {
+        file: "east_residential_2",
+        walls: 3.6,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.0,
+        houses: [10, 8],
+        broad: 4,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 100,
+        joists: 26,
+        near: 18,
+        tiles: 3_900,
+        least: 32_000,
+        most: [44_000, 2_700],
+    },
+    Rules {
+        file: "east_wall_upper",
+        walls: 3.9,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.4,
+        houses: [6, 5],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 66,
+        joists: 16,
+        near: 18,
+        tiles: 2_100,
+        least: 18_000,
+        most: [26_000, 1_600],
+    },
+    Rules {
+        file: "east_wall_lower",
+        walls: 3.9,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.4,
+        houses: [10, 9],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 96,
+        joists: 26,
+        near: 24,
+        tiles: 3_600,
+        least: 30_000,
+        most: [42_000, 2_400],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
@@ -1909,7 +1959,7 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    // Washing hangs in four of them, written leaves in one, the beds of the lodgers in two, goods
+    // Washing hangs in six of them, written leaves in one, the beds of the lodgers in two, goods
     // in two, the glass of the guild in one, the wood for the kiln in one and wicks in one.
     let wanted = [
         "omb_f0085",
@@ -1917,9 +1967,11 @@ fn the_glass_is_in_the_frames() {
         "omb_f0361",
         "omb_f0362",
         "omb_f0368",
+        "omb_f0412",
         "omb_f0448",
         "omb_i0181",
         "omb_i0186",
+        "omb_i0187",
         "omb_i0240",
         "omb_i0350",
         "omb_i0411",
@@ -1950,7 +2002,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 15);
+    assert_eq!(under, 16);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
@@ -2333,6 +2385,9 @@ fn a_street_can_be_left_out() {
         "tallage_to_gradine",
         "needle_foot",
         "apse_lane",
+        "east_residential_2",
+        "east_wall_upper",
+        "east_wall_lower",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -2400,9 +2455,14 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0225",
         "omb_f0233",
         "omb_f0257",
+        "omb_f0283",
         "omb_f0291",
         "omb_f0292",
         "omb_f0293",
+        "omb_f0297",
+        "omb_f0299",
+        "omb_f0300",
+        "omb_f0307",
         "omb_f0315",
         "omb_f0322",
         "omb_f0323",
@@ -2413,6 +2473,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0356",
         "omb_f0363",
         "omb_f0373",
+        "omb_f0408",
         "omb_f0432",
         "omb_f0439",
         "omb_f0442",
@@ -2420,6 +2481,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0451",
         "omb_f0452",
         "omb_i0084",
+        "omb_i0099",
         "omb_i0126",
         "omb_i0166",
         "omb_i0234",
@@ -2444,7 +2506,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        // Twelve of them have their eaves to the street, and only a roof over the wall.
+        // Fifteen of them have their eaves to the street, and only a roof over the wall.
         let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
         for &[from, to, _, _, far, ..] in out {
             gables += 1;
@@ -2457,7 +2519,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 52);
+    assert_eq!(gables, 58);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
@@ -3570,6 +3632,9 @@ fn a_front_has_the_colour_of_its_house() {
         "tallage_to_gradine",
         "needle_foot",
         "apse_lane",
+        "east_residential_2",
+        "east_wall_upper",
+        "east_wall_lower",
     ];
     // The dust of the bark has dyed the front across from the mill.
     assert!(off_colour(&plan, "across_bark") > 0.2);

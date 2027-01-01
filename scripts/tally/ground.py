@@ -62,7 +62,7 @@ def main(name):
             us, ds = np.arange(-h.wide / 2 - 0.5, h.wide / 2 + 0.51, 0.5), np.arange(0.25, 6.6, 0.5)
             out[h.id]["yard"] = dict(u=[round(float(u), 2) for u in us], d=[round(float(d), 2) for d in ds], h=[[round(float(y), 2) for y in high([u] * len(ds), ds)] for u in us])
         places = [street.bridge[2]] if street.bridge and h.id == street.bridge[0] else []
-        for place in places + [shore[2] for shore in street.shores if shore[0] == h.id]:
+        for place in places + [shore[2] for shore in [*street.shores, *(row[1:] for row in street.spanned)] if shore[0] == h.id]:
             d = np.arange(0.2, width - 0.1, 0.5)
             along = h.along(place)
             line = np.max([high([along + e] * len(d), d) for e in (-1.2, 0.0, 1.2)], 0)
@@ -105,7 +105,7 @@ def main(name):
         out["crown"] = [[round(h.along(p), 3), round(max(float(field.heights([tuple(p + side * e)])[0]) for e in (-0.8, 0.8)) - out[h.id]["lift"], 2)] for p in (a + (b - a) * t for t in np.linspace(0, 1, 9))]
         print("crown", out["crown"])
     # The covered ways of the city from one of these houses to another.
-    roads = [r for r in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["roads"] if r["id"] == name]
+    roads = [r for r in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["roads"] if r["id"] == (street.road or name)]
     found = [w for road in roads for w in ways.over(road, list(plan.values())) if set(w["homes"]) <= set(made)]
     if found:
         out["ways"] = found

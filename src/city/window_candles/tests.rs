@@ -595,7 +595,8 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     // the church of the River Ward, two on the way from the Tallage, four behind the west side of the Cut and three
     // on the way from Fabric Way. Along the way that goes round from Fabric Way to the Bellstand there
     // are five and six, and along the ring street eight in the east and nine in the north. Round the cathedral and
-    // from there to the Tallage there are ten.
+    // from there to the Tallage there are ten. In the streets between the small church and the eastern wall there
+    // are six, and three and six along the road within it.
     let first = 11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 3 + 2;
     let then = 5 + 1 + 2 + 4 + 1 + 4 + 2 + 2 + 5 + 1;
     let across = 2 + 2 + 1 + 1 + 1;
@@ -603,9 +604,24 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     let back = 1 + 1 + 2 + 2 + 4 + 3;
     let north = 3 + 2 + 3 + 3 + 4 + 2 + 2 + 2 + 2 + 4 + 1;
     let church = 3 + 1 + 2 + 1 + 1 + 1 + 1;
+    let east = 6 + 3 + 6;
     assert_eq!(
         nobody,
-        first + then + 1 + 1 + 1 + 4 + 3 + 4 + 3 + across + west + back + north + church
+        first
+            + then
+            + 1
+            + 1
+            + 1
+            + 4
+            + 3
+            + 4
+            + 3
+            + across
+            + west
+            + back
+            + north
+            + church
+            + east
     );
     let yard = Bay {
         downstairs: Some(usize::MAX),

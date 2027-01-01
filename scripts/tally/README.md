@@ -25,6 +25,7 @@ Formen till bron, tullens torn, magasinets lofter, vågen med sin bod, varorna o
 | `slip.py` | Rökloftet, torkloftet, stängerna och kärran på Maren's Slip (`M5B_sodra_gardar.md`) |
 | `northside.py` | Mössorna, benet, lapptäcket, skorna, lapparna, ostarna och det andra som bara en bor bakom, på bågen och ringgatan i norr och öster (`M10A_norra_portstrak.md`) |
 | `precinct.py` | Det egna som sexton hus runt katedralen och mot Tallage har: klockhjulet, ljusen, altarskåpet, rocken, kritpilarna (`M1E_runt_katedralen.md`) |
+| `eastside.py` | Soluret, händerna, gåsen, nätet, höskullen, uppslaget, korgarna, knappen, draken, larmbrädan, de målade rutorna och seglet över gatan i öster, in mot muren (`features/vertikalitet/M5D_ostra_muren.md`) |
 | `cartway.py` | Det som de boende har vid River Cartway och på gården bakom tullmagasinet: sängkläder, rep, vaktens handrep, köpmannens varor (`M5B_sodra_gardar.md`) |
 | `parish.py` | Runt den lilla kyrkan i nordost: muren med bikuporna, grinden med tak, äppelträdet, vedskjulet och de två murarna om en remsa som ingen äger (`M5D_kyrkans_gard.md`). Räknar i kartans mått, med marken ur `ground/parish_close.json` |
 | `ways.py` | Väggarna i de täckta gångar som går mellan två hus med front |
@@ -62,6 +63,8 @@ skorstenarnas mynningar, lyktorna och takens höjder, och proven i `src/city/tal
 0. Slå upp vem som bor i husen. Ett till tre av dem får sin form av det (regeln i `M5A_ostra_husrader.md`).
 1. Lägg en rad i `STREETS` i `streets.py`: varje hus med numret på den vägg som är gatans, och måtten. `kept` ska ha allt som
    staden redan hänger på väggarna där.
+   Är filen bara en del av en väg i planen ska `road` ha vägens namn. `dyes` ger en markis ränder i två färger, `spanned` hänger något från hus till hus,
+   och ett tredje tal i `oriels` säger var längs huset burspråket sitter. En fil får inte heta `wall_…`: så heter det vid murens fot, och det slutar ritas på 450 m.
 2. `uv run scripts/tally/ground.py GATA` mäter marken.
 3. `uv run --no-project --with numpy python scripts/tally/fronts.py GATA` skriver ut antalet trianglar och vad som bryter mot
    reglerna. Raderna `WRONG` ska vara borta.

@@ -649,6 +649,8 @@ def tavern(k, h, clear, r, where=None, end=1):
 HUNG = dict(ledge=lambda k, h, clear, r: ledge(k, h), coats=coats, sheets=sheets, tavern=tavern, drawings=drawings, trap=trap)
 # A storey that another module has a way of its own to make. What hangs out goes into `HUNG`, and what draws it from far away into `h.own_far`.
 OWN_STOREYS = {}
+# And what goes over the street from one house to another (`Street.spanned`).
+SPANS = {}
 
 
 def afar(k, h):
