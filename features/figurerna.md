@@ -1,4 +1,4 @@
-Status: 2026-12-29 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Hållningarna, fotställningarna, skorna, bredden och nackens böjning kom i 52. Nackens skarv och kjolens foder kom i 54 och är i develop. Båda är godkända efter bilder ur spelet, men nacken är inte sedd på nära håll. Körningen för det är `scripts/bild/indata/nacke-nara.tsv`, och den är inte körd än. Det som medvetet lämnas, och det som ser sämst ut, står sist.
+Status: 2026-12-29 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Hållningarna, fotställningarna, skorna, bredden och nackens böjning kom i 52. Nackens skarv och kjolens foder kom i 54 och är i develop. Båda är godkända efter bilder ur spelet, men nacken är inte sedd på nära håll. Körningen för det är `scripts/bild/indata/nacke-nara.tsv`, och den är inte körd än. Mjukare händer, kjolar som faller olika och böjda knän vid arbetet är byggda ovanpå 58 för bygge 59, och inte sedda i spelet. Det som medvetet lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
@@ -266,6 +266,27 @@ varken foder eller tak.
   och Osanne en duk som lämnar nacken fri. Prov vaktar det.
 - `CATHEDRAL_BODY_LINEUP=6` ställer upp sex led kläder framför västporten i stället för ett.
 
+## Händerna, kjolarna och knäna till bygge 59
+
+Rasmus bad 2027-01-01 om arbete dygnet runt, och de här tre stod överst på listan över det som såg sämst ut. De är byggda i
+molnet ovanpå 58 och sedda i bilder ur spelets egna former, **inte i spelet**.
+
+- **Handen är ett enda skinn** (`near_hand` i `hand.py`). Förut stack fyra rör och en tumme in i handflatan. Nu är fingrarna
+  och handen ett sammanhängande nät: knogarna är mjuka, det finns hud mellan fingrarna och tummen växer ut ur tumvalken. Det
+  gäller alla sju händer på nära håll, också de som håller, nyper, kliar och välsignar. En hand har 1 040 trianglar mot
+  1 120 förut. Måtten, hållningarna och bilden är desamma, så inget som läggs i en hand har behövt flyttas. Bara
+  tummen på den hand som sluter löst står ett par grader längre ut.
+- **Kjolarna faller på sex sätt** (`FALLS` i `clothes.py`): som de är modellerade, i täta pipor, vida och fulla, i djupa rännor, smala
+  eller hopdragna. Några kvinnor som arbetar har kjolen uppfäst vid ena höften. Varje snitt i `WORN` har sitt fall, och det
+  första snittet faller som förut. Vakten och den som har styvt förkläde skiljer bara lite. Spelet lägger fallet när det syr
+  snitten (`Fall` i `figures.rs`), så att inget nät och inget material tillkommer.
+- **De som arbetar står med mjuka knän** (`stance` i `at_work.rs`). Varje hantverk har sin ställning: ett långt steg mot
+  ässjan, smeden som går ned i knäna vid slaget, den som stryker tyg med ena foten fram. Höften följer arbetet över fötter som
+  står still (`Way::plant` i `footing.rs`, samma räkning som för dem som väntar). Av dem som står i rad har hälften andra
+  foten fram. Ingen sko och inget knä går in i bordet. Den som målar och den som lutar sig på spaden har tyngden på ett ben.
+- **Verktyg:** `scripts/figures/look.py` ritar händer, kjolar och arbetande utan grafikkort. De som arbetar skrivs ned av
+  spelets egen kod (`figures/sketch.rs`, provet `pictures_of_the_work`), så det man ser är det spelet ritar.
+
 ## Farten
 
 - **Bara den som är nära har en namnskylt.** Förut hade alla 519 en dold skylt och tre dolda prickar på skärmen, och
@@ -297,9 +318,7 @@ varken foder eller tak.
 
 I den ordning jag skulle ta det, efter förhandsbilderna till 40:
 
-1. **Handen är kantig där fingrarna lämnar den.** De sticker in i handflatan som egna rör, så som ärmarna gjorde i axeln.
-2. **Kjolen veckas lika** i alla snitt i ett klädslag, eftersom de skärs ur samma form.
-3. **Alla är lika långa** så när som på barnen. Längden bestäms i simuleringen.
-4. **De som arbetar står med raka ben**, bredvid folk som nu står på ett.
+1. **Alla är lika långa** så när som på barnen. Längden bestäms i simuleringen.
 
-Fotställningen, skorna och bredden stod först i listan och kom till 52.
+Händerna, kjolarna och benen på dem som arbetar stod också här och är gjorda till 59. Fotställningen, skorna och bredden kom
+till 52.

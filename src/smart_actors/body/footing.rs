@@ -19,30 +19,30 @@ const LIFT_M: f32 = 0.022;
 
 /// A way to stand, in metres and radians on a grown person.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Way {
-    /// How far the hips go to the right and up.
-    hips: Vec2,
+pub(super) struct Way {
+    /// How far the hips go to the right, up and back.
+    pub(super) hips: Vec3,
     /// How far their right side is up, and how far the chest leans back to the right over them. It
     /// does not turn, for the eyes are aimed from the root.
-    tips: f32,
-    leans: f32,
+    pub(super) tips: f32,
+    pub(super) leans: f32,
     /// The left foot and the right one: how far out from the middle, how far forward, and how far
     /// the toes point out.
-    feet: [Vec3; 2],
+    pub(super) feet: [Vec3; 2],
 }
 
 /// The same numbers are in the sketch that was approved, so whoever changes one draws it again.
 const WAYS: [Way; 5] = [
     // On the right leg, the left one eased.
     Way {
-        hips: Vec2::new(0.040, -0.012),
+        hips: Vec3::new(0.040, -0.012, 0.0),
         tips: 0.070,
         leans: 0.100,
         feet: [Vec3::new(0.112, 0.050, 0.52), Vec3::new(0.078, 0.0, 0.21)],
     },
     // On the left leg.
     Way {
-        hips: Vec2::new(-0.040, -0.012),
+        hips: Vec3::new(-0.040, -0.012, 0.0),
         tips: -0.070,
         leans: -0.100,
         feet: [
@@ -52,7 +52,7 @@ const WAYS: [Way; 5] = [
     },
     // One foot a step behind.
     Way {
-        hips: Vec2::new(-0.014, -0.012),
+        hips: Vec3::new(-0.014, -0.012, 0.0),
         tips: -0.026,
         leans: -0.026,
         feet: [
@@ -62,14 +62,14 @@ const WAYS: [Way; 5] = [
     },
     // The feet together.
     Way {
-        hips: Vec2::new(0.0, -0.002),
+        hips: Vec3::new(0.0, -0.002, 0.0),
         tips: 0.0,
         leans: 0.0,
         feet: [Vec3::new(0.058, 0.0, 0.35), Vec3::new(0.058, -0.006, 0.28)],
     },
     // The feet apart.
     Way {
-        hips: Vec2::new(0.0, -0.003),
+        hips: Vec3::new(0.0, -0.003, 0.0),
         tips: 0.0,
         leans: 0.0,
         feet: [Vec3::new(0.128, 0.008, 0.35), Vec3::new(0.124, 0.0, 0.28)],
@@ -93,18 +93,21 @@ fn is_off() -> bool {
 }
 
 fn way(k: usize) -> Way {
-    WAYS.get(k).copied().unwrap_or(Way {
-        hips: Vec2::ZERO,
-        tips: 0.0,
-        leans: 0.0,
-        feet: [Vec3::new(0.113, 0.0, 0.0); 2],
-    })
+    WAYS.get(k).copied().unwrap_or(Way::BY_ITSELF)
 }
 
 impl Way {
+    /// How the rig stands by itself.
+    pub(super) const BY_ITSELF: Self = Self {
+        hips: Vec3::ZERO,
+        tips: 0.0,
+        leans: 0.0,
+        feet: [Vec3::new(0.113, 0.0, 0.0); 2],
+    };
+
     /// On the way to another one: the hips all along, first the left foot and then the right.
     /// Says how high the feet are, too.
-    fn towards(self, other: Self, t: f32) -> (Self, [f32; 2]) {
+    pub(super) fn towards(self, other: Self, t: f32) -> (Self, [f32; 2]) {
         let hips = smoothstep(0.0, 1.0, t);
         let steps = [smoothstep(0.0, 0.5, t), smoothstep(0.5, 1.0, t)];
         let between = |from: f32, to: f32| from * (1.0 - hips) + to * hips;
@@ -125,8 +128,7 @@ impl Way {
         rest: &RestPose,
         weight: f32,
     ) -> [Quat; 2] {
-        pose.pelvis.translation += (self.hips * weight).extend(0.0);
-        pose.pelvis.rotation = Quat::from_rotation_z(self.tips * weight) * pose.pelvis.rotation;
+        self.shift_hips(pose, weight);
         let back = Quat::from_rotation_z(-self.leans * weight);
         pose.torso.rotation = back * pose.torso.rotation;
         // On the side that the chest leans to, an arm that hangs would hang in the skirts.
@@ -136,7 +138,23 @@ impl Way {
             &mut pose.left_upper_arm
         };
         arm.rotation = back.inverse() * arm.rotation;
+        self.plant(lifts, pose, rest, weight)
+    }
 
+    pub(super) fn shift_hips(&self, pose: &mut PoseDeltas, weight: f32) {
+        pose.pelvis.translation += self.hips * weight;
+        pose.pelvis.rotation = Quat::from_rotation_z(self.tips * weight) * pose.pelvis.rotation;
+    }
+
+    /// Lets the legs reach from the hips, wherever those are, to the feet, and says how these are
+    /// turned on the shins to lie flat.
+    pub(super) fn plant(
+        &self,
+        lifts: [f32; 2],
+        pose: &mut PoseDeltas,
+        rest: &RestPose,
+        weight: f32,
+    ) -> [Quat; 2] {
         let size = rest.pelvis.scale;
         let mut hips = pose.pelvis;
         hips.translation *= size.y;

@@ -52,8 +52,29 @@ BOXES = dict(
 SHAPES = ("grown", "child", "stout")
 
 
-def cut(length, worn, swapped=""):
-    return length, worn.split(), swapped.split()
+def cut(length, worn, swapped="", fall="plain"):
+    return length, worn.split(), swapped.split(), FALLS[fall]
+
+
+# How a skirt hangs otherwise than it was modelled, so that no two cuts of a class have the same folds
+# (`drape`): how far its folds are drawn round and towards where (radians from the front, towards the
+# wearer's left), how many new ones there are, how deep and where the first lies, how full it is behind,
+# how much wider it is all round, and how high it is hitched up and at which hip. Millimetres at the hem.
+FALLS = dict(
+    plain=(0.0, 0.0, 0, 0, 0.0, 0, 0, 0, 0.0),
+    pipes=(0.12, 1.2, 9, 17, 0.5, 0, 0, 0, 0.0),
+    full=(0.0, 0.0, 6, 14, 2.0, 50, -15, 0, 0.0),
+    flutes=(0.15, -2.0, 7, 22, 3.0, 0, 15, 0, 0.0),
+    narrow=(0.25, -0.6, 3, 21, 0.0, 0, -29, 0, 0.0),
+    drawn=(0.42, 2.0, 5, 18, 1.5, 15, 0, 0, 0.0),
+    left=(-0.12, 0.3, 4, 16, 1.0, 0, -10, 95, 1.1),
+    right=(0.14, -0.4, 5, 15, 4.0, 10, -8, 80, -1.2),
+    # For the watch, who are meant to look alike, and for what has a stiff apron over it.
+    near=(0.10, 1.0, 6, 9, 1.0, 0, 0, 0, 0.0),
+    nigh=(-0.12, 2.0, 5, 10, 3.5, 12, 4, 0, 0.0),
+)
+# The file has whole numbers, so many to a radian or a millimetre.
+FALL_STEPS = (100, 20, 1, 1, 20, 1, 1, 1, 20)
 
 
 # What they have on their feet, men and women: laced shoes to the ankle, boots to the calf, low shoes,
@@ -64,52 +85,108 @@ SHOES = dict(
 )
 # How people of a class are dressed, for men and for women: how long the skirt is beside the one that
 # was modelled, what is worn and what is of the other colour. Everybody has one of these for good. The
-# first is the plainest: the few with a dress of their own wear it, and those who work sitting. Of the
-# small and the stout there are only the first `FEW`.
+# first is the plainest and hangs as it was modelled: the few with a dress of their own wear it, and those
+# who work sitting. Of the small and the stout there are only the first `FEW`.
 FEW = 3
 WORN = {
     "cleric": (
-        (cut(1.0, "sleeves cape rope"), cut(0.98, "others rope"), cut(1.0, "sleeves collar belt"),
-         cut(1.0, "sleeves cape belt", "cape"), cut(0.96, "others cape rope"), cut(0.98, "sleeves rope")),
-        (cut(1.0, "sleeves cape rope"), cut(0.97, "sleeves collar rope"), cut(1.0, "others belt"),
-         cut(0.98, "sleeves cape belt", "cape"), cut(1.0, "others cape rope"), cut(0.96, "sleeves rope")),
+        (cut(1.0, "sleeves cape rope"),
+         cut(0.98, "others rope", fall="narrow"),
+         cut(1.0, "sleeves collar belt", fall="pipes"),
+         cut(1.0, "sleeves cape belt", "cape", fall="full"),
+         cut(0.96, "others cape rope", fall="drawn"),
+         cut(0.98, "sleeves rope", fall="flutes")),
+        (cut(1.0, "sleeves cape rope"),
+         cut(0.97, "sleeves collar rope", fall="pipes"),
+         cut(1.0, "others belt", fall="full"),
+         cut(0.98, "sleeves cape belt", "cape", fall="narrow"),
+         cut(1.0, "others cape rope", fall="flutes"),
+         cut(0.96, "sleeves rope", fall="drawn")),
     ),
     "merchant": (
-        (cut(1.0, "sleeves belt pouch"), cut(1.22, "sleeves cape belt pouch"), cut(0.88, "others belt pouch"),
-         cut(1.10, "sleeves collar sash", "sleeves"), cut(1.30, "sleeves collar belt pouch", "collar"), cut(0.95, "others sash")),
-        (cut(1.0, "sleeves apron belt pouch"), cut(0.95, "sleeves collar sash", "skirt"), cut(0.90, "others belt pouch"),
-         cut(0.98, "sleeves cape belt", "skirt"), cut(0.93, "others apron belt", "skirt"), cut(1.0, "sleeves belt pouch", "sleeves")),
+        (cut(1.0, "sleeves belt pouch"),
+         cut(1.22, "sleeves cape belt pouch", fall="flutes"),
+         cut(0.88, "others belt pouch", fall="narrow"),
+         cut(1.10, "sleeves collar sash", "sleeves", fall="full"),
+         cut(1.30, "sleeves collar belt pouch", "collar", fall="pipes"),
+         cut(0.95, "others sash", fall="drawn")),
+        (cut(1.0, "sleeves apron belt pouch"),
+         cut(0.95, "sleeves collar sash", "skirt", fall="flutes"),
+         cut(0.90, "others belt pouch", fall="full"),
+         cut(0.98, "sleeves cape belt", "skirt", fall="drawn"),
+         cut(0.93, "others apron belt", "skirt", fall="pipes"),
+         cut(1.0, "sleeves belt pouch", "sleeves", fall="narrow")),
     ),
     "craftsman": (
-        (cut(1.0, "sleeves apron belt"), cut(1.22, "others belt pouch"), cut(0.88, "sleeves sash"),
-         cut(1.30, "others apron belt", "sleeves"), cut(1.10, "sleeves cape belt pouch"), cut(1.05, "others collar belt")),
-        (cut(1.0, "sleeves apron belt"), cut(0.93, "others collar belt", "skirt"), cut(0.88, "sleeves sash"),
-         cut(0.97, "others apron sash"), cut(0.92, "sleeves cape belt", "skirt"), cut(0.95, "others belt pouch", "sleeves")),
+        (cut(1.0, "sleeves apron belt"),
+         cut(1.22, "others belt pouch", fall="pipes"),
+         cut(0.88, "sleeves sash", fall="drawn"),
+         cut(1.30, "others apron belt", "sleeves", fall="nigh"),
+         cut(1.10, "sleeves cape belt pouch", fall="flutes"),
+         cut(1.05, "others collar belt", fall="full")),
+        (cut(1.0, "sleeves apron belt"),
+         cut(0.93, "others collar belt", "skirt", fall="pipes"),
+         cut(0.88, "sleeves sash", fall="full"),
+         cut(0.97, "others apron sash", fall="left"),
+         cut(0.92, "sleeves cape belt", "skirt", fall="flutes"),
+         cut(0.95, "others belt pouch", "sleeves", fall="narrow")),
     ),
     "laborer": (
-        (cut(1.0, "sleeves belt"), cut(1.16, "others rope"), cut(1.12, "sleeves cape belt"),
-         cut(0.92, "sleeves sash"), cut(1.30, "others belt pouch", "sleeves"), cut(1.24, "sleeves apron rope")),
-        (cut(1.0, "sleeves apron belt"), cut(0.88, "others rope", "skirt"), cut(0.95, "sleeves cape belt"),
-         cut(0.92, "sleeves sash", "skirt"), cut(0.98, "others apron belt"), cut(0.86, "sleeves rope")),
+        (cut(1.0, "sleeves belt"),
+         cut(1.16, "others rope", fall="drawn"),
+         cut(1.12, "sleeves cape belt", fall="flutes"),
+         cut(0.92, "sleeves sash", fall="narrow"),
+         cut(1.30, "others belt pouch", "sleeves", fall="pipes"),
+         cut(1.24, "sleeves apron rope", fall="near")),
+        (cut(1.0, "sleeves apron belt"),
+         cut(0.88, "others rope", "skirt", fall="right"),
+         cut(0.95, "sleeves cape belt", fall="pipes"),
+         cut(0.92, "sleeves sash", "skirt", fall="drawn"),
+         cut(0.98, "others apron belt", fall="full"),
+         cut(0.86, "sleeves rope", fall="left")),
     ),
     # The watch is meant to look alike.
     "watch": (
-        (cut(1.0, "sleeves belt"), cut(1.12, "sleeves cape belt"), cut(1.0, "sleeves belt pouch"),
-         cut(0.94, "sleeves belt"), cut(1.0, "sleeves cape belt pouch"), cut(1.12, "sleeves belt pouch")),
-        (cut(1.0, "sleeves belt"), cut(1.12, "sleeves cape belt"), cut(1.0, "sleeves belt pouch"),
-         cut(0.94, "sleeves belt"), cut(1.0, "sleeves cape belt pouch"), cut(1.12, "sleeves belt pouch")),
+        (cut(1.0, "sleeves belt"),
+         cut(1.12, "sleeves cape belt", fall="near"),
+         cut(1.0, "sleeves belt pouch", fall="nigh"),
+         cut(0.94, "sleeves belt", fall="near"),
+         cut(1.0, "sleeves cape belt pouch", fall="nigh"),
+         cut(1.12, "sleeves belt pouch", fall="near")),
+        (cut(1.0, "sleeves belt"),
+         cut(1.12, "sleeves cape belt", fall="nigh"),
+         cut(1.0, "sleeves belt pouch", fall="near"),
+         cut(0.94, "sleeves belt", fall="nigh"),
+         cut(1.0, "sleeves cape belt pouch", fall="near"),
+         cut(1.12, "sleeves belt pouch", fall="nigh")),
     ),
     "notable": (
-        (cut(1.0, "sleeves cape belt"), cut(1.12, "others collar belt pouch"), cut(1.18, "sleeves sash"),
-         cut(1.08, "others cape sash", "cape"), cut(1.0, "sleeves collar belt", "collar"), cut(1.22, "others cape belt pouch")),
-        (cut(1.0, "sleeves cape belt"), cut(0.97, "others collar sash"), cut(0.98, "sleeves belt pouch"),
-         cut(1.0, "others cape belt", "cape"), cut(0.95, "sleeves collar belt", "collar"), cut(1.0, "others cape sash", "sleeves")),
+        (cut(1.0, "sleeves cape belt"),
+         cut(1.12, "others collar belt pouch", fall="full"),
+         cut(1.18, "sleeves sash", fall="flutes"),
+         cut(1.08, "others cape sash", "cape", fall="narrow"),
+         cut(1.0, "sleeves collar belt", "collar", fall="drawn"),
+         cut(1.22, "others cape belt pouch", fall="pipes")),
+        (cut(1.0, "sleeves cape belt"),
+         cut(0.97, "others collar sash", fall="flutes"),
+         cut(0.98, "sleeves belt pouch", fall="drawn"),
+         cut(1.0, "others cape belt", "cape", fall="full"),
+         cut(0.95, "sleeves collar belt", "collar", fall="pipes"),
+         cut(1.0, "others cape sash", "sleeves", fall="narrow")),
     ),
     "poor": (
-        (cut(1.0, "sleeves cape belt"), cut(1.20, "others rope"), cut(0.88, "sleeves rope"),
-         cut(1.12, "others cape rope"), cut(1.28, "sleeves belt", "sleeves"), cut(0.95, "sleeves cape rope", "cape")),
-        (cut(1.0, "sleeves cape belt"), cut(0.90, "others rope"), cut(0.95, "sleeves apron rope"),
-         cut(0.88, "others cape rope"), cut(1.0, "sleeves belt", "skirt"), cut(0.92, "sleeves cape rope", "cape")),
+        (cut(1.0, "sleeves cape belt"),
+         cut(1.20, "others rope", fall="pipes"),
+         cut(0.88, "sleeves rope", fall="flutes"),
+         cut(1.12, "others cape rope", fall="drawn"),
+         cut(1.28, "sleeves belt", "sleeves", fall="full"),
+         cut(0.95, "sleeves cape rope", "cape", fall="narrow")),
+        (cut(1.0, "sleeves cape belt"),
+         cut(0.90, "others rope", fall="left"),
+         cut(0.95, "sleeves apron rope", fall="narrow"),
+         cut(0.88, "others cape rope", fall="right"),
+         cut(1.0, "sleeves belt", "skirt", fall="drawn"),
+         cut(0.92, "sleeves cape rope", "cape", fall="flutes")),
     ),
 }
 # The other sleeves of each class: their form, and whether they are a shirt's under a coat without.
@@ -134,7 +211,7 @@ class Cut:
         elif shape == "stout":
             spec["flare"] += 4
         cuts = WORN[name][0 if male else 1][: None if shape == "grown" else FEW]
-        self.worn = {"always"} | {thing for _, worn, _ in cuts for thing in worn}
+        self.worn = {"always"} | {thing for _, worn, *_ in cuts for thing in worn}
         if shape == "child":
             self.worn -= {"apron", "pouch"}
         spec["apron"] = (spec["apron"] or "linen") if "apron" in self.worn else None
@@ -1026,10 +1103,52 @@ def tucked(P, those, hem):
     return P
 
 
+def drape(fall, turn, t, y):
+    """How a skirt hangs otherwise than it was modelled, at a turn round it, a part `t` of the way from the
+    belt to the hem and a height: how far its folds are drawn round, how far it stands out, and how much
+    higher it hangs."""
+    draw, toward, count, depth, first, back, flare, lift, hip = fall
+    loose = smoothstep(0.04, 0.34, t)
+    shift = draw * smoothstep(0.05, 0.9, t) * (np.sin(turn - toward) + 0.35 * np.sin(2 * turn + toward))
+    now = turn + shift
+    # Rounded ridges, and narrower valleys between them.
+    wave = 2 * np.abs(np.sin((count * now + first) / 2 + 0.3 * np.sin(2 * now + toward))) ** 1.2 - 1
+    tucked_ = np.exp(-(((now - hip + np.pi) % (2 * np.pi) - np.pi) / 0.62) ** 2)
+    push = loose * t * (depth * (0.4 + wave) + back * smoothstep(0.1, 1.0, -np.cos(now)) + flare + 0.28 * lift * tucked_ * (1 + np.sin(7 * now + 9 * t)))
+    # The hands hang at the sides of whatever it is, and have as much room as before.
+    hands = smoothstep(0.50, 0.85, np.abs(np.sin(now))) * smoothstep(-470, -380, y)
+    push = np.where(push > 0, push * (1 - hands), push)
+    # A fold that stands out takes its piece of the hem up with it.
+    return shift, push, lift * t**1.6 * tucked_ + 0.35 * push * t
+
+
+def let_fall(P, N, fall, hem):
+    """The cloth below the belt as this fall has it. What lies upon a skirt goes with it."""
+    x, y, f = P.T
+    r, turn = np.hypot(x, f), np.arctan2(x, f)
+    at = lambda a, h: np.stack(drape(fall, a, np.clip((BELT - h) / (BELT - hem), 0, 1.1), h))
+    here = at(turn, y)
+    by_turn, by_y = (at(turn + 0.01, y) - here) / 0.01, (at(turn, y + 2.0) - here) / 2.0
+    thin = smoothstep(40, 130, r)  # the lid over the lining has its middle where no cloth is
+    here, by_turn, by_y = here * thin, by_turn * thin, by_y * thin
+    now, far = turn + here[0], r + here[1]
+    out = np.column_stack([far * np.sin(now), y + here[2], far * np.cos(now)])
+    # The normals go with the sides of a little field of the cloth.
+    n = np.stack([N[:, 0] * np.sin(turn) + N[:, 2] * np.cos(turn), N[:, 0] * np.cos(turn) - N[:, 2] * np.sin(turn), N[:, 1]])
+    R = np.maximum(r, 1)
+    zero, one = np.zeros_like(r), np.ones_like(r)
+    a = np.stack([one, zero, zero], 1)
+    b = np.stack([by_turn[1] / R, far * (1 + by_turn[0]) / R, by_turn[2] / R], 1)
+    c = np.stack([by_y[1], far * by_y[0], 1 + by_y[2]], 1)
+    m = n[0][:, None] * np.cross(b, c) + n[1][:, None] * np.cross(c, a) + n[2][:, None] * np.cross(a, b)
+    m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9)
+    return out, np.column_stack([m[:, 0] * np.sin(now) + m[:, 1] * np.cos(now), m[:, 2], m[:, 0] * np.cos(now) - m[:, 1] * np.sin(now)])
+
+
 def tailor(mesh, name, male, k=0):
     """Take off what cut k does not have, as `tailor` in figures.rs does it: for pictures and checks."""
     P, T, N, uv, w, kind, counts = mesh
-    length, worn, swapped = WORN[name][0 if male else 1][k]
+    length, worn, swapped, fall = WORN[name][0 if male else 1][k]
     P, N, w, kind = P.copy(), N.copy(), w.copy(), kind.copy()
     piece, start, kept = kind // 8, 0, []
     for option, count in zip(OPTIONS, counts):
@@ -1063,6 +1182,14 @@ def tailor(mesh, name, male, k=0):
             w[low] = 0
             for joint, v in hang.items():
                 w[low, J[joint]] = v[low]
+    if any(fall):
+        hem = P[(piece == PIECES.index("skirt")) & (kind % 8 != PLAIN), 1].min()
+        hangs = (P[:, 1] < BELT) & ((piece == PIECES.index("skirt")) | ((piece == 0) & (w[:, J["l_thigh"]] + w[:, J["r_thigh"]] > 0)))
+        P[hangs], N[hangs] = let_fall(P[hangs], N[hangs], fall, hem)
+        hang = Figure.skirt_weights(P, Cut(name, male).hem)
+        w[hangs] = 0
+        for joint, v in hang.items():
+            w[hangs, J[joint]] = v[hangs]
     T = np.concatenate(kept)
     used, T = np.unique(T, return_inverse=True)
     return P[used], T.reshape(-1, 3), N[used], uv[used], w[used], kind[used]

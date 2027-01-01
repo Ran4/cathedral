@@ -1,6 +1,6 @@
 # Överlämning · figurer · 2026-12-30
 
-Folkets utseende: huvuden, kroppar, kläder, händer, hur de står och rör sig, saker i händerna, hundar, häst, oxar och vagn. **Inget är kvar att göra. Allt mitt är inne i bygge 54.**
+Folkets utseende: huvuden, kroppar, kläder, händer, hur de står och rör sig, saker i händerna, hundar, häst, oxar och vagn. **Inget är kvar att göra. Allt till och med kjolens foder är inne i bygge 54. Händerna, kjolarnas veck och knäna vid arbetet är byggda ovanpå 58 för bygge 59 och ska ses i spelet (sist i filen).**
 
 ## 1. Vad rollen äger
 
@@ -33,3 +33,16 @@ Folkets utseende: huvuden, kroppar, kläder, händer, hur de står och rör sig,
 8. **Simuleringen säger aldrig att någon har stannat.** Den sista rörelsen har kvar sin fart, så fråga om det kommer nya.
 9. **Blankt järn, hud och små glipor syns bara i spelet,** inte i förhandsbilder.
 10. **Mina verktyg för förhandsbilder och räkningar ligger inte i repot** och följer inte med. Provens regler finns i Rust, så kör dem. `CATHEDRAL_BODY_LINEUP=6` ställer upp alla klädslag framför katedralen, men bilden kräver grafikkort.
+
+## Att se i spelet till 59
+
+Räknat, provat och sett i bilder ur spelets egna former (`scripts/figures/look.py`), inte i spelet:
+
+- **Händerna** på 1 till 2 m: någon som står med händerna ihop, och någon som håller om ett skaft. Ingen skarv där fingrarna och
+  tummen lämnar handen.
+- **Kjolarna** i en folksamling, till exempel Wickmarket med 1 000 extra, och `CATHEDRAL_BODY_LINEUP=6`. Inget ben genom tyget när
+  de går, och ingen kant som skär genom förklädet.
+- **De som arbetar** i Cinder Row och hallarna, från sidan på 4 m: mjuka knän, fötterna still, inga knän i bordet. Spaden och städet
+  är desamma som förut ovanför midjan.
+- **Starten:** spelet syr nu fallen på 588 kroppar när det startar. I ett prov i molnet tar det 0,06 s till. Raden `[start]` säger vad
+  det blir i spelet.
