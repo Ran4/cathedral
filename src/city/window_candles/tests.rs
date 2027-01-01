@@ -607,21 +607,7 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     let east = 6 + 3 + 6;
     assert_eq!(
         nobody,
-        first
-            + then
-            + 1
-            + 1
-            + 1
-            + 4
-            + 3
-            + 4
-            + 3
-            + across
-            + west
-            + back
-            + north
-            + church
-            + east
+        first + then + 1 + 1 + 1 + 4 + 3 + 4 + 3 + across + west + back + north + church + east
     );
     let yard = Bay {
         downstairs: Some(usize::MAX),
