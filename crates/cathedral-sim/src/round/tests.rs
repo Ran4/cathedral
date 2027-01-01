@@ -9182,35 +9182,41 @@ fn a_chalk_refusal_is_one_scene_and_not_a_loop() {
 }
 
 /// …and the stamp really does expire, so a scrubbed cross lets them eat again
-/// rather than starving them for good.
+/// rather than starving them for good: half a day later by the city's clock,
+/// also when the T key has it run at 60 times its pace.
 #[test]
 fn the_refusal_stamp_lifts_on_its_own() {
-    let (mut world, mut round, _vendor, buyer, _stock_id) = bread_stall_world();
-    let clock = clock_at(Office::HighWick);
-    let pitch = round.stalls[0].pitch;
-    round.people.insert(buyer.clone(), weather_person(pitch));
-    round.people.get_mut(&buyer).unwrap().food = Some(FoodErrand {
-        stall: 0,
-        phase: FoodPhase::Queued,
-    });
-    round.stalls[0].serving = Some((buyer.clone(), 0.0));
-    chalk_the_door(&mut world, &buyer);
-    service_stalls(
-        &mut round,
-        &mut world,
-        &clock,
-        PURCHASE_SECONDS + 0.1,
-        &player(),
-    );
-    assert!(!round.chalk_refused_until.is_empty(), "stamped");
+    for scale in [1.0, 60.0] {
+        let (mut world, mut round, _vendor, buyer, _stock_id) = bread_stall_world();
+        let clock = clock_at(Office::HighWick).with_scale(0.0, scale);
+        let pitch = round.stalls[0].pitch;
+        round.people.insert(buyer.clone(), weather_person(pitch));
+        round.people.get_mut(&buyer).unwrap().food = Some(FoodErrand {
+            stall: 0,
+            phase: FoodPhase::Queued,
+        });
+        round.stalls[0].serving = Some((buyer.clone(), 0.0));
+        round.seeded = true;
+        chalk_the_door(&mut world, &buyer);
+        let refused_at = PURCHASE_SECONDS + 0.1;
+        service_stalls(&mut round, &mut world, &clock, refused_at, &player());
+        assert!(!round.chalk_refused_until.is_empty(), "stamped");
 
-    // The tick's own prune, half a game day later.
-    let later = PURCHASE_SECONDS + 0.1 + CHALK_REFUSAL_GAME_DAYS * clock.seconds_per_day() + 1.0;
-    round.chalk_refused_until.retain(|_, until| later < *until);
-    assert!(
-        round.chalk_refused_until.is_empty(),
-        "the stamp is a pause, not a ban"
-    );
+        // The tick's own prune, just short of half a game day later and just
+        // past it.
+        let half_a_day = CHALK_REFUSAL_GAME_DAYS * clock.seconds_per_day() / scale;
+        for (share, refused) in [(0.9, true), (1.1, false)] {
+            let now = refused_at + half_a_day * share;
+            world.current_time = Some(clock.at(now));
+            let quiet = BTreeSet::new();
+            tick(&mut round, &mut world, &nav(), &clock, now, &player(), &quiet);
+            assert_eq!(
+                round.chalk_refused_until.contains_key(&buyer),
+                refused,
+                "a pause, not a ban: {share} of it at {scale} times the pace"
+            );
+        }
+    }
 }
 
 // --------------------------------------------------------------------------- //
