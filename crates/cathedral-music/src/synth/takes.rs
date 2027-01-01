@@ -258,7 +258,7 @@ pub(super) mod tests {
         let strength = |midi: f32| -> f32 {
             (1..=4)
                 .map(|n| {
-                    let step = TAU * n as f32 * crate::dsp::hz(midi) / SR;
+                    let step = TAU * n as f32 * 440.0 * 2.0_f32.powf((midi - 69.0) / 12.0) / SR;
                     let (sin, cos) =
                         samples
                             .iter()

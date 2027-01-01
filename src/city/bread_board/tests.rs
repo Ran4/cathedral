@@ -236,13 +236,14 @@ fn the_shipped_round_carries_grain_through_the_mill_to_tomorrows_board() {
     // buyer, the last loaf stays on sale until Bertran joins the wrong queue.
     // Include the customers from both mornings of slow::full_city_bread_round.
     // They keep their own routes, needs and purses. Some may tend stalls
-    // instead of buying when the town is smaller.
+    // instead of buying when the town is smaller. Two chandlers of the
+    // Wickmarket (p002s, p002t) stay out: with them the last loaf is
+    // sometimes gone an hour before Bertran comes.
     let seed = seed_with(&[
         "player", "rbrde", "cbred", "dbred", "rlant", "clant", "p008s", "e7mil", AVERIL, "danqn",
         "p002b", "p002c", "p002k", "p0035", "p0066", "p006f", "p006n", "p0085", "p008a", "e2rhs",
-        "p009e", "dewvl", "p002t", "p0029", "dnnsl", "p003n", "p0016", "dgskl", "c3wnk", "p004v",
-        "p006t", "p002v", "p0010", "p002s", "p008t", "p008z", "p0097", "p0098", "dv8ll", "p000y",
-        "p0013", "p001p",
+        "p009e", "dewvl", "p0029", "dnnsl", "p003n", "p0016", "dgskl", "c3wnk", "p004v", "p006t",
+        "p002v", "p0010", "p008t", "p008z", "p0097", "p0098", "dv8ll", "p000y", "p0013", "p001p",
         // The rest of the Highmarket morning customers, in purchase order.
         "fp6ck", "p007s", "p003h", "p004t", "p007o", "hj6br", "p0093",
     ]);

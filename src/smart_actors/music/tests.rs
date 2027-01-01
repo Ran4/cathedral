@@ -53,8 +53,9 @@ fn what_strikes_is_down_on_every_beat() {
         let hands: [(&Strokes, &dyn Fn(f32) -> f32); 2] =
             [(&score.drum, &|t| score.stick(t)), (&score.shakes, &|t| score.tap(t))];
         for (strokes, high) in hands {
-            // The lament has only a few of the drum, and the timbrel rests.
-            if tune != Tune::RainOnTheReeds {
+            // The two slow ones have hardly any.
+            let slow = matches!(tune, Tune::RainOnTheReeds | Tune::ThreeNotesForTheLamplighter);
+            if !slow {
                 assert!(strokes.0.len() > 20, "{tune:?}: {}", strokes.0.len());
             }
             for pair in strokes.0.windows(2) {

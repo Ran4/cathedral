@@ -10,8 +10,8 @@ mod bowed;
 mod drums;
 mod pipe;
 mod plucked;
+mod sung;
 mod takes;
-mod voice;
 
 /// What makes a sound of its own. Each can be made by something else than what this crate
 /// reckons out: see [`Instruments::with`].
@@ -89,13 +89,14 @@ impl Instrument {
             Self::Fiddle => Strength::Even(0.105),
             Self::Pipe => Strength::Even(0.05),
             Self::Tabor => Strength::Struck(0.13),
-            Self::Gittern | Self::Gude => Strength::Even(0.07),
+            Self::Gittern => Strength::Even(0.07),
+            Self::Gude => Strength::Even(0.10),
             Self::Timbrel => Strength::Struck(0.055),
             Self::HurdyGurdy => Strength::Even(0.1),
             Self::Claps => Strength::Struck(0.07),
-            Self::Petronel => Strength::Even(0.115),
-            Self::Colm => Strength::Even(0.12),
-            Self::Guests => Strength::Even(0.085),
+            Self::Petronel => Strength::Even(0.165),
+            Self::Colm => Strength::Even(0.165),
+            Self::Guests => Strength::Even(0.10),
         }
     }
 }
@@ -115,7 +116,7 @@ impl<F: Fn(&Performance, &[Event], &mut [f32]) + Send + Sync> Sound for F {
 }
 
 /// What this crate makes by itself: the instruments out of single notes and strokes (`takes`), and
-/// the voices out of nothing but the notes.
+/// the voices, which have sung every tune as it is written (`sung`).
 fn reckoned(instrument: Instrument, played: &Performance, strokes: &[Event], out: &mut [f32]) {
     let bowed = |strokes: &[Event]| -> (Vec<Event>, Vec<Event>) {
         let bowed = |e: &Event| matches!(e.stroke, Stroke::Bow { .. });
@@ -135,10 +136,9 @@ fn reckoned(instrument: Instrument, played: &Performance, strokes: &[Event], out
         Instrument::Gittern => plucked::gittern(out, strokes),
         Instrument::Timbrel => drums::timbrel(out, strokes),
         Instrument::Claps => drums::claps(out, strokes),
-        Instrument::Petronel => voice::sing(out, strokes, &voice::PETRONEL),
-        Instrument::Gude => voice::sing(out, strokes, &voice::GUDE),
-        Instrument::Colm => voice::sing(out, strokes, &voice::COLM),
-        Instrument::Guests => voice::guests(out, strokes),
+        who @ (Instrument::Petronel | Instrument::Gude | Instrument::Colm | Instrument::Guests) => {
+            sung::sing(out, who, played.tune, strokes);
+        }
     }
 }
 

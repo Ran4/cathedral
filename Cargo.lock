@@ -2021,6 +2021,9 @@ dependencies = [
 [[package]]
 name = "cathedral-music"
 version = "0.1.0"
+dependencies = [
+ "symphonia",
+]
 
 [[package]]
 name = "cathedral-sim"
