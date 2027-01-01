@@ -211,6 +211,24 @@ Actions (each fires ~0.5 s after the previous):
   (yaw 0 looks toward -Z, positive pitch looks up); switches to flying so an
   elevated vantage holds for a `shot`. `y` is the height over the street at that
   point, so a script fits both cities (`CATHEDRAL_CITY` below).
+- `stone <point>` / `stone middle` — hang right over the game scratched in the
+  stone where The Cut leaves The Tallage (`features/kvarnspelet.md`), with the
+  crosshair on that point of it. The points are named as on paper, `A7` to `G1`:
+  A is towards The Cut, and 7 towards the bollard. It is a `tp` under another
+  name, and the evidence line says which. The player has the pebbles: `key KeyE`
+  lays one, lifts one, puts it down or takes a tile, and `hold KeyE 2` over the
+  middle sweeps the stone. The line under the crosshair says what the hand does,
+  and a toast says so when it was no move. Nobody answers within 15 m, so a
+  script has to go away and come back, and give somebody time to walk there:
+  some ten seconds by day, minutes late at night. In the first minutes of a
+  Dayspring start the people who play are still on their way in. The
+  `[merels] …` lines in `logs.jsonl` say who answered and how, and who was on the
+  way and did not come. Press E before any overlay, like the other gameplay keys:
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=900 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; sleep-sim 300; stone middle; hold KeyE 2; stone D6; shot aimed; key KeyE; sleep 1; tp -207.35 0.91 22.86 90 -62; shot laid; tp -168 0.91 22.86 90; sleep-sim 60; tp -207.35 0.91 22.86 90 -62; sleep 1; shot answered; quit' cargo run
+  ```
 - `frame <name-or-id> [distance [bearing_deg]]` — photograph a named actor:
   stand off their *front* by `distance` metres (default 2.6) at eye height and
   look back at them. The handle is a case-insensitive substring of the display

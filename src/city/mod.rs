@@ -42,6 +42,7 @@ mod maren;
 mod market_stalls;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
+pub use morris::{MerelsBoard, MerelsHand, over_the_stone};
 mod missing_hen;
 mod monuments;
 mod morris;

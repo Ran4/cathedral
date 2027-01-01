@@ -247,6 +247,16 @@ pub enum BridgeCommand {
         position_m: Position,
         spatial_seq: u64,
     },
+    /// The E key over the game scratched in the stone by the Cut
+    /// (`features/kvarnspelet.md`), in `PlayerDoor`'s shape and for its
+    /// reason. What lies there comes back as
+    /// [`cathedral_sim::EngineMessage::Merels`].
+    PlayerMerels {
+        request_id: String,
+        hand: cathedral_sim::merels::Hand,
+        position_m: Position,
+        spatial_seq: u64,
+    },
     /// What the camera makes of the one the engine names to watch (M10), by
     /// [`super::targeting::sighting`]. Fire-and-forget: sent on a change, and
     /// the engine breaks a watch under way that it says is lost.

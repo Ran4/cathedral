@@ -491,7 +491,7 @@ pub struct SmartActorRuntime {
 }
 
 impl SmartActorRuntime {
-    fn starting(fake_backend: bool) -> Self {
+    pub(crate) fn starting(fake_backend: bool) -> Self {
         Self {
             connected: false,
             ready: false,
@@ -715,6 +715,8 @@ impl Plugin for SmartActorsPlugin {
             // it — and a headless test app that runs the drain without the city
             // must not panic for the want of a resource it never reads.
             .init_resource::<crate::city::ChalkStanding>()
+            .init_resource::<crate::city::MerelsBoard>()
+            .init_resource::<crate::city::MerelsHand>()
             .insert_resource(SmartActorRuntime::starting(self.config.fake_backend))
             .init_resource::<area_debug::AreaDebugState>()
             .init_resource::<actor_sheet::InspectedActor>()
@@ -945,6 +947,7 @@ impl Plugin for SmartActorsPlugin {
                     interaction::collect_sound_input,
                     interaction::collect_door_input,
                     interaction::collect_furniture_input,
+                    interaction::collect_merels_input,
                     interaction::update_microphone_toggle,
                     update_tts_backend_toggle,
                     collect_injected_transcripts,
@@ -1176,6 +1179,8 @@ struct HotChannels<'w, 's> {
     /// What the player's hand could chalk (`chalking_the_walls.md` M3). Hot
     /// because it changes with every step taken near a door.
     chalk: ResMut<'w, crate::city::ChalkStanding>,
+    /// What lies on the stone by the Cut (`features/kvarnspelet.md`).
+    merels: ResMut<'w, crate::city::MerelsBoard>,
     journal: ResMut<'w, journal_ui::PlayerJournal>,
     case: ResMut<'w, case_ui::PlayerCase>,
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
@@ -1345,6 +1350,7 @@ fn drain_bridge_messages(
                     &mut hot.lightning,
                     &mut hot.law,
                     &mut hot.chalk,
+                    &mut hot.merels,
                     &mut hot.journal,
                     &mut hot.case,
                     &mut hot.ward_heat,
@@ -1403,6 +1409,7 @@ fn drain_bridge_messages(
                 hot.dogs.0.clear();
                 *hot.weather = WorldWeatherState::default();
                 *hot.chalk = default();
+                *hot.merels = default();
                 *hot.journal = default();
                 *hot.case = default();
                 *hot.ward_heat = default();
@@ -1539,6 +1546,7 @@ fn process_engine_message(
     // picker resets on this resource's change flag, so it must be flagged when
     // what is within reach moves and not merely when a message arrives.
     chalk: &mut ResMut<crate::city::ChalkStanding>,
+    merels: &mut ResMut<crate::city::MerelsBoard>,
     journal: &mut ResMut<journal_ui::PlayerJournal>,
     case: &mut ResMut<case_ui::PlayerCase>,
     ward_heat: &mut ResMut<crate::map::WardHeatState>,
@@ -2015,6 +2023,9 @@ fn process_engine_message(
             if **chalk != next {
                 **chalk = next;
             }
+        }
+        EngineMessage::Merels(view) => {
+            merels.0 = Some(view);
         }
         EngineMessage::Journal { entries, standing } => {
             // Keep the wrapper intact until this arm: a Clock or Weather
@@ -3007,6 +3018,17 @@ fn intent_to_command(intent: &interaction::PlayerIntent) -> Result<bridge::Bridg
             position_m: position(*value)?,
             spatial_seq: *spatial_seq,
         },
+        interaction::PlayerIntent::Merels {
+            request_id,
+            hand,
+            spatial_seq,
+            position: value,
+        } => bridge::BridgeCommand::PlayerMerels {
+            request_id: request_id.clone(),
+            hand: *hand,
+            position_m: position(*value)?,
+            spatial_seq: *spatial_seq,
+        },
         interaction::PlayerIntent::Furniture {
             request_id,
             furniture,
@@ -3042,6 +3064,7 @@ fn intent_request_id(intent: &interaction::PlayerIntent) -> Option<&str> {
         | interaction::PlayerIntent::DebugSay { request_id, .. }
         | interaction::PlayerIntent::Say { request_id, .. }
         | interaction::PlayerIntent::Door { request_id, .. }
+        | interaction::PlayerIntent::Merels { request_id, .. }
         | interaction::PlayerIntent::Furniture { request_id, .. } => Some(request_id),
     }
 }

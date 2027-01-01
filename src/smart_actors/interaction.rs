@@ -135,6 +135,14 @@ pub enum PlayerIntent {
         spatial_seq: u64,
         position: Vec3,
     },
+    /// The E key over the game scratched in the stone by the Cut
+    /// (`features/kvarnspelet.md`).
+    Merels {
+        request_id: String,
+        hand: cathedral_sim::merels::Hand,
+        spatial_seq: u64,
+        position: Vec3,
+    },
     /// The I-screen's take and put, and the H key's ask for leave, at a piece
     /// of furniture of the rooms layer (M6) or, for leave, at a door (M10).
     Furniture {
@@ -180,6 +188,8 @@ pub(super) enum PendingKind {
     /// Leave asked of a piece's owner (M6), or a door's (M10). Nothing
     /// public changes, so the granted reply is the only word of it.
     Leave,
+    /// A hand on the scratched board. The board itself shows what came of it.
+    Merels,
 }
 
 impl PendingKind {
@@ -196,12 +206,16 @@ impl PendingKind {
             | Self::Say
             | Self::Door
             | Self::Furniture
-            | Self::Leave => None,
+            | Self::Leave
+            | Self::Merels => None,
         }
     }
 
     fn expects_snapshot(&self) -> bool {
-        !matches!(self, Self::Recording | Self::DebugSay | Self::Say | Self::Leave)
+        !matches!(
+            self,
+            Self::Recording | Self::DebugSay | Self::Say | Self::Leave | Self::Merels
+        )
     }
 }
 
@@ -530,6 +544,7 @@ pub fn reconcile_interaction_state(
     focus: Res<ActorFocus>,
     mark_focus: Option<Res<crate::city::MarkFocus>>,
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
+    merels: Option<Res<crate::city::MerelsHand>>,
     things: Option<Res<PlayerThings>>,
     land: Land,
     streets: Option<Res<crate::nav_overlay::Navigation>>,
@@ -635,6 +650,14 @@ pub fn reconcile_interaction_state(
             Some(door) if hint.is_empty() => door,
             Some(door) => format!("{door}    {hint}"),
             None => hint,
+        };
+        // Whoever looks down at the scratched board within reach of it looks
+        // at nothing else.
+        let over_the_stone = merels.as_deref().map_or("", |hand| hand.line());
+        let line = if over_the_stone.is_empty() {
+            line
+        } else {
+            over_the_stone.to_owned()
         };
         // The furniture in reach (M6) takes only a line nothing else wants,
         // so everything above reads as it did before there was any.
@@ -1079,6 +1102,39 @@ pub fn collect_furniture_input(
         request_id,
         furniture: scope,
         op: FurnitureOp::AskLeave,
+        spatial_seq,
+        position,
+    });
+}
+
+/// What the player's hand did over the scratched board, sent to the engine,
+/// which alone knows whether it was a move. The key is read where the eye is
+/// followed, in `crate::city::morris`.
+pub fn collect_merels_input(
+    hand: Option<ResMut<crate::city::MerelsHand>>,
+    runtime: Res<SmartActorRuntime>,
+    players: Query<&GlobalTransform, With<PlayerController>>,
+    mut spatial: ResMut<PlayerSpatialState>,
+    mut state: ResMut<InteractionState>,
+    mut intents: MessageWriter<PlayerIntent>,
+) {
+    let Some(mut hand) = hand.filter(|hand| hand.has_done_something()) else {
+        return;
+    };
+    let (Some(hand), Ok(player)) = (hand.take(), players.single()) else {
+        return;
+    };
+    let position = player.translation();
+    let request_id = state.request_id();
+    state.insert_pending(
+        request_id.clone(),
+        PendingKind::Merels,
+        runtime.mirror_revision.unwrap_or(0),
+    );
+    let spatial_seq = spatial.position_for_action(position);
+    intents.write(PlayerIntent::Merels {
+        request_id,
+        hand,
         spatial_seq,
         position,
     });

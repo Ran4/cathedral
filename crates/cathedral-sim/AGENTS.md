@@ -775,6 +775,32 @@ only `Engine::new` installs a pack's rows. `assets/world/dev_orders.json` is
 the development pack, laid over `dev_rooms.json`, and
 `assets/world/dev_aftermath.json` M10's, laid over it too.
 
+## The scratched board (`merels.rs`)
+
+A game of nine men's morris lies where The Cut leaves The Tallage
+(`features/kvarnspelet.md`). The player has the pebbles and the street has the
+tiles. `World::merels` holds it, and `merels::board` has the one set of rules:
+the player's hand (`EngineCommand::PlayerMerels`), the street's own game, the
+answers and the looking ahead (`merels::mind`) all go through it.
+
+- **Who answers is somebody.** Nothing on the stone moves while the player is
+  within 15 m. Once they are not, `merels::tick` picks one of `REGULARS` near
+  the stone who has nothing better to do, the round walks them there
+  (`round::Decision::WalkToStone`), and they bend down and play. They turn round
+  if the player comes back first. `REGULARS` also says how many turns ahead each
+  looks. Nobody plays on a schedule while the player is not in the game: then the
+  stone shows a game from `merels::street` by the clock, free of charge.
+- **The rules are for people to tell.** `assets/prompts/strings.toml:
+  [merels]` has the text that a sheet gets as `the_scratched_board`, when
+  somebody has just mentioned the game in their hearing or when the player is at
+  the stone in their sight. It is the same for all who get it, and a test holds
+  it against the rules in the code. Whoever sees the stone also gets what stands
+  there, whose turn it is and what the player has just tried that was no move.
+  A sheet without it is as it was before, to the letter.
+- **The player is told no rule.** A refusal says only that it was no move, and
+  the nearest who saw it gets a turn to say why, at most once in 30 seconds.
+  Keep it so: the user has asked for it.
+
 ## Data, not code
 
 The data files below are the single source of truth for what would otherwise be

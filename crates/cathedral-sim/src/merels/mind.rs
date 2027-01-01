@@ -7,6 +7,9 @@ use super::board::{Match, Pos, Side, Turn};
 /// Positions looked at for one answer, at most: about a millisecond.
 const PATIENCE: u32 = 6_000;
 const WON: i32 = 100_000;
+/// What a man taken now is worth over one that could be had a turn later. Who
+/// has a mill to close closes it.
+const SOONER: i32 = 16;
 
 struct Thought {
     left: u32,
@@ -30,6 +33,7 @@ pub fn choose(game: &Match, side: Side, depth: u8, salt: u64) -> Option<Turn> {
     for depth in 1..=depth {
         for (score, turn, after) in &mut turns {
             *score = -thought.look(after, side.other(), depth - 1, -2 * WON, 2 * WON);
+            *score += sooner(turn, depth);
             // A position that has been there before is worth less each time,
             // so whoever is ahead does not walk to and fro.
             let key = after.key(side.other());
@@ -64,7 +68,9 @@ impl Thought {
             let Ok(after) = pos.after(side, turn) else {
                 continue;
             };
-            let score = -self.look(&after, side.other(), depth - 1, -ceiling, -floor);
+            let taken = sooner(&turn, depth);
+            let (low, high) = (taken - ceiling, taken - floor);
+            let score = taken - self.look(&after, side.other(), depth - 1, low, high);
             floor = floor.max(score);
             if floor >= ceiling {
                 break;
@@ -74,14 +80,16 @@ impl Thought {
     }
 }
 
+fn sooner(turn: &Turn, depth: u8) -> i32 {
+    SOONER * i32::from(depth) * i32::from(turn.take.is_some())
+}
+
 /// What a glance says: men first, then mills, then lines nearly closed, then
 /// room to move. A line that is nearly closed is worth most to `side`, whose
 /// turn it is to close it.
 fn judge(pos: &Pos, side: Side) -> i32 {
     let of = |side| {
-        100 * i32::from(pos.left(side))
-            + 14 * pos.standing(side) as i32
-            + 2 * pos.room(side) as i32
+        100 * i32::from(pos.left(side)) + 14 * pos.standing(side) as i32 + 2 * pos.room(side) as i32
     };
     let other = side.other();
     of(side) - of(other) + 30 * pos.nearly(side) as i32 - 11 * pos.nearly(other) as i32

@@ -345,6 +345,7 @@ impl Ground {
             | EngineMessage::PromptExchange { .. }
             | EngineMessage::Journal { .. }
             | EngineMessage::ChalkStanding { .. }
+            | EngineMessage::Merels(_)
             | EngineMessage::Case { .. }
             | EngineMessage::Things { .. }
             | EngineMessage::Diagnostic(_) => {}

@@ -526,6 +526,17 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
                 )),
             }
         }
+        "stone" => {
+            let (position, yaw_degrees, pitch_degrees) = crate::city::over_the_stone(argument)
+                .ok_or_else(|| {
+                    format!("`stone` needs a point like `D2`, or `middle`, got `{statement}`")
+                })?;
+            Ok(Action::Tp {
+                position,
+                yaw_degrees,
+                pitch_degrees,
+            })
+        }
         "frame" => parse_frame(argument, statement),
         "save" | "load"
             if (1..=64).contains(&argument.len())
