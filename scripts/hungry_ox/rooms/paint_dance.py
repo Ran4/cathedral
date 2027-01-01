@@ -73,7 +73,7 @@ def lines(seed, wide, long):
 
 
 def boards():
-    # The grain is that of the oak of the house (`paint_oak.py`), a piece of it for each board.
+    # Long calm lines, and under them only a breath of the pores of the house's own oak (`paint_oak.py`).
     paint_oak.sized(2 * M)
     oak = paint_oak.oak() ** 2.2
     oak = (oak.reshape(M, 2, M, 2, 3).mean((1, 3)) / oak.mean((0, 1))) ** (1 / 2.2)
@@ -103,13 +103,13 @@ def boards():
         warm = r.uniform(0, 1)
         soft = mixed((0.330, 0.250, 0.172), (0.340, 0.268, 0.192), warm)
         hard = mixed((0.195, 0.137, 0.088), (0.212, 0.156, 0.106), warm)
-        t = np.clip(0.30 + 0.55 * grain * (0.5 + 0.5 * streak[part]) + 0.62 * (fibre - 0.5) + 0.62 * (streak[part] - 0.5), 0, 1)
+        t = np.clip(0.34 + 0.50 * grain * (0.5 + 0.5 * streak[part]) + 0.40 * (fibre - 0.5) + 0.66 * (streak[part] - 0.5), 0, 1)
         c = paint.mix(soft, hard, t) * r.uniform(0.95, 1.05)
         c = paint.mix(c, (0.105, 0.060, 0.034), knots * 0.80)
-        c *= (1 - 0.34 * np.clip(pores * 2.6 - 1.75, 0, 1))[..., None]
-        c *= (0.90 + 0.20 * fleck[part])[..., None]
-        out[part] = c * (own ** 1.25)[..., None]
-        high[part] = 0.5 * (1 - t) + 0.35 * fibre - 0.3 * knots + 0.25 * own
+        c *= (1 - 0.30 * np.clip(pores * 2.6 - 1.75, 0, 1))[..., None]
+        c *= (0.955 + 0.09 * fleck[part])[..., None]
+        out[part] = c * (own ** 0.38)[..., None]
+        high[part] = 0.5 * (1 - t) + 0.28 * fibre - 0.3 * knots + 0.06 * own
         # Its edges are rounded by feet, and dirt lies along them.
         a = np.minimum(np.arange(x1 - x0) + 0.5, x1 - x0 - np.arange(x1 - x0) - 0.5)[None, :] + (streak[part] - 0.5) * 3
         much = 0.45 + 0.75 * paint.field(320 + j, 5, 1.2)[:, :1]  # Dirt fills a seam here, and there the feet have rounded it.
@@ -197,18 +197,21 @@ def lime():
     ridge = np.asarray(ridge.filter(ImageFilter.GaussianBlur(1.1)), float) / 255
     hair = 0.6 * (paint.field(803, 330) - 0.5) + 0.4 * (paint.field(809, 140) - 0.5)
     c = np.full((M, M, 3), (0.60, 0.575, 0.53))
-    c *= (1 + 0.34 * strokes + 0.13 * hair)[..., None]
+    c *= (1 + 0.30 * strokes + 0.09 * hair)[..., None]
     c *= (1 + 0.12 * (ridge - np.roll(ridge, (3, 1), (0, 1))))[..., None]
-    c *= paint.lit(wave, 0.70)[..., None]
+    c *= paint.lit(wave, 0.25)[..., None]
     c *= (0.97 + 0.06 * paint.layers(804, (3, 8, 22)))[..., None]
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
     worn = paint.layers(805, (5, 17, 52, 130))
-    gone = np.clip((worn - 0.66) * 7, 0, 1)
-    c = paint.mix(c, c * np.array([0.93, 0.90, 0.86]), gone * 0.42)
+    gone = np.clip((worn - 0.625) * 9, 0, 1)
+    c = paint.mix(c, c * np.array([0.90, 0.86, 0.80]), gone * 0.55)
+    c *= (1 - 0.10 * np.clip(np.roll(gone, (2, 1), (0, 1)) - gone, 0, 1) + 0.06 * np.clip(np.roll(gone, (-2, -1), (0, 1)) - gone, 0, 1))[..., None]
+    smear = np.clip((paint.layers(811, (3, 9, 26), stretch=(1.6, 1.0)) - 0.52) * 5, 0, 1)  # And where it ran out of the brush it lies thicker and whiter.
+    c = paint.mix(c, c * np.array([1.07, 1.085, 1.11]), smear * 0.7)
     # Here and there a flake has sprung off, and the daub shows with the edge of the lime over it.
     chips = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(chips)
-    for _ in range(11):
+    for _ in range(5):
         x, y, s, a = r.uniform(20, M - 20), r.uniform(20, M - 20), r.uniform(0.8, 4.2) * r.uniform(0.6, 1.5), r.uniform(0, pi)
         q = [(x + s * r.uniform(0.55, 1.35) * (cos(e) * cos(a) * 1.5 - sin(e) * sin(a)), y + s * r.uniform(0.55, 1.35) * (cos(e) * sin(a) * 1.5 + sin(e) * cos(a))) for e in np.linspace(0, 2 * pi, 12)[:-1]]
         draw.polygon(q, fill=255)
@@ -237,7 +240,7 @@ def lime():
     c *= (1 - 0.72 * np.asarray(shade, float) / 255)[..., None]
     pits = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(pits)
-    for _ in range(150):
+    for _ in range(90):
         x, y, q = r.uniform(3, M - 3), r.uniform(3, M - 3), r.uniform(0.4, 1.1)
         draw.ellipse((x - q * 1.2, y - q, x + q * 1.2, y + q), fill=int(r.uniform(40, 150)))
     c *= (1 - 0.55 * np.asarray(pits, float) / 255)[..., None]
@@ -320,11 +323,15 @@ def dancer(b, x, y, size_, side, woman, gown, under, step, lean=0.0, hat=None):
         b.line([at(-0.125, 0.505), at(0.0, 0.49), at(0.125, 0.505)], BROWN, 2.6)
     # The head: it looks to the side, with a cap, a hood or a kerchief. Painters make it small.
     whole = at
-    at = lambda u, v: whole(u * 0.76 + 0.004, 0.785 + (v - 0.785) * 0.76)
+    at = lambda u, v: whole(u * 0.86 + 0.004, 0.785 + (v - 0.785) * 0.86)
     b.shape([at(-0.03, 0.72), at(0.035, 0.72), at(0.035, 0.80), at(-0.035, 0.80)], FLESH, None)
     b.shape([at(-0.072, 0.90), at(-0.055, 0.965), at(0.02, 0.98), at(0.068, 0.935), at(0.072, 0.895), at(0.098, 0.872), at(0.070, 0.855), at(0.058, 0.805), at(0.0, 0.788), at(-0.055, 0.82)], FLESH, wide=1.2)
-    b.line([at(0.036, 0.905), at(0.056, 0.908)], INK, 1.8, False)
-    b.line([at(0.042, 0.83), at(0.064, 0.835)], RUST, 1.5, False)
+    b.line([at(0.026, 0.900), at(0.042, 0.911), at(0.060, 0.902)], INK, 2.0, False)
+    b.disc(*at(0.046, 0.900), 2.0, 2.2, INK, None)
+    b.line([at(0.018, 0.925), at(0.040, 0.937), at(0.064, 0.926)], BROWN, 1.9, False)
+    b.line([at(0.036, 0.836), at(0.052, 0.832), at(0.068, 0.838)], RUST, 2.8, False)
+    b.line([at(0.030, 0.812), at(0.048, 0.808)], darker(FLESH, 0.7), 1.3, False)
+    b.disc(*at(0.022, 0.862), 4.2, 3.6, (196, 132, 104), None)
     hat = hat or CREAM
     if woman:
         b.shape([at(0.045, 0.955), at(0.02, 0.91), at(-0.005, 0.83), at(-0.02, 0.765), at(-0.13, 0.745), at(-0.125, 0.86), at(-0.095, 0.965), at(-0.01, 1.01)], hat, wide=1.2)
