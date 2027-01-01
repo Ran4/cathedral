@@ -975,7 +975,6 @@ impl Plugin for SmartActorsPlugin {
                     (lodging::collect_lodging_input, lodging::ask_for_sleep)
                         .chain_ignore_deferred(),
                     interaction::collect_merels_input,
-                    interaction::update_microphone_toggle,
                     update_tts_backend_toggle,
                     collect_injected_transcripts,
                     forward_player_intents,
@@ -994,6 +993,15 @@ impl Plugin for SmartActorsPlugin {
                     // Nor while the player dreams, and is nobody that they know.
                     .run_if(not(opening::is_up))
                     .run_if(not(crate::dream::is_on))
+                    .in_set(SmartActorSet::CollectInput),
+            )
+            .add_systems(
+                PostUpdate,
+                // In a dream too, for then it shuts the microphone.
+                interaction::update_microphone_toggle
+                    .after_ignore_deferred(interaction::collect_merels_input)
+                    .before_ignore_deferred(update_tts_backend_toggle)
+                    .run_if(not(opening::is_up))
                     .in_set(SmartActorSet::CollectInput),
             )
             .add_systems(
@@ -3405,6 +3413,78 @@ mod tests {
         asks(true);
         asks(false);
         assert_eq!(commands.len(), 1);
+    }
+
+    /// What is said in the dark, in the night or in a dream goes nowhere. The microphone is shut with
+    /// the eyes, and open again in the morning.
+    #[test]
+    fn nobody_listens_to_a_sleeper() {
+        use crate::{
+            dream::{DreamPlugin, FallAsleep, is_on},
+            sleep::Sleep,
+        };
+        use bevy::{
+            core_pipeline::tonemapping::Tonemapping,
+            ecs::system::RunSystemOnce,
+            input::{ButtonState, InputPlugin, keyboard::Key, keyboard::KeyboardInput},
+        };
+        use microphone::MicrophoneCommand;
+        let mut app = fake_plugin_app(test_saves_dir(), &[]);
+        app.add_plugins((InputPlugin, DreamPlugin));
+        let world = app.world_mut();
+        let camera = world
+            .query_filtered::<Entity, With<crate::controller::PlayerCamera>>()
+            .single(world)
+            .unwrap();
+        world.entity_mut(camera).insert((
+            Projection::Perspective(default()),
+            crate::art_style::ArtStyle::Limewash,
+            Tonemapping::Reinhard,
+        ));
+        let mut app = ready(app);
+        let (microphone, commands, _events) = microphone::MicrophoneService::harness_for_tests();
+        app.insert_resource(microphone);
+        app.world_mut()
+            .resource_mut::<interaction::MicrophoneInputState>()
+            .enabled = true;
+        let mut is_open = false;
+        let mut listens = |app: &mut App| {
+            for _ in 0..4 {
+                app.update();
+                for command in commands.try_iter() {
+                    match command {
+                        MicrophoneCommand::Enable => is_open = true,
+                        MicrophoneCommand::Disable => is_open = false,
+                        _ => {}
+                    }
+                }
+            }
+            is_open
+        };
+        let dreams = |app: &mut App| app.world_mut().run_system_once(is_on).unwrap();
+        let up = listens(&mut app);
+        app.insert_resource(Sleep::in_the_dark());
+        let in_the_dark = listens(&mut app);
+        app.world_mut().resource_mut::<Sleep>().fell_asleep();
+        let in_the_night = listens(&mut app);
+        app.insert_resource(Sleep::in_bed());
+        let on_the_pillow = listens(&mut app);
+
+        // A script dreams without a bed, so that nothing but the dream shuts it.
+        app.world_mut().write_message(FallAsleep);
+        let in_the_dream = listens(&mut app);
+        assert!(dreams(&mut app));
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::Escape,
+            logical_key: Key::Escape,
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        update_until(&mut app, "the morning", |app| !dreams(app));
+        assert_eq!([up, on_the_pillow, listens(&mut app)], [true; 3]);
+        assert_eq!([in_the_dark, in_the_night, in_the_dream], [false; 3]);
     }
 
     /// What is wrong with the microphone lay across whoever stands before the player when the
