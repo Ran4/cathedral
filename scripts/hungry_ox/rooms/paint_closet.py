@@ -129,7 +129,7 @@ def clolim():
         hairs = np.interp(v, np.linspace(-1, 1, 24), r.uniform(0.25, 1, 24))
         brush += inside * hairs * r.uniform(-0.6, 1.0)
     brush = np.tanh(brush * 0.8)
-    c = c * (np.clip(lit(swell * 0.50 + grit * 0.03 + brush * 0.012, 0.75), 0.86, 1.10) * (1 + 0.07 * sand + 0.030 * brush))[..., None]
+    c = c * (np.clip(lit(swell * 0.50 + grit * 0.011 + brush * 0.016, 0.75), 0.86, 1.10) * (1 + 0.045 * sand + 0.040 * brush))[..., None]
     pit = np.clip(field(717, 150, 1.2) * 11 - 10.45, 0, 1)
     c = mix(c, c * (0.70, 0.65, 0.57), pit * 0.5)
     # Where the last wash has rubbed off one sees the one before it, which smoke and hands have made yellow.
