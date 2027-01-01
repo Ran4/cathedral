@@ -16,7 +16,7 @@ from math import cos, pi, sin
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -59,14 +59,36 @@ def one_board(seed, wide, long):
     return grain, np.clip(dark, 0, 1)
 
 
+def lines(seed, wide, long):
+    """The grain of a board that was sawn along: lines from end to end that sway together and never cross. Fine, broad, and dark ones."""
+    r = np.random.default_rng(seed)
+    y, x = np.mgrid[0:long, 0:wide]
+    t = y / long
+    sway = sum(r.uniform(1.5, 5.0) / k * np.sin(2 * pi * (k * t + r.uniform())) for k in range(1, 5))
+    lean = sum(r.uniform(0.02, 0.06) / k * np.sin(2 * pi * (k * t + r.uniform())) for k in range(1, 4))
+    at = x + sway + (x - wide / 2) * lean + 40
+
+    def row(step):
+        n = int((wide + 90) / step) + 4
+        v = r.uniform(0, 1, n)
+        e = at / step
+        i = np.floor(e).astype(int)
+        f = e - i
+        f = f * f * (3 - 2 * f)
+        return v[i] * (1 - f) + v[i + 1] * f
+
+    strong = lambda k: 0.65 + 0.35 * np.sin(2 * pi * (k * t + r.uniform()) + x * r.uniform(-0.05, 0.05))
+    fine = 0.5 + (0.6 * row(1.6) + 0.4 * row(3.1) - 0.5) * strong(2)
+    broad = 0.5 + (0.5 * row(7.0) + 0.5 * row(19.0) - 0.5) * strong(1) * 1.4
+    return fine, np.clip(broad, 0, 1), np.clip(row(2.4) ** 3 * strong(3) * 1.2, 0, 1)
+
+
 def boards():
     size(M)
     across = M / BOARDS
     out = np.zeros((M, M, 3))
     high = np.zeros((M, M))
-    fibre = paint.field(300, 210, 1.0, (0.55, 40))
-    streak = 0.55 * paint.field(301, 60, 1.2, (0.5, 26)) + 0.45 * paint.field(306, 120, 1.1, (0.5, 44))
-    pores = paint.field(302, 260, 1.4, (0.7, 34))
+    fibre, streak, pores = (np.zeros((M, M)) for _ in range(3))
     fleck = paint.field(303, 90, 1.5, (1.0, 2.6))
     cloud = paint.layers(304, (3, 9, 30))
     rub = paint.layers(305, (5, 16, 60))
@@ -75,6 +97,7 @@ def boards():
         x0, x1 = round(j * across), round((j + 1) * across)
         grain, knots = one_board(400 + j, x1 - x0, M)
         part = (slice(None), slice(x0, x1))
+        fibre[part], streak[part], pores[part] = lines(500 + j, x1 - x0, M)
         warm = r.uniform(0, 1)
         soft = mixed((0.33, 0.245, 0.165), (0.345, 0.27, 0.19), warm)
         hard = mixed((0.205, 0.140, 0.088), (0.225, 0.162, 0.108), warm)
@@ -109,7 +132,7 @@ def boards():
     # Scrapes of heels and bench legs, dents, and rings of ale.
     mark = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(mark)
-    for _ in range(190):
+    for _ in range(60):
         x, y, a, l = r.uniform(0, M), r.uniform(0, M), r.uniform(0, 2 * pi), r.uniform(8, 75)
         bend, tone = r.uniform(-0.8, 0.8), int(r.uniform(30, 120))
         p = [(x + l * (s - 0.5) * cos(a + bend * s), y + l * (s - 0.5) * sin(a + bend * s)) for s in np.linspace(0, 1, 9)]
@@ -120,12 +143,9 @@ def boards():
     out = out * (1 + 0.55 * light)[..., None]
     dents = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(dents)
-    for _ in range(420):
+    for _ in range(130):
         x, y, s = r.uniform(4, M - 4), r.uniform(4, M - 4), r.uniform(0.7, 2.6)
         draw.ellipse((x - s, y - s * r.uniform(0.6, 1.3), x + s, y + s), fill=int(r.uniform(60, 190)))
-    for _ in range(5):
-        x, y, s = r.uniform(60, M - 60), r.uniform(60, M - 60), r.uniform(20, 27)
-        draw.arc((x - s, y - s, x + s, y + s), r.uniform(0, 360), r.uniform(380, 660), fill=70, width=3)
     out *= (1 - 0.62 * np.asarray(dents, float) / 255)[..., None]
     return np.clip(out * 1.5, 0, 1)
 
@@ -154,7 +174,7 @@ def beam():
     grain = paint.field(741, 46, 1.1, (0.7, 22))
     c = mixed((0.235, 0.205, 0.172), (0.320, 0.285, 0.240), paint.layers(742, (3, 8))[..., None])
     c = c * (0.80 + 0.26 * grain + 0.20 * fibre)[..., None]
-    c *= paint.lit(high, 0.62)[..., None]
+    c *= paint.lit(high, 0.26)[..., None]
     # Sapwood and soot in long stripes, a few knots that the adze went round.
     c *= (0.86 + 0.26 * paint.field(743, 7, 1.0, (0.6, 5)))[..., None]
     for _ in range(4):
@@ -185,7 +205,7 @@ def lime():
     size(M)
     X, Y = paint.X, paint.Y
     r = np.random.default_rng(31)
-    wave = 0.75 * paint.field(800, 7) + 0.5 * paint.field(801, 15, 1.0, (2.2, 1.0)) + 0.22 * paint.field(802, 38)
+    wave = 1.0 * paint.field(800, 5, 1.0, (1.7, 1.0)) + 0.40 * paint.field(801, 11, 1.0, (2.4, 1.0)) + 0.07 * paint.field(802, 34)
     strokes = np.zeros((M, M))
     image = Image.new("L", (M, M), 128)
     draw = ImageDraw.Draw(image)
@@ -196,10 +216,10 @@ def lime():
             for oy in (-M, 0, M):
                 if -250 < x + ox < M + 250 and -250 < y + oy < M + 250:
                     draw.line([(x + ox, y + oy), (x + ox + l * cos(a), y + oy + l * sin(a))], fill=tone, width=w)
-    strokes = (np.asarray(image, float) / 255 - 0.5)
+    strokes = np.asarray(image.filter(ImageFilter.GaussianBlur(5)), float) / 255 - 0.5
     hair = paint.field(803, 170, 1.0, (0.8, 7)) - 0.5
     c = np.full((M, M, 3), (0.60, 0.575, 0.53))
-    c *= (1 + 0.40 * strokes + 0.07 * hair)[..., None]
+    c *= (1 + 0.34 * strokes + 0.05 * hair)[..., None]
     c *= paint.lit(wave, 0.90)[..., None]
     c *= (0.90 + 0.20 * paint.layers(804, (3, 8, 22)))[..., None]
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
@@ -211,15 +231,15 @@ def lime():
     shade = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(shade)
 
-    def crack(x, y, a, long, wide):
-        p = [(x, y)]
+    def crack(x, y, home, long, wide):
+        p, a = [(x, y)], home
         while long > 0:
-            a += r.normal(0, 0.28) + 0.10 * sin(2 * (a - pi / 2)) * -1
+            a += r.normal(0, 0.30) + 0.30 * (home - a)
             step = r.uniform(5, 13)
             x, y, long = x + step * cos(a), y + step * sin(a), long - step
             p.append((x, y))
             if r.random() < 0.035 and wide > 1:
-                crack(x, y, a + r.choice((-1, 1)) * r.uniform(0.6, 1.2), r.uniform(25, 110), 1)
+                crack(x, y, home + r.choice((-1, 1)) * r.uniform(0.5, 1.0), r.uniform(25, 110), 1)
         for (a0, b0), (a1, b1) in zip(p, p[1:]):
             for ox in (-M, 0, M):
                 for oy in (-M, 0, M):
@@ -230,8 +250,8 @@ def lime():
     c *= (1 - 0.72 * np.asarray(shade, float) / 255)[..., None]
     pits = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(pits)
-    for _ in range(420):
-        x, y, q = r.uniform(3, M - 3), r.uniform(3, M - 3), r.uniform(0.5, 2.0)
+    for _ in range(240):
+        x, y, q = r.uniform(3, M - 3), r.uniform(3, M - 3), r.uniform(0.4, 1.3)
         draw.ellipse((x - q * 1.2, y - q, x + q * 1.2, y + q), fill=int(r.uniform(40, 150)))
     c *= (1 - 0.55 * np.asarray(pits, float) / 255)[..., None]
     c *= (1 - 0.13 * np.clip(paint.layers(807, (4, 12, 40)) * 3 - 1.9, 0, 1))[..., None] * np.array([1, 1, 1])
