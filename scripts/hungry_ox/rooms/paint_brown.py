@@ -2,7 +2,7 @@
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_brown.py [--only NAME] [--png DIRECTORY]
 
-writes four pictures of 1024 by 1024 to assets/textures: `ox_brwood` is oak that has always been indoors, `ox_brlime` limewash that
+writes four pictures to assets/textures, 1024 by 1024 and the wood twice that: `ox_brwood` is oak that has always been indoors, `ox_brlime` limewash that
 somebody lays on with a broad brush every other spring, and `ox_brcloth` and `ox_brthing` have many small pictures each, on a
 chequer of sixteen squares. `CELLS` says which square has what. Every small one goes on a little past its own edge, so that the
 smaller levels do not mix it with its neighbour. Those that take their colour from the brush are grey, and give back about a half.
@@ -59,7 +59,7 @@ def along(f, x):
 def brwood():
     """Two woods side by side: to the left the boards and beams of the house, and to the right what a joiner has made, which is finer, and
     smooth from many hands. Each goes on from itself up and down, and not across."""
-    return np.concatenate([old_oak()[:, :512], joined()[:, :512]], 1)
+    return np.concatenate([old_oak()[:, :1024], joined()[:, :1024]], 1)
 
 
 def rare(f, share):
@@ -70,65 +70,70 @@ def rare(f, share):
 
 def joined():
     """Close oak and walnut, planed and waxed: straight lines, hardly any pores, and lighter where hands have been."""
-    x, y = size(1024)
+    x, y = size(2048)
     r = np.random.default_rng(350)
     bend = (field(351, 1.5, 1, (1, 2)) - 0.5) * 0.045 + (field(352, 5, 1, (1, 4)) - 0.5) * 0.008
-    years = (x + bend) * 46
-    for c, at, wide, high in ((0.24, 0.55, 0.045, 7.0),):
+    years = (x + bend) * 240
+    for c, at, wide, high in ((0.24, 0.55, 0.026, 26.0),):
         years = years + high * np.exp(-(((x + bend - c + 0.5) % 1 - 0.5) / wide) ** 2) * (0.5 - 0.5 * np.cos(TAU * (y - at)))
     t = years % 1
     late = np.clip((t - 0.35) / 0.55, 0, 1) ** 1.5 * np.clip((1 - t) / 0.10, 0, 1)
-    fine = along(np.repeat((gauss_line(r, 0.7) * 0.6 + gauss_line(r, 2.2) * 0.4)[None], 1024, 0), x + bend)
+    fine = along(np.repeat((gauss_line(r, 0.8, 2048) * 0.55 + gauss_line(r, 3.0, 2048) * 0.45)[None], 2048, 0), x + bend)
     fine = 0.5 + (fine - 0.5) * (0.30 + 0.70 * along(field(353, 90, 1, (1, 14)), x + bend))
-    fleck = np.clip(along(field(354, 200, 1.4, (1, 9)), x + bend) * 4 - 2.7, 0, 1)
+    fleck = np.clip(along(field(354, 480, 1.7, (1, 14)), x + bend) * 4 - 2.7, 0, 1)
     c = mix((0.60, 0.455, 0.315), (0.66, 0.525, 0.375), layers(355, (2, 5)))
-    c = c * (1 - 0.13 * late * (0.4 + 0.6 * field(356, 5)) - 0.05 * fleck)[..., None] * (0.90 + 0.20 * fine)[..., None]
-    for a, b, s in ((0.11, 0.80, 0.010), (0.40, 0.22, 0.007)):
+    c = c * (1 - 0.13 * late * (0.4 + 0.6 * field(356, 5)) - 0.11 * fleck)[..., None] * (0.90 + 0.20 * fine)[..., None]
+    for a, b, s in ((0.11, 0.80, 0.006),):
         dx, dy = (x + bend * 0.5 - a + 0.5) % 1 - 0.5, ((y - b + 0.5) % 1 - 0.5) * 0.55
         d = np.hypot(dx, dy) / s
         c = mix(c, (0.30, 0.19, 0.115), np.clip(1.25 - d, 0, 1) ** 0.7 * 0.8)
         c *= (1 - 0.14 * np.exp(-((d - 1.5) ** 2) * 1.6))[..., None]
     # Small knocks and rubbed places.
-    c *= (1 - 0.20 * rare(field(357, 38), 0.0025))[..., None]
+    c *= (1 - 0.20 * rare(field(357, 38), 0.0006))[..., None]
     return c * (0.90 + 0.20 * layers(358, (3, 8, 20)))[..., None]
 
 
 def old_oak():
     """Oak from within a house. Everything in it follows one grain, which runs up and down and bends a little: the fine lines, the years,
     the pores, and the few cracks."""
-    x, y = size(1024)
+    x, y = size(2048)
     r = np.random.default_rng(310)
-    bend = (field(301, 2.0, 1, (1, 2.2)) - 0.5) * 0.050 + (field(302, 7, 1, (1, 5)) - 0.5) * 0.007
-    # Here and there the saw went through the years flat, and they close in long arches.
-    years = (x + bend) * 34
-    for c, at, wide, high in ((0.22, 0.30, 0.055, 9.0), (0.70, 0.75, 0.065, 11.0)):
+    bend = (field(301, 2.0, 1, (1, 2.2)) - 0.5) * 0.034 + (field(302, 7, 1, (1, 5)) - 0.5) * 0.005
+    # Most of it was split, and its years run straight. In one place the saw went through them flat, and they close in long arches.
+    years = (x + bend) * 190
+    for c, at, wide, high in ((0.31, 0.30, 0.030, 26.0),):
         years = years + high * np.exp(-(((x + bend - c + 0.5) % 1 - 0.5) / wide) ** 2) * (0.5 - 0.5 * np.cos(TAU * (y - at)))
     t = years % 1
     late = np.clip((t - 0.25) / 0.65, 0, 1) ** 2 * np.clip((1 - t) / 0.10, 0, 1)
     strong = along(0.25 + 0.75 * field(304, 6, 1, (1, 4)), x + bend)
     # Lines as long as the board, some of them fainter on the way.
-    line = gauss_line(r, 0.7) * 0.60 + gauss_line(r, 2.6) * 0.40
-    line = along(np.repeat(line[None], 1024, 0), x + bend)
+    line = gauss_line(r, 0.8, 2048) * 0.55 + gauss_line(r, 3.4, 2048) * 0.45
+    line = along(np.repeat(line[None], 2048, 0), x + bend)
     line = 0.5 + (line - 0.5) * (0.35 + 0.65 * along(field(305, 60, 1, (1, 18)), x + bend))
-    pore = along(np.clip(field(307, 330, 1.8, (1, 16)) * 3.4 - 2.45, 0, 1), x + bend)
+    pore = along(np.clip(field(307, 620, 1.9, (1, 18)) * 3.6 - 2.5, 0, 1), x + bend)
     warm = field(309, 2.5, 1, (1, 2))
     c = mix((0.645, 0.515, 0.375), (0.595, 0.445, 0.305), warm)
-    c = c * (1 - 0.17 * late * strong - 0.13 * pore)[..., None] * (0.87 + 0.26 * line)[..., None]
+    c = c * (1 - 0.20 * late * strong - 0.15 * pore)[..., None] * (0.87 + 0.26 * line)[..., None]
     # A knot, with the grain round it in the shade.
-    for _ in range(2):
-        a, b, s = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.010, 0.015)
+    for _ in range(1):
+        a, b, s = 0.13, 0.62, 0.0085
         dx, dy = (x + bend * 0.5 - a + 0.5) % 1 - 0.5, ((y - b + 0.5) % 1 - 0.5) * 0.6
         d = np.hypot(dx, dy) / s + (field(311, 30) - 0.5) * 0.4
         c = mix(c, np.array((0.33, 0.21, 0.13)) * (0.85 + 0.3 * (np.sin(d * 8) * 0.5 + 0.5))[..., None], np.clip(1.2 - d, 0, 1) ** 0.7 * 0.85)
         c *= (1 - 0.16 * np.exp(-((d - 1.4) ** 2) * 2.0))[..., None]
     # A crack or two that never went through. They go where the grain goes.
-    for _ in range(5):
-        a, b, long = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.06, 0.15)
+    for _ in range(11):
+        a, b, long = r.uniform(0, 0.5), r.uniform(0, 1), r.uniform(0.05, 0.22)
         dy = (y - b + 0.5) % 1 - 0.5
         dx = (x + bend - a + 0.5) % 1 - 0.5
-        wide = 0.0009 * np.clip(1 - (dy / long) ** 2, 0, 1)
-        c *= (1 - 0.50 * np.clip((wide - np.abs(dx)) / 0.0007, 0, 1))[..., None]
-    return c * (0.93 + 0.14 * layers(312, (3, 9)))[..., None]
+        wide = r.uniform(0.0007, 0.0014) * np.clip(1 - (dy / long) ** 2, 0, 1)
+        c *= (1 - 0.62 * np.clip((wide - np.abs(dx)) / 0.0007, 0, 1))[..., None]
+    # The silver of split oak: short pale flecks across the years, in some bands and not in others. And what the adze left: shallow bites.
+    silver = np.clip(field(313, 150, 1.6, (1, 2.4)) * 3.4 - 2.2, 0, 1) * np.clip(field(314, 7, 1, (1, 3)) * 2.4 - 0.9, 0, 1)
+    c = mix(c, (0.74, 0.60, 0.44), 0.34 * silver)
+    bite = field(315, 9, 1, (1, 1.6))
+    c *= np.clip(1 + 1.6 * (bite - np.roll(bite, 9, 0)), 0.96, 1.03)[..., None]
+    return c * (0.90 + 0.20 * layers(312, (3, 9, 30)))[..., None]
 
 
 def gauss_line(r, soft, n=1024):
@@ -176,6 +181,8 @@ def linen():
     c = 0.80 * threads(411, 0.075)
     # It was folded, and slept in.
     crease = layers(415, (4, 9, 18))
+    fold = sum(np.clip(1 - np.abs(field(416 + e, n) - 0.5) * s, 0, 1) ** 2 * w for e, (n, s, w) in enumerate(((4, 16, 0.10), (7, 11, 0.08), (12, 8, 0.05))))
+    c = c * (1 - fold + np.roll(fold, 5, 0) * 0.7)
     return grey(c * (0.96 + 0.08 * layers(414, (3, 9)))) * lit(crease * 1.3, 0.26)[..., None] * np.array((1.0, 0.975, 0.915))
 
 
@@ -233,11 +240,28 @@ def cover():
 
 
 def fleece():
-    """A sheepskin with its wool on, in soft locks that have curled together at the tip."""
-    c = strands(441, 2600, ((0.84, 0.77, 0.64), (0.80, 0.72, 0.58), (0.88, 0.82, 0.70)), (0.010, 0.020), (0.02, 0.055), (0.55, 0.45, 0.32), 1.5)
-    high = layers(442, (7, 16))
-    cream = np.array((0.82, 0.75, 0.62))
-    return np.clip((c * 0.50 + 0.50 * cream) * (0.66 + 0.62 * high)[..., None] * (0.94 + 0.12 * field(443, 90))[..., None], 0, 1)
+    """A sheepskin with its wool on: crimped locks that lie over each other like shingles, dark at the root and light at the tip."""
+    n = len(paint.X)
+    r = np.random.default_rng(441)
+    out = np.broadcast_to(np.array((0.62, 0.54, 0.41)), (n, n, 3)).copy()
+    drift = field(446, 3)
+    for k in range(5200):
+        x, y = r.uniform(0, 1, 2)
+        a = 2.4 * (drift[int(y * n) % n, int(x * n) % n] - 0.5) + r.normal(0, 0.30)
+        l, w = r.uniform(0.07, 0.15), r.uniform(0.007, 0.015)
+        m = int(l * n * 1.4)
+        t = np.linspace(0, 1, m)
+        wave = r.uniform(0.0015, 0.0045) * np.sin(2 * pi * (t * l / r.uniform(0.028, 0.045) + r.uniform(0, 1)))
+        cx, cy = x + np.sin(a) * t * l + np.cos(a) * wave, y + np.cos(a) * t * l - np.sin(a) * wave
+        tone = np.array((0.845, 0.775, 0.645)) * r.uniform(0.90, 1.07) * np.array((1, r.uniform(0.975, 1.01), r.uniform(0.92, 1.03)))
+        high = np.interp(t, (0, 0.25, 0.8, 1), (0.74, 0.90, 1.03, 1.06))
+        half = w * n / 2 * np.interp(t, (0, 0.3, 0.75, 1), (0.8, 1.0, 0.8, 0.15))
+        for j in range(-int(w * n / 2 + 1), int(w * n / 2 + 2)):
+            on = np.abs(j) <= half
+            px = np.round((cx * n + j * np.cos(a))[on]).astype(int) % n
+            py = np.round((cy * n - j * np.sin(a))[on]).astype(int) % n
+            out[py, px] = tone * (high[on] * (1 - 0.20 * np.abs((j + 0.25 * half[on]) / (half[on] + 0.5)) ** 2))[:, None]
+    return np.clip(out, 0, 1)
 
 
 def towel():
@@ -348,6 +372,28 @@ def cushion():
     c = c[(j * n).astype(int), (i * n).astype(int)] * 0.55 + c * 0.45
     u, v = (paint.X * k) % 1, (paint.Y * k) % 1
     return c * (0.84 + 0.22 * np.clip(1 - np.abs(u - v) * 1.6, 0, 1))[..., None] * (0.88 + 0.2 * layers(471, (4, 30)))[..., None]
+
+
+def by_hand(c, seed, much=1.0):
+    """Makes of a drawing what a hand did with a brush on cloth or wood: no line is as thick or as dark all along, no colour lies even,
+    and no edge is where the ruler had it."""
+    h, w = c.shape[:2]
+    size(1024)
+    cut = lambda f: f[:h, :w]
+    dx, dy = ((cut(field(seed + e, 40)) - 0.5) * 2.2 + (cut(field(seed + 2 + e, 12)) - 0.5) * 4.5 for e in (0, 1))
+    y, x = np.mgrid[:h, :w]
+    c = c[np.clip(np.round(y + dy * much).astype(int), 0, h - 1), np.clip(np.round(x + dx * much).astype(int), 0, w - 1)]
+    soft = c
+    for axis in (0, 1):
+        soft = sum(np.roll(soft, k, axis) for k in range(-4, 5)) / 9
+    # The dark lines: in some places the brush was nearly dry.
+    line = np.clip((soft.mean(2) - c.mean(2)) * 7, 0, 1)
+    dry = np.clip(cut(field(seed + 5, 26)) * 2.4 - 0.55, 0, 1)
+    c = mix(c, soft * 0.94, line * dry * 0.85)
+    # The strokes, and where the colour pooled and dried darker.
+    stroke = cut(field(seed + 6, 70, 1.2, (1, 5))) * 0.5 + cut(field(seed + 7, 60, 1.2, (5, 1))) * 0.5
+    pool = cut(layers(seed + 8, (6, 17, 40)))
+    return np.clip(c * (0.86 + 0.28 * stroke)[..., None] * (0.80 + 0.40 * pool)[..., None], 0, 1)
 
 
 def hanging(wide, high):
@@ -468,12 +514,20 @@ def hanging(wide, high):
                 a, o = at_(run * (k + 0.5) / n, 0.0), 0.0075
                 d.ellipse([(a[0] - o) * w, (a[1] - o) * w, (a[0] + o) * w, (a[1] + o) * w], fill=rgb(0.735, 0.55, 0.27))
 
-    c = drawn(wide, high, draw, 3)
+    c = by_hand(drawn(wide, high, draw, 3), 460)
     # Fifty years on a wall: the glue has let go of some of it, and where it was rolled up it has cracked across.
     size(1024)
     keep = (slice(0, high), slice(0, wide))
     worn = np.clip(layers(481, (5, 22, 120)) * 1.9 - 0.80, 0, 0.60)[keep]
-    c = mix(c, (0.68, 0.60, 0.455), 0.10 + worn * 0.9)
+    c = mix(c, (0.64, 0.555, 0.42), 0.20 + worn * 0.8)
+    # It has lain folded too, and the glue broke along the folds.
+    for at_, axis in ((0.335, 1), (0.665, 1), (0.50, 0)):
+        n = (wide, high)[1 - axis]
+        run = at_ * n + 3 * np.sin(np.arange((high, wide)[1 - axis]) / 37 + at_ * 9)
+        gap = np.abs((np.arange(n)[None] - run[:, None]) if axis else (np.arange(n)[:, None] - run[None]))
+        broken = np.clip(1 - gap / (1.5 + 5 * field(489, 50)[keep]), 0, 1)
+        c = mix(c, (0.66, 0.58, 0.45), broken * 0.7)
+        c *= (1 - 0.16 * np.exp(-((gap / 7.0) ** 2)))[..., None]
     for k in range(9):
         x = (k + 0.5) / 9 * wide + 5 * np.sin(np.arange(high) / 50 + k)
         gap = np.abs(np.arange(wide)[None] - x[:, None])
@@ -606,7 +660,8 @@ def saint():
         d.polygon(q((0.42, 0.37), (0.41, 0.22), (0.50, 0.145), (0.59, 0.22), (0.58, 0.37), (0.555, 0.24), (0.445, 0.24)), fill=rgb(0.30, 0.17, 0.09))
         for a in (0.475, 0.525):
             d.line(q((a - 0.014, 0.255), (a + 0.014, 0.255)), fill=rgb(*dark), width=int(0.008 * w))
-        d.line(q((0.482, 0.315), (0.518, 0.315)), fill=rgb(0.52, 0.20, 0.15), width=int(0.008 * w))
+        d.line(q((0.488, 0.318), (0.512, 0.318)), fill=rgb(0.50, 0.24, 0.17), width=int(0.006 * w))
+        d.polygon(q((0.56, 0.20), (0.565, 0.30), (0.52, 0.355), (0.545, 0.29), (0.535, 0.20)), fill=rgb(0.66, 0.49, 0.35))
         reeds_(d, w, (0.06, 0.28), 0.95, 0.62, 26, 21)
         reeds_(d, w, (0.74, 0.95), 0.95, 0.60, 24, 22)
         for a, b in ((0.34, 0.30), (0.385, 0.345), (0.625, 0.665), (0.665, 0.71)):
@@ -616,6 +671,11 @@ def saint():
         d.polygon(q((0.44, 0.60), (0.50, 0.555), (0.56, 0.60), (0.50, 0.635)), fill=rgb(0.72, 0.56, 0.41), outline=rgb(*dark))
         d.rectangle([0, 0, w - 1, w - 1], outline=rgb(0.33, 0.14, 0.09), width=int(0.045 * w))
     c = drawn(paint.N, paint.N, draw)
+    small_ = paint.N
+    c = by_hand(c, 620, 0.5)
+    crack = np.clip(1 - np.abs(field(630, 22) - 0.5) * 30, 0, 1) + np.clip(1 - np.abs(field(631, 31) - 0.5) * 30, 0, 1)
+    c *= (1 - 0.35 * np.clip(crack, 0, 1))[:small_, :small_, None]
+    size(small_)
     c = c * (0.62 + 0.42 * np.clip(paint.Y * 2.2, 0, 1) * (0.75 + 0.5 * layers(613, (3, 9))))[..., None]
     return mix(c, (0.36, 0.24, 0.14), np.clip(layers(611, (5, 20, 70)) * 2.4 - 1.35, 0, 0.45))
 
@@ -672,7 +732,7 @@ if __name__ == "__main__":
         rgb_ = np.clip(make(), 0, 1)
         # A step of three in 255 is not seen in cloth and wood, and the file is a third smaller.
         rgb_ = np.round(rgb_ * 85) / 85
-        size(1024)
+        size(len(rgb_))
         if a.png:
             from PIL import Image
 
