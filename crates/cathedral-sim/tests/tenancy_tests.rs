@@ -1252,8 +1252,20 @@ fn the_lock_is_turned_on_nobody_who_is_at_home_and_what_is_in_there_stays_theirs
     ox.at(28, 0.76);
     assert_eq!((ox.stage(), ox.lease().owed), (Stage::Out, 16));
     ox.stand(BEFORE_IT);
-    ox.earn(14);
+    ox.bertran();
+    ox.earn(6);
     ox.press(LodgingAct::Pay);
+    let said = ox.bertran();
+    assert!(said.contains("8 still on the slate"), "{said}");
+    assert!(said.contains("two weeks in the hand"), "{said}");
+    ox.earn(8);
+    ox.press(LodgingAct::Pay);
+    let said = ox.bertran();
+    assert!(!said.contains("0 still on the slate"), "{said}");
+    assert!(
+        said.contains("Two weeks in the hand, 24 sparks"),
+        "the slate is clean and there is no key yet: {said}"
+    );
     let (act, line) = ox.chance();
     assert_eq!(act, None);
     assert!(

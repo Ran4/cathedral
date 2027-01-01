@@ -870,7 +870,8 @@ fn take_rent(world: &mut World, player: &ActorId, sparks: u32, time: WorldTime) 
         .lease
         .as_ref()
         .is_some_and(|lease| lease.arrears.out);
-    let back = out && left == 0 && in_the_hand(tenancy, now) == 0;
+    let in_hand = in_the_hand(tenancy, now);
+    let back = out && left == 0 && in_hand == 0;
     if back {
         arrears::reopen(world, player, time);
     }
@@ -878,9 +879,20 @@ fn take_rent(world: &mut World, player: &ActorId, sparks: u32, time: WorldTime) 
         "That's the slate clean, and that's the new key. I never slept, the night I had it \
          turned. Don't make me do that again."
             .to_string()
-    } else if out {
+    } else if out && left == 0 {
         format!(
-            "That's something off it. {left} still on the slate, and then you shall have your key."
+            "That's the slate clean. But I'll not have that lock turned again. Two weeks in \
+             the hand, {in_hand} sparks, and then you shall have your key."
+        )
+    } else if out {
+        let and = if in_hand > 0 {
+            ", and two weeks in the hand"
+        } else {
+            ""
+        };
+        format!(
+            "That's something off it. {left} still on the slate{and}, and then you shall have \
+             your key."
         )
     } else if left > 0 {
         format!("That's something off it. {left} still on the slate. Next week, next week.")
