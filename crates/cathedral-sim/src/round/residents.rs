@@ -584,8 +584,10 @@ fn clear_destination(world: &World, id: &ActorId, spot: &StandingSpot) -> bool {
     // Only on a proposed transition, never for each lingering body/poll. The
     // reservations already exclude generated occupants; check explicit bodies
     // too before paying for a path.
-    world.characters.values().all(|c| {
-        c.id() == id || !world.is_present(c.id()) || c.position_m().distance(spot.position()) >= 1.2
+    world.characters.iter().all(|(who, c)| {
+        c.position_m().distance(spot.position()) >= 1.2
+            || who == id
+            || c.state.presence != crate::Presence::InCity
     })
 }
 
@@ -798,8 +800,9 @@ fn weather_tick(
                 crate::work::count(|work| work.heads += world.characters.len() as u64);
                 let under = world
                     .characters
-                    .iter()
-                    .filter(|(who, c)| world.is_present(who) && shelter.contains(c.position_m()));
+                    .values()
+                    .filter(|c| c.state.presence == crate::Presence::InCity)
+                    .filter(|c| shelter.contains(c.position_m()));
                 let incoming = residents.people.values().filter(|other| {
                     let weather = other.weather.as_ref();
                     weather.is_some_and(|w| w.intent.shelter == shelter_index && !w.arrived)
@@ -896,7 +899,7 @@ fn optional_capacity(
             !is_outside(**hours, time)
                 && world.characters.get(*id).is_some_and(|c| {
                     let state = &c.state;
-                    state.presence == Presence::InCity
+                    state.presence == crate::Presence::InCity
                         && state.intent.is_none()
                         && !state.leaving_city
                 })
@@ -955,7 +958,7 @@ fn is_at_rest(
         && r.visit.is_none()
         && r.called.is_none()
         && r.weather.is_none()
-        && state.presence == Presence::InCity
+        && state.presence == crate::Presence::InCity
         && !state.leaving_city
         && state.intent.is_none()
         && !actor.is_walking()

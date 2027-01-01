@@ -6515,17 +6515,26 @@ fn tick_intents(
     // quiet: [`Round::tick_road_parties`] reads the intent *above* the trading
     // leg, so one dead errand parks a carrier at a frozen point — away from
     // their own counter — for the rest of the trip. Collected as a set, so the
-    // pass keeps one deterministic id order.
+    // pass keeps one deterministic id order. Only those with an intent, or still
+    // on the walk of one: nothing is done for anybody else, and nothing done
+    // for one of these gives somebody else an intent or such a walk.
+    let has_intent = |id: &ActorId| {
+        let character = world.characters.get(id);
+        character.is_some_and(|character| character.state.intent.is_some())
+    };
     let ids: BTreeSet<ActorId> = round
         .people
-        .keys()
-        .cloned()
+        .iter()
+        .filter(|(id, person)| person.travel_for_intent || has_intent(id))
+        .map(|(id, _)| id)
         .chain(
             round
                 .road_parties
                 .values()
-                .flat_map(|party| party.members.iter().cloned()),
+                .flat_map(|party| &party.members)
+                .filter(|id| has_intent(id)),
         )
+        .cloned()
         .collect();
     for id in ids {
         if !world.is_present(&id) {
@@ -8243,18 +8252,16 @@ fn run_ladder(
     // body mutates `round.people`/`world` needs the ids cloned into a buffer,
     // but the buffer's own allocation is reused (drained empty and restored),
     // not remade each 20 Hz tick. `mem::take` decouples it from `round` so the
-    // body borrows `round` freely.
+    // body borrows `round` freely. Residents have a ladder of their own, and who
+    // is one never changes.
+    let is_resident = |id: &ActorId| {
+        let character = world.characters.get(id);
+        character.is_some_and(residents::is_resident)
+    };
     let mut ids = std::mem::take(&mut round.ladder_scratch);
     ids.clear();
-    ids.extend(round.people.keys().cloned());
+    ids.extend(round.people.keys().filter(|id| !is_resident(id)).cloned());
     for id in ids.drain(..) {
-        if world
-            .characters
-            .get(&id)
-            .is_some_and(residents::is_resident)
-        {
-            continue;
-        }
         if !world.is_present(&id) {
             continue;
         }

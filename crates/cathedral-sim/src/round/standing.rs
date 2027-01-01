@@ -83,7 +83,8 @@ pub(super) fn in_the_nave(id: &ActorId, rank: usize) -> Option<Vec3> {
 /// passing takes no place.
 fn taken_about(world: &World, id: &ActorId, at: Vec3, reach: f64) -> Vec<Vec3> {
     let others = world.characters.iter();
-    let ends = others.filter(|(who, _)| *who != id && world.is_present(who));
+    let ends =
+        others.filter(|(id_of, who)| who.state.presence == crate::Presence::InCity && *id_of != id);
     let ends = ends.map(|(_, who)| {
         let walk = who.state.movement.as_ref();
         let end = walk.and_then(|walk| walk.path.last()).copied();
