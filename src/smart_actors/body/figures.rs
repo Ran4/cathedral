@@ -23,7 +23,7 @@ use bevy::{
 use std::sync::{LazyLock, OnceLock};
 
 static PACK: &[u8] = include_bytes!("../../../assets/figures/bodies.bin");
-const MAGIC: &[u8] = b"BODIES\x02\0";
+const MAGIC: &[u8] = b"BODIES\x03\0";
 /// Two builds of seven classes in three details, for each of the three shapes. Then the two hands
 /// in two details, and the two doing each thing in [`Doing`].
 const BODIES: usize = 7 * 2 * 3;
@@ -431,6 +431,16 @@ impl Vertex {
         Piece::of(self.kind)
     }
 
+    /// The skirt and what lies upon it.
+    fn hangs_below_the_belt(&self) -> bool {
+        let on_a_thigh = || {
+            let thighs = [Joint::LeftThigh, Joint::RightThigh].map(|joint| joint as u16);
+            (0..4).any(|k| thighs.contains(&self.joints[k]) && self.weights[k] > 0.0)
+        };
+        self.at.y < BELT_Y
+            && (self.piece() == Piece::Skirt || self.piece() == Piece::Trunk && on_a_thigh())
+    }
+
     /// Hang it on the four of these joints that count for most.
     fn hang(&mut self, mut parts: [(Joint, f32); 5]) {
         parts.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -499,25 +509,128 @@ fn direction(b: &[u8]) -> Vec3 {
     Vec3::from([6, 7, 8].map(|k| f32::from(b[k] as i8))).normalize_or(Vec3::Y)
 }
 
+/// How a skirt hangs otherwise than it was modelled, so that no two cuts of a class have the same folds
+/// (`FALLS` in clothes.py). Angles go round from the front towards the wearer's left.
+#[derive(Debug, Clone, Copy)]
+struct Fall {
+    /// How far its folds are drawn round, and towards where.
+    draw: f32,
+    toward: f32,
+    /// New folds: how many, how deep and where the first lies.
+    count: f32,
+    depth: f32,
+    first: f32,
+    /// How full it is behind, and how much wider all round.
+    back: f32,
+    flare: f32,
+    /// How high it is hitched up, and at which hip.
+    lift: f32,
+    hip: f32,
+}
+
+impl Fall {
+    /// How many bytes it has in the file.
+    const SIZE: usize = 9;
+
+    fn read(b: &[u8]) -> Self {
+        let [draw, toward, count, depth, first, back, flare, lift, hip] =
+            std::array::from_fn(|k| f32::from(b[k] as i8));
+        Self {
+            draw: draw / 100.0,
+            toward: toward / 20.0,
+            count,
+            depth: depth / 1000.0,
+            first: first / 20.0,
+            back: back / 1000.0,
+            flare: flare / 1000.0,
+            lift: lift / 1000.0,
+            hip: hip / 20.0,
+        }
+    }
+
+    /// Nothing else than what was modelled.
+    fn is_plain(self) -> bool {
+        self.draw == 0.0 && self.depth == 0.0 && self.lift == 0.0
+    }
+
+    /// At a turn round the skirt and a height: how far the cloth goes round, out and up. The hem is
+    /// at `hem` (`drape` in clothes.py).
+    fn at(self, turn: f32, y: f32, hem: f32) -> Vec3 {
+        let t = ((BELT_Y - y) / (BELT_Y - hem)).clamp(0.0, 1.1);
+        let pull = (turn - self.toward).sin() + 0.35 * (2.0 * turn + self.toward).sin();
+        let shift = self.draw * smoothstep(0.05, 0.9, t) * pull;
+        let now = turn + shift;
+        // Rounded ridges, and narrower valleys between them.
+        let round = (self.count * now + self.first) / 2.0 + 0.3 * (2.0 * now + self.toward).sin();
+        let wave = 2.0 * round.sin().abs().powf(1.2) - 1.0;
+        let from_hip = (now - self.hip + PI).rem_euclid(TAU) - PI;
+        let hitched = self.lift * (-(from_hip / 0.62).powi(2)).exp();
+        let out = smoothstep(0.04, 0.34, t)
+            * t
+            * (self.depth * (0.4 + wave)
+                + self.back * smoothstep(0.1, 1.0, -now.cos())
+                + self.flare
+                + 0.28 * hitched * (1.0 + (7.0 * now + 9.0 * t).sin()));
+        // The hands hang at the sides of whatever it is, and have as much room as before.
+        let hands = smoothstep(0.50, 0.85, now.sin().abs()) * smoothstep(-0.470, -0.380, y);
+        let out = if out > 0.0 { out * (1.0 - hands) } else { out };
+        // A fold that stands out takes its piece of the hem up with it.
+        Vec3::new(shift, out, hitched * t.powf(1.6) + 0.35 * out * t)
+    }
+
+    /// Hang a corner of the cloth so, and turn its normal with the sides of a little field round it
+    /// (`let_fall` in clothes.py).
+    fn lay(self, v: &mut Vertex, hem: f32) {
+        // The wearer's left is at -X and their front at -Z.
+        let (x, y, front) = (-v.at.x, v.at.y, -v.at.z);
+        let (r, turn) = (x.hypot(front), x.atan2(front));
+        // The lid over the lining has its middle where no cloth is.
+        let thin = smoothstep(0.040, 0.130, r);
+        let here = self.at(turn, y, hem);
+        let by_turn = (self.at(turn + 0.01, y, hem) - here) / 0.01 * thin;
+        let by_y = (self.at(turn, y + 0.002, hem) - here) / 0.002 * thin;
+        let here = here * thin;
+        let (now, far) = (turn + here.x, r + here.y);
+        v.at = Vec3::new(-far * now.sin(), y + here.z, -far * now.cos());
+        // Out, round and up, before and after.
+        let (nx, nf) = (-v.normal.x, -v.normal.z);
+        let n = Vec3::new(nx * turn.sin() + nf * turn.cos(), nx * turn.cos() - nf * turn.sin(), v.normal.y);
+        let r = r.max(0.001);
+        let a = Vec3::X;
+        let b = Vec3::new(by_turn.y / r, far * (1.0 + by_turn.x) / r, by_turn.z / r);
+        let c = Vec3::new(by_y.y, far * by_y.x, 1.0 + by_y.z);
+        let n = (n.x * b.cross(c) + n.y * c.cross(a) + n.z * a.cross(b)).normalize_or(Vec3::Y);
+        v.normal = Vec3::new(
+            -(n.x * now.sin() + n.y * now.cos()),
+            n.z,
+            -(n.x * now.cos() - n.y * now.sin()),
+        );
+    }
+}
+
 /// One way of dressing (`WORN` in clothes.py): a bit for each of the options, how long the skirt is
-/// beside the one that was modelled, and a bit for each thing that takes the other of its colours.
+/// beside the one that was modelled, a bit for each thing that takes the other of its colours, and how
+/// the skirt falls.
 #[derive(Debug, Clone, Copy)]
 struct Cut {
     worn: u16,
     length: f32,
     swapped: u8,
     long: bool,
+    fall: Fall,
 }
 
 impl Cut {
     fn of(form: BodyForm) -> Self {
         let row = (form.class * 2 + usize::from(form.male)) * CUTS + form.cut;
-        let b = &PACK[at_block(BLOCKS) + 4 * row..][..4];
+        const ROW: usize = (4 + Fall::SIZE).next_multiple_of(4);
+        let b = &PACK[at_block(BLOCKS) + ROW * row..][..ROW];
         Self {
             worn: u16::from_le_bytes([b[0], b[1]]),
             length: f32::from(b[2]) / 100.0,
             swapped: b[3],
             long: form.is_long(),
+            fall: Fall::read(&b[4..]),
         }
     }
 
@@ -600,13 +713,20 @@ pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
     if cut.wears(CAPE) {
         vertices[..coat].iter_mut().for_each(|v| v.tuck(hem));
     }
+    let hem = vertices
+        .iter()
+        .filter(|v| v.piece() == Piece::Skirt && v.kind & 7 != PLAIN)
+        .map(|v| v.at.y)
+        .fold(f32::MAX, f32::min);
     if matches!(form.tailoring, Tailoring::Seated | Tailoring::Peg) {
-        let hem = vertices
-            .iter()
-            .filter(|v| v.piece() == Piece::Skirt && v.kind & 7 != PLAIN)
-            .map(|v| v.at.y)
-            .fold(f32::MAX, f32::min);
         vertices.iter_mut().for_each(|v| sit(v, hem));
+    } else if !cut.fall.is_plain() {
+        // What lies upon the skirt goes with it: an apron, a pouch, the ends of a cord or a sash.
+        let hangs = vertices.iter_mut().filter(|v| v.hangs_below_the_belt());
+        hangs.for_each(|v| {
+            cut.fall.lay(v, hem);
+            v.swing(cut.long);
+        });
     }
     if form.tailoring == Tailoring::Peg {
         triangles = triangles
@@ -1171,5 +1291,7 @@ pub(super) fn worn(world: &World, root: Entity) -> Vec<(Piece, Vec3)> {
         .collect()
 }
 
+#[cfg(test)]
+pub(super) mod sketch;
 #[cfg(test)]
 mod tests;

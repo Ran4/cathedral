@@ -26,7 +26,7 @@ import skin_paint  # noqa: E402
 from generate_lanthorn_limestone import ktx2  # noqa: E402
 
 ROOT = HERE.parents[1]
-MAGIC = b"BODIES\x02\0"
+MAGIC = b"BODIES\x03\0"
 DETAILS = ("near", "mid", "far")
 # The order of cathedral_sim's outfit classes in the game (`class_index`).
 CLASSES = ("cleric", "merchant", "craftsman", "laborer", "watch", "notable", "poor")
@@ -59,13 +59,14 @@ def skinned(P, T, N, uv, w, kind, counts):
 
 
 def wardrobe():
-    """The cuts of every class, women before men: what is worn, how long, and what is swapped."""
+    """The cuts of every class, women before men: what is worn, how long, what is swapped and how the skirt falls."""
     out = b""
     bits = lambda names, those: sum(1 << names.index(name) for name in those)
     for name in CLASSES:
         for build in (1, 0):
-            for length, worn, swapped in clothes.WORN[name][build]:
+            for length, worn, swapped, fall in clothes.WORN[name][build]:
                 out += struct_pack("<HBB", bits(clothes.OPTIONS, ["always", *worn]), round(length * 100), bits(clothes.SWAPS, swapped))
+                out += struct_pack("<9b3x", *(round(v * per) for v, per in zip(fall, clothes.FALL_STEPS)))
     return out
 
 

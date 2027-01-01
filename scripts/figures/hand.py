@@ -76,7 +76,7 @@ BUSY = {
     "holding": dict(
         fingers=tuple((x, y, length, thick, fan * 0.4, (7, 9, 6)) for x, y, length, thick, fan, _ in FINGERS),
         thumb=((25, -36, 5), 64, 10.6, (4, 10, 8), 40, -40),
-        deep=1.46,
+        deep=1.39,
         back=-1.2,
     ),
     # Shut round a shaft that lies across the palm, 24 mm thick. The game wants to know where the
@@ -99,7 +99,7 @@ BUSY = {
             (-9.0, -87, 75, 8.6, -0.8, (36, 43, 27)),
             (-26.0, -79, 59, 7.6, -2.6, (38, 44, 28)),
         ),
-        thumb=((25, -36, 5), 64, 10.6, (8, 24, 20), 30, -66),
+        thumb=((27, -32, 6), 64, 10.6, (6, 20, 18), 36, -66),
         ball=9.5,
     ),
 }

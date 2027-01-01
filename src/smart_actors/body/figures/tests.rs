@@ -204,6 +204,17 @@ fn every_body_stands_on_the_ground_with_its_collar_under_the_chin() {
     }
 }
 
+/// In how many pieces a mesh is, when corners at the same place are one.
+fn skins(mesh: &Mesh) -> usize {
+    let (at, parts) = inside_out::parts_of(mesh);
+    let mut places = HashMap::new();
+    let same: Vec<usize> = (0..at.len())
+        .map(|k| *places.entry((at[k] * 1e5).round().as_ivec3()).or_insert(k))
+        .collect();
+    let corners = parts.iter().flatten().flatten().map(|&k| same[k]);
+    inside_out::parts(at.len(), corners).len()
+}
+
 /// The game draws only the outside of cloth and skin. Nothing faces inwards but the lining of a wide
 /// sleeve and the back of an apron.
 #[test]
@@ -248,7 +259,9 @@ fn no_part_of_a_body_or_a_hand_is_inside_out() {
     }
     for side in [BodySide::Left, BodySide::Right] {
         for far in [false, true] {
-            let (at, parts) = inside_out::parts_of(&hand_mesh(side, far));
+            let hand = hand_mesh(side, far);
+            let (at, parts) = inside_out::parts_of(&hand);
+            assert!(far || skins(&hand) == 1);
             assert!(parts.iter().all(|part| !inside_out::faces_in(&at, part)));
         }
         for doing in [
@@ -260,8 +273,8 @@ fn no_part_of_a_body_or_a_hand_is_inside_out() {
             Doing::Clasping,
         ] {
             let (at, parts) = inside_out::parts_of(&busy_hand(doing, side));
-            // A palm, four fingers and a thumb.
-            assert_eq!(parts.len(), 6, "{doing:?}");
+            // The fingers and the thumb grow out of the palm, in one skin.
+            assert_eq!(skins(&busy_hand(doing, side)), 1, "{doing:?}");
             assert!(parts.iter().all(|part| !inside_out::faces_in(&at, part)));
             // The finger that reaches furthest is one of the two next to the thumb, which is on
             // the outside, and it bends towards the palm.
@@ -478,6 +491,42 @@ fn idle_hands_clear_the_skirts() {
     }
 }
 
+/// No two cuts of a class fall in the same folds, but for the watch, who are meant to look alike. No
+/// dress is let down to the ground by it.
+#[test]
+fn the_skirts_of_a_class_fall_differently() {
+    const WAYS_ROUND: u16 = 48;
+    for look in looks().filter(|look| Tailoring::of(look) == Tailoring::Plain) {
+        let skirts: Vec<_> = dressed(&look, Tailoring::Plain)
+            .map(|form| {
+                let (vertices, triangles) = tailor(form);
+                let hem = skirt(&vertices, &triangles);
+                let points: Vec<Vec3> = vertices.iter().map(|v| v.at).collect();
+                let low = |k: &u16| points[usize::from(*k)].y;
+                let low = hem.iter().map(low).fold(f32::MAX, f32::min);
+                assert!(low > -0.875, "{form:?} drags: {low}");
+                (form, points, hem, low)
+            })
+            .collect();
+        if look.outfit == OutfitClass::Watch {
+            continue;
+        }
+        for (k, (form, points, hem, low)) in skirts.iter().enumerate() {
+            for (other, its_points, its_hem, its_low) in &skirts[k + 1..] {
+                let y = low.max(*its_low) + 0.05;
+                let most = (0..WAYS_ROUND)
+                    .filter_map(|turn| {
+                        let turn = f32::from(turn) / f32::from(WAYS_ROUND) * TAU;
+                        let p = vec3(turn.sin(), y, turn.cos());
+                        Some((cloth(points, hem, p)? - cloth(its_points, its_hem, p)?).abs())
+                    })
+                    .fold(0.0, f32::max);
+                assert!(most > 0.010, "{form:?} falls as {other:?}: {most} m");
+            }
+        }
+    }
+}
+
 /// However somebody stands and whatever they do with their arms, the legs stay under the cloth and
 /// the hands before it. The thumb of one of them is in the belt.
 #[test]
@@ -496,8 +545,17 @@ fn nobody_stands_with_a_hand_or_a_leg_through_the_cloth() {
         let (vertices, triangles) = tailor(form);
         let hem = skirt(&vertices, &triangles);
         let rest = rest_pose(&figure_scales(&look), 1.0);
-        let ways = footing::every_way(&PoseDeltas::at_ease(&rest, 3), &rest);
-        for (way, pose) in ways.iter().enumerate() {
+        let ease = PoseDeltas::at_ease(&rest, 3);
+        let ways = footing::every_way(&ease, &rest);
+        let idle = ways.len();
+        // Those at work have their hands at it, and no child is one of them.
+        let works = match Tailoring::of(&look) {
+            Tailoring::Child => Vec::new(),
+            _ => at_work::every_stance(&ease, &rest),
+        };
+        let works = works.into_iter().map(|(_, pose)| pose);
+        for (way, pose) in ways.into_iter().chain(works).enumerate() {
+            let pose = &pose;
             // Seen from the middle of the hips, which are not over the root any more.
             let middle = pose.pelvis.translation.with_y(0.0);
             let points = skin(&vertices, stand(&rest, pose));
@@ -518,6 +576,9 @@ fn nobody_stands_with_a_hand_or_a_leg_through_the_cloth() {
                     let through = p.xz().length() - out;
                     assert!(through < 0.006, "{form:?} in way {way}: a leg is {through} m out");
                 }
+            }
+            if way >= idle {
+                continue;
             }
             for (posed, wrists, closed) in idle_arms::by_the_skirts(&look, pose) {
                 let joints = stand(&rest, &posed);

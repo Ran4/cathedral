@@ -59,6 +59,8 @@ impl Workshop {
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
             .init_asset::<Image>()
+            .init_asset::<figures::ClothesMaterial>()
+            .init_asset::<SkinnedMeshInverseBindposes>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
                 TICK_MS,
             )))
@@ -282,6 +284,90 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
         // It is work and no picture of it, but for whoever leans on a spade.
         let rests = place.craft == Craft::Lean;
         assert!(rests || moved[1] > 0.25, "{who} moves {moved:?}");
+        shop.close(root);
+    }
+}
+
+/// Nobody works on stiff legs. The hips go with the work over feet that stay flat where they are, also
+/// when they stop to look at it, and no shoe and no knee is in the table.
+#[test]
+fn they_stand_to_their_work_on_soft_knees() {
+    let mut shop = Workshop::open();
+    for place in places() {
+        let root = shop.at(place);
+        shop.run(2.5);
+        let (who, craft) = (place.who, place.craft);
+        let rig = shop.app.world().get::<BodyRig>(root).unwrap();
+        let (legs, feet) = (
+            [
+                (rig.left_thigh, rig.left_shin),
+                (rig.right_thigh, rig.right_shin),
+            ],
+            rig.feet,
+        );
+        let high = shop.global(root).translation.y;
+        let frame = frame_of(place, high).compute_affine().inverse();
+        let stood = feet.map(|foot| shop.global(foot));
+        let mut softest = [0.0_f32; 2];
+        for _ in 0..56 {
+            shop.run(0.25);
+            for (k, (thigh, shin)) in legs.into_iter().enumerate() {
+                let foot = shop.global(feet[k]);
+                let slid = foot.translation.distance(stood[k].translation);
+                assert!(slid < 2e-3, "{who} {craft:?}: foot {k} slides {slid} m");
+                let tilt = foot.transform_vector3(Vec3::Y).angle_between(Vec3::Y);
+                assert!(
+                    tilt < 0.01,
+                    "{who} {craft:?}: foot {k} is {tilt} off the floor"
+                );
+                let (thigh, shin) = (shop.global(thigh), shop.global(shin));
+                let down = |part: Affine3A| part.transform_vector3(Vec3::NEG_Y);
+                let bent = down(thigh).angle_between(down(shin));
+                softest[k] = softest[k].max(bent);
+                assert!(bent < 1.5, "{who} {craft:?}: knee {k} is bent {bent}");
+                let bench = place.bench.filter(|_| craft != Craft::Dig);
+                if let Some(bench) = bench {
+                    let toe = frame.transform_point3(foot.transform_point3(Vec3::Z * -0.168));
+                    let knee = frame.transform_point3(shin.translation.into());
+                    let over = (-toe.z).max(-knee.z + 0.06) - bench.edge as f32;
+                    assert!(
+                        over < 0.01,
+                        "{who} {craft:?}: leg {k} is {over} m in the table"
+                    );
+                }
+            }
+        }
+        let [a, b] = softest;
+        assert!(a.max(b) > 0.25, "{who} {craft:?}: {softest:?}");
+        shop.close(root);
+    }
+}
+
+/// Writes one of each craft down for `scripts/figures/look.py scene`, at this many seconds into it:
+/// `FIGURES_OUT=/tmp/w FIGURES_AT=3 … -- --ignored pictures_of_the_work`.
+#[test]
+#[ignore = "writes files to look at, and proves nothing"]
+fn pictures_of_the_work() {
+    let out = std::path::PathBuf::from(std::env::var("FIGURES_OUT").unwrap());
+    let seconds = std::env::var("FIGURES_AT").map_or(3.0, |at| at.parse().unwrap());
+    let mut shop = Workshop::open();
+    let mut done = Vec::new();
+    for place in places() {
+        if done.contains(&place.craft) {
+            continue;
+        }
+        done.push(place.craft);
+        let root = shop.at(place);
+        shop.run(seconds);
+        // As seen from where they stand, looking to -z.
+        let stands = *shop.app.world().get::<Transform>(root).unwrap();
+        let file = out.join(format!("{:?}.figures", place.craft));
+        let mut file = std::io::BufWriter::new(std::fs::File::create(file).unwrap());
+        let world = shop.app.world();
+        let worker = world.get::<Worker>(root).unwrap();
+        for part in std::iter::once(root).chain(worker.tools.into_iter().flatten()) {
+            figures::sketch::draw(world, part, stands.compute_affine().inverse(), &mut file);
+        }
         shop.close(root);
     }
 }

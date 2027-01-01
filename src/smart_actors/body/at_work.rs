@@ -5,7 +5,7 @@
 //! can take, sell or ask for one. `scripts/figures/hand.py` has the hand that is shut
 //! round them.
 
-use super::*;
+use super::{footing::Way, *};
 use crate::{
     ground::City,
     smart_actors::{
@@ -18,6 +18,39 @@ use std::sync::OnceLock;
 
 #[cfg(test)]
 mod tests;
+
+/// Somebody as they stand at each of these crafts, at some moments of it, with the chest over it.
+#[cfg(test)]
+pub(super) fn every_stance(pose: &PoseDeltas, rest: &RestPose) -> Vec<(Craft, PoseDeltas)> {
+    let work = Work {
+        ahead: 0.55,
+        up: 0.03,
+        aside: 0.0,
+        apart: 0.07,
+        spread: 0.15,
+        brings: false,
+    };
+    let crafts = [
+        Craft::Fire,
+        Craft::Glass,
+        Craft::Shears,
+        Craft::Cloth,
+        Craft::Anvil,
+        Craft::Paint,
+        Craft::Lean,
+    ];
+    crafts
+        .into_iter()
+        .flat_map(|craft| [0.0, 0.5, 2.2, 6.3, 11.0].map(|t| (craft, moment(craft, work, t))))
+        .flat_map(|(craft, now)| [(craft, now.stands), (craft, mirrored(now.stands))])
+        .map(|(craft, stands)| {
+            let mut pose = *pose;
+            stands.shift_hips(&mut pose, 1.0);
+            stands.plant([0.0; 2], &mut pose, rest, 1.0);
+            (craft, pose)
+        })
+        .collect()
+}
 
 /// So long the hands take to get to the work, and to let it be.
 const COME_S: f32 = 1.0;
@@ -43,6 +76,8 @@ pub(super) const SHAFT: Vec3 = Vec3::new(0.0, -0.074, -0.024);
 /// What a flat hand rests on, and how far its wrist is raised.
 const FINGERTIPS: Vec3 = Vec3::new(0.0, -0.160, -0.021);
 const RAISED_RAD: f32 = 0.14;
+/// How far a shoe goes ahead of the ankle, and a little more, for nobody stands with it in the table.
+const TOE_M: f32 = 0.200;
 /// What an open hand has something lie on: the ball of the thumb and the fingertips.
 const PALM: Vec3 = Vec3::new(0.0, -0.100, -0.029);
 /// Where the thumb meets the forefinger in a pinching right hand, and which way a pen runs through
@@ -392,13 +427,84 @@ struct Moment {
     hands: [Hold; 2],
     /// Where the elbows go, for the right arm. The left one is its mirror.
     elbows: [Vec3; 2],
-    /// How far the knees let the hips down.
-    sink: f32,
+    /// Where the feet are, and the hips over them.
+    stands: Way,
     lean: f32,
     twist: f32,
     /// How far the head is bowed on the chest, and turned to the left.
     head: f32,
     look: f32,
+}
+
+/// How they stand at it: a step apart and with soft knees, for nobody works on stiff legs. The feet stay
+/// where they are for as long as they are at it, and the hips go with the work.
+fn stance(craft: Craft) -> Way {
+    let (hips, tips, feet) = match craft {
+        // From straight legs down into the grave.
+        Craft::Dig | Craft::Idle => return Way::BY_ITSELF,
+        // A long step towards the heat, with the other leg to draw back on.
+        Craft::Fire => (
+            [0.0, -0.026, 0.0],
+            0.0,
+            [[0.105, 0.120, 0.05], [0.120, -0.120, 0.55]],
+        ),
+        Craft::Glass => (
+            [0.008, -0.030, 0.015],
+            0.0,
+            [[0.100, 0.050, 0.15], [0.110, -0.050, 0.35]],
+        ),
+        // Turned to the cloth on the left.
+        Craft::Shears => (
+            [0.010, -0.032, 0.015],
+            0.0,
+            [[0.105, -0.060, 0.40], [0.105, 0.070, 0.10]],
+        ),
+        Craft::Cloth | Craft::Linen => (
+            [0.012, -0.028, 0.018],
+            0.0,
+            [[0.105, 0.065, 0.10], [0.110, -0.075, 0.40]],
+        ),
+        Craft::Anvil => (
+            [0.004, -0.036, 0.0],
+            0.0,
+            [[0.125, 0.110, 0.05], [0.130, -0.110, 0.60]],
+        ),
+        // Both stand on one leg and have the other eased.
+        Craft::Paint => (
+            [-0.030, -0.014, 0.005],
+            -0.050,
+            [[0.080, 0.0, 0.15], [0.115, 0.045, 0.50]],
+        ),
+        Craft::Lean => (
+            [0.036, -0.014, 0.0],
+            0.060,
+            [[0.115, 0.050, 0.50], [0.080, 0.0, 0.20]],
+        ),
+    };
+    Way {
+        hips: Vec3::from_array(hips),
+        tips,
+        leans: 0.0,
+        feet: feet.map(Vec3::from_array),
+    }
+}
+
+/// The same with the hips so much further to the right, up and back.
+fn moved(way: Way, [right, up, back]: [f32; 3]) -> Way {
+    Way {
+        hips: way.hips + vec3(right, up, back),
+        ..way
+    }
+}
+
+/// The same with the other foot ahead.
+fn mirrored(way: Way) -> Way {
+    Way {
+        hips: way.hips * vec3(-1.0, 1.0, 1.0),
+        tips: -way.tips,
+        leans: -way.leans,
+        feet: [way.feet[1], way.feet[0]],
+    }
 }
 
 /// A tool with its tip here, that points this way.
@@ -487,7 +593,14 @@ fn moment(craft: Craft, work: Work, t: f32) -> Moment {
 /// the shoulder.
 fn pause(craft: Craft, work: Work, t: f32) -> Option<(Moment, f32)> {
     match craft {
-        Craft::Dig => Some((leaning(t), 0.16)),
+        // On both feet, where they are.
+        Craft::Dig => Some((
+            Moment {
+                stands: stance(craft),
+                ..leaning(t)
+            },
+            0.16,
+        )),
         Craft::Anvil => Some((holding(work), 0.0)),
         Craft::Paint => Some((showing(), 0.0)),
         _ => None,
@@ -520,7 +633,12 @@ impl Moment {
                 (hold, _) => hold,
             }),
             elbows: std::array::from_fn(|k| self.elbows[k].lerp(other.elbows[k], part)),
-            sink: mix(self.sink, other.sink),
+            stands: Way {
+                hips: self.stands.hips.lerp(other.stands.hips, part),
+                tips: mix(self.stands.tips, other.stands.tips),
+                leans: 0.0,
+                feet: std::array::from_fn(|k| self.stands.feet[k].lerp(other.stands.feet[k], part)),
+            },
             lean: mix(self.lean, other.lean),
             twist: mix(self.twist, other.twist),
             head: mix(self.head, other.head),
@@ -573,7 +691,15 @@ fn fire(Work { ahead, up, .. }: Work, t: f32) -> Moment {
             },
         ],
         elbows: [vec3(0.7, -1.0, 0.1), vec3(0.9, -0.7, 0.7)],
-        sink: 0.0,
+        // They go in after it and come back with it.
+        stands: moved(
+            stance(Craft::Fire),
+            [
+                0.0,
+                0.006 * out - 0.25 * low,
+                0.018 * out - 0.008 + 0.3 * stirs,
+            ],
+        ),
         // And they bend further down to it.
         lean: 0.25 + 1.6 * low - 0.05 * out,
         twist: -0.42,
@@ -614,7 +740,11 @@ fn glass(Work { ahead, up, .. }: Work, t: f32) -> Moment {
             },
         ],
         elbows: [vec3(1.0, -0.6, 0.3), vec3(1.0, -0.4, 0.3)],
-        sink: 0.0,
+        // Back with the line that they draw, and up to look at it.
+        stands: moved(
+            stance(Craft::Glass),
+            [0.0, 0.014 * looks, 0.020 * drawn - 0.010],
+        ),
         lean: 0.33 - 0.07 * looks,
         twist: 0.0,
         head: 0.60,
@@ -654,7 +784,11 @@ fn shears(work: Work, t: f32) -> Moment {
             },
         ],
         elbows: [vec3(0.9, -0.8, 0.3), vec3(1.0, -0.45, 0.5)],
-        sink: 0.0,
+        // Along with the cut.
+        stands: moved(
+            stance(Craft::Shears),
+            [0.012 - 0.034 * on, 0.006 * smooths, 0.0],
+        ),
         lean: 0.34,
         twist: -0.10 - 1.5 * aside,
         head: 0.60,
@@ -690,12 +824,20 @@ fn cloth(work: Work, t: f32, right_alone: bool) -> Moment {
         ),
         fingers: turned * vec3(-0.25 * side, 0.0, -1.0),
     };
-    let left = if right_alone { [0.0; 2] } else { stroke(0.0) };
+    let (left, right) = (
+        if right_alone { [0.0; 2] } else { stroke(0.0) },
+        stroke(0.15),
+    );
+    let sways = (t * 0.55).sin();
     Moment {
         tools: work.cloth(),
-        hands: [hand(-1.0, left), hand(1.0, stroke(0.15))],
+        hands: [hand(-1.0, left), hand(1.0, right)],
         elbows: [vec3(1.0, -0.6, 0.3); 2],
-        sink: 0.0,
+        // Down after the hands, and now more on one leg and now on the other.
+        stands: moved(
+            stance(Craft::Cloth),
+            [0.014 * sways, -0.012 * right[0], -0.014 * right[0]],
+        ),
         // Upright where the pile is high.
         lean: (0.33 - 1.3 * (up - 0.05).max(0.0)).max(0.05),
         twist: -0.8 * aside,
@@ -808,7 +950,7 @@ fn dig(t: f32) -> Moment {
             },
         ],
         elbows: [vec3(0.5, -0.5, -0.1), vec3(1.0, 0.2, 0.2)],
-        sink,
+        stands: moved(stance(Craft::Dig), [0.0, -sink, 0.0]),
         lean,
         twist,
         head: 0.35,
@@ -830,7 +972,7 @@ fn leaning(t: f32) -> Moment {
         tools: [facing(tip, tip - end, vec3(0.0, 0.6, -1.0)), NOTHING],
         hands: [hand(1.20), hand(1.33)],
         elbows: [vec3(0.5, -1.0, 0.2), vec3(0.5, -0.5, -0.1)],
-        sink: 0.0,
+        stands: moved(stance(Craft::Lean), [0.5 * sways, 0.0, 0.0]),
         lean: 0.12 + 0.4 * sways,
         twist: 0.10,
         head: 0.05,
@@ -894,7 +1036,15 @@ fn anvil(Work { up, .. }: Work, t: f32) -> Moment {
             vec3(0.5, 0.2, -0.1),
             vec3(1.0, 0.3, 0.2).lerp(vec3(0.85, -0.10, 0.35), hangs),
         ],
-        sink: 0.0,
+        // Up with the hammer, and down with it into the knees.
+        stands: moved(
+            stance(Craft::Anvil),
+            [
+                0.006 * raised.max(hangs),
+                0.012 * raised.max(0.6 * hangs),
+                0.010 * raised - 0.006,
+            ],
+        ),
         lean: 0.45 - 0.05 * looks,
         twist,
         head: 0.35,
@@ -952,7 +1102,11 @@ fn paint(t: f32) -> Moment {
             },
         ],
         elbows: [vec3(0.35, -0.95, 0.20), vec3(0.75, -0.30, 0.40)],
-        sink: 0.0,
+        // Off that leg a little, to see better.
+        stands: moved(
+            stance(Craft::Paint),
+            [0.018 * looks, 0.004 * looks, 0.015 * looks],
+        ),
         lean: 0.10 - 0.05 * looks,
         twist: 0.0,
         head: 0.62 - 0.52 * looks,
@@ -1066,25 +1220,6 @@ pub(super) fn turn(palm: Entity, rotation: Quat, parts: &mut Parts) {
     {
         hand.rotation = rotation;
     }
-}
-
-/// Lets the hips down between feet that stay where they are, and says how far these are to be
-/// turned on the shins to lie flat.
-fn bend_knees(pose: &mut PoseDeltas, sink: f32) -> f32 {
-    let down = THIGH_LENGTH + SHIN_LENGTH - sink;
-    let knee = ((down * down - THIGH_LENGTH.powi(2) - SHIN_LENGTH.powi(2))
-        / (2.0 * THIGH_LENGTH * SHIN_LENGTH))
-        .clamp(-1.0, 1.0)
-        .acos();
-    let swing = (SHIN_LENGTH * knee.sin()).atan2(THIGH_LENGTH + SHIN_LENGTH * knee.cos());
-    pose.pelvis.translation.y -= sink;
-    for thigh in [&mut pose.left_thigh, &mut pose.right_thigh] {
-        thigh.rotation *= Quat::from_rotation_x(swing);
-    }
-    for shin in [&mut pose.left_shin, &mut pose.right_shin] {
-        shin.rotation *= Quat::from_rotation_x(-knee);
-    }
-    knee - swing
 }
 
 /// The same place, as seen from here.
@@ -1211,6 +1346,24 @@ impl Worker {
     fn faces(&self, root: &Transform) -> bool {
         let way = Quat::from_rotation_y(self.place.yaw() as f32) * Vec3::NEG_Z;
         root.forward().dot(way) > 0.998
+    }
+
+    /// The stance for this one. Of those who stand in a row some have the other foot ahead, and it does not
+    /// go further than to where the table begins.
+    fn stands(&self, way: Way, seed: u32) -> Way {
+        let either = matches!(self.place.craft, Craft::Cloth | Craft::Linen | Craft::Glass);
+        let mut way = if either && hash01(seed, 97) < 0.5 {
+            mirrored(way)
+        } else {
+            way
+        };
+        if let Some(bench) = self.place.bench {
+            let room = (bench.edge as f32 - TOE_M).max(0.0);
+            for foot in &mut way.feet {
+                foot.y = foot.y.min(room);
+            }
+        }
+        way
     }
 
     /// Nobody keeps time with their neighbour.
@@ -1355,11 +1508,11 @@ impl Worker {
         };
         let grips = if behind { work.tools } else { tools };
         self.lay(tools.map(|tool| frame * tool), parts);
-        if craft == Craft::Dig {
-            let flat = Quat::from_rotation_x(bend_knees(pose, work.sink * w));
-            for foot in rig.feet {
-                turn(foot, flat, parts);
-            }
+        let (stands, lifts) = Way::BY_ITSELF.towards(self.stands(work.stands, seed), self.reach);
+        stands.shift_hips(pose, 1.0);
+        let feet = stands.plant(lifts, pose, rest, smoothstep(0.0, 0.2, self.reach));
+        for (foot, flat) in rig.feet.into_iter().zip(feet) {
+            turn(foot, flat, parts);
         }
 
         let breath = 0.010 * (t * 1.5).sin();
@@ -1367,7 +1520,10 @@ impl Worker {
         let hot = craft == Craft::Fire;
         let after_it = if hot { 0.6 * (w - held).max(0.0) } else { 0.0 };
         let lean = work.lean + self.further + breath + after_it;
-        let bow = Quat::from_rotation_y(work.twist) * Quat::from_rotation_x(-lean);
+        // The chest is as upright as before over hips that are not level.
+        let bow = Quat::from_rotation_z(-stands.tips)
+            * Quat::from_rotation_y(work.twist)
+            * Quat::from_rotation_x(-lean);
         pose.torso.blend_over(JointDelta::from_rotation(bow), w);
         // Whose back goes further down has the head less bowed on it.
         let bowed = (work.head - 0.6 * (self.further + after_it)).max(0.2);

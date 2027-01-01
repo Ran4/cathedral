@@ -1,10 +1,17 @@
-"""Draw hands, or figures that the game has posed, without a graphics card.
+"""Draw hands, skirts, or figures that the game has posed, without a graphics card.
 
     blender --background --python scripts/figures/look.py -- hands OUT.png [--src DIR] [--only rest,gripping]
-    blender --background --python scripts/figures/look.py -- scene OUT.png FILE [--cam X,Y,Z] [--at X,Y,Z] [--mm 50]
+    blender --background --python scripts/figures/look.py -- dresses OUT.png laborer f [--turns 20,160]
+    blender --background --python scripts/figures/look.py -- scene OUT.png FILE --cam X,Y,Z --at X,Y,Z [--mm 50]
 
 `hands` models every hand anew with the hand.py of DIR, so that two versions can be laid side by side.
-`scene` draws a file that the game's own code has written (`body::portrait` in the tests, README.md).
+`dresses` sets the six cuts of a class beside each other, as clothes.py makes them.
+`scene` draws what the game itself has made of somebody, as the tests write it down
+(`src/smart_actors/body/figures/sketch.rs`). One of each craft, three seconds into the work, seen from
+where they stand and looking to -z, with the hips at the origin:
+
+    FIGURES_OUT=/tmp/w cargo test --workspace --bin cathedralbevy -- --ignored pictures_of_the_work
+
 Only the outside of a triangle is drawn, as in the game: Blender would show both.
 """
 
@@ -169,6 +176,32 @@ def hands(a):
     draw(a.out)
 
 
+def dresses(a):
+    """The six cuts of a class beside each other, as they stand."""
+    sys.path[:0] = [str(HERE), str(HERE.parent)]
+    import clothes
+
+    male = a.build == "m"
+    views = [float(v) for v in a.turns.split(",")]
+    step, high = 0.72, 1.62
+    size = (int(a.scale * step * 6), int(a.scale * high * len(views)))
+    begin(size, a.samples)
+    mat = material("cloth", image("cloth", picture(ROOT / f"assets/textures/npc/clothes/{a.name}_{a.build}.ktx2")))
+    linear = lambda v: np.where(np.array(v) / 255 <= 0.04045, np.array(v) / 255 / 12.92, ((np.array(v) / 255 + 0.055) / 1.055) ** 2.4)
+    dyes = [linear(v) / linear([182] * 3) for v in ([182] * 3, [118, 92, 74], [84, 92, 104], [150, 118, 96], [158, 148, 128], [150, 118, 96])]
+    body = clothes.build(a.name, male, a.detail, a.shape)
+    for k in range(6):
+        P, T, N, uv, w, kind = clothes.tailor(body, a.name, male, k)
+        P, N, _ = clothes.pose(P, N, w, **clothes.at_ease(male))
+        for j, turn in enumerate(views):
+            s, c = np.sin(np.radians(turn)), np.cos(np.radians(turn))
+            R = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+            put(f"{k} {turn}", P @ R.T / 1000, T, N @ R.T, uv, np.array(dyes)[kind % 8], mat, (k * step, -j * high, 0))
+    mid = (2.5 * step, -(len(views) - 1) * high / 2 - 0.15, 0)
+    camera((mid[0], mid[1], 8.0), mid, wide=max(6 * step, len(views) * high))
+    draw(a.out)
+
+
 def scene(a):
     """Parts one after another: a line of JSON and then the numbers that it speaks of."""
     data = Path(a.file).read_bytes()
@@ -217,6 +250,16 @@ def main(argv):
     q.add_argument("--scale", type=int, default=300)
     q.add_argument("--samples", type=int, default=24)
     q.set_defaults(run=hands)
+    q = sub.add_parser("dresses")
+    q.add_argument("out")
+    q.add_argument("name")
+    q.add_argument("build", choices="fm")
+    q.add_argument("--turns", default="0")
+    q.add_argument("--detail", default="near")
+    q.add_argument("--shape", default="grown")
+    q.add_argument("--scale", type=int, default=400)
+    q.add_argument("--samples", type=int, default=12)
+    q.set_defaults(run=dresses)
     q = sub.add_parser("scene")
     q.add_argument("out")
     q.add_argument("file")
