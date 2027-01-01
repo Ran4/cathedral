@@ -76,12 +76,12 @@ def clobee():
     """Beech, lime and willow, which has no pores to speak of: pale, even, with the short dark flecks of beech, and brown where hands hold it."""
     c, dark = grain(760, 13, (0.80, 0.665, 0.480), (0.66, 0.505, 0.335), 0.10, 0.22, 0.30)
     fleck = np.clip(field(770, 200, 1.5, stretch=(1.4, 9)) * 7 - 5.6, 0, 1)
-    c = mix(c, c * (0.78, 0.69, 0.60), fleck * 0.14)
+    c = mix(c, c * (0.78, 0.69, 0.60), fleck * 0.05)
     c = c * (0.90 + 0.20 * layers(771, (3, 8), stretch=(1, 4)))[..., None]
     hand = np.clip(layers(775, (3, 7, 20), stretch=(1, 1.6)) * 2.6 - 1.35, 0, 1)
     c = mix(c, c * (0.78, 0.69, 0.58), hand * 0.40)
     nick = np.clip(field(778, 120, 1.9, stretch=(1, 14)) * 12 - 11.2, 0, 1)
-    return np.clip(mix(c, c * 0.45, nick * 0.5), 0, 1)
+    return np.clip(mix(c, c * 0.45, nick * 0.22), 0, 1)
 
 
 def clopot():
@@ -107,7 +107,12 @@ def clopot():
     speck = np.clip(field(812, 150, 1.3) * 12 - 11.55, 0, 1)
     c = mix(c, c * (0.42, 0.36, 0.32), speck * 0.5)
     pale = np.clip(field(816, 60, 1.4) * 10 - 9.2, 0, 1)
-    return np.clip(mix(c, (0.90, 0.86, 0.78), pale * 0.22), 0, 1)
+    c = mix(c, (0.90, 0.86, 0.78), pale * 0.22)
+    # A strip at the side is tallow: what ran down and set, clouded, with a pit here and there and the ash of the fire in it.
+    runs, dull = layers(830, (26, 60), stretch=(1, 5)), layers(834, (9, 24, 60), stretch=(1, 2.2))
+    fat = mix((0.815, 0.775, 0.685), (0.725, 0.650, 0.520), np.clip(dull * 1.9 - 0.5, 0, 1)) * np.clip(lit(runs * 0.16, 0.8), 0.84, 1.10)[..., None]
+    fat = fat * (1 - 0.30 * np.clip(field(842, 110, 1.5) * 14 - 13.55, 0, 1))[..., None]
+    return np.clip(np.where((X < 0.225)[..., None], fat, c), 0, 1)
 
 
 def clolim():
@@ -134,7 +139,7 @@ def clolim():
     c = mix(c, c * (0.70, 0.65, 0.57), pit * 0.5)
     # Where the last wash has rubbed off one sees the one before it, which smoke and hands have made yellow.
     old = np.clip(layers(721, (3, 7, 24), sharp=1.1) * 3.4 - 2.05 + 0.25 * grit, 0, 1)
-    c = mix(c, c * (0.955, 0.925, 0.865), old * 0.75)
+    c = mix(c, c * (0.955, 0.925, 0.865), old * 0.42)
     # Cracks as thin as a hair, where it dried too fast.
     w = 0.02 * (layers(730, (9, 27)) - 0.5) * 2
     for _ in range(5):
