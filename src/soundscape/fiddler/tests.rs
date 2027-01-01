@@ -5,7 +5,13 @@ use cathedral_sim::WorldClock;
 use std::{ops::RangeInclusive, time::Duration};
 
 const LANE: Vec3 = Vec3::new(114.125, 0.91, -9.125);
-const RATE: usize = 22_050;
+
+/// What one part sounds like, and its samples a second: the bow has more of
+/// them than the two that answer it.
+struct Clip {
+    pcm: Vec<f32>,
+    rate: usize,
+}
 
 // Use the shipped epoch, clock rates and player height. Only presentation
 // runs here. No simulated residents, AudioPlugin, stream or save slots.
@@ -83,7 +89,7 @@ fn source(app: &App, entity: Entity) -> &AudioSource {
         .unwrap()
 }
 
-fn decode(app: &App, entity: Entity) -> Vec<f32> {
+fn decode(app: &App, entity: Entity) -> Clip {
     let part = *app.world().get::<Part>(entity).unwrap();
     let source = source(app, entity);
     assert!(
@@ -92,40 +98,44 @@ fn decode(app: &App, entity: Entity) -> Vec<f32> {
     );
     let decoder = source.decoder();
     assert_eq!(decoder.channels().get(), 1);
-    assert_eq!(decoder.sample_rate().get(), RATE as u32);
+    let rate = decoder.sample_rate().get() as usize;
+    let bow = matches!(part, Part::Rebec(_));
+    assert_eq!(rate, if bow { 32_000 } else { 22_050 });
     let pcm: Vec<_> = decoder.collect();
     assert!(pcm.iter().all(|s| s.abs() < 0.95));
     assert_eq!(pcm.first(), Some(&0.0));
     assert_eq!(pcm.last(), Some(&0.0));
-    pcm
+    Clip { pcm, rate }
 }
 
-fn section(pcm: &[f32], from_ms: usize, to_ms: usize) -> &[f32] {
-    &pcm[from_ms * RATE / 1000..to_ms * RATE / 1000]
+fn section(clip: &Clip, from_ms: usize, to_ms: usize) -> &[f32] {
+    &clip.pcm[from_ms * clip.rate / 1000..to_ms * clip.rate / 1000]
 }
 
 fn rms(samples: &[f32]) -> f32 {
     (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt()
 }
 
-// Find the strongest frequency in a 100 ms slice of decoded sound.
+// Find the strongest frequency in a 100 ms slice of decoded sound, together
+// with its next four overtones: a real violin has little of the lowest one.
 // Check its strength as well, so silence can't count as a note.
-fn pitch(pcm: &[f32], ms: usize, band: RangeInclusive<i32>) -> i32 {
-    let samples = section(pcm, ms, ms + 100);
+fn pitch(clip: &Clip, ms: usize, band: RangeInclusive<i32>) -> i32 {
+    let samples = section(clip, ms, ms + 100);
+    let strength = |hz: i32| {
+        let step = Vec2::from_angle(std::f32::consts::TAU * hz as f32 / clip.rate as f32);
+        let mut phase = Vec2::X;
+        let mut sum = Vec2::ZERO;
+        for &s in samples {
+            sum += s * phase;
+            phase = step.rotate(phase);
+        }
+        2.0 * sum.length() / samples.len() as f32
+    };
     let (hz, energy) = band
-        .map(|hz| {
-            let step = Vec2::from_angle(std::f32::consts::TAU * hz as f32 / RATE as f32);
-            let mut phase = Vec2::X;
-            let mut sum = Vec2::ZERO;
-            for &s in samples {
-                sum += s * phase;
-                phase = step.rotate(phase);
-            }
-            (hz, 2.0 * sum.length() / samples.len() as f32)
-        })
+        .map(|hz| (hz, (1..=5).map(|n| strength(n * hz)).sum::<f32>()))
         .max_by(|a, b| a.1.total_cmp(&b.1))
         .unwrap();
-    assert!(energy > 0.055, "weak tone at {ms} ms: {hz} Hz, {energy}");
+    assert!(energy > 0.11, "weak tone at {ms} ms: {hz} Hz, {energy}");
     hz
 }
 
@@ -143,20 +153,22 @@ fn five_takes_clear_high_d_then_tune_the_cadence() {
         let now = time_at(clock, night, 18, 35);
         visit(&mut app, clock, now);
         let entity = live(&mut app)[&Part::Rebec(take)];
-        let pcm = decode(&app, entity);
-        assert_eq!(pcm.len(), duration_ms * RATE / 1000 + 47 * RATE / 1000);
-        assert!((0.10..0.35).contains(&rms(&pcm)));
-        assert!((282..=306).contains(&pitch(&pcm, 90, 260..=330)));
-        assert!((421..=459).contains(&pitch(&pcm, 3460, 395..=485)));
-        let high_d = pitch(&pcm, 3700, 510..=710);
+        let clip = decode(&app, entity);
+        // The notes, the room that they die away in, and the walls of the lane.
+        assert_eq!(clip.pcm.len() / 320, (duration_ms + 750 + 47) / 10);
+        assert!((0.10..0.35).contains(&rms(&clip.pcm)));
+        assert!(rms(section(&clip, duration_ms + 300, duration_ms + 700)) < 0.02);
+        assert!((282..=306).contains(&pitch(&clip, 90, 260..=330)));
+        assert!((421..=459).contains(&pitch(&clip, 3460, 395..=485)));
+        let high_d = pitch(&clip, 3700, 510..=710);
         assert!(leap.contains(&high_d), "{take:?} reached {high_d} Hz");
         if duration_ms == 4200 {
-            assert!(rms(section(&pcm, 4050, 4130)) > 0.09);
+            assert!(rms(section(&clip, 4050, 4130)) > 0.09);
         } else {
-            assert!(rms(section(&pcm, 4250, 4410)) > 0.09);
+            assert!(rms(section(&clip, 4250, 4410)) > 0.09);
         }
         if duration_ms == 9600 {
-            let last = pitch(&pcm, 9200, 250..=325);
+            let last = pitch(&clip, 9200, 250..=325);
             assert!((last - if take == Clean { 294 } else { 277 }).abs() < 4);
         }
         if take == Clean {
@@ -165,7 +177,7 @@ fn five_takes_clear_high_d_then_tune_the_cadence() {
                 .into_iter()
                 .enumerate()
             {
-                let hz = pitch(&pcm, bar * 1200 + 90, note - 35..=note + 35);
+                let hz = pitch(&clip, bar * 1200 + 90, note - 35..=note + 35);
                 assert!((hz - note).abs() <= 4, "bar {}: {hz} Hz", bar + 1);
             }
         }
@@ -412,7 +424,8 @@ fn stereo_positions_and_falloff_on_crookneck_lane() {
     assert!((0.015..0.06).contains(&(distant[4].length() / bow.length())));
     assert!(distant[200].length() < 0.22 * clap.length());
     assert!(early[106..].iter().all(|v| *v == Vec2::ZERO));
-    assert!(clean[194..199].iter().all(|v| *v == Vec2::ZERO));
+    // The last note has died away before the hands begin.
+    assert!(clean[194..199].iter().all(|v| v.length() < 0.15 * bow.length()));
     assert!(clean[222..].iter().all(|v| *v == Vec2::ZERO));
 }
 

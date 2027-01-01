@@ -10,7 +10,10 @@ mod bowed;
 mod drums;
 mod pipe;
 mod plucked;
+mod strokes;
 mod voice;
+
+pub use strokes::{Slip, practise};
 
 /// What makes a sound of its own. Each can be made by something else than what this crate
 /// reckons out: see [`Instruments::with`].
@@ -113,7 +116,8 @@ impl<F: Fn(&Performance, &[Event], &mut [f32]) + Send + Sync> Sound for F {
     }
 }
 
-/// What this crate reckons out by itself.
+/// What this crate makes by itself: out of strokes that somebody played for the fiddle, and for the
+/// others out of nothing but the notes.
 fn reckoned(instrument: Instrument, played: &Performance, strokes: &[Event], out: &mut [f32]) {
     let bowed = |strokes: &[Event]| -> (Vec<Event>, Vec<Event>) {
         let bowed = |e: &Event| matches!(e.stroke, Stroke::Bow { .. });
@@ -122,7 +126,7 @@ fn reckoned(instrument: Instrument, played: &Performance, strokes: &[Event], out
     match instrument {
         Instrument::Fiddle => {
             let (bow, open) = bowed(strokes);
-            bowed::fiddle(out, &bow, &open);
+            strokes::fiddle(out, &bow, &open);
         }
         Instrument::HurdyGurdy => {
             let (keys, jerks) = bowed(strokes);
