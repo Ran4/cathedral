@@ -2342,7 +2342,7 @@ mod tests {
         assert_eq!(checkpoint.geometry, 0xa373_1e91_821a_079e);
         let written = serde_json::to_value(&checkpoint).unwrap();
         assert!(written.get("terraced").is_none());
-        assert_eq!(written["version"], 8);
+        assert_eq!(written["version"], 9);
     }
 
     /// The sim stays level under the city that climbs: the player comes in from the

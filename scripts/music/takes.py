@@ -159,7 +159,8 @@ def struck(x, midi, seconds, dull=0.0):
         y = low + (y - low) * ease(1.6 - 1.6 * np.arange(len(y)) / SR / dull)
     mean = 0.0
     if midi:
-        track = pitches(y[: int(0.6 * SR)], midi)
+        # A string sounds a little high while it is loud, and that is where it is heard.
+        track = pitches(y[: int(0.35 * SR)], midi)
         mean = float(np.median(track[track[:, 1] < 0.3, 0]))
     y *= ease((len(y) - np.arange(len(y))) / (0.15 * SR))
     y = resample_poly(y, 320, 441)
