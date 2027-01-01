@@ -223,7 +223,6 @@ pub(super) fn glaze(
         casing(frames, TO_THE_CUT, wall, middle, [half, tall]);
         leads(frames, TO_THE_CUT, wall, middle, [half, tall]);
     }
-    rooms::glaze(windows, frames, trial);
     frames.reset_brush();
 }
 

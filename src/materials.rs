@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use bevy::{
-    asset::{AssetEventSystems, RenderAssetUsages, io::AssetSourceId},
+    asset::{AssetEventSystems, AssetPath, RenderAssetUsages, io::AssetSourceId},
     ecs::system::SystemParamItem,
     image::{
         ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
@@ -268,7 +268,10 @@ pub const FLOOR_TEXTURE_SPAN_METERS: f32 = 6.0;
 /// Loads a color texture with smooth, anisotropic filtering and wrapping on
 /// both axes. Large world surfaces provide UVs outside 0..1 so the artwork
 /// repeats at a believable physical scale instead of stretching once.
-pub fn load_repeating_texture(asset_server: &AssetServer, path: &'static str) -> Handle<Image> {
+pub fn load_repeating_texture(
+    asset_server: &AssetServer,
+    path: impl Into<AssetPath<'static>>,
+) -> Handle<Image> {
     asset_server
         .load_builder()
         .with_settings(|settings: &mut ImageLoaderSettings| {

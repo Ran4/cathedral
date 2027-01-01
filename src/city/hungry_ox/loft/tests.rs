@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     city::{
-        Building, FacadeOpening, building_verticals, built_collision_world, built_terraces,
+        Building, CollisionWorld, FacadeOpening, building_verticals, built_collision_world, built_terraces,
         hungry_ox::RISE, plan, plan_facade_openings,
     },
     ground::Ground,
@@ -73,6 +73,12 @@ fn meets(ring: &[Vec2], at: Vec2, half: f32) -> bool {
     })
 }
 
+/// The passage before the stair.
+const LOBBY: Rect = Rect {
+    min: vec2(8.9, 2.0),
+    max: vec2(13.0, 8.0),
+};
+
 /// Where a body gets that sets out in the passage, by the cell of its middle and how high its feet
 /// are, in centimetres.
 fn walk(blocks: &[Block]) -> HashMap<IVec2, HashSet<i32>> {
@@ -89,7 +95,7 @@ fn walk(blocks: &[Block]) -> HashMap<IVec2, HashSet<i32>> {
             let there = here + way;
             let at = there.as_vec2() * STEP;
             // Only the house is asked about, with the stair, and not the street and the room below.
-            if !Rect::new(8.0, 2.0, 21.0, 29.0).contains(at) || (feet < 10 && at.y > 8.0) {
+            if !Rect::new(-1.0, -1.0, 21.0, 29.0).contains(at) || (feet < 10 && !LOBBY.contains(at)) {
                 continue;
             }
             let round = near.entry(there).or_insert_with(|| {
@@ -143,12 +149,18 @@ fn one_walks_up_to_every_room_and_nowhere_else() {
         ] {
             assert!(there(u, v), "climbs {climbs}: nobody gets {name}");
         }
+        // Into the newer rooms, and to every bed and every place to work there.
+        for (name, at) in rooms::places_upstairs() {
+            let near = |by: [f32; 2]| there(at.x + by[0], at.y + by[1]);
+            let near = [[0.0, 0.0], [0.1, 0.0], [-0.1, 0.0], [0.0, 0.1], [0.0, -0.1]].into_iter().any(near);
+            assert!(near, "climbs {climbs}: nobody gets to {at} in {name}");
+        }
         for (cell, feet) in &reached {
             let at = cell.as_vec2() * STEP;
             for feet in feet.iter().filter(|feet| **feet > 30) {
                 let place = from_own(at).extend(*feet as f32 * 0.01 + 0.9).xzy();
                 assert!(
-                    zone(place).is_some(),
+                    zone(place).is_some() || rooms::room_at(place).is_some(),
                     "climbs {climbs}: outside the loft at {at}, {feet} cm up"
                 );
                 assert!(
@@ -203,16 +215,18 @@ fn the_loft_agrees_with_rooms_json() {
             assert!((feet - ground).abs() < 0.25, "{edge}: {feet} over {ground}");
             assert!(low > ground + TALL, "{edge}: the head meets {low} at {at}");
             assert!(
-                feet < 0.1 || zone(body).is_some() || at.x < 11.0,
+                feet < 0.1 || zone(body).is_some() || rooms::room_at(body).is_some() || at.x < 11.0,
                 "{edge}: outside the loft at {at}"
             );
         }
     }
     assert!(nodes > 15, "{nodes} ways");
-    let doors: Vec<_> = rooms.thresholds.iter().filter(|d| ours(&d.id)).collect();
-    assert_eq!(doors.len(), DOORS.len());
+    let doors = rooms.thresholds.iter().filter(|d| ours(&d.id) && !d.gap);
+    let doors: Vec<_> = doors.collect();
+    assert_eq!(doors.len(), DOORS.len() + super::rooms::PLAN.leaves.len());
     for door in doors {
-        let high = doorway(&door.id).unwrap_or_else(|| panic!("no leaf for {}", door.id));
+        let high = doorway(&door.id).or_else(|| super::rooms::hung(&door.id).map(|hung| hung.high));
+        let high = high.unwrap_or_else(|| panic!("no leaf for {}", door.id));
         let [a, b] = door.jambs.map(|at| own(Vec2::from(at.map(|c| c as f32))));
         let (low, top) = (door.floor_y as f32, door.floor_y as f32 + high);
         // Clear of the walls, and a wall at both jambs.
@@ -307,6 +321,7 @@ fn the_loft_has_no_holes() {
         open_the_stair(&mut mesh);
         meshes.push((mesh, name == "plain" || name == "glow"));
     }
+    meshes.extend(rooms::drawn(false));
     for Batch { name, mesh, .. } in pack::read(LOFT, MAGIC, "hungry_ox_loft.bin").batches {
         if name[1..].starts_with(' ') {
             let thin = !name.ends_with("oak") && !name.ends_with("lime");
@@ -361,7 +376,7 @@ fn the_loft_has_no_holes() {
                 });
             // Under the ox, from the foot of the stair.
             let door = at.z < 0.01 && (9.34..10.66).contains(&at.x) && at.y < 2.3;
-            if !window && !door {
+            if !window && !door && !rooms::is_at_a_window(at) {
                 leaks.push((eye, at));
             }
         }
@@ -449,18 +464,21 @@ fn the_windows_are_those_that_the_wall_had() {
 #[test]
 fn the_loft_is_drawn_for_whoever_can_see_it() {
     let none = [false; ZONES];
-    assert_eq!(seen(vec2(-40.0, 10.0), 1.6), none);
-    assert_eq!(seen(vec2(10.0, 24.0), 1.6), none, "in the room below");
-    assert!(seen(vec2(10.0, 8.0), 1.6)[0]);
+    assert_eq!(seen(vec2(-40.0, 10.0), 1.6, false), none);
+    assert_eq!(seen(vec2(10.0, 24.0), 1.6, false), none, "in the room below");
+    assert!(seen(vec2(10.0, 8.0), 1.6, true)[0]);
+    // In the west corridor one has the doors in the other before one, and behind the lilac door nothing.
+    assert_eq!(seen(vec2(8.0, 16.6), 5.5, true), [true; ZONES]);
+    assert_eq!(seen(vec2(7.0, 13.0), 5.5, false), none);
     // Close to the front one has the three windows, at a slant. Jonet Pell has none.
-    assert_eq!(seen(vec2(24.0, 22.5), 1.6), [true, true, true, false, true]);
+    assert_eq!(seen(vec2(24.0, 22.5), 1.6, false), [true, true, true, false, true]);
     // One's own is the one that is seen from afar.
     assert_eq!(
-        seen(vec2(44.0, 22.5), 1.6),
+        seen(vec2(44.0, 22.5), 1.6, false),
         [true, false, false, false, true]
     );
-    assert_eq!(seen(vec2(17.0, 24.0), 5.5), [true; ZONES]);
-    assert_eq!(seen(vec2(90.0, 22.5), 1.6), none);
+    assert_eq!(seen(vec2(17.0, 24.0), 5.5, false), [true; ZONES]);
+    assert_eq!(seen(vec2(90.0, 22.5), 1.6, false), none);
 }
 
 /// Each leaf fills the cube that it is stretched from, and the board hangs on the side of the
@@ -561,7 +579,7 @@ fn the_licence_hangs_for_as_long_as_there_is_one() {
     }
 }
 
-/// Who is up there counts from the floor of the house in both cities, and who is in the room below
+/// Who is up there counts from the floor of the house in both cities, and who is in one of the rooms below
 /// from that of the room.
 #[test]
 fn a_place_in_the_loft_is_the_same_in_the_sim_and_in_the_drawn_city() {
@@ -572,8 +590,15 @@ fn a_place_in_the_loft_is_the_same_in_the_sim_and_in_the_drawn_city() {
     let mut all = 0;
     for node in rooms.nodes.iter().filter(|node| node.id.starts_with("ox_")) {
         let drawn = ground.raise(node.at);
+        // The kitchen and the dancing floor are as high as the public room.
+        let at = node.at.as_vec3();
+        let low = (at.y < UP).then(|| rooms::room_at(at)).flatten();
+        let higher = low.map_or(0.0, |room| {
+            let room = &super::rooms::PLAN.rooms[room];
+            room.lift(true) - room.lift(false)
+        });
         assert!(
-            (drawn.y - node.at.y - f64::from(lift)).abs() < 0.005,
+            (drawn.y - node.at.y - f64::from(lift + higher)).abs() < 0.005,
             "{} is at {} in the drawn city",
             node.id,
             drawn.y

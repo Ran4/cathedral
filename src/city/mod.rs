@@ -1926,6 +1926,8 @@ fn build_buildings(
         let oak = gator::Look::of(inn).oak;
         hungry_ox::glaze(&mut windows, &mut frames, trial, oak);
         candles.keep_lit(&windows);
+        hungry_ox::rooms::glaze(&mut windows, &mut frames, trial, oak);
+        candles.keep_rooms(&windows, &hungry_ox::rooms::panes());
         hungry_ox::loft::glaze(&mut windows, &mut frames, &mut shutters, trial);
         candles.keep_lodgers(&windows, &hungry_ox::loft::PANES);
     }

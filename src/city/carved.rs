@@ -62,18 +62,47 @@ pub(super) fn exported(built: &CollisionWorld) -> Result<Footprints, String> {
     without_the_stair(as_baked(built, CARVED)?)
 }
 
-/// The loft of the Hungry Ox has its stair where a block of the house was solid. Nobody gets from
-/// there to anything but the passage, and all its steps and walls stand where the block stood, so
-/// the streets need not be baked again.
+/// The Hungry Ox has its stair and eleven rooms where it was solid when the streets were baked. Nobody
+/// gets from there to anything but the passage and the public room, and every wall and every bed of
+/// them stands where the house was solid, so the streets need not be baked again.
 fn without_the_stair(mut all: Footprints) -> Result<Footprints, String> {
-    let [then, now] = [false, true].map(|lofty| footprints(&hungry_ox::block(lofty)));
-    if let Some(ring) = now.iter().find(|ring| !then.iter().any(|old| within(ring, old))) {
+    let then = footprints(&hungry_ox::baked_block());
+    let now = footprints(&hungry_ox::block());
+    if let Some(ring) = now.iter().find(|ring| !is_covered(ring, &then)) {
         return Err(format!("the Hungry Ox has a solid beside its old ones: {ring:?}"));
     }
     let at = all.windows(now.len()).position(|these| these == now);
     let at = at.ok_or("the Hungry Ox does not stand as it is told")?;
     drop(all.splice(at..at + now.len(), then));
     Ok(all)
+}
+
+/// Whether all of a convex solid is where the old ones were. They were divided in another way.
+fn is_covered(ring: &[[f32; 2]], old: &Footprints) -> bool {
+    let corners: Vec<Vec2> = ring.iter().copied().map(Vec2::from_array).collect();
+    let middle = corners.iter().sum::<Vec2>() / corners.len() as f32;
+    let far = corners.iter().map(|at| at.distance(middle)).fold(0.0, f32::max);
+    let rounds = (far / GRAIN_M).ceil() as usize;
+    let sides = corners.iter().zip(corners.iter().cycle().skip(1));
+    let edge: Vec<Vec2> = sides
+        .flat_map(|(&a, &b)| {
+            let steps = (a.distance(b) / GRAIN_M).ceil() as usize;
+            (0..steps).map(move |k| a.lerp(b, k as f32 / steps as f32))
+        })
+        .collect();
+    let mut places = edge.iter().flat_map(|&at| {
+        (0..=rounds).map(move |k| middle.lerp(at, k as f32 / rounds as f32))
+    });
+    places.all(|at| old.iter().any(|ring| is_inside(at, ring)))
+}
+
+/// In an outline, or on its walls.
+fn is_inside(p: Vec2, plan: &[[f32; 2]]) -> bool {
+    let mut walls = plan.iter().zip(plan.iter().cycle().skip(1));
+    point_in_polygon(p, plan)
+        || walls.any(|(&a, &b)| {
+            segment_distance_squared(p, a.into(), b.into()) <= ON_THE_WALL_M * ON_THE_WALL_M
+        })
 }
 
 /// The solids with every carved house whole again. An error tells which row of
@@ -121,13 +150,7 @@ fn whole(house: &Building) -> Footprints {
 pub(super) fn within(ring: &[[f32; 2]], plan: &[[f32; 2]]) -> bool {
     let corners = || ring.iter().copied().map(Vec2::from_array);
     let mut sides = corners().zip(corners().cycle().skip(1));
-    let walls = || plan.iter().zip(plan.iter().cycle().skip(1));
-    let inside = |p: Vec2| {
-        let beside = |(&a, &b): (&[f32; 2], &[f32; 2])| {
-            segment_distance_squared(p, a.into(), b.into()) <= ON_THE_WALL_M * ON_THE_WALL_M
-        };
-        point_in_polygon(p, plan) || walls().any(beside)
-    };
+    let inside = |p: Vec2| is_inside(p, plan);
     // Most of the city is somewhere else.
     corners().all(inside)
         && sides.all(|(a, b)| {

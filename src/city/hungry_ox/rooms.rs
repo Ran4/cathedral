@@ -15,7 +15,7 @@
 mod tests;
 
 use super::{
-    ALONG, CLEAR_M, CORNER, HOLES, HOUSE, Hole, INTO, LEAST, PASSAGE, RISE, ROOM, SIZE, Solid, WALL,
+    ALONG, CLEAR_M, CORNER, HOLES, HOUSE, Hole, INTO, LEAST, RISE, ROOM, SIZE, Solid, WALL,
     down_the_passage, fire, lit, loft, own,
 };
 use crate::{
@@ -251,6 +251,16 @@ impl Room {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn boxes(&self) -> &[Rect] {
+        &self.boxes
+    }
+
+    #[cfg(test)]
+    pub(super) fn high(&self) -> f32 {
+        self.high
+    }
+
     fn holds(&self, plan: Vec2, by: f32) -> bool {
         self.boxes.iter().any(|part| part.inflate(by).contains(plan))
     }
@@ -379,6 +389,38 @@ pub(super) fn sky_within(room: usize, at: Vec2) -> f32 {
     windows.map(share).sum()
 }
 
+/// The name of each room on the loft with the places in it that somebody must get to: its doors, and where its beds and its
+/// work are.
+#[cfg(test)]
+pub(super) fn places_upstairs() -> Vec<(&'static str, Vec2)> {
+    let rooms = || PLAN.rooms.iter().enumerate().filter(|(_, room)| room.is_upstairs());
+    let doors = rooms().flat_map(|(at, room)| {
+        let ways = PLAN.ways.iter().filter(move |way| way.rooms.contains(&at));
+        ways.map(|way| (room.name, way.hole.center()))
+    });
+    let spots = rooms().flat_map(|(at, room)| {
+        let lines = MADE[at].told.lines().filter(|line| line.starts_with("spot"));
+        lines.map(|line| {
+            let n: Vec<f32> = line.split('\t').skip(2).map(|n| n.parse().unwrap()).collect();
+            (room.name, vec2(n[0], n[1]))
+        })
+    });
+    doors.chain(spots).collect()
+}
+
+/// Whether a place on an outer wall, over the floor of the house, is in one of their windows.
+#[cfg(test)]
+pub(super) fn is_at_a_window(at: Vec3) -> bool {
+    PLAN.windows.iter().any(|window| {
+        let [off, along] = against(window.edge, at.xz());
+        let y = at.y - PLAN.rooms[window.room].lift(false);
+        // The painted casing covers the edge from without.
+        off.abs() < 0.01
+            && (window.along[0] - 0.01..window.along[1] + 0.01).contains(&along)
+            && (window.y[0] - 0.03..window.y[1] + 0.01).contains(&y)
+    })
+}
+
 /// How far out from an edge of the plan a place is, and where along it.
 fn against(edge: usize, at: Vec2) -> [f32; 2] {
     match edge {
@@ -433,7 +475,8 @@ pub(super) fn cut(openings: &mut [Vec<FacadeOpening>], climbs: bool) {
 }
 
 /// The glass and the timber of those windows, as in every other house.
-pub(super) fn glaze(windows: &mut MeshData, frames: &mut MeshData, trial: Option<&View>) {
+pub(in crate::city) fn glaze(windows: &mut MeshData, frames: &mut MeshData, trial: Option<&View>, oak: [f32; 3]) {
+    frames.set_brush(oak);
     let house = trial.map_or(0.0, |view| view.town_lift(HOUSE));
     for window in &PLAN.windows {
         let lift = house + PLAN.rooms[window.room].lift(trial.is_some());
@@ -446,7 +489,24 @@ pub(super) fn glaze(windows: &mut MeshData, frames: &mut MeshData, trial: Option
         super::casing(frames, window.edge, wall, middle, size);
         super::leads(frames, window.edge, wall, middle, size);
     }
+    frames.reset_brush();
 }
+
+#[cfg(test)]
+pub(super) fn panes_on(edge: usize) -> impl Iterator<Item = &'static Window> {
+    PLAN.windows.iter().filter(move |window| window.edge == edge)
+}
+
+/// Which room is behind each of those panes.
+pub(in crate::city) fn panes() -> Vec<usize> {
+    PLAN.windows.iter().map(|window| window.room).collect()
+}
+
+/// How bright their windows are from the street after dark without anybody having lit a candle: by the fires of the kitchen and
+/// the brewhouse, by what comes in from the public room, and by the lanterns of the corridor.
+pub(in crate::city) const ALWAYS: [f32; ROOMS] = [0.55, 0.0, 0.25, 0.0, 0.45, 0.30, 0.0, 0.0, 0.0, 0.0, 0.0];
+/// How bright with those.
+pub(in crate::city) const LIT: f32 = 0.6;
 
 /// What stands in the rooms: the outline in the plan of the city, the foot and the top over the floor of the house.
 pub(super) fn things(climbs: bool) -> impl Iterator<Item = Solid> {
@@ -577,7 +637,10 @@ impl<'a> Sight<'a> {
         if deep > 6 {
             return;
         }
-        for way in PLAN.ways.iter().filter(|way| way.rooms.contains(&room) && self.is_open(way, room)) {
+        for way in &PLAN.ways {
+            if !way.rooms.contains(&room) || !self.is_open(way, room) {
+                continue;
+            }
             let [a, b] = way.rooms;
             // One is before the wall, on the side of this room.
             let side = if room == a { way.side() } else { -way.side() };
@@ -595,7 +658,6 @@ impl<'a> Sight<'a> {
             }
         }
     }
-
 }
 
 /// Which rooms the camera looks into now.
@@ -655,6 +717,21 @@ fn is_hidden(hole: &Hole, eye: Vec2) -> bool {
 
 // ------------------------------------------------------------------ what is drawn
 
+/// All that is drawn in them at any hour, over the floor of the house, and whether each mesh has two sides.
+#[cfg(test)]
+pub(super) fn drawn(climbs: bool) -> Vec<(MeshData, bool)> {
+    let of = |room: usize| {
+        let lift = PLAN.rooms[room].lift(climbs);
+        let batches = pack::read(made(room, climbs).bin, MAGIC, PLAN.rooms[room].name).batches;
+        let always = batches.into_iter().filter(|batch| batch.name.starts_with(' ') && batch.name != " flame");
+        always.map(move |Batch { name, mut mesh, .. }| {
+            mesh.positions.iter_mut().for_each(|at| at[1] += lift);
+            (mesh, is_thin(&name[1..]))
+        })
+    };
+    (0..ROOMS).flat_map(of).collect()
+}
+
 /// A mesh, a lamp or a fire of one of the rooms. Those of the evening are there while somebody has lit them.
 #[derive(Component)]
 pub(super) struct Beyond {
@@ -668,8 +745,8 @@ struct Burns(f32);
 
 /// What is lit at dusk in each room, from nothing to one, and the surfaces that have its light.
 #[derive(Resource)]
-pub(super) struct Evenings {
-    burning: [f32; ROOMS],
+pub(in crate::city) struct Evenings {
+    pub(in crate::city) burning: [f32; ROOMS],
     lit: [Vec<Handle<StandardMaterial>>; ROOMS],
 }
 

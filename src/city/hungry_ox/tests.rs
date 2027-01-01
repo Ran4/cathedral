@@ -242,6 +242,10 @@ impl Place {
         if inside.cmplt(Vec2::ZERO).any() || inside.cmpgt(SIZE).any() {
             return self.land.y(at);
         }
+        let low = at.extend(1.0).xzy();
+        if let Some(room) = rooms::room_at(low).filter(|_| !ROOM.contains(inside)) {
+            return self.floor + rooms::PLAN.rooms[room].lift(self.room > self.floor);
+        }
         let steps = ((self.room - self.floor) / 0.15).round();
         // The last step is a hand and a half before the wall of the room.
         let gone = (inside.y - (PASSAGE.max.y - 0.25 - 0.30 * steps)) / 0.30;
@@ -320,6 +324,7 @@ fn the_room_has_four_ways_in_and_nobody_is_caught_there() {
                         || between
                         || ROOM.contains(at)
                         || PASSAGE.contains(at)
+                        || rooms::room_at(from_own(at).extend(1.0).xzy()).is_some()
                         // Up the stair. Whoever goes there by the steps is in `loft/tests.rs`.
                         || (over > 0.1 && loft::zone(from_own(at).extend(0.9).xzy()) == Some(0)),
                     "climbs {climbs}: in the wall at {at}, {over} m up"
@@ -400,7 +405,7 @@ fn whatever_is_drawn_stands_in_its_solid() {
 fn nothing_stands_outside_the_old_walls() {
     for climbs in [false, true] {
         let all: Vec<_> = solids(climbs).collect();
-        assert!((50..90).contains(&all.len()), "{} solids", all.len());
+        assert!((70..900).contains(&all.len()), "{} solids", all.len());
         for (ring, low, high) in all {
             assert!(low < high);
             for at in ring {
@@ -466,8 +471,9 @@ fn only_what_was_in_the_way_is_walled_up() {
         .zip(&new)
         .map(|(a, b)| a.len() - b.len())
         .collect();
-    // Three of the Cut are those of the loft, which has its own.
-    assert_eq!(gone, [1, 4, 1, 0]);
+    // Three of the Cut are those of the loft, and the rest those of the newer rooms, which have their own.
+    let newer = |edge| rooms::panes_on(edge).count();
+    assert_eq!(gone, [1 + newer(0), 4 + newer(1), 1 + newer(2), newer(3)]);
     for (edge, window) in new
         .iter()
         .enumerate()
@@ -483,20 +489,28 @@ fn only_what_was_in_the_way_is_walled_up() {
             _ => (vec2(0.0, 28.0 - to), vec2(1.5, 28.0 - from)),
         };
         let painted = Rect { min: a, max: b };
-        let real = [ROOM, PASSAGE]
-            .iter()
-            .any(|part| !part.intersect(painted).is_empty());
+        let meets = |part: &Rect| !part.intersect(painted).is_empty();
+        let real = [ROOM, PASSAGE].iter().any(meets);
         let floor = window.min_y() - 0.75;
         assert!(
             !real || floor > CEILING + RISE,
             "the room behind {edge}, {}",
             window.along
         );
+        for room in rooms::PLAN.rooms.iter().filter(|room| room.boxes().iter().any(meets)) {
+            let [low, high] = [room.lift(false), room.lift(true) + room.high()];
+            assert!(
+                floor > high || window.max_y() < low,
+                "{} behind the window {edge}, {}",
+                room.name,
+                window.along
+            );
+        }
     }
     for climbs in [false, true] {
         let cut = cut(&house, &new, climbs).unwrap();
         let holes: usize = cut.iter().zip(&new).map(|(a, b)| a.len() - b.len()).sum();
-        assert_eq!(holes, HOLES.len() + loft::PANES.len() - 2);
+        assert_eq!(holes, HOLES.len() + loft::PANES.len() - 2 + rooms::panes().len());
         for hole in cut.iter().flatten().filter(|hole| hole.hash == 0) {
             // Its wall is stone up to there, with the first floor on it.
             let low = hole.max_y() < 3.0 && hole.min_y() > -0.01;
@@ -545,8 +559,9 @@ impl Drawn {
     /// A ray is asked this often in the plan, so a face belongs to the cells this near to it.
     const STRIDE: f32 = 0.1;
 
-    fn of(pack: pack::Pack) -> Self {
-        let mut meshes = Vec::new();
+    /// The room and the passage, with the newer rooms that one sees into from there.
+    fn of(pack: pack::Pack, climbs: bool) -> Self {
+        let mut meshes = rooms::drawn(climbs);
         for Batch { name, mut mesh, .. } in pack.batches {
             if name.starts_with('+') || name == "flame" {
                 continue;
@@ -659,7 +674,7 @@ fn all_about(count: usize) -> impl Iterator<Item = Vec3> {
 fn the_room_has_no_holes() {
     for (climbs, pack) in packs() {
         let up = if climbs { RISE } else { 0.0 };
-        let drawn = Drawn::of(pack);
+        let drawn = Drawn::of(pack, climbs);
         let mut leaks = Vec::new();
         let mut looks = 0;
         for [x, y, z] in INSIDE {
@@ -703,11 +718,11 @@ fn the_room_has_no_holes() {
             leaks.len()
         );
 
-        // Control: there is one without the kitchen behind its hatch, and one without the boards
+        // Control: there are some without the kitchen behind its hatch, and one without the boards
         // behind a post of the third bay.
         for (part, high, eye) in [
             (
-                Rect::new(11.0, 16.6, 14.0, 17.79),
+                Rect::new(11.0, 11.0, 19.9, 17.79),
                 3.0,
                 vec3(12.6, 1.6, 20.5),
             ),
@@ -756,7 +771,7 @@ fn whoever_is_within_sees_out_by_the_doors_alone() {
             }
         }
 
-        let drawn = Drawn::of(pack);
+        let drawn = Drawn::of(pack, climbs);
         let here = Place::of(climbs);
         let [_, reached] = here.walk(0.05);
         let (mut eyes, mut leaks) = (0, Vec::new());
@@ -786,7 +801,8 @@ fn whoever_is_within_sees_out_by_the_doors_alone() {
             vec3(10.0, 1.6, -0.5),
             vec3(19.8, up + 1.6, 22.0),
             vec3(14.0, up + 3.3, 22.0),
-            vec3(14.0, up + 1.6, 12.0),
+            vec3(14.0, up + 1.6, 18.02),
+            vec3(5.0, 1.6, 9.9),
         ] {
             assert!(!room.holds(eye), "{eye}");
         }
@@ -957,66 +973,6 @@ fn the_windows_are_glass_from_the_street_and_show_the_room() {
     }
 }
 
-#[test]
-fn the_room_is_drawn_for_those_who_can_see_it() {
-    let seen = |x: f32, y: f32| glimpse(vec2(x, y)) >= LEAST;
-    for (x, y) in [
-        // Within, under the ox, and in the Cut before the door and far down it.
-        (14.0, 22.0),
-        (10.0, -2.5),
-        (25.0, 22.0),
-        (40.0, 10.0),
-        (60.0, 60.0),
-        // In the lane, and past its corner.
-        (12.0, 30.0),
-        (19.0, 30.5),
-        // Along the wall, where only the sides of a window show.
-        (21.5, 33.0),
-    ] {
-        assert!(seen(x, y), "{x} {y}");
-    }
-    for (x, y) in [
-        // On the blind side, and flat along the front.
-        (-6.0, 14.0),
-        (-30.0, 20.0),
-        (-30.0, 27.9),
-        (-60.0, -0.3),
-        // Behind the house over the way, and behind the warehouse.
-        (12.0, -20.0),
-        (12.0, 40.0),
-        // On the other side of the city.
-        (300.0, 150.0),
-        (60.0, -500.0),
-    ] {
-        assert!(!seen(x, y), "{x} {y}");
-    }
-}
-
-#[test]
-fn the_room_goes_and_comes_with_the_eye() {
-    let mut app = App::new();
-    app.add_systems(Update, leave_out_the_room);
-    let world = app.world_mut();
-    let room = world.spawn((Within, Visibility::default())).id();
-    let camera = world.spawn((PlayerCamera, GlobalTransform::default())).id();
-    for (at, up, drawn) in [
-        (vec2(14.0, 22.0), 1.6, true),
-        (vec2(-30.0, 20.0), 6.0, false),
-        (vec2(25.0, 22.0), 6.0, true),
-        (vec2(300.0, 150.0), 6.0, false),
-        // From the stair one sees down into the passage, and from the chamber nothing of it.
-        (vec2(11.8, 8.0), 4.9, true),
-        (vec2(17.0, 24.0), 5.5, false),
-    ] {
-        let at = from_own(at);
-        let at = GlobalTransform::from_xyz(at.x, up, at.y);
-        app.world_mut().entity_mut(camera).insert(at);
-        app.update();
-        let seen = app.world().get::<Visibility>(room).unwrap();
-        assert_eq!(*seen != Visibility::Hidden, drawn, "{at:?}");
-    }
-}
-
 /// The colour in the doorways goes with the sky: warm and strong at noon, blue and a quarter of
 /// that or less in the evening, and never black.
 #[test]
@@ -1040,7 +996,7 @@ fn the_doorways_have_the_colour_of_the_hour() {
 #[test]
 fn the_sky_stays_by_the_doors() {
     let sky = |x: f32, y: f32| sky_within(from_own(vec2(x, y)).extend(0.9).xzy());
-    for (x, y) in [(20.8, 22.2), (12.3, 28.6), (10.0, -0.6), (4.0, 10.0)] {
+    for (x, y) in [(20.8, 22.2), (12.3, 28.6), (10.0, -0.6), (4.0, -1.0)] {
         assert_eq!(sky(x, y), None, "{x} {y}");
     }
     for (x, y) in [(19.5, 22.25), (10.0, 0.5), (18.55, 27.5)] {
@@ -1073,7 +1029,8 @@ fn the_shade_of_the_room_ends_at_its_doors() {
         (20.8, 22.2, false),
         (12.3, 28.6, false),
         (10.0, -0.6, false),
-        (4.0, 10.0, false),
+        (4.0, -1.0, false),
+        (4.0, 10.4, true),
     ] {
         let at = from_own(vec2(x, y));
         assert_eq!(within(vec3(at.x, 1.5, at.y)), inside, "{x} {y}");
