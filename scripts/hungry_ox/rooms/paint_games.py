@@ -36,7 +36,7 @@ def wood():
     bend = 0.030 * np.sin(2 * pi * (X + field(301, 3, stretch=(1, 3)) * 0.5)) + 0.012 * np.sin(4 * pi * X + 1)
     y = Y + bend
     line = lambda seed, many, sharp=1.0: field(seed, many, sharp, stretch=(70, 1))
-    fibre = 0.5 * line(320, 60) + 0.3 * line(321, 130) + 0.2 * line(322, 210)
+    fibre = 0.5 * line(320, 74) + 0.3 * line(321, 130) + 0.2 * line(322, 300)
     flame = np.zeros_like(X)
     for k, (at, wide) in enumerate(((0.20, 0.085), (0.55, 0.13), (0.84, 0.07))):
         d = np.abs((y - at + 0.5) % 1 - 0.5)
@@ -60,14 +60,14 @@ def wood():
     return np.clip(c * (0.94 + 0.12 * layers(360, (14, 40)))[..., None], 0, 1).transpose(1, 0, 2)
 
 
-BOARDS_, LONG = 8, 1024
+BOARDS_, LONG, BROAD = 8, 1024, 2048
 
 
 def boards():
     """Eight boards, one over the other, each as long as the picture. The upper four lie on the floor, and go round and round. In
     the lower four stand along the walls, painted green over an older red, and what the years have left of it: the first has almost
     all of its paint and the last almost none."""
-    n = LONG
+    n = BROAD
     small = paint.N
     paint.N = n
     y, x = np.mgrid[0:n, 0:n] / n
@@ -75,7 +75,7 @@ def boards():
     row = np.minimum((y * BOARDS_).astype(int), BOARDS_ - 1)
     v = (y * BOARDS_) % 1
     line = lambda seed, many, sharp=1.0, long=30: field(seed, many, sharp, stretch=(long, 1))
-    fibre = 0.45 * line(1320, 90) + 0.35 * line(1321, 200) + 0.20 * line(1322, 380)
+    fibre = 0.32 * line(1320, 90) + 0.28 * line(1321, 200) + 0.20 * line(1322, 380) + 0.20 * line(1323, 760)
     grit = layers(1330, (120, 260))
     r = np.random.default_rng(1350)
     c = np.zeros((n, n, 3))
@@ -123,7 +123,7 @@ def boards():
     joint = np.clip(1.25 - edge / ragged, 0, 1)
     floor = row < 4
     c = np.where(floor[..., None], mix(c * (1 + 0.14 * np.exp(-(((edge - ragged - 3) / 3) ** 2)))[..., None], (0.085, 0.068, 0.052), joint * 0.92), c)
-    spots = np.clip(layers(1370, (9, 30, 90), stretch=(3, 1)) * 1.5 - 0.80, 0, 0.24)
+    spots = np.clip(layers(1370, (9, 30, 90), stretch=(3, 1)) * 0.75 - 0.34, 0, 0.30)
     c = np.where(floor[..., None], mix(c, (0.215, 0.172, 0.132), spots), c)
     # ------------------------------------------------------------ the walls
     for k in range(4):
@@ -132,25 +132,25 @@ def boards():
         seed = 1400 + 20 * k
         own = lambda a, many, sharp=1.0, long=1: field(seed + a, many, sharp, stretch=(long, 1))[here]
         f, g = fibre[here], grit[here]
-        bare = mix((0.285, 0.240, 0.185), (0.455, 0.390, 0.305), 0.1 + 0.8 * f) * lit(0.6 * f, 0.9)[..., None]
+        bare = mix((0.225, 0.203, 0.168), (0.365, 0.330, 0.272), 0.1 + 0.8 * f) * lit(0.6 * f, 0.9)[..., None]
         bare = mix(bare, (0.145, 0.105, 0.075), np.clip(own(1, 14, 1.2, 4) * 1.6 - 0.8, 0, 0.6))
         # The paint was laid on with a broad brush along the board, and shows its hairs.
         hair = 0.6 * line(seed + 2, 70, 1, 60)[here] + 0.4 * line(seed + 3, 150, 1, 40)[here]
-        green = mix((0.118, 0.272, 0.292), (0.180, 0.350, 0.372), 0.20 + 0.60 * hair + 0.16 * (own(4, 5, 1, 2) - 0.3)) * (0.96 + 0.08 * g)[..., None]
-        much = (0.035, 0.11, 0.27, 0.56)[k]
+        green = mix((0.176, 0.262, 0.243), (0.246, 0.335, 0.312), 0.20 + 0.60 * hair + 0.16 * (own(4, 5, 1, 2) - 0.3)) * (0.96 + 0.08 * g)[..., None]
+        much = (0.012, 0.045, 0.13, 0.40)[k]
         rim = np.minimum(V, 1 - V) * high
         # It goes where the board has its edges, where the grain opens, and where something rubs.
-        t = 0.34 * own(5, 30, 1.1, 4) + 0.26 * own(6, 90, 1.1, 5) + 0.14 * own(9, 200, 1.1, 3) + 0.16 * f + 0.34 * own(7, 6, 1, 1.5) + 0.16 * np.exp(-rim / 5)
+        t = 0.24 * own(5, 34, 1.1, 1.6) + 0.20 * own(6, 90, 1.1, 2.2) + 0.12 * own(9, 200, 1.1, 2) + 0.14 * f + 0.62 * own(7, 5, 1, 1.2) + 0.24 * np.exp(-rim / 6)
         line_ = np.quantile(t, 1 - much)
         over = np.clip((line_ - t) * 60 + 0.5, 0, 1)
-        under = np.clip((line_ + 0.022 + 0.03 * own(8, 30) - t) * 60 + 0.5, 0, 1)
-        red = mix((0.300, 0.165, 0.115), (0.380, 0.230, 0.165), hair)
+        under = np.clip((line_ + 0.030 + 0.07 * own(8, 20) - t) * 60 + 0.5, 0, 1)
+        red = mix((0.275, 0.185, 0.130), (0.345, 0.245, 0.175), hair)
         b = mix(mix(bare, red, under * 0.85), green, over)
         b = b * np.clip(1 + 1.6 * (np.roll(over, 1, 0) - np.roll(over, -1, 0)) * 0.22 + 0.9 * (np.roll(over, 1, 1) - np.roll(over, -1, 1)) * 0.18, 0.6, 1.5)[..., None]
-        for _ in range((1, 1, 1, 2)[k]):
-            a, e, long = r.uniform(0, 1), r.uniform(0.2, 0.8), r.uniform(0.15, 0.4)
+        for _ in range((0, 0, 1, 2)[k]):
+            a, e, long = r.uniform(0, 1), r.uniform(0.2, 0.8), r.uniform(0.08, 0.22)
             s = ((H - a) % 1) / long
-            path = e + 0.05 * np.sin(s * 4 + k) + 0.012 * np.sin(s * 19)
+            path = e + 0.02 * np.sin(s * 3 + k) + 0.004 * np.sin(s * 19)
             b = mix(b, (0.055, 0.048, 0.042), np.clip(1.9 * np.sqrt(np.clip(1 - s, 0, 1)) - np.abs(V - path) * high, 0, 1) * (s < 1) * 0.9)
         # Soot and hands have darkened it, more in the grain than on it.
         b = mix(b, (0.060, 0.072, 0.062), np.clip(0.02 + 0.42 * own(9, 3, 1, 3) * (1 - 0.6 * f), 0, 0.45))
@@ -185,7 +185,7 @@ def limed():
     c = mix((0.500, 0.505, 0.460), (0.700, 0.700, 0.650), t) * lit(hump * 0.48 + 0.009 * brush + 0.03 * grit, 1.1)[..., None]
     # The coat under it, which is paler and warmer, in scales with an edge.
     off = field(1740, 9) * 0.55 + field(1741, 34) * 0.30 + field(1742, 90) * 0.15
-    here = np.clip((off - 0.815) * 42, 0, 1) * 0.85
+    here = np.clip((off - 0.850) * 42, 0, 1) * 0.85
     c = mix(c, c * (1.20, 1.12, 1.04), here)
     rim = np.clip(here - np.roll(here, (2, 1), (0, 1)), 0, 1)
     c = c * (1 - 0.30 * rim)[..., None]
@@ -267,9 +267,12 @@ def glaze():
 
 
 def fleece():
-    lock = layers(580, (16, 34, 90))
-    c = mix((0.40, 0.35, 0.27), (0.92, 0.87, 0.76), lock)
-    return calm(np.clip(c * lit(lock, 1.6)[..., None], 0, 1), 0.75)
+    """Wool as it lies on a sheep: small locks that bend, with the dirt of a bench between them."""
+    a, b = X + 0.020 * (layers(581, (9, 22)) - 0.5) * 2, Y + 0.020 * (layers(582, (9, 22)) - 0.5) * 2
+    fibre = 0.5 * field(583, 150, stretch=(1, 4)) + 0.5 * field(584, 230, stretch=(1, 3))
+    lock = 0.55 * layers(580, (26, 60)) + 0.25 * np.clip(0.5 + 0.5 * np.sin(2 * pi * (a * 31 + 1.4 * np.sin(2 * pi * b * 6))), 0, 1) + 0.20 * fibre
+    c = mix((0.52, 0.46, 0.365), (0.86, 0.80, 0.68), lock)
+    return calm(np.clip(c * lit(lock, 0.7)[..., None], 0, 1), 0.60)
 
 
 def plait():
@@ -328,7 +331,7 @@ def baize():
     half = lambda t: np.sqrt(np.clip(1 - (2 * (t % 1) - 1) ** 2, 0, 1))
     over = ((np.floor(a) + np.floor(b)) % 4) < 2
     twill = np.where(over, half(a) * thick[np.floor(a).astype(int) % 400], 0.82 * half(b) * thin[np.floor(b).astype(int) % 400])
-    nap = 0.45 * twill + 0.55 * fluff
+    nap = 0.20 * twill + 0.80 * fluff
     c = mix((0.235, 0.225, 0.190), (0.480, 0.450, 0.370), 0.15 + 0.62 * nap + 0.30 * (layers(710, (3, 9)) - 0.5))
     bend = X + 0.0022 * np.sin(Y * 7) + (field(703, 5) - 0.5) * 0.005
     for at, wide, tone in ((0.105, 0.030, (0.105, 0.135, 0.165)), (0.155, 0.009, (0.105, 0.135, 0.165)), (0.895, 0.030, (0.105, 0.135, 0.165)), (0.845, 0.009, (0.105, 0.135, 0.165)), (0.190, 0.007, (0.300, 0.115, 0.080)), (0.810, 0.007, (0.300, 0.115, 0.080))):
@@ -336,13 +339,13 @@ def baize():
         c = mix(c, np.array(tone) * (0.55 + 0.9 * nap)[..., None], t * (0.90 - 0.35 * field(704, 14)))
     # Where the dice fall the nap is gone, and the threads are bare.
     bare = np.clip(1.25 - np.hypot((X - 0.50) / 0.30, (Y - 0.52) / 0.34) + (layers(730, (7, 20, 60)) - 0.5) * 1.3, 0, 1)
-    c = mix(c, mix((0.300, 0.255, 0.185), (0.600, 0.530, 0.400), 0.15 + 0.85 * twill), bare * 0.60)
+    c = mix(c, mix((0.300, 0.255, 0.185), (0.600, 0.530, 0.400), 0.15 + 0.40 * twill + 0.45 * fluff), bare * 0.60)
     c = mix(c, (0.20, 0.170, 0.125), np.clip(layers(735, (5, 17, 60)) * 1.2 - 0.58, 0, 0.22))
     for a, b, r_, much in ((0.72, 0.30, 0.085, 0.30), (0.20, 0.70, 0.055, 0.28), (0.37, 0.20, 0.10, 0.16)):
         e = np.hypot((X - a) * 1.5, Y - b) / r_ + (layers(740 + int(100 * r_), (5, 14, 40)) - 0.5) * 0.8
         c = mix(c, c * (0.62, 0.52, 0.40), np.clip((1 - e) * 5, 0, 1) * much * 2 + np.exp(-(((e - 0.97) / 0.06) ** 2)) * much * 1.6)
     for a, b, r_ in ((0.80, 0.66, 0.0095), (0.41, 0.83, 0.007), (0.53, 0.33, 0.005), (0.66, 0.82, 0.004)):
-        # A spark from a pipe of clay, or a candle that fell: the planks are seen through the hole, and round it the wool is brown.
+        # A spark from the brazier, or a candle that fell: the planks are seen through the hole, and round it the wool is brown.
         e = np.hypot((X - a) * 1.5, Y - b) / r_ + (field(760, 60) - 0.5) * 1.3
         c = mix(c, (0.235, 0.150, 0.080), np.clip((2.1 - e) * 1.4, 0, 1) * 0.85)
         c = mix(c, (0.105, 0.062, 0.036), np.clip((1.25 - e) * 6, 0, 1))
@@ -572,7 +575,7 @@ if __name__ == "__main__":
     p.add_argument("--png", type=Path)
     p.add_argument("--only")
     a = p.parse_args()
-    for name, paint_it in (("gawood", wood), ("gaboard", boards), ("galime", limed), ("games", games)):
+    for name, paint_it in (("gawood", fine(wood)), ("gaboard", boards), ("galime", limed), ("games", games)):
         if a.only not in (None, name):
             continue
         rgb = paint_it()

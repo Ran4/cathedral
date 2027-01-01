@@ -112,7 +112,8 @@ if not DRAFT:
         out = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
         area = np.linalg.norm(out, axis=1) / 2
         out /= np.maximum(2 * area[:, None], 1e-12)
-        asked = np.clip(area / 0.006, 5, 32).astype(int)
+        # Of what stands behind a timber often no more than an edge shows, and a few places would miss it.
+        asked = np.clip(area / 0.002, 12, 32).astype(int)
         keep = np.zeros(len(t), bool)
         cast = tree.ray_cast
         for k in range(len(t)):
