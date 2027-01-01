@@ -74,6 +74,9 @@ fn game() -> App {
     if std::env::var_os("CATHEDRAL_NO_WEATHER").is_some() {
         config.weather.enabled = false;
     }
+    if std::env::var_os("CATHEDRAL_NO_VOICE_DIRECTIONS").is_some() {
+        config.smart_actors.voice_directions = false;
+    }
     if std::env::var_os("CATHEDRAL_NO_MARKS").is_some() {
         config.smart_actors.marks.enabled = false;
     }

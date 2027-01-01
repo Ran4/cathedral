@@ -20,6 +20,7 @@ use crate::{
     character::{
         ActiveGesture, BodySlot, GutEntry, IntentTarget, PocketedUnit, RoundEdit, TravelIntent,
     },
+    delivery::Delivery,
     error::{ActionError, ActionErrorCode},
     event::DomainEvent,
     gate_leaves,
@@ -628,9 +629,13 @@ fn say(
         &crate::conversation::ConversationStrings,
     )>,
 ) -> Result<String, ActionError> {
-    let parsed = args_object(args, &["text"], &["target"])?;
+    let parsed = args_object(args, &["text"], &["target", "how"])?;
     let text = parse_text(&parsed["text"], "text", PLAYER_SPEECH_MAX_CHARS)?;
     let target_value = optional_arg(parsed, "target");
+    let how = optional_arg(parsed, "how")
+        .and_then(Value::as_str)
+        .and_then(Delivery::of_word)
+        .filter(|_| world.voice_directions);
 
     let origin = world.characters[actor_id].position_m();
     let hearers = world.characters_within(origin, HEARING_RADIUS_M, Some(actor_id));
@@ -760,6 +765,7 @@ fn say(
     }
     let mut event = DomainEvent::speech(actor_id.clone(), target, text, origin, hearers);
     event.conversation = selection.map(|(selection, _)| selection.clone());
+    event.how = how;
     world.emit(event);
     Ok(line)
 }
@@ -4714,6 +4720,39 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.message.contains("more than 20 metres away"));
+    }
+
+    /// `how` is for the voice alone: what is read and remembered is the same with
+    /// it and without, and no word the model makes up costs it its line.
+    #[test]
+    fn a_direction_reaches_the_event_and_nobody_else() {
+        let said = |directions: bool, args: Value| {
+            let mut world = speech_world();
+            world.voice_directions = directions;
+            let line = apply_action(&mut world, &ActorId::from_raw("speaker"), "say", &args)
+                .unwrap_or_else(|error| panic!("{args}: {error}"));
+            let inboxes: Vec<_> = world
+                .characters
+                .values()
+                .map(|actor| actor.inbox().to_vec())
+                .collect();
+            let event = world.drain_events().pop().unwrap();
+            assert_eq!(event.text.as_deref(), Some("Not here."));
+            (event.how, line, inboxes)
+        };
+        let plain = said(true, json!({"target": "target", "text": "Not here."}));
+        assert_eq!(plain.0, None);
+        for how in Delivery::ALL {
+            let args = json!({"target": "target", "how": how.word(), "text": "Not here."});
+            let directed = said(true, args.clone());
+            assert_eq!(directed.0, Some(how));
+            assert_eq!((&directed.1, &directed.2), (&plain.1, &plain.2));
+            assert_eq!(said(false, args), plain, "with the switch off nothing is left of it");
+        }
+        for made_up in [json!("gunshot"), json!(""), json!(7), json!(null)] {
+            let args = json!({"target": "target", "how": made_up, "text": "Not here."});
+            assert_eq!(said(true, args), plain);
+        }
     }
 
     #[test]

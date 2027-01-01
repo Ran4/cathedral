@@ -1166,6 +1166,7 @@ impl SpeechRouter {
         let request = TtsRequest {
             event_id: event_id.clone(),
             text: text.to_string(),
+            how: event.how,
             voice_key: voice_key.to_string(),
             speaker: speaker_of(speaker),
             // Queue-time capture (test 19): a mode switch while this line is

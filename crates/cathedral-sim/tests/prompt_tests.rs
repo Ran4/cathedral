@@ -38,6 +38,27 @@ fn metric_people_have_distance_and_perspective_name() {
     assert_eq!(rendered["you_are"]["location_description"], "The Gradine");
 }
 
+/// `how` is offered only where a voice can do something with it. Everybody else
+/// keeps the prompt they had, to the byte.
+#[test]
+fn the_prompt_offers_a_voice_to_say_it_in_only_when_one_can_be_heard() {
+    let env = prompt_env();
+    let mut world = seed_world();
+    let plain = render_prompt(&world, &actor("sv3n1"), None, &env).unwrap();
+    assert!(!plain.contains("\"how\""));
+
+    world.voice_directions = true;
+    let directed = render_prompt(&world, &actor("sv3n1"), None, &env).unwrap();
+    assert!(directed.contains("\"how\": \"whispering\", \"text\":"));
+    assert!(directed.contains("ordinary one: whispering, tired, shouting\n"));
+    let added: Vec<&str> = directed
+        .lines()
+        .filter(|line| !plain.lines().any(|before| before == *line))
+        .collect();
+    assert_eq!(added.len(), 9, "{added:#?}");
+    assert_eq!(directed.lines().count(), plain.lines().count() + 10);
+}
+
 /// The clock reaches the model through the sheet, not as a percept
 /// (`features/implemented/movement/01_the_clock.md` §7): a field when the world has a clock,
 /// and absent — keeping the frozen fixtures byte-identical — when it does not.

@@ -234,6 +234,7 @@ struct Builder {
     tts: VoiceProbe,
     tts_selected: TtsBackendKind,
     grace_seconds: f64,
+    directions: bool,
 }
 
 impl Default for Builder {
@@ -244,6 +245,7 @@ impl Default for Builder {
             tts: VoiceProbe::default(),
             tts_selected: TtsBackendKind::Off,
             grace_seconds: 2.0,
+            directions: true,
         }
     }
 }
@@ -270,6 +272,11 @@ impl Builder {
         self
     }
 
+    fn without_directions(mut self) -> Self {
+        self.directions = false;
+        self
+    }
+
     fn build(self) -> Harness {
         let capabilities = Capabilities::new(
             // No cognition: nothing but the test moves the world, so every
@@ -286,6 +293,7 @@ impl Builder {
                 fake_mode: self.fake_mode,
                 turn_delay_seconds: 0.0,
                 tts_selected: self.tts_selected,
+                voice_directions: self.directions,
                 stt_stream_grace_seconds: self.grace_seconds,
                 ..EngineConfig::default()
             },
@@ -1757,6 +1765,53 @@ fn only_a_chosen_cloud_voice_is_made_ready() {
         harness.poll();
         assert!(tts.prepared().is_empty(), "{selected:?}");
     }
+}
+
+/// The direction goes to the cloud and nowhere else, and follows the voice when
+/// the player changes it.
+#[test]
+fn only_the_cloud_is_told_how_a_line_is_said() {
+    let whispered = json!({"how": "whispering", "text": "Not here."});
+    let tts = VoiceProbe::available();
+    let mut harness = Builder::default()
+        .voices(TtsBackendKind::Local, tts.clone())
+        .build();
+    harness.npc("k0fb1", "say", whispered.clone());
+    harness.poll();
+    harness.send(EngineCommand::SetTtsBackend {
+        request_id: "tts-1".into(),
+        backend: TtsBackendKind::Cloud,
+    });
+    harness.npc("k0fb1", "say", whispered.clone());
+    let messages = harness.poll();
+    assert!(
+        messages.iter().any(
+            |message| matches!(message, EngineMessage::Speech { text, .. } if text == "Not here.")
+        ),
+        "what is read has no direction in it"
+    );
+    harness.send(EngineCommand::SetTtsBackend {
+        request_id: "tts-2".into(),
+        backend: TtsBackendKind::Local,
+    });
+    harness.npc("k0fb1", "say", whispered.clone());
+    harness.poll();
+    let asked = tts.submitted();
+    assert_eq!(
+        asked.iter().map(|line| line.how).collect::<Vec<_>>(),
+        [None, Some(cathedral_sim::Delivery::Whispering), None]
+    );
+    assert!(asked.iter().all(|line| line.text == "Not here."));
+
+    // The switch in config.ron.
+    let tts = VoiceProbe::available();
+    let mut harness = Builder::default()
+        .voices(TtsBackendKind::Cloud, tts.clone())
+        .without_directions()
+        .build();
+    harness.npc("k0fb1", "say", whispered);
+    harness.poll();
+    assert_eq!(tts.submitted()[0].how, None);
 }
 
 /// "…" is a line to read. Sent to a voice it is a wait for a sound that never

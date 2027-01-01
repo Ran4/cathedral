@@ -370,6 +370,7 @@ mod tests {
         TtsRequest {
             event_id: event(sequence),
             text: "Two coppers, and not one less.".to_string(),
+            how: None,
             voice_key: "sven".to_string(),
             speaker: TtsSpeaker {
                 actor_id: ActorId::from_raw("sv3n1"),

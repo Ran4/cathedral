@@ -208,6 +208,13 @@ pub struct EngineConfig {
     pub maximum_backoff_seconds: f64,
     /// The configured voice backend, after the host's availability fallback.
     pub tts_selected: TtsBackendKind,
+    /// Whether somebody may whisper, be tired or shout ([`crate::delivery`]).
+    ///
+    /// Defaults to **on**, for it does nothing until the cloud speaks: with the
+    /// local voices or none the prompt never names it. `config.ron:
+    /// smart_actors.voice_directions` and `CATHEDRAL_NO_VOICE_DIRECTIONS` turn it
+    /// off.
+    pub voice_directions: bool,
     /// Why the configured voice backend is *not* the one above — set by the host
     /// when its availability fallback silenced an invalid or unavailable choice
     /// (`server.py:500-512`). Emitted once as a `tts`/`unavailable` status right
@@ -348,6 +355,7 @@ impl Default for EngineConfig {
             turn_delay_seconds: DEFAULT_TURN_DELAY_SECONDS,
             maximum_backoff_seconds: DEFAULT_MAXIMUM_BACKOFF_SECONDS,
             tts_selected: TtsBackendKind::Off,
+            voice_directions: true,
             tts_startup_message: None,
             stt_stream_grace_seconds: DEFAULT_STT_STREAM_GRACE_SECONDS,
             runtime_dir: PathBuf::new(),
@@ -4389,6 +4397,7 @@ impl Engine {
         }
         self.tts_selected = backend;
         self.capabilities.tts_selected = backend;
+        self.world.voice_directions = takes_directions(&self.config, backend);
         if backend == TtsBackendKind::Local {
             // Pay the model-load cost now, not inside the first line.
             self.tts.warm(TtsBackendKind::Local);
@@ -6603,6 +6612,11 @@ fn flush_world_event(event: &DomainEvent, out: &mut Vec<EngineMessage>) {
     });
 }
 
+/// Only the cloud voice can whisper.
+fn takes_directions(config: &EngineConfig, voice: TtsBackendKind) -> bool {
+    config.voice_directions && voice == TtsBackendKind::Cloud
+}
+
 /// The config- and asset-derived half of a world: the ablation switches, the
 /// measurement levers, the area adjacency and any host-supplied fact packs.
 /// Applied once by [`Engine::new`] and again by [`Engine::restore`], since a
@@ -6614,6 +6628,7 @@ fn bind_world(world: &mut World, config: &EngineConfig, diagnostics: &mut Vec<St
     world.marks_enabled = config.marks_enabled;
     world.mark_kinds = config.mark_kinds;
     world.marks.decay_scale = config.marks_decay_scale;
+    world.voice_directions = takes_directions(config, config.tts_selected);
     // The knowledge layer (`features/knowledge_and_rumor/`). The catalog is
     // embedded, so this is the switch and any host-supplied quest packs.
     world.knowledge_enabled = config.knowledge_enabled;

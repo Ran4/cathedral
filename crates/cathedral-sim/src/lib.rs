@@ -21,6 +21,7 @@ pub mod clock;
 pub mod conversation;
 pub mod crowd;
 pub mod custody;
+pub mod delivery;
 pub mod dogs;
 pub mod engine;
 pub mod error;
@@ -93,6 +94,7 @@ pub use dogs::{DOG_SETTLED_MPS, DOG_TROT_MPS, Dog, DogCoat, DogView};
 pub use checkpoint::{
     CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, RestoreError, geometry_fingerprint,
 };
+pub use delivery::Delivery;
 pub use engine::{
     ActorMotion, Capabilities, CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState,
     CaseFinding, CaseInquiry, CaseOrder, CaseWarrant, CivicRope, Engine, EngineCommand,

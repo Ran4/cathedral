@@ -20,6 +20,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    delivery::Delivery,
     ids::{ActorId, RequestId, SpeechEventId},
     math::Vec3,
 };
@@ -320,6 +321,8 @@ pub struct TtsSpeaker {
 pub struct TtsRequest {
     pub event_id: SpeechEventId,
     pub text: String,
+    /// The voice it is said in. Only the cloud can do anything with it.
+    pub how: Option<Delivery>,
     /// One of the three logical voices, which is all the local backend has.
     pub voice_key: String,
     pub speaker: TtsSpeaker,

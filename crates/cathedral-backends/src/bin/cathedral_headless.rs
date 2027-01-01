@@ -880,6 +880,7 @@ fn engine_config(
         // The terminal has no speakers: `Off` also means the floor paces the
         // cast by the reading estimate rather than by audio (floor.rs).
         tts_selected: TtsBackendKind::Off,
+        voice_directions: false,
         // Silence was the plan, so there is nothing to apologize for.
         tts_startup_message: None,
         stt_stream_grace_seconds: DEFAULT_STT_STREAM_GRACE_SECONDS,

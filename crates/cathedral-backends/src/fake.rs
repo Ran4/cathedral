@@ -224,6 +224,7 @@ mod tests {
             .submit(TtsRequest {
                 event_id: speech_event_id(2),
                 text: "hello".to_string(),
+                how: None,
                 voice_key: "ilse".to_string(),
                 speaker: speaker(),
                 kind: TtsBackendKind::Cloud,
@@ -255,6 +256,7 @@ mod tests {
                 event_id: speech_event_id(4),
                 // 200 chars * 40 = 8000, over the 6000-sample ceiling.
                 text: "x".repeat(200),
+                how: None,
                 voice_key: "sven".to_string(),
                 speaker: speaker(),
                 kind: TtsBackendKind::Local,
@@ -295,6 +297,7 @@ mod tests {
             speech.submit(TtsRequest {
                 event_id: speech_event_id(1),
                 text: "hi".to_string(),
+                how: None,
                 voice_key: "conny".to_string(),
                 speaker: speaker(),
                 kind: TtsBackendKind::Off,

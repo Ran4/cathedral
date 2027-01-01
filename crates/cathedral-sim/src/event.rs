@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    delivery::Delivery,
     ids::{ActorId, ItemId, SpeechEventId},
     math::Vec3,
 };
@@ -41,6 +42,8 @@ pub struct DomainEvent {
     /// Stripped speech text, or what a hand moved in or out of furniture
     /// ("the deed from the chest") on a `take_thing` or `put_thing`.
     pub text: Option<String>,
+    /// The voice a line is said in, for a voice that can make something of it.
+    pub how: Option<Delivery>,
     /// Actor position for speech/world events, origin for sounds.
     pub position_m: Option<Vec3>,
     /// Everyone in radius, in distance-then-id order, players included.
@@ -88,6 +91,7 @@ impl DomainEvent {
             item_id: None,
             quantity: 1,
             text: None,
+            how: None,
             position_m: None,
             recipient_ids: Vec::new(),
             sound_id: None,
