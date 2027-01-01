@@ -836,9 +836,9 @@ fn picture(what: &str) -> Option<String> {
     })
 }
 
-/// What is thin is seen from both sides.
+/// What is thin is seen from both sides. `BOTH` in `scripts/hungry_ox/rooms/ox_look.py` has the same.
 fn is_thin(what: &str) -> bool {
-    matches!(what, "plain" | "glow" | "flame" | "linen" | "hay" | "hide")
+    matches!(what, "plain" | "glow" | "flame" | "linen" | "hay" | "hide" | "dastuff")
 }
 
 pub(super) fn furnish(

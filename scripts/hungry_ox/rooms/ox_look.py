@@ -99,7 +99,8 @@ def shining(name, picture=None, colour=None, through=False):
 
 # What the game draws from both sides (`is_thin` in src/city/hungry_ox/rooms.rs). Of all the rest one sees only the side that the face
 # looks to, and a shape that is turned inside out is gone.
-BOTH = {"plain", "glow", "flame", "blaze", "linen", "hay", "hide"}
+# The leaves, cloths and curtains of the dancing floor are in a picture of their own.
+BOTH = {"plain", "glow", "flame", "blaze", "linen", "hay", "hide", "dastuff"}
 
 
 def one_sided(m):
