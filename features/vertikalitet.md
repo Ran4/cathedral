@@ -83,8 +83,14 @@ och med bygge 29 är murar, gator och gångnät frysta, så att stadens egna spa
 - Tre saker såg fel ut på håll i 55 och är rättade 2026-12-31 ovanpå 56: burspråken och kranarna på gatan mot Chain Bridge, hörnet på strävan
   vid flodportarna, och linet vid norra muren, som lyste blått i skymningen. Sedda i förhandsbild, inte i spelet.
 - Den platta stadens gångnät hade luckor där två gator möts. De är lagade till 58, se "Den platta stadens luckor" i [gangvagarna_bakas_om.md](implemented/gangvagarna_bakas_om.md).
-- De flesta av simuleringens prov går på den platta stadens gator. För den klättrande finns prov av gångnätet,
-  vagnarna, omvägen runt pantbanken, höjderna och sparningarna, och hela berättelsen är spelad i den.
+- De flesta av simuleringens prov gick bara på den platta stadens gator. Rättat 2027-01-01 ovanpå 58: de går i båda städerna, och
+  ett nytt spelar en hel Highmarket i var och en, mot murar, köer, vagnen och regnet. Så görs det:
+  `crates/cathedral-sim/AGENTS.md`. Spelets egna prov är inte genomgångna.
+- Proven hittade två fel, rättade samma dag. I den klättrande staden kom Tilman Rue aldrig förbi dockteatern, se
+  [074](implemented/2026_12_15_another_session_of_more_ambient_stuff/074_the_thin_ox_puppet_booth.md). I båda var två
+  fångar i Stone House törstiga hela dygnet. Inget av det är sett i spelet.
+- I den platta staden finns ett trettiotal små fickor (räknat var tredje meter) där man kan stå men inte gå ut till någon gata, till exempel vid
+  (217; −225), (238; 201) och (70; −327). Ingen går dit av sig själv. I den klättrande finns ingen.
 
 ### Beslut
 

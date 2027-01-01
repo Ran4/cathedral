@@ -1709,9 +1709,6 @@ fn a_talk_keeps_whoever_is_out() {
     }
 }
 
-/// It takes 23 s without the build cap. The everyday `cargo test --workspace` skips it, and
-/// the acceptance gate runs it as `cargo test --workspace -- --ignored slow::`.
-
 /// The law takes whoever it seizes to the station nearest as the crow flies, and people draw from
 /// the well nearest to them in the same way. In the city that climbs that is the nearest to walk to
 /// as well, or as good as: a wall seldom lies between. In the level city the way is thirty metres
@@ -1761,6 +1758,8 @@ fn the_nearest_station_and_well_are_not_behind_a_wall() {
     assert!(more < 15.0 && longest < 550.0 && round_about == 0.0);
 }
 
+/// It takes 23 s without the build cap. The everyday `cargo test --workspace` skips it, and
+/// the acceptance gate runs it as `cargo test --workspace -- --ignored slow::`.
 mod slow {
     #[test]
     #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]

@@ -16,7 +16,10 @@ fn the_law_brings_whoever_it_seizes_to_a_station() {
     for node in (0..nav.baked_node_count()).step_by(every) {
         let from = nav.node_point(node);
         let mut world = base_world();
-        for (id, trade) in [(&officer, "bailiff_and_gaoler"), (&taken, "domestic_servant")] {
+        for (id, trade) in [
+            (&officer, "bailiff_and_gaoler"),
+            (&taken, "domestic_servant"),
+        ] {
             world.add_character(person(id.as_str(), from, Some(trade), Significance::Minor));
         }
         world.nav = Some(std::sync::Arc::new(nav.clone()));
@@ -39,7 +42,13 @@ fn the_law_brings_whoever_it_seizes_to_a_station() {
             budget_seconds: 900.0,
             deadline: Some(900.0),
         };
-        world.custody.seize(taken.clone(), officer.clone(), Some(1), station.clone(), 0.0);
+        world.custody.seize(
+            taken.clone(),
+            officer.clone(),
+            Some(1),
+            station.clone(),
+            0.0,
+        );
         world.characters.get_mut(&officer).unwrap().state.intent = Some(intent);
 
         let (mut now, mut walked) = (0.0, 0.0);
@@ -51,13 +60,21 @@ fn the_law_brings_whoever_it_seizes_to_a_station() {
             tick_collect(&mut round, &mut world, &nav, &clock, now);
             let after = [&officer, &taken].map(|id| world.characters[id].position_m());
             for (a, b) in before.into_iter().zip(after) {
-                assert!(!nav.wall_between(a, b), "{a:?} to {b:?} for {}", station.name);
+                assert!(
+                    !nav.wall_between(a, b),
+                    "{a:?} to {b:?} for {}",
+                    station.name
+                );
             }
             let [walks, led] = after;
             walked += before[0].distance(walks);
             behind = behind.max(walks.distance(led));
             assert!(!nav.wall_between(walks, led), "{walks:?} and {led:?}");
-            assert!(now < 500.0, "no way from {from:?} to {} at {walks:?}", station.name);
+            assert!(
+                now < 500.0,
+                "no way from {from:?} to {} at {walks:?}",
+                station.name
+            );
         }
         longest = longest.max(walked);
     }
