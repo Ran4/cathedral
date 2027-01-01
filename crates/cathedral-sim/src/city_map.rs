@@ -49,6 +49,8 @@ const A_SQUARES_BREADTH_M: f64 = 8.0;
 /// A finger laid down without a word is answered after this long, so that the
 /// question it belongs to comes first and is answered with it.
 pub const WORD_FIRST_SECONDS: f64 = 4.0;
+/// A finger that lies shorter than this only passes by.
+pub const SEEN_AFTER_SECONDS: f64 = 0.5;
 /// Whoever has seen the map can still agree to a place on it for this long
 /// after it was put away.
 pub const TALK_OF_IT_GAME_HOURS: f64 = 1.0;
@@ -178,7 +180,8 @@ impl CityMap {
 }
 
 /// The player takes the map up, or puts it away with the finger and the answer.
-pub fn hold(world: &mut World, held: bool) {
+pub fn hold(world: &mut World, now: f64, held: bool) {
+    see_it_go(world, now);
     let map = &mut world.city_map;
     map.held = held;
     map.finger = None;
@@ -207,7 +210,8 @@ pub fn lay_finger(world: &mut World, now: f64, x: f64, z: f64) {
         (finger.x, finger.z) = (x, z);
         return;
     }
-    map.finger = Some(Finger {
+    see_it_go(world, now);
+    world.city_map.finger = Some(Finger {
         x,
         z,
         place,
@@ -218,8 +222,18 @@ pub fn lay_finger(world: &mut World, now: f64, x: f64, z: f64) {
     });
 }
 
-pub fn lift_finger(world: &mut World) {
+pub fn lift_finger(world: &mut World, now: f64) {
+    see_it_go(world, now);
     world.city_map.finger = None;
+}
+
+/// A finger that lay still for a moment has been seen, and whoever saw it is told at the latest when
+/// it is lifted: the player's words about it may still be on their way from the microphone.
+fn see_it_go(world: &mut World, now: f64) {
+    let lain = world.city_map.finger.as_ref().map(|finger| now - finger.since);
+    if lain.is_some_and(|lain| lain >= SEEN_AFTER_SECONDS) {
+        tell(world);
+    }
 }
 
 /// The finger is over this place of the plan and not on it, or nowhere over the map. Nobody but the

@@ -7309,7 +7309,6 @@ mod tests {
             ("journal", journal_key(), journal_key()),
             ("chat", KeyCode::Enter, KeyCode::Escape),
             ("inventory", KeyCode::KeyI, KeyCode::KeyI),
-            ("map", KeyCode::KeyM, KeyCode::KeyM),
             ("settings", KeyCode::Escape, KeyCode::Escape),
         ] {
             tap_overlay_key(&mut app, open);

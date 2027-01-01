@@ -483,6 +483,16 @@ fn the_names_and_whoever_points_back_are_seen() {
         .write_message(PointOnMap(Some("31.6 -178.6".into())));
     let ilse = cathedral_sim::ActorId::new("ilse1").unwrap();
     let point = SimVec3::new(-250.0, 0.91, 60.0);
+    // Ilse has two arms, and whoever stands beside her too.
+    let world = table.app.world_mut();
+    let arms = ["ilse1", "conny"].map(|who| {
+        let arms = [(); 2].map(|()| world.spawn(Transform::default()).id());
+        world.spawn((ActorId(who.into()), BodyRig::of_arms(arms)));
+        arms
+    });
+    let long = |table: &Table| {
+        arms.map(|arms| arms.map(|arm| table.app.world().get::<Transform>(arm).unwrap().scale.x))
+    };
     let meeting = |who: &str, when: &str| MeetingView {
         actor_id: ilse.clone(),
         who: who.into(),
@@ -491,18 +501,19 @@ fn the_names_and_whoever_points_back_are_seen() {
         when: when.into(),
         due: 3.5,
     };
+    let answer = AnswerView {
+        actor_id: ilse.clone(),
+        who: "Ilse".into(),
+        place: "The Tallage".into(),
+        point,
+        number: 1,
+    };
     table.show(CityMapView {
         finger: Some(FingerView {
             point: SimVec3::new(31.6, 0.91, -178.6),
             words: "The Bellstand".into(),
         }),
-        answer: Some(AnswerView {
-            actor_id: ilse.clone(),
-            who: "Ilse".into(),
-            place: "The Tallage".into(),
-            point,
-            number: 1,
-        }),
+        answer: Some(answer.clone()),
         meetings: vec![meeting("Ilse", "Lamplight"), meeting("Conny", "now")],
         ..over.clone()
     });
@@ -514,6 +525,13 @@ fn the_names_and_whoever_points_back_are_seen() {
     assert!(table.held().laid && table.seen(hand) && !table.seen(ring));
     table.frames(20);
     assert!(table.seen(hand) && table.seen(ring));
+    let (left, drawn_in) = (rig::with_the_left(answered(&answer)), 0.001);
+    let ilse = if left {
+        [drawn_in, 1.0]
+    } else {
+        [1.0, drawn_in]
+    };
+    assert_eq!(long(&table), [ilse, [1.0; 2]], "the arm is not hers alone");
     let words = table.words();
     for expected in [
         "The Bellstand",

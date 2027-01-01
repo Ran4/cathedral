@@ -10,7 +10,11 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
-use cathedral_sim::{AppearanceSnapshot, GestureKind, city_map::MeetingView, lore::PlanningWard};
+use cathedral_sim::{
+    AppearanceSnapshot,
+    city_map::{AnswerView, MeetingView},
+    lore::PlanningWard,
+};
 
 use super::{
     CityMapState, MapState, WardHeatState, resolve_teleport_target,
@@ -24,11 +28,10 @@ use crate::{
     opening,
     smart_actors::{
         AreaDebugState, ChatInputState, SmartActorRuntime,
-        body::{self, PresentGesture},
+        body::{self, BodyRig},
         bridge::{BridgeCommand, BridgeHandle},
         model::{ActorId, WorldMirror, actor_id_from_sim},
         saving::WorldLoaded,
-        targeting::ActorTarget,
     },
 };
 
@@ -71,7 +74,7 @@ pub(super) struct Held {
     /// What the camera is turned down by when the map is all the way up.
     tilt: f32,
     /// Who points back, and how far their arm has come, from 0 to 1.
-    answer: Option<cathedral_sim::city_map::AnswerView>,
+    answer: Option<AnswerView>,
     reach: f32,
     was_open: bool,
 }
@@ -107,7 +110,6 @@ pub(super) fn install(app: &mut App) {
         .add_message::<PointOnMap>()
         .add_message::<WorldLoaded>()
         .add_message::<TeleportPlayer>()
-        .add_message::<PresentGesture>()
         .add_systems(
             PostStartup,
             take_the_map_along.run_if(resource_exists::<Assets<Mesh>>),
@@ -126,6 +128,10 @@ pub(super) fn install(app: &mut App) {
             )
                 .chain()
                 .after(super::toggle_map),
+        )
+        .add_systems(
+            PostUpdate,
+            lend_their_arm.before(TransformSystems::Propagate),
         );
 }
 
@@ -361,14 +367,13 @@ fn tell_the_engine(
     }
 }
 
-/// Somebody points back. Their body turns its arm to the player, and a hand of theirs comes over the
-/// edge. A new answer waits for the old hand to be gone.
+/// Somebody points back, and a hand of theirs comes over the edge. A new answer waits for the old hand
+/// to be gone.
 fn reach_over(
     time: Res<Time>,
     map: Res<MapState>,
     state: Res<CityMapState>,
     mut held: ResMut<Held>,
-    mut gestures: MessageWriter<PresentGesture>,
 ) {
     let wanted = state.view.answer.as_ref().filter(|_| map.open);
     if wanted.is_none() && held.answer.is_none() {
@@ -386,13 +391,40 @@ fn reach_over(
     }
     held.reach = 0.0;
     held.answer = wanted.cloned();
-    if let Some(answer) = &held.answer {
-        gestures.write(PresentGesture {
-            actor_id: actor_id_from_sim(&answer.actor_id),
-            kind: GestureKind::Point,
-            target_id: Some(ActorId("player".into())),
-        });
+}
+
+/// The arm that comes over the edge is drawn with the map, from their shoulder to the finger. Their own
+/// is drawn in to the shoulder for as long, or they would have three. Their pose, which is written anew
+/// in every frame, has it back in the next.
+fn lend_their_arm(
+    held: Res<Held>,
+    rigs: Query<(&ActorId, &BodyRig)>,
+    mut joints: Query<&mut Transform>,
+) {
+    let Some(answer) = held.answer.as_ref().filter(|_| held.reach > 0.0) else {
+        return;
+    };
+    let actor = actor_id_from_sim(&answer.actor_id);
+    let Some((_, rig)) = rigs.iter().find(|(id, _)| **id == actor) else {
+        return;
+    };
+    let arm = their_arm(rig, rig::with_the_left(answered(answer)));
+    if let Ok(mut arm) = joints.get_mut(arm) {
+        arm.scale = Vec3::splat(0.001);
     }
+}
+
+fn their_arm(rig: &BodyRig, left: bool) -> Entity {
+    if left {
+        rig.left_upper_arm
+    } else {
+        rig.right_upper_arm
+    }
+}
+
+/// Where on the sheet somebody points.
+fn answered(answer: &AnswerView) -> Vec2 {
+    on_the_sheet(rig::uv_of(answer.point.x as f32, answer.point.z as f32))
 }
 
 // --------------------------------------------------------------------------- the picture
@@ -606,18 +638,19 @@ fn shoulder_of(
     actor: &ActorId,
     left: bool,
     camera: Option<&GlobalTransform>,
-    bodies: &Query<(&ActorId, &ActorTarget, &GlobalTransform)>,
+    bodies: &Query<(&ActorId, &BodyRig)>,
+    joints: &Query<&GlobalTransform>,
 ) -> Vec3 {
-    let side = if left { -0.19 } else { 0.19 };
-    let body = bodies.iter().find(|(id, ..)| *id == actor);
-    let seen = body.zip(camera).map(|((_, target, body), eye)| {
-        let high = target.center.y + target.half_extents.y * 0.55;
-        let shoulder = body.transform_point(Vec3::new(side, high, 0.0));
-        eye.affine().inverse().transform_point3(shoulder)
+    let body = bodies.iter().find(|(id, _)| *id == actor);
+    let shoulder = body.and_then(|(_, rig)| joints.get(their_arm(rig, left)).ok());
+    let seen = shoulder.zip(camera).map(|(shoulder, eye)| {
+        let to_the_eye = eye.affine().inverse();
+        to_the_eye.transform_point3(shoulder.translation())
     });
     // Whoever is not before the eye reaches in from behind the sheet all the same.
     let at = seen.filter(|at| at.z < -0.8 && at.x.abs() < -at.z);
-    at.unwrap_or(Vec3::new(-side, 0.0, -2.2)) / SCALE
+    let side = if left { 0.17 } else { -0.17 };
+    at.unwrap_or(Vec3::new(side, 0.0, -2.2)) / SCALE
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -631,7 +664,7 @@ fn hold_it(
     window: Option<Single<&Window, With<PrimaryWindow>>>,
     player: Option<Single<(&PlayerController, &Transform), Without<Part>>>,
     camera: Option<Single<&GlobalTransform, With<PlayerCamera>>>,
-    bodies: Query<(&ActorId, &ActorTarget, &GlobalTransform)>,
+    (bodies, joints): (Query<(&ActorId, &BodyRig)>, Query<&GlobalTransform>),
     mirror: Option<Res<WorldMirror>>,
     mut parts: Query<(&mut Transform, &mut Visibility, Option<&mut Mesh3d>), With<Part>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -698,8 +731,7 @@ fn hold_it(
         .as_ref()
         .filter(|_| held.reach > 0.0)
         .map(|answer| {
-            let to = rig::uv_of(answer.point.x as f32, answer.point.z as f32);
-            let to = on_the_sheet(to);
+            let to = answered(answer);
             let left = rig::with_the_left(to);
             let t = ease(held.reach);
             // From behind the edge, over it, and down on the place.
@@ -708,7 +740,7 @@ fn hold_it(
             let over = 0.055 * (1.0 - t) * (1.0 - t) + 0.05 * (t * std::f32::consts::PI).sin();
             let actor = actor_id_from_sim(&answer.actor_id);
             let camera = camera.as_ref().map(|camera| **camera);
-            let shoulder = shoulder_of(&actor, left, camera, &bodies);
+            let shoulder = shoulder_of(&actor, left, camera, &bodies, &joints);
             let arm = rig::answering_pose(uv, over, rig.tip, &sheet, shoulder, left);
             (actor, to, uv, over, arm)
         });
@@ -790,8 +822,8 @@ fn hold_it(
 }
 
 fn dress(appearance: &AppearanceSnapshot, rig: &Rig, materials: &mut Assets<StandardMaterial>) {
-    let [skin, coat] = body::skin_and_coat(appearance);
-    for (material, colour) in [(&rig.their_skin, skin), (&rig.their_coat, coat)] {
+    let [skin, sleeve] = body::skin_and_sleeve(appearance);
+    for (material, colour) in [(&rig.their_skin, skin), (&rig.their_coat, sleeve)] {
         if let Some(mut material) = materials.get_mut(material) {
             material.base_color = colour;
         }

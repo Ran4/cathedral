@@ -1717,6 +1717,23 @@ mod tests {
     }
 
     #[test]
+    fn a_finger_is_laid_on_the_map_and_lifted() {
+        let actions = parse_script("map point The Bellstand; map point -12.5 90; map lift").unwrap();
+        let place = |place: &str| Action::Map(Some(place.into()));
+        assert_eq!(
+            actions,
+            [place("The Bellstand"), place("-12.5 90"), Action::Map(None)]
+        );
+        for action in &actions {
+            let again = parse_script(&action.describe()).unwrap();
+            assert_eq!(again, [action.clone()]);
+        }
+        for bad in ["map", "map point", "map lift now", "map fold"] {
+            assert!(parse_script(bad).is_err(), "accepted {bad}");
+        }
+    }
+
+    #[test]
     fn example_script_parses() {
         let actions = parse_script(
             "wait-online; key Escape; shot menu_open; click Local Canary-Qwen; sleep 1.5; quit",

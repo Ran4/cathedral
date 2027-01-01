@@ -36,7 +36,7 @@ const REST_TOP: f32 = 0.36;
 const REST_BOTTOM: f32 = -0.99;
 const REST_LEAN: f32 = 0.50;
 /// Held close, a tenth of the city fills the picture.
-const CLOSE_M: f32 = 0.235;
+const CLOSE_M: f32 = 0.270;
 const CLOSE_LEAN: f32 = 0.16;
 
 const HANDS: &[u8] = include_bytes!("../../assets/figures/map_hands.bin");
@@ -115,6 +115,9 @@ pub fn sheet_pose(near: f32, uv: Vec2, aspect: f32) -> Transform {
     let half = SHEET / 2.0 * Vec2::new(1.0, lean.cos());
     let over = (half - seen).max(Vec2::ZERO) * Vec2::new(1.0, ease);
     let middle = Vec2::new(0.0, low * (1.0 - ease)) - finger * over;
+    // On the way there what is pointed at is kept in the picture too.
+    let at = middle + finger * half;
+    let middle = middle + at.clamp(-seen, seen) - at;
     Transform::from_xyz(middle.x, middle.y, -away).with_rotation(Quat::from_rotation_x(-lean))
 }
 
@@ -650,6 +653,8 @@ const OWN_LIGHT: f32 = 0.100;
 
 pub fn parchment_material(picture: Handle<Image>) -> StandardMaterial {
     StandardMaterial {
+        // Skin is not as white as the picture: the noon sun would wash the names off it.
+        base_color: Color::srgb(0.84, 0.82, 0.78),
         base_color_texture: Some(picture.clone()),
         perceptual_roughness: 0.88,
         reflectance: 0.22,
