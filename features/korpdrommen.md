@@ -127,3 +127,18 @@ i rad. Den som lägger sig mellan 04:30 och 20:00 drömmer inte. Man kan inte sp
 | D4 | Det spruckna tornet, stöttorna och kilarna | Byggd. I prov rasar det 30 sekunder efter starten om man går raka vägen, och står kvar om två stöttor är kvar |
 | D5 | Boet och de tre sakerna | Byggd. I prov bärs alla tre hem i tolv drömmar efter varandra, i båda städerna, och de ligger kvar nästa natt |
 | D6 | **Fråga Rasmus igen**, med film av raset, och en mätning från luften | Filmen ritas. Mätningen väntar på datorn |
+
+## Att mäta från luften, på datorn
+
+Det dyraste stället är räcket där man vaknar som korp, för därifrån syns hela staden. Samma plats mäts vaken först, och sedan tornet när det rasar
+och varvet med flocken. En körning tar omkring fyra minuter:
+
+```sh
+CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_PERF=1 CATHEDRAL_DRIVE_TIMEOUT=500 \
+  CATHEDRAL_DRIVE='wait-online; weather clear; tp 31 54 82.2 180 -18; sleep 20; dream; sleep 20; shot dream_rail; dream fly shores; \
+  sleep 45; shot dream_fallen; key Escape; sleep 4; dream; sleep 4; dream fly flock; sleep 130; quit' cargo run
+scripts/perf_places.py logs/latest_session
+```
+
+Målet är att räcket i drömmen inte kostar mer än samma plats vaken. Dimman gömmer gatorna, och folk ritas inte, men stöttorna och ställningen är
+858 delar till.
