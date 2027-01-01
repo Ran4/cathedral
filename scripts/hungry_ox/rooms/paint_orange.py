@@ -251,6 +251,37 @@ def fruit(canvas, c, them, seed):
 M = 2.24  # So many metres of wall lie in 1024 pixels.
 
 
+LOW, HIGH = 0.9953125, 1.9643750  # As in `the_orange.py`.
+
+
+def frieze(canvas, c, first, waves, turn, leafs, count):
+    """Two lines along a cord, and between them a branch that winds."""
+    r = np.random.default_rng(first)
+    wave = lambda x: 1.145 + 0.034 * sin(2 * pi * waves * x / M + turn) + 0.007 * sin(2 * pi * (waves - 1) * x / M + 1)
+    xs = np.linspace(-0.02, M + 0.02, 220)
+    for y, wide, tone, seed in ((1.022, 0.030, (0.70, 0.62, 0.47), first), (1.046, 0.008, INK, first + 4), (1.243, 0.007, np.array(DADO) * 0.9, first + 8)):
+        # Each as long as the arm reaches, full where the brush was set down and thin where it ran out.
+        q, pulls = np.random.default_rng(seed), []
+        for a in np.arange(4) * M / 4 + q.uniform(-0.08, 0.08, 4):
+            x = np.linspace(a, a + M / 4 + 0.10 + q.uniform(0, 0.10), 40)
+            t = np.linspace(0, 1, 40)
+            pulls.append(([(u, y + 0.0022 * sin(5 * u * 2 * pi / M) + 0.10 * wide * sin(4 * v + a)) for u, v in zip(x, t)], wide * (0.55 + 0.55 * np.minimum(1, t / 0.04) ** 0.5 - 0.35 * t + 0.10 * np.sin(9 * t + 7 * a)) * np.minimum(1, (1 - t) / 0.05 + 0.15)))
+        c = paint(c, canvas.mask(lambda pen: [pen.brush(*pull) for pull in pulls]), tone, seed, 0.95)
+    c = paint(c, canvas.mask(lambda pen: pen.brush([(x, wave(x)) for x in xs], 0.0085)), np.array(EARTH) * 0.8, first + 12, 0.95)
+    leaves, fruits = [], []
+    for j in range(leafs):
+        x = M * (j + 0.5 + r.uniform(-0.2, 0.2)) / leafs
+        side = 1 if j % 2 else -1
+        leaves.append(leaf(x, wave(x), r.uniform(0.058, 0.082), side * r.uniform(0.7, 1.25) + (pi if r.random() < 0.15 else 0)))
+    for j in range(count):
+        x = M * (j + 0.5) / count + r.uniform(-0.012, 0.012)
+        y = 1.145 - (wave(x) - 1.145) * 0.75
+        fruits += [(x, y, r.uniform(0.019, 0.023))]
+    c = foliage(canvas, c, leaves, first + 20)
+    c = fruit(canvas, c, fruits, first + 80)
+    return c
+
+
 def wall():
     """The wall as it goes round the room, 2.24 m of it and as much in height. It repeats to the sides."""
     n = 1024
@@ -266,46 +297,29 @@ def wall():
     low = edge(1.015 + wobble - up, 0.006)
     dado = limewash(bare, DADO, 170, np.clip(0.95 + 0.08 * (field(shape, 178, 200) - 0.5) - 0.10 * np.exp(-((up - 1.0) / 0.05) ** 2), 0, 1), 0.34, 1.9)
     c = mix(c, dado, low)
-    # Two lines along a cord, and between them a branch that winds.
-    wave = lambda x: 1.145 + 0.034 * sin(2 * pi * 4 * x / M) + 0.007 * sin(2 * pi * 3 * x / M + 1)
-    xs = np.linspace(-0.02, M + 0.02, 220)
-    for y, wide, tone, seed in ((1.022, 0.030, (0.70, 0.62, 0.47), 180), (1.046, 0.008, INK, 184), (1.243, 0.007, np.array(DADO) * 0.9, 188)):
-        # Each as long as the arm reaches, full where the brush was set down and thin where it ran out.
-        q, pulls = np.random.default_rng(seed), []
-        for a in np.arange(4) * M / 4 + q.uniform(-0.08, 0.08, 4):
-            x = np.linspace(a, a + M / 4 + 0.10 + q.uniform(0, 0.10), 40)
-            t = np.linspace(0, 1, 40)
-            pulls.append(([(u, y + 0.0022 * sin(5 * u * 2 * pi / M) + 0.10 * wide * sin(4 * v + a)) for u, v in zip(x, t)], wide * (0.55 + 0.55 * np.minimum(1, t / 0.04) ** 0.5 - 0.35 * t + 0.10 * np.sin(9 * t + 7 * a)) * np.minimum(1, (1 - t) / 0.05 + 0.15)))
-        c = paint(c, canvas.mask(lambda pen: [pen.brush(*pull) for pull in pulls]), tone, seed, 0.95)
-    c = paint(c, canvas.mask(lambda pen: pen.brush([(x, wave(x)) for x in xs], 0.0085)), np.array(EARTH) * 0.8, 192, 0.95)
-    leaves, fruits = [], []
-    for j in range(32):
-        x = M * (j + 0.5 + r.uniform(-0.2, 0.2)) / 32
-        side = 1 if j % 2 else -1
-        leaves.append(leaf(x, wave(x), r.uniform(0.058, 0.082), side * r.uniform(0.7, 1.25) + (pi if r.random() < 0.15 else 0)))
-    for j in range(8):
-        x = M * (j + 0.5) / 8 + r.uniform(-0.012, 0.012)
-        y = 1.145 - (wave(x) - 1.145) * 0.75
-        fruits += [(x, y, r.uniform(0.019, 0.023))]
-    c = foliage(canvas, c, leaves, 200)
-    c = fruit(canvas, c, fruits, 260)
+    # The frieze is there twice, with other leaves: where it belongs, and once more under the upper edge, which the room takes for every other bay.
+    c, second = (frieze(canvas, c, seed, *own) for seed, own in ((180, (4, 0.0, 32, 8)), (1180, (3, 1.9, 29, 7))))
+    row = lambda y: int(round((1 - y / M) * n))
+    rows = row(HIGH) - row(M)
+    c[row(M):row(HIGH)] = second[row(LOW) - rows:row(LOW)]
+    up = np.where(up > HIGH, up - HIGH + LOW, up)
     # Scars: along the foot, where chairs and shoulders rub, and some anywhere.
     much = 0.34 + 0.26 * np.exp(-((up - 0.22) / 0.20) ** 2) + 0.22 * np.exp(-((up - 0.84) / 0.10) ** 2) + 0.10 * np.exp(-((up - 1.25) / 0.2) ** 2)
     # It comes off in a few places and not all over: where a back leaned, where a bench stood, where it was wet.
     worst = np.zeros(shape)
     along = np.mgrid[0:n, 0:n][1] / scale
-    for x, y, a, b, h in ((0.95, 0.93, 0.20, 0.10, 0.30), (1.95, 0.52, 0.12, 0.20, 0.22), (1.80, 1.62, 0.10, 0.16, 0.24), (0.10, 2.10, 0.22, 0.10, 0.30)):
+    for x, y, a, b, h in ((0.95, 0.90, 0.20, 0.06, 0.16), (1.95, 0.52, 0.12, 0.20, 0.12)):
         d = np.abs((along - x + M / 2) % M - M / 2)
         worst = np.maximum(worst, h * np.exp(-((d / a) ** 2 + ((up - y) / b) ** 2)))
     # Along the skirting it has come off in long low pieces, more here and less there, where brooms and feet and wet have been at it for years.
     low_ = np.clip(field(shape, 296, 210) * 1.5 - 0.28, 0, 1) * np.exp(-((np.maximum(up - 0.13, 0) / (0.035 + 0.10 * field(shape, 298, 120))) ** 2))
-    much = 0.20 + 0.52 * low_ + worst
+    much = 0.17 + 0.18 * low_ + worst
     f = np.maximum(flakes(shape, 300, much), flakes(shape, 1307, much * 0.95, (150, 60, 20, 7, 3)))
     c = wear_off(c, old * 1.05, f)
     c = wear_off(c, bare, f - 0.16 - 0.30 * field(shape, 318, 24))
     clay = mix((0.27, 0.165, 0.085), (0.36, 0.24, 0.14), layers(shape, 320, (14, 4))) * lit(layers(shape, 326, (8, 3)), 1.2)[..., None]
     c = wear_off(c, clay, f - 0.85)
-    c = c * (1 - 0.5 * np.clip(cracks(shape, 340, 300, 0.9) * np.clip(field(shape, 346, 200) * 6 - 3.4, 0, 1) + cracks(shape, 350, 120, 0.5) * np.clip(field(shape, 356, 160) * 6 - 4.2, 0, 1), 0, 1))[..., None]
+    c = c * (1 - 0.5 * np.clip(0.45 * cracks(shape, 340, 300, 0.7) * np.clip(field(shape, 346, 200) * 6 - 3.7, 0, 1), 0, 1))[..., None]
     # Scratches of what has been set down and dragged, grime at the foot and under the beam, and runs of wet.
     scratch = np.clip(field(shape, 360, 1.3, 4, 60) * 6 - 5.15, 0, 1) * np.clip(field(shape, 364, 70) * 2 - 0.8, 0, 1) * (up < 1.0)
     c = mix(c, LIME, 0.34 * scratch * field(shape, 366, 40))
@@ -449,10 +463,11 @@ def tree():
     c = wear_off(c, bare, f - 0.30)
     clay = mix((0.27, 0.165, 0.085), (0.36, 0.24, 0.14), layers(shape, 820, (14, 4))) * lit(layers(shape, 826, (8, 3)), 1.2)[..., None]
     c = wear_off(c, clay, f - 1.25)
-    # One long crack where the house has settled, that somebody has filled and not painted.
-    way = line([(2.99, 2.05), (2.66, 1.94), (2.40, 1.99), (2.12, 1.80), (1.96, 1.83), (1.80, 1.62)])
-    c = paint(c, canvas.mask(lambda pen: pen.brush(way, (0.045, 0.030, 0.038, 0.016, 0.022, 0.004))), (0.62, 0.55, 0.42), 840, 0.85)
-    c = c * (1 - 0.75 * canvas.mask(lambda pen: pen.brush(way + np.array([0, 0.004]), (0.004, 0.006, 0.003, 0.005, 0.003))))[..., None]
+    # One long crack where the house has settled.
+    q = np.random.default_rng(840)
+    way = np.array(line([(2.99, 2.05), (2.66, 1.94), (2.40, 1.99), (2.12, 1.80), (1.96, 1.83), (1.80, 1.62)], parts=14))
+    way = way + np.cumsum(q.normal(0, 0.0035, way.shape), 0) * np.sin(np.linspace(0, pi, len(way)))[:, None] + q.normal(0, 0.0025, way.shape)
+    c = c * (1 - 0.70 * canvas.mask(lambda pen: pen.brush(way, 0.0055 * (0.5 + q.random(len(way))) * np.linspace(1, 0.25, len(way)))))[..., None]
     c = c * (1 - 0.5 * np.clip(cracks(shape, 850, 260, 0.9) * np.clip(field(shape, 856, 200) * 6 - 3.4, 0, 1) + cracks(shape, 860, 110, 0.5) * np.clip(field(shape, 866, 150) * 6 - 4.2, 0, 1), 0, 1))[..., None]
     c = c * mix((1, 1, 1), (0.60, 0.50, 0.38), np.clip(lean * 0.75, 0, 1) * (0.6 + 0.4 * field(shape, 870, 20)))
     dirt = 0.45 * np.clip(1 - up / 0.5, 0, 1) ** 1.7 + 0.28 * np.clip(1 - (2.15 - up) / 0.4, 0, 1) ** 1.5
@@ -704,25 +719,25 @@ def sheet():
     spot = lambda a, b: ((a - x0) * high / wide, b - t0)
     r = np.random.default_rng(61)
     them = []
-    for _ in range(46):  # From where the hip lay, and from where the shoulders did.
+    for _ in range(26):  # From where the hip lay, and from where the shoulders did.
         cx, cy = ((1.06, 0.50), (0.62, 0.50))[int(r.random() < 0.45)]
         a = r.uniform(0, 2 * pi)
         d0, l, bend = r.uniform(0.10, 0.24), r.uniform(0.12, 0.42), r.normal(0, 0.35)
         q = [spot(cx + (d0 + l * t) * cos(a + bend * t), cy + 0.85 * (d0 + l * t) * sin(a + bend * t)) for t in (0, 0.33, 0.66, 1)]
-        them.append((q, r.uniform(0.007, 0.017), r.uniform(0.004, 0.011)))
+        them.append((q, r.uniform(0.012, 0.026), r.uniform(0.0008, 0.0028)))
     for _ in range(22):  # Short ones across the hollow, as in the bend of an arm.
         a, b = r.normal(0.90, 0.20), r.normal(0.50, 0.11)
         l, lean = r.uniform(0.05, 0.16), r.normal(0, 0.5)
-        them.append(([spot(a + l * t * sin(lean) + 0.02 * sin(3 * t + _), b + l * t * cos(lean)) for t in (-1, -0.3, 0.3, 1)], r.uniform(0.005, 0.011), r.uniform(0.003, 0.008)))
-    for a in np.arange(0.10, 1.36, 0.052):  # Where it goes over the edge and hangs.
+        them.append(([spot(a + l * t * sin(lean) + 0.02 * sin(3 * t + _), b + l * t * cos(lean)) for t in (-1, -0.3, 0.3, 1)], r.uniform(0.007, 0.014), r.uniform(0.0006, 0.0020)))
+    for a in np.arange(0.10, 1.36, 3.0):  # Where it goes over the edge and hangs.
         a += r.normal(0, 0.014)
         up = r.uniform(0.02, 0.24)
-        them.append(([spot(a + r.normal(0, 0.01), -0.27), spot(a, -0.14), spot(a + r.normal(0, 0.015), 0.0), spot(a + r.normal(0, 0.05), up)], r.uniform(0.010, 0.019), r.uniform(0.007, 0.014)))
+        them.append(([spot(a + r.normal(0, 0.01), -0.27), spot(a, -0.14), spot(a + r.normal(0, 0.015), 0.0), spot(a + r.normal(0, 0.05), up)], r.uniform(0.010, 0.019), r.uniform(0.0015, 0.0035)))
     for _ in range(16):  # Under the pillows, and by the wall, where it is tucked in.
         b = r.uniform(0.05, 1.3)
-        them.append(([spot(0.08, b), spot(0.20, b + r.normal(0, 0.03)), spot(0.36 + r.uniform(0, 0.15), b + r.normal(0, 0.08))], r.uniform(0.008, 0.016), r.uniform(0.004, 0.010)))
+        them.append(([spot(0.08, b), spot(0.20, b + r.normal(0, 0.03)), spot(0.36 + r.uniform(0, 0.15), b + r.normal(0, 0.08))], r.uniform(0.008, 0.016), r.uniform(0.0010, 0.0030)))
         a = r.uniform(0.2, 1.3)
-        them.append(([spot(a, 1.36), spot(a + r.normal(0, 0.03), 1.22), spot(a + r.normal(0, 0.08), 1.02)], r.uniform(0.008, 0.016), r.uniform(0.003, 0.008)))
+        them.append(([spot(a, 1.36), spot(a + r.normal(0, 0.03), 1.22), spot(a + r.normal(0, 0.08), 1.02)], r.uniform(0.008, 0.016), r.uniform(0.0010, 0.0026)))
     scale = n / high
     h = creases(shape, scale, them)
     y, x = np.mgrid[0:n, 0:n] / n
