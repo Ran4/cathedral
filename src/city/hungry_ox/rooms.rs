@@ -251,16 +251,6 @@ impl Room {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn boxes(&self) -> &[Rect] {
-        &self.boxes
-    }
-
-    #[cfg(test)]
-    pub(super) fn high(&self) -> f32 {
-        self.high
-    }
-
     fn holds(&self, plan: Vec2, by: f32) -> bool {
         self.boxes.iter().any(|part| part.inflate(by).contains(plan))
     }
@@ -408,6 +398,27 @@ pub(super) fn places_upstairs() -> Vec<(&'static str, Vec2)> {
     doors.chain(spots).collect()
 }
 
+/// How much higher the lowest floor at a place of the house lies in the city that climbs, where the public room, the kitchen and
+/// the dancing floor are as high as the lane behind the house.
+#[cfg(test)]
+pub(super) fn higher_where_it_climbs(plan: Vec2) -> f32 {
+    // The steps from the store up to the kitchen.
+    let steps = Rect::new(13.05, 9.70, 14.65, 10.90);
+    if steps.contains(plan) {
+        return RISE * (plan.y - steps.min.y) / steps.height();
+    }
+    let climbs = |room: usize| room == IN_TAPROOM || (room < ROOMS && PLAN.rooms[room].floor == 1);
+    let low = || PLAN.rooms.iter().enumerate().filter(|(_, room)| !room.is_upstairs());
+    let within = low().find(|(_, room)| room.boxes.iter().any(|part| part.contains(plan)));
+    let way = PLAN.ways.iter().find(|way| !way.is_upstairs() && way.hole.contains(plan));
+    let is_up = match (within, way) {
+        (Some((room, _)), _) => climbs(room),
+        (None, Some(way)) => way.rooms.into_iter().any(climbs),
+        (None, None) => ROOM.contains(plan),
+    };
+    if is_up { RISE } else { 0.0 }
+}
+
 /// Whether a place on an outer wall, over the floor of the house, is in one of their windows.
 #[cfg(test)]
 pub(super) fn is_at_a_window(at: Vec3) -> bool {
@@ -456,6 +467,25 @@ pub(super) fn wall_up(openings: &mut [Vec<FacadeOpening>]) {
                 || opening.max_y() < low - 0.7
         });
     }
+    for (edge, openings) in openings.iter_mut().enumerate() {
+        openings.retain(|opening| !paints_over_a_room(edge, opening));
+    }
+}
+
+/// Whether the room that is painted behind a window of the plan would stand in one of the new ones.
+/// `super::super::add_window_room` has how large it is.
+pub(super) fn paints_over_a_room(edge: usize, opening: &FacadeOpening) -> bool {
+    let half = opening.width * 0.5 + 0.45;
+    let ends = [(-half, 0.0), (half, 1.5)].map(|(aside, deep)| {
+        let into = [Vec2::Y, -Vec2::X, -Vec2::Y, Vec2::X][edge];
+        on_the_edge(edge, opening.along + aside) + into * deep
+    });
+    let painted = Rect::from_corners(ends[0], ends[1]);
+    PLAN.rooms.iter().any(|room| {
+        let meets = room.boxes.iter().any(|part| !part.intersect(painted).is_empty());
+        let (low, high) = (room.lift(false), room.lift(true) + room.high);
+        meets && opening.min_y() - 0.75 < high && opening.max_y() > low
+    })
 }
 
 /// Their holes in the walls.

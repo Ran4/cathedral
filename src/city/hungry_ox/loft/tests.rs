@@ -293,7 +293,7 @@ fn the_file_is_whole_and_of_a_size_for_the_house() {
         "LOFT corners={corners} triangles={triangles} batches={}",
         pack.batches.len()
     );
-    assert!(corners < 140_000 && triangles < 125_000);
+    assert!(corners < 150_000 && triangles < 135_000);
     for zone in 1..ZONES {
         for layer in [" ", "+", "*"] {
             assert!(layers.contains(&(zone, layer.to_string())), "{zone}{layer}");
@@ -592,11 +592,7 @@ fn a_place_in_the_loft_is_the_same_in_the_sim_and_in_the_drawn_city() {
         let drawn = ground.raise(node.at);
         // The kitchen and the dancing floor are as high as the public room.
         let at = node.at.as_vec3();
-        let low = (at.y < UP).then(|| rooms::room_at(at)).flatten();
-        let higher = low.map_or(0.0, |room| {
-            let room = &super::rooms::PLAN.rooms[room];
-            room.lift(true) - room.lift(false)
-        });
+        let higher = if at.y < UP { rooms::higher_where_it_climbs(own(at.xz())) } else { 0.0 };
         assert!(
             (drawn.y - node.at.y - f64::from(lift + higher)).abs() < 0.005,
             "{} is at {} in the drawn city",

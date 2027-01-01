@@ -30,6 +30,10 @@ FREE, ROOMY = 0.27, 0.55
 BEFORE = 0.95
 # Where one waits in the passage and in the public room, along the front and into the house.
 FEET = dict(store=(10.1, 1.825), games=(9.95, 10.65), brew=(9.95, 5.85), kitchen=(15.26, 19.0), dance_north=(9.75, 19.9), dance_south=(9.75, 26.0))
+# In the public room nobody sees the street, and the streets of the city do not go in there. These lead from the end of the passage,
+# between the tables, to the feet there.
+TAP = dict(ox_tap_in=(10.06, 18.9), ox_tap_middle=(11.55, 21.9), ox_tap_low=(11.5, 24.3))
+TAPS = [("ox_tap_in", "ox_kitchen_foot"), ("ox_tap_in", "ox_dance_north_foot"), ("ox_tap_in", "ox_tap_middle"), ("ox_tap_middle", "ox_tap_low"), ("ox_tap_low", "ox_dance_south_foot")]
 # In the corridor of the loft, and the node there that each hangs on.
 HALL = dict(landing=((11.85, 16.6), "ox_before_dunn"), closet=((11.85, 19.825), "ox_turn"), brown=((13.1, 20.35), "ox_turn"))
 
@@ -201,7 +205,11 @@ def build():
         for u0, u1, v0, v1 in boxes(name):
             spaces.append({"id": name_of(name), "in": "hungry_ox", "min": round_(u0, low, v0), "max": round_(u1, top, v1)})
     inside = {name: [] for name in plan.ROOMS}
+    for key, (u, v) in TAP.items():
+        node(key, u, WALK, v)
     for key, door in plan.DOORS.items():
+        if key == "hatch":
+            continue  # Nobody climbs through it.
         at, way = middle(door)
         high = (plan.LOFT if "hall" in door.rooms or "landing" in door.rooms else plan.STEP) + WALK
         own = f"ox_{key}_door"
@@ -225,6 +233,7 @@ def build():
                 (u, v), on = HALL[key]
                 edges.append([on, node(f"ox_before_{key}", u, high, v)])
                 edges.append([f"ox_before_{key}", own])
+    edges += [list(pair) for pair in TAPS]
     look = {}
     for name in plan.ROOMS:
         floor = Floor(name)
@@ -249,11 +258,8 @@ def build():
             seen[what] = seen.get(what, 0) + 1
             goals.append((np.array([u, v]), f"ox_{name}_{what}_{seen[what]}", None))
         for at, key, own in goals:
-            hatch = own == "ox_hatch_door"
             if not net:
                 first = add(at, key)
-            elif hatch and any(k.startswith(f"ox_{name}_work") for _, k in net):
-                first = None
             else:
                 # To the nearest place on the ways that there are already, where a new corner may come.
                 spread = [(p + (q - p) * t, (a, b)) for a, b in links for p, q in ((net[a][0], net[b][0]),) for t in np.linspace(0, 1, max(2, int(np.linalg.norm(q - p) / 0.25)))]
@@ -274,7 +280,7 @@ def build():
                         links += [(a, goal), (goal, b)]
                 if goal != last:
                     links.append((last, goal))
-            if own and first is not None:
+            if own:
                 edges.append([own, net[first][1]])
         for at, key in net:
             node(key, at[0], y, at[1])
@@ -283,12 +289,12 @@ def build():
     return dict(spaces=spaces, nodes=nodes, edges=edges, thresholds=doors), look
 
 
-NAMES = dict(hatch="the hatch", dance_north="the way to the dancing floor", dance_south="the way to the dancing floor")
+NAMES = dict(dance_north="the way to the dancing floor", dance_south="the way to the dancing floor")
 
 
 def ours(key):
     """Whether a row is one that this file writes."""
-    names = [*plan.ROOMS, *plan.DOORS, *(f"before_{key}" for key in HALL)]
+    names = ["tap", *plan.ROOMS, *plan.DOORS, *(f"before_{key}" for key in HALL)]
     return any(key == f"ox_{name}" or key.startswith(f"ox_{name}_") for name in names) and key != "ox_landing"
 
 

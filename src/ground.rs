@@ -778,7 +778,9 @@ mod tests {
                 .unwrap()
                 .at;
             let floor = match node.at.x {
-                // The loft of the Hungry Ox is over the floor of its passage, where the stair starts.
+                // Whoever is low in the Hungry Ox is over the floor there, and `city::hungry_ox::loft` has how high
+                // that is. Its loft is over the floor of its passage, where the stair starts.
+                _ if node.id.starts_with("ox_") && node.at.y < f64::from(OX_LOFT_M) => street,
                 _ if node.id.starts_with("ox_") => door(foot.x, foot.z),
                 x if x < -170.0 => door(-198.2, 35.0),
                 x if x < 200.0 => door(171.0, -453.3),

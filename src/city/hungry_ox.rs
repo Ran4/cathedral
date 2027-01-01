@@ -31,7 +31,7 @@ use super::{
     wickmarket,
 };
 use crate::{
-    controller::{CollisionWorld, PlayerCamera},
+    controller::CollisionWorld,
     materials::load_repeating_texture,
     scene::Sun,
     weather::CoverMaterial,

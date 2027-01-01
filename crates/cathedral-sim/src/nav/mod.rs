@@ -494,17 +494,22 @@ impl NavData {
             .iter()
             .map(|&(a, b)| (baked + a, baked + b))
             .collect();
+        let links: Vec<Option<usize>> = rooms
+            .nodes
+            .iter()
+            .map(|node| (!off_plane(node.at)).then(|| self.street_link(node.at)).flatten())
+            .collect();
         for (i, node) in rooms.nodes.iter().enumerate() {
-            if off_plane(node.at) {
-                continue;
+            match links[i] {
+                Some(link) => pairs.push((baked + i, link)),
+                None if off_plane(node.at) || self.is_led_out(&rooms, &links, i) => {}
+                None => {
+                    return Err(NavError::new(format!(
+                        "the rooms layer's node {} has no walkable link to a street node within {FOOT_LINK_M} m",
+                        node.id
+                    )));
+                }
             }
-            let link = self.street_link(node.at).ok_or_else(|| {
-                NavError::new(format!(
-                    "the rooms layer's node {} has no walkable link to a street node within {FOOT_LINK_M} m",
-                    node.id
-                ))
-            })?;
-            pairs.push((baked + i, link));
         }
 
         let half_width_m = self.grid.agent_radius_m;
@@ -544,6 +549,31 @@ impl NavData {
             .into_iter()
             .map(|(_, node)| node)
             .find(|&node| self.segment_walkable_exact(at, self.node_point(node)))
+    }
+
+    /// Whether the rooms layer has a way over clear ground from its node `from`, on the
+    /// walk plane, to another that has a street in sight. So it is in a large room
+    /// that the streets do not go into, as the public room of the Hungry Ox.
+    fn is_led_out(&self, rooms: &Rooms, links: &[Option<usize>], from: usize) -> bool {
+        let at = |node: usize| rooms.nodes[node].at;
+        let (mut seen, mut next) = (BTreeSet::from([from]), vec![from]);
+        while let Some(here) = next.pop() {
+            if links[here].is_some() {
+                return true;
+            }
+            for &(a, b) in &rooms.edges {
+                let there = match here {
+                    _ if here == a => b,
+                    _ if here == b => a,
+                    _ => continue,
+                };
+                let is_level = !off_plane(at(there)) && self.segment_walkable_exact(at(here), at(there));
+                if is_level && seen.insert(there) {
+                    next.push(there);
+                }
+            }
+        }
+        false
     }
 
     /// Whether a walk that set out from `start`, in the street, would step from

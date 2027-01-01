@@ -50,6 +50,8 @@ pub(super) type Footprints = Vec<Vec<[f32; 2]>>;
 const GRAIN_M: f32 = 0.2;
 /// What is so near a wall of the plan stands on it.
 const ON_THE_WALL_M: f32 = 0.002;
+/// A stool that was made again stands where it stood but for two centimetres.
+const AS_GOOD_AS_M: f32 = 0.03;
 
 pub(super) fn footprints(world: &CollisionWorld) -> Footprints {
     let solids = world.solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI);
@@ -93,15 +95,15 @@ fn is_covered(ring: &[[f32; 2]], old: &Footprints) -> bool {
     let mut places = edge.iter().flat_map(|&at| {
         (0..=rounds).map(move |k| middle.lerp(at, k as f32 / rounds as f32))
     });
-    places.all(|at| old.iter().any(|ring| is_inside(at, ring)))
+    places.all(|at| old.iter().any(|ring| is_inside(at, ring, AS_GOOD_AS_M)))
 }
 
 /// In an outline, or on its walls.
-fn is_inside(p: Vec2, plan: &[[f32; 2]]) -> bool {
+fn is_inside(p: Vec2, plan: &[[f32; 2]], off: f32) -> bool {
     let mut walls = plan.iter().zip(plan.iter().cycle().skip(1));
     point_in_polygon(p, plan)
         || walls.any(|(&a, &b)| {
-            segment_distance_squared(p, a.into(), b.into()) <= ON_THE_WALL_M * ON_THE_WALL_M
+            segment_distance_squared(p, a.into(), b.into()) <= off * off
         })
 }
 
@@ -150,7 +152,7 @@ fn whole(house: &Building) -> Footprints {
 pub(super) fn within(ring: &[[f32; 2]], plan: &[[f32; 2]]) -> bool {
     let corners = || ring.iter().copied().map(Vec2::from_array);
     let mut sides = corners().zip(corners().cycle().skip(1));
-    let inside = |p: Vec2| is_inside(p, plan);
+    let inside = |p: Vec2| is_inside(p, plan, ON_THE_WALL_M);
     // Most of the city is somewhere else.
     corners().all(inside)
         && sides.all(|(a, b)| {

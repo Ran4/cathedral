@@ -90,7 +90,7 @@ fn one_sees_as_far_as_the_doors_let_one() {
     assert!(seen[IN_TAPROOM] && seen[kitchen] && !seen[room("store")], "{:?}", names(seen));
     // By the larder door, when it stands open.
     let open = ["ox_larder_door", "ox_kitchen_door"];
-    let seen = sees([14.2, 1.6, 19.6], &open);
+    let seen = sees([15.6, 1.6, 19.7], &open);
     assert!(seen[room("store")], "{:?}", names(seen));
     // From the middle one has the dancing floor, and from the corner by it nothing of the games.
     let seen = sees([13.0, 1.6, 25.5], &[]);
@@ -220,7 +220,7 @@ fn the_company_is_heard_in_every_room() {
         let at = heard_from(room(name), plan, 1.35);
         (own(at.xz()).distance(plan), at.y)
     };
-    for (name, far, low) in [("dance", 9.0, false), ("kitchen", 9.0, false), ("games", 12.0, true), ("brewhouse", 14.0, true), ("dormitory", 14.0, true)] {
+    for (name, far, low) in [("dance", 10.5, false), ("kitchen", 9.0, false), ("games", 12.0, true), ("brewhouse", 14.0, true), ("dormitory", 14.0, true)] {
         let (away, high) = from(name);
         assert!(away < far, "{name}: {away} m off");
         assert_eq!(high < 1.0, low, "{name}: {high} up");

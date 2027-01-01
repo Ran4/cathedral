@@ -473,7 +473,8 @@ fn only_what_was_in_the_way_is_walled_up() {
         .collect();
     // Three of the Cut are those of the loft, and the rest those of the newer rooms, which have their own.
     let newer = |edge| rooms::panes_on(edge).count();
-    assert_eq!(gone, [1 + newer(0), 4 + newer(1), 1 + newer(2), newer(3)]);
+    // One on the yard had its painted room where people dance now.
+    assert_eq!(gone, [1 + newer(0), 4 + newer(1), 1 + newer(2), newer(3) + 1]);
     for (edge, window) in new
         .iter()
         .enumerate()
@@ -497,15 +498,11 @@ fn only_what_was_in_the_way_is_walled_up() {
             "the room behind {edge}, {}",
             window.along
         );
-        for room in rooms::PLAN.rooms.iter().filter(|room| room.boxes().iter().any(meets)) {
-            let [low, high] = [room.lift(false), room.lift(true) + room.high()];
-            assert!(
-                floor > high || window.max_y() < low,
-                "{} behind the window {edge}, {}",
-                room.name,
-                window.along
-            );
-        }
+        assert!(
+            !rooms::paints_over_a_room(edge, window),
+            "a new room behind the window {edge}, {}",
+            window.along
+        );
     }
     for climbs in [false, true] {
         let cut = cut(&house, &new, climbs).unwrap();

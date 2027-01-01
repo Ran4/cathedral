@@ -53,7 +53,7 @@ ROOMS = dict(
     dance=Spec("the dancing floor", (0.45, 8.45), (17.00, 27.55), "lane", 3.08, 260_000, 18),
     games=Spec("Ede Rook's room", (0.45, 8.86), (10.00, 16.80), "house", 2.80, 280_000, 18),
     brewhouse=Spec("the brewhouse", (0.45, 8.86), (0.45, 9.80), "house", 3.40, 320_000, 20),
-    landing=Spec("the west corridor", (0.45, 11.05), (16.00, 17.20), "loft", 2.40, 130_000, 12),
+    landing=Spec("the west corridor", (0.45, 11.05), (16.00, 17.20), "loft", 2.40, 150_000, 14),
     orange=Spec("the orange room", (0.45, 4.80), (10.50, 15.80), "loft", 2.40, 160_000, 14),
     lilac=Spec("the lilac room", (5.00, 8.90), (10.50, 15.80), "loft", 2.40, 160_000, 14),
     dormitory=Spec("the long white room", (0.45, 8.90), (17.40, 27.55), "loft", 2.40, 240_000, 16),
@@ -97,7 +97,7 @@ DOORS = dict(
     orange=Door(("orange", "landing"), ("v", 15.80, 16.00), (2.15, 3.05), 2.05, ("the orange door", "closed"), (0.60, 0.19, 0.025), ("low", 95), (30_000, 0)),
     lilac=Door(("lilac", "landing"), ("v", 15.80, 16.00), (6.45, 7.35), 2.05, ("the lilac door", "closed"), (0.24, 0.11, 0.34), ("low", 95), (30_000, 0)),
     white=Door(("landing", "dormitory"), ("v", 17.20, 17.40), (4.20, 5.30), 2.05, ("the white door", "closed"), (0.60, 0.56, 0.46), ("low", 95), (0, 30_000)),
-    closet=Door(("closet", "hall"), ("u", 11.05, 11.25), (19.45, 20.20), 2.00, ("the cupboard door", "closed"), (0.17, 0.115, 0.065), ("high", 95), (30_000, 0)),
+    closet=Door(("closet", "hall"), ("u", 11.05, 11.25), (19.40, 20.25), 2.00, ("the cupboard door", "closed"), (0.17, 0.115, 0.065), ("high", 95), (30_000, 0)),
     brown=Door(("hall", "brown"), ("v", 21.00, 21.20), (12.65, 13.55), 2.05, ("the brown door", "closed"), (0.16, 0.07, 0.03), ("high", 95), (0, 30_000)),
 )
 # The hatch begins this high over the floor of the kitchen.
