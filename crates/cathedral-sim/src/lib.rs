@@ -16,6 +16,7 @@ pub mod appearance;
 pub mod areas;
 pub mod arrears;
 pub mod attention;
+pub mod by_id;
 pub mod callers;
 pub mod character;
 pub mod checkpoint;

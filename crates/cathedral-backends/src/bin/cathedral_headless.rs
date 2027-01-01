@@ -69,6 +69,8 @@ use clap::{Parser, ValueEnum};
 
 #[path = "cathedral_headless/carts.rs"]
 mod carts;
+#[path = "cathedral_headless/costs.rs"]
+mod costs;
 
 /// The player id every seed world must carry.
 const PLAYER_ID: &str = "player";
@@ -283,6 +285,14 @@ struct Args {
     /// that the host has been told since the run began, in the order it was told.
     #[arg(long)]
     trace_work: bool,
+
+    /// with `--watch-clock`, poll so many times a second, as the game does in every picture, and
+    /// tell the time that it took: a `[cost]` line for each part of a poll, in ms
+    ///
+    /// Most polls of a game are between two steps of the city, so the median is what a picture costs
+    /// without one, and the 95th percentile what it costs with one.
+    #[arg(long, value_name = "POLLS")]
+    frame_rate: Option<f64>,
 
     /// with `--watch-clock`, tell whom the wagon of a road party goes through, in 0.05 s
     /// polls: a `[cart]` line for each, and a `[carts]` line at the end with how many
@@ -762,6 +772,7 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
         census_by_area: args.census_by_area,
         trace_motion: args.trace_motion,
         trace_work: args.trace_work,
+        frame_rate: args.frame_rate,
         trace_carts: args.trace_carts,
         press_time: args.press_time.clone(),
         coherence: args.coherence,
@@ -1005,6 +1016,8 @@ struct Runner {
     trace_motion: bool,
     /// `--trace-work`: count what every poll of a watched clock does.
     trace_work: bool,
+    /// `--frame-rate`: how often to poll in a second, and time each part.
+    frame_rate: Option<f64>,
     /// `--trace-carts`: tell whom the wagons go through.
     trace_carts: bool,
     /// `--press-time`: when to press T, in seconds since the run began.
@@ -1117,6 +1130,10 @@ impl Runner {
         if self.trace_motion || self.trace_work || self.trace_carts {
             step = 0.05;
         }
+        let mut costs = self.frame_rate.map(|_| costs::Costs::default());
+        if let Some(rate) = self.frame_rate {
+            step = 1.0 / rate;
+        }
         println!(
             "== watching {game_days} game day(s): {real_seconds:.0} s at {seconds_per_day:.0} s/day =="
         );
@@ -1191,7 +1208,10 @@ impl Runner {
                 .then(|| self.engine.motion_positions());
             let pump_start = self.trace_motion.then(std::time::Instant::now);
             let done = (Work::done(), ALLOCATIONS.load(Ordering::Relaxed));
-            let messages = self.engine.poll(self.now, commands);
+            let messages = match &mut costs {
+                Some(costs) => costs.poll(&mut self.engine, self.now, commands),
+                None => self.engine.poll(self.now, commands),
+            };
             let work = Work::since(done.0);
             let allocations = ALLOCATIONS.load(Ordering::Relaxed) - done.1;
             if self.trace_work {
@@ -1286,6 +1306,9 @@ impl Runner {
                 "[motion-cost] {{\"pump_seconds\":{pump_seconds},\"polls\":{pump_count},\"snapshots\":{snapshot_count},\"resident_status_updates\":{resident_update_count},\"mean_pump_ms\":{}}}",
                 pump_seconds * 1000.0 / pump_count.max(1) as f64
             );
+        }
+        if let Some(costs) = costs {
+            costs.report();
         }
         if let Some(mut carts) = carts {
             carts.finish();
@@ -2487,6 +2510,7 @@ mod tests {
             census_by_area: false,
             trace_motion: false,
             trace_work: false,
+            frame_rate: None,
             trace_carts: false,
             press_time: Vec::new(),
             coherence: false,

@@ -63,6 +63,7 @@ use crate::{
     THIRST_MAX, THIRST_PARCHED, THIRST_THIRSTY, WALK_SPEED_MPS, WALLET_SEED_MIN, WALLET_SEED_SALT,
     WALLET_SEED_SPREAD, WATER_DRAW_SECONDS, WELL_ARRIVE_RADIUS_M,
     WELL_KEEPER_SOUND_INTERVAL_SECONDS, WELL_QUEUE_SHORT,
+    by_id::ById,
     character::{Character, EconomicClass, IntentTarget, Movement, RoundEdit, VendorListing},
     city_map,
     clock::{Office, Weekday, WorldClock, WorldTime},
@@ -1205,7 +1206,7 @@ pub struct Round {
     /// crossing, no matter the debug time-scale or a change to it between two
     /// ticks (`WorldClock::offices_crossed_since`).
     last_office_days: f64,
-    people: BTreeMap<ActorId, Townsperson>,
+    people: ById<ActorId, Townsperson>,
     /// Old checkpoints have ordinary prayer legs and no visit in progress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spare_shadow: Option<spare_shadow::Visit>,

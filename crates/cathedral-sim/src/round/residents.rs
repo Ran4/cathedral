@@ -79,6 +79,33 @@ pub(super) struct Residents {
     /// Who can stand in for one of those who stand together, by their patch.
     #[serde(skip)]
     neighbours: BTreeMap<usize, Vec<ActorId>>,
+    #[serde(skip)]
+    hours: Hours,
+}
+
+/// When each of them gets up and turns in on a day, in the order of [`Residents::order`]. It
+/// follows from who they are and the day, and is kept so that no tick throws those dice again.
+#[derive(Debug, Clone, Default)]
+struct Hours {
+    day: Option<i64>,
+    of: Vec<[f64; 2]>,
+}
+
+/// Two cities are not different because one of them has not reckoned this yet.
+impl PartialEq for Hours {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Hours {
+    fn reckon(&mut self, order: &[ActorId], day: i64) {
+        if self.day != Some(day) || self.of.len() != order.len() {
+            self.day = Some(day);
+            self.of.clear();
+            self.of.extend(order.iter().map(|id| hours(id, day)));
+        }
+    }
 }
 
 /// Read-only integration seam for prompts, debug panels and motion evidence.
@@ -130,11 +157,15 @@ impl ResidentStatus {
 }
 
 fn project(round: &mut Round, world: &mut World, nav: &NavData, now: f64) {
+    let places = nav.resident_places();
+    let mut all_changed = Vec::new();
     for (id, r) in &round.residents.people {
-        let Some(c) = world.characters.get(id) else {
+        let Some(c) = world.characters.get_mut(id) else {
             continue;
         };
-        let patch = &nav.resident_places().patches[r.patch];
+        let person = round.people.get(id);
+        let position = c.state.position_m;
+        let patch = &places.patches[r.patch];
         let spot = round
             .residents
             .reservations
@@ -144,46 +175,42 @@ fn project(round: &mut Round, world: &mut World, nav: &NavData, now: f64) {
             r.weather
                 .as_ref()
                 .filter(|w| !w.arrived)
-                .map(|w| nav.resident_places().shelter_spots[w.slot].spot.id.as_str())
+                .map(|w| places.shelter_spots[w.slot].spot.id.as_str())
         });
-        let phase = if matches!(r.phase, ResidentPhase::Lingering | ResidentPhase::Resting)
-            && !r
-                .spot
-                .is_some_and(|s| patch.spots[s].contains(c.position_m()))
-        {
-            ResidentPhase::WaitingToReturn
-        } else {
-            r.phase
-        };
-        let sheltered = world.shelters.waiting_cover(c.position_m());
-        let cause = round.motion_cause(world, id);
+        let at_spot = r.spot.is_some_and(|s| patch.spots[s].contains(position));
+        let phase =
+            if matches!(r.phase, ResidentPhase::Lingering | ResidentPhase::Resting) && !at_spot {
+                ResidentPhase::WaitingToReturn
+            } else {
+                r.phase
+            };
+        let sheltered = world.shelters.waiting_cover(position);
+        let cause = round.motion_cause_of(&world.custody, id, c.state.leaving_city, person);
         let remaining = (r.dwell_until - now).max(0.0);
-        let changed = c.state.resident.as_ref().is_none_or(|s| {
-            s.phase != phase
-                || s.spot.as_deref() != spot
-                || s.destination_spot.as_deref() != target
-                || s.sheltered != sheltered
-                || s.movement_cause != cause
-                || s.optional_walk != round.residents.optional.contains(id)
-                || remaining > s.dwell_remaining_seconds
-        });
-        if changed {
-            let status = round.resident_status(nav, world, id, now);
-            world.characters.get_mut(id).unwrap().state.resident = status;
-            round.residents.changed.insert(id.clone());
-        } else {
-            let c = world.characters.get_mut(id).unwrap();
-            let status = c.state.resident.as_mut().unwrap();
-            status.dwell_remaining_seconds = remaining;
-            status.movement_cause = cause;
-            status.sheltered = sheltered;
-            let resting = r.phase == ResidentPhase::Resting
-                && c.state.movement.as_ref().is_none_or(|m| m.path.is_empty())
-                && r.spot
-                    .is_some_and(|s| patch.spots[s].contains(c.state.position_m));
-            status.resting_at_household_frontage = resting && round.people[id].home.is_some();
-            status.resting_without_home = resting && round.people[id].home.is_none();
-        }
+        let walks = c.is_walking();
+        let Some(status) = c.state.resident.as_mut().filter(|s| {
+            s.phase == phase
+                && s.spot.as_deref() == spot
+                && s.destination_spot.as_deref() == target
+                && s.sheltered == sheltered
+                && s.movement_cause == cause
+                && s.optional_walk == round.residents.optional.contains(id)
+                && remaining <= s.dwell_remaining_seconds
+        }) else {
+            all_changed.push(id.clone());
+            continue;
+        };
+        status.dwell_remaining_seconds = remaining;
+        let resting = r.phase == ResidentPhase::Resting && !walks && at_spot;
+        let housed = person.is_some_and(|person| person.home.is_some());
+        status.resting_at_household_frontage = resting && housed;
+        status.resting_without_home = resting && !housed;
+    }
+    // Nothing that the loop asks about anybody hangs on the status of somebody else.
+    for id in all_changed {
+        let status = round.resident_status(nav, world, &id, now);
+        world.characters.get_mut(&id).unwrap().state.resident = status;
+        round.residents.changed.insert(id);
     }
 }
 
@@ -201,11 +228,20 @@ pub(super) fn dwell(id: &ActorId, epoch: u64) -> f64 {
         + hash01("resident_dwell", id, epoch) * (DWELL_MAX_SECONDS - DWELL_MIN_SECONDS)
 }
 
-pub(super) fn retiring(id: &ActorId, time: WorldTime) -> bool {
+/// The hours when somebody gets up and turns in on that day.
+fn hours(id: &ActorId, day: i64) -> [f64; 2] {
+    let morning = 5.0 + 2.0 * hash01("resident_morning", id, day as u64);
+    let evening = 18.0 + 2.5 * hash01("resident_evening", id, day as u64);
+    [morning, evening]
+}
+
+fn is_outside([morning, evening]: [f64; 2], time: WorldTime) -> bool {
     let hour = time.fraction * 24.0;
-    let morning = 5.0 + 2.0 * hash01("resident_morning", id, time.day as u64);
-    let evening = 18.0 + 2.5 * hash01("resident_evening", id, time.day as u64);
     hour < morning || hour >= evening
+}
+
+pub(super) fn retiring(id: &ActorId, time: WorldTime) -> bool {
+    is_outside(hours(id, time.day), time)
 }
 
 impl Round {
@@ -855,15 +891,17 @@ fn optional_capacity(
     let eligible = residents
         .order
         .iter()
-        .filter(|id| {
-            world.is_present(id)
+        .zip(&residents.hours.of)
+        .filter(|(id, hours)| {
+            !is_outside(**hours, time)
+                && world.characters.get(*id).is_some_and(|c| {
+                    let state = &c.state;
+                    state.presence == Presence::InCity
+                        && state.intent.is_none()
+                        && !state.leaving_city
+                })
                 && !world.custody.holds(id)
                 && !held.contains(*id)
-                && !retiring(id, time)
-                && world
-                    .characters
-                    .get(*id)
-                    .is_some_and(|c| c.state.intent.is_none())
                 && !round.weather_shelter_intents.contains_key(*id)
                 && residents
                     .people
@@ -871,10 +909,6 @@ fn optional_capacity(
                     .is_some_and(|r| r.weather.is_none())
                 && !round.lightning_reflex_until.contains_key(*id)
                 && !world.custody.is_escorting(id)
-                && world
-                    .characters
-                    .get(*id)
-                    .is_some_and(|c| !c.state.leaving_city)
         })
         .count();
     if eligible == 0 {
@@ -882,6 +916,62 @@ fn optional_capacity(
     } else {
         (eligible / 10).max(1)
     }
+}
+
+/// Whether they only stand at their place, and this tick would leave them, their place and
+/// everything else as it is. Most do so in most ticks, and then [`tick`] need not take them out.
+///
+/// Everything that [`tick`] does for somebody is asked for here. What is new there has to be asked
+/// for here as well.
+#[allow(clippy::too_many_arguments)]
+fn is_at_rest(
+    round: &Round,
+    world: &World,
+    nav: &NavData,
+    residents: &Residents,
+    id: &ActorId,
+    should_rest: bool,
+    now: f64,
+    cap: usize,
+    held: &BTreeSet<ActorId>,
+) -> bool {
+    let (Some(r), Some(actor), Some(person)) = (
+        residents.people.get(id),
+        world.characters.get(id),
+        round.people.get(id),
+    ) else {
+        return false;
+    };
+    let Some(spot) = r.spot else {
+        return false;
+    };
+    let spot = &nav.resident_places().patches[r.patch].spots[spot];
+    let state = &actor.state;
+    now < person.next_decision
+        && (r.retiring || now < r.dwell_until)
+        && r.retiring == should_rest
+        && matches!(r.phase, ResidentPhase::Lingering | ResidentPhase::Resting)
+        && r.target.is_none()
+        && r.visit.is_none()
+        && r.called.is_none()
+        && r.weather.is_none()
+        && state.presence == Presence::InCity
+        && !state.leaving_city
+        && state.intent.is_none()
+        && !actor.is_walking()
+        && spot.contains(state.position_m)
+        // So they have not left the place that is kept for them.
+        && residents
+            .reservations
+            .claims(id)
+            .is_some_and(|claims| claims.occupied.as_deref() == Some(&*spot.id))
+        && !(residents.optional.len() > cap && residents.optional.contains(id))
+        && !held.contains(id)
+        && !world.custody.holds(id)
+        && !world.custody.is_escorting(id)
+        && !round.lightning_reflex_until.contains_key(id)
+        && !round.weather_shelter_intents.contains_key(id)
+        && city_map::bound_for(world, id).is_none()
 }
 
 pub(super) fn tick(
@@ -898,6 +988,7 @@ pub(super) fn tick(
     }
     let time = clock.at(now);
     let mut residents = std::mem::take(&mut round.residents);
+    residents.hours.reckon(&residents.order, time.day);
     let cap = optional_capacity(round, &residents, world, time, held);
     // Rotate priority after every admitted departure. A continuously-ready
     // lower id cannot take the next newly freed slot ahead of all its peers.
@@ -905,7 +996,22 @@ pub(super) fn tick(
     let start = residents.cursor;
     for offset in 0..count {
         let index = (start + offset) % count;
-        let id = residents.order[index].clone();
+        let should_rest = is_outside(residents.hours.of[index], time);
+        let id = &residents.order[index];
+        if is_at_rest(
+            round,
+            world,
+            nav,
+            &residents,
+            id,
+            should_rest,
+            now,
+            cap,
+            held,
+        ) {
+            continue;
+        }
+        let id = id.clone();
         let Some(mut r) = residents.people.remove(&id) else {
             continue;
         };
@@ -957,7 +1063,6 @@ pub(super) fn tick(
             residents.people.insert(id, r);
             continue;
         }
-        let should_rest = retiring(&id, time);
         if world.custody.is_escorting(&id) && world.characters[&id].state.intent.is_none() {
             stop_owned(round, world, &mut residents, &id, &mut r);
             r.phase = ResidentPhase::Interrupted;
@@ -1193,7 +1298,11 @@ pub(super) fn tick(
     }
     // Shelter/intent admission can shrink eligibility during this same poll.
     // Enforce the final bound as well as the admission-time bound.
-    let final_cap = optional_capacity(round, &residents, world, time, held);
+    let final_cap = if residents.optional.is_empty() {
+        0
+    } else {
+        optional_capacity(round, &residents, world, time, held)
+    };
     while residents.optional.len() > final_cap {
         let id = residents.optional.last().unwrap().clone();
         let mut r = residents.people.remove(&id).unwrap();
