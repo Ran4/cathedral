@@ -62,7 +62,8 @@ stegen var det nästan bara vägsökning.
 * **Prov:** `whoever_is_passed_over_would_have_done_nothing` låter två städer gå sida vid sida, en där alla tas ut och en där de som
   vilar hoppas över. `it_answers_as_a_btree_map_does`, `a_walk_is_open_just_where_the_sorted_crossings_say_so` och
   `the_rows_give_every_bit_that_a_heap_gives` jämför det nya med det gamla sättet.
-* Sparningar har samma form, så de som finns går att ladda. Proven av sparningarna är gröna, men ingen sparning ur spelet är prövad.
+* **En sparning från develop** (`e31abc24`, skriven av `cathedral-headless`, en per stad) går att ladda och går vidare likadant,
+  2 160 steg i varje. Ingen sparning ur spelet självt är prövad.
 * Simuleringens prov: 2 501 vardagsprov och 73 långsamma, inga fel. Spelet och dess prov går att bygga, men spelets egna prov är inte
   körda, för de behöver bilderna och formerna ur LFS.
 
