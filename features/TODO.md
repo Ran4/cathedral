@@ -35,7 +35,6 @@ features/fysisk_karta.md [i develop sedan 2027-01-01, ska ses i spelet: kartan b
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
-features/alltid_ett_tecken.md ⟨solo⟩ [den man tydligt talar till svarar alltid med ord eller en gest. Tidigast efter 53, prompten delas av alla]
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
 features/implemented/snabbare_simulering.md [färdig: 2027-01-01 18:30. En tredjedel av tiden med 1 000 extra invånare, och samma stad. Väntar på att mätas i spelet]
