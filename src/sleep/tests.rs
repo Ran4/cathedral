@@ -291,3 +291,23 @@ fn the_bells_go_by_one_by_one_and_stop_at_both_ends() {
     let soonest = now.next_ringing(sleep.until);
     assert!(Office::ALL.iter().all(|b| now.next_ringing(*b) >= soonest));
 }
+
+/// The bell that has just rung does so again after a whole day. Nobody is offered that on the pillow.
+#[test]
+fn whoever_a_bell_has_woken_is_offered_the_next_one() {
+    for (rings, hour) in [(Office::Dayspring, 7.0), (Office::Lamplight, 18.0)] {
+        let mut sleep = Sleep::in_the_dark();
+        sleep.until = rings;
+        sleep.fell_asleep();
+        sleep.woke(Waking::Bell(rings), 0.4);
+        let now = at(3, hour + 0.01, rings);
+        assert_eq!(sleep.until, usual_bell(now));
+        assert!(now.next_ringing(sleep.until) - now.game_days() < 0.6);
+    }
+    // A key in the night changes nothing.
+    let mut sleep = Sleep::in_the_dark();
+    sleep.until = Office::HighWick;
+    sleep.fell_asleep();
+    sleep.woke(Waking::Themselves, 0.1);
+    assert_eq!(sleep.until, Office::HighWick);
+}

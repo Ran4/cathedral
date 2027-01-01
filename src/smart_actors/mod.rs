@@ -4499,7 +4499,11 @@ mod tests {
         update_until(&mut app, "the slot", |_| saves.join("room.save").exists());
         assert!(!asleep(&app).is_up(), "still on the pillow");
 
-        // And again, till a key is pressed in the dark.
+        // And again, to the last of the bells, till a key is pressed in the dark.
+        update_until(&mut app, "the pillow", |app| asleep(app).may_shut());
+        for _ in 0..7 {
+            press(&mut app, KeyCode::BracketRight);
+        }
         fall_asleep(&mut app);
         update_until(&mut app, "sleep", |app| asleep(app).is_night());
         press(&mut app, KeyCode::KeyX);

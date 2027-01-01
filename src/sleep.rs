@@ -248,12 +248,16 @@ impl Sleep {
         self.hour = Some(hour);
     }
 
-    /// The engine has woken the player after so many days.
+    /// The engine has woken the player after so many days. The bell that has just rung does so again
+    /// after a whole day, so it is another one that is chosen now.
     pub(crate) fn woke(&mut self, by: Waking, slept: f64) {
         let seconds = match &by {
             Waking::Roused(_) => START_UP_SECONDS,
             Waking::Bell(_) | Waking::Themselves => WAKE_SECONDS,
         };
+        if let Waking::Bell(office) = &by {
+            self.until = usual_bell(WorldTime::at_office(0, *office));
+        }
         let slept = slept_for(slept);
         self.strokes.clear();
         self.word = Some(match by {
