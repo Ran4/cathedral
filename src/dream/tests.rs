@@ -427,6 +427,40 @@ fn the_town_is_silent_from_the_lids_till_the_morning() {
     assert!(!is_silent(&app));
 }
 
+/// When the bell has struck it is over, and nothing that the raven flies into wakes the sleeper in
+/// the middle of the night.
+#[test]
+fn no_raven_dies_after_the_bell() {
+    let mut app = town(true);
+    app.world_mut().write_message(FallAsleep);
+    let stage = |app: &App| {
+        let dream = app.world().resource::<Dream>();
+        dream.night.as_deref().map(|night| night.stage)
+    };
+    while stage(&app) != Some(Stage::Aloft) {
+        app.update();
+    }
+    let mut dream = app.world_mut().resource_mut::<Dream>();
+    let night = dream.night.as_deref_mut().unwrap();
+    night.stage = Stage::Ends(Woke::Morning, 0.0);
+    let before = air::ROSE + Vec3::Y * (night.church + 0.5) + Vec3::Z * 4.0;
+    app.world_mut().write_message(DreamPoke::Put {
+        at: before,
+        yaw: 0.0,
+        pitch: 0.0,
+    });
+    let mut why = None;
+    for _ in 0..300 {
+        app.update();
+        let woke = app.world().resource::<Messages<Woke>>();
+        why = woke.iter_current_update_messages().last().copied();
+        if why.is_some() {
+            break;
+        }
+    }
+    assert_eq!(why, Some(Woke::Morning));
+}
+
 /// The one who sleeps had the map before them and a lantern that burns.
 #[test]
 fn a_raven_has_neither_the_map_nor_the_lantern() {
