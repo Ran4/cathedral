@@ -2,7 +2,7 @@
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_dance.py [--png DIRECTORY]
 
-writes ox_daboard.ktx2, ox_dabeam.ktx2, ox_dalime.ktx2 and ox_dastuff.ktx2 to assets/textures, each 1024 by 1024.
+writes ox_daboard.ktx2, ox_dalime.ktx2 and ox_dastuff.ktx2 to assets/textures, each 1024 by 1024.
 
 * `daboard` is a floor: seven old boards side by side, two metres long, which repeats both ways.
 * `dabeam` is oak hewn with an adze, two metres each way, for posts, girders and joists.
@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFilter
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paint  # noqa: E402
+import paint_oak  # noqa: E402
 
 M = 1024
 SCREEN = lambda c: np.clip(c, 0, 1) ** (1 / 2.2)
@@ -36,65 +37,26 @@ def size(n):
 BOARDS = 7
 
 
-def lines(seed, wide, long):
-    """The grain of a board that was sawn along: lines from end to end that sway together and never cross. Fine, broad, and dark ones."""
-    r = np.random.default_rng(seed)
-    y, x = np.mgrid[0:long, 0:wide]
-    t = y / long
-    sway = sum(r.uniform(1.5, 5.0) / k * np.sin(2 * pi * (k * t + r.uniform())) for k in range(1, 5))
-    lean = sum(r.uniform(0.02, 0.06) / k * np.sin(2 * pi * (k * t + r.uniform())) for k in range(1, 4))
-    at, knots = x + sway + (x - wide / 2) * lean, np.zeros((long, wide))
-    for _ in range(int(r.integers(0, 3))):  # The grain parts before a knot and closes behind it.
-        kx, ky, kr = r.uniform(0.2, 0.8) * wide, r.uniform(0, 1) * long, r.uniform(4.0, 8.5)
-        dx, dy = at - kx, (y - ky + long / 2) % long - long / 2
-        push = kr * 1.5 * np.exp(-((dy / (kr * 3.2)) ** 2))
-        at = kx + np.sign(dx) * np.maximum(0, np.abs(dx) - push * np.exp(-((np.abs(dx) - push).clip(0) / (kr * 4)) ** 2))
-        q = np.hypot((x - kx) / kr, dy / (kr * 1.3)) + 0.07 * np.sin(2 * np.arctan2(dy, x - kx) + kx) + 0.05 * np.sin(3 * np.arctan2(dy, x - kx) + ky)
-        knots = np.maximum(knots, np.clip((1.12 - q) * 5, 0, 1) * (0.62 + 0.20 * np.cos(q * 13) + 0.25 * np.exp(-((q - 1) / 0.14) ** 2)))
-    at = at + 40
-
-    def row(step):
-        n = int((wide + 90) / step) + 4
-        v = r.uniform(0, 1, n)
-        e = at / step
-        i = np.floor(e).astype(int)
-        f = e - i
-        f = f * f * (3 - 2 * f)
-        return v[i] * (1 - f) + v[i + 1] * f
-
-    strong = lambda k: 0.65 + 0.35 * np.sin(2 * pi * (k * t + r.uniform()) + x * r.uniform(-0.05, 0.05))
-    fine = 0.5 + (0.6 * row(1.6) + 0.4 * row(3.1) - 0.5) * strong(2)
-    broad = 0.5 + (0.5 * row(7.0) + 0.5 * row(19.0) - 0.5) * strong(1) * 1.4
-    # Where the saw came near the heart the lines close in long arches.
-    arch = np.hypot((x - wide * (0.5 + 0.25 * r.uniform(-1, 1)) - sway * 2) / wide, 0.38 * ((t + r.uniform()) % 1 - 0.5)) * r.uniform(30, 44)
-    arch = (0.5 + 0.5 * np.cos(2 * pi * (arch % 1) ** 1.6)) * r.choice((0.0, 0.35, 0.6))
-    return fine, np.clip(broad, 0, 1), np.clip(row(2.4) ** 3 * strong(3) * 1.2, 0, 1), arch, knots
-
-
 def boards():
+    # The grain is that of the oak of the house (`paint_oak.py`), a piece of it for each board.
+    paint_oak.sized(2 * M)
+    oak = paint_oak.oak() ** 2.2
+    oak = (oak.reshape(M, 2, M, 2, 3).mean((1, 3)) / oak.mean((0, 1))) ** (1 / 2.2)
     size(M)
     across = M / BOARDS
     out = np.zeros((M, M, 3))
     high = np.zeros((M, M))
-    fibre, streak, pores = (np.zeros((M, M)) for _ in range(3))
-    fleck = 0.65 * paint.field(303, 210, 1.5, (0.8, 10.0)) + 0.35 * paint.field(306, 120, 1.3, (0.8, 4.0))
+    streak = paint.field(303, 40, 1.2, (0.8, 12.0))
     cloud = paint.layers(304, (3, 9, 30), stretch=(1.0, 2.0))
     rub = paint.layers(305, (5, 16, 50), stretch=(1.0, 3.0))
     r = np.random.default_rng(17)
     for j in range(BOARDS):
         x0, x1 = round(j * across), round((j + 1) * across)
         part = (slice(None), slice(x0, x1))
-        fibre[part], streak[part], pores[part], grain, knots = lines(500 + j, x1 - x0, M)
-        warm = r.uniform(0, 1)
-        soft = mixed((0.33, 0.245, 0.165), (0.345, 0.27, 0.19), warm)
-        hard = mixed((0.205, 0.140, 0.088), (0.225, 0.162, 0.108), warm)
-        t = np.clip(0.30 + 0.55 * grain * (0.5 + 0.5 * streak[part]) + 0.62 * (fibre[part] - 0.5) + 0.62 * (streak[part] - 0.5), 0, 1)
-        c = paint.mix(soft, hard, t) * r.uniform(0.94, 1.06)
-        c = paint.mix(c, (0.105, 0.060, 0.034), knots * 0.80)
-        c *= (1 - 0.34 * np.clip(pores[part] * 2.6 - 1.75, 0, 1))[..., None]
-        c *= (0.90 + 0.20 * fleck[part])[..., None]
-        out[part] = c
-        high[part] = 0.5 * (1 - t) + 0.35 * fibre[part] - 0.3 * knots
+        own = np.roll(oak, int(r.integers(M)), 0)[:, (np.arange(x0, x1) * (1 if r.random() < 0.5 else -1) + int(r.integers(M))) % M]
+        base = mixed((0.250, 0.180, 0.117), (0.262, 0.202, 0.140), r.uniform(0, 1)) * r.uniform(0.92, 1.08)
+        out[part] = base * own ** 1.15
+        high[part] = np.clip(own.mean(2) * 0.55, 0, 1.2)
         # Its edges are rounded by feet, and dirt lies along them.
         a = np.minimum(np.arange(x1 - x0) + 0.5, x1 - x0 - np.arange(x1 - x0) - 0.5)[None, :] + (streak[part] - 0.5) * 3
         much = 0.45 + 0.75 * paint.field(320 + j, 5, 1.2)[:, :1]  # Dirt fills a seam here, and there the feet have rounded it.
@@ -142,52 +104,6 @@ mixed = lambda a, b, t: np.asarray(a) * (1 - t) + np.asarray(b) * t
 
 
 # ------------------------------------------------------------------------------------------------- hewn oak and old lime
-def beam():
-    """Oak hewn with an adze two hundred years ago and smoked since: shallow scoops across, long cracks along, and the grain."""
-    size(M)
-    X, Y = paint.X, paint.Y
-    r = np.random.default_rng(23)
-    bend = (paint.field(700, 4) - 0.5) * 0.030 + (paint.field(701, 11) - 0.5) * 0.008
-    # The scoops: each row of the adze has its own pitch, and they meet in low ridges.
-    high = np.zeros((M, M))
-    rows = 9
-    for k in range(rows):
-        d = ((X - (k + 0.5) / rows + 0.5) % 1 - 0.5) * rows
-        inside = np.clip(1.15 - np.abs(d) * 2, 0, 0.3) / 0.3
-        pitch, at = int(r.integers(13, 20)), r.uniform(0, 1)
-        t = (Y * pitch + at + 0.16 * d * r.choice((-1, 1)) + 0.55 * (paint.field(710 + k, 7) - 0.5)) % 1
-        scoop = 1 - (2 * t - 1) ** 2
-        high = high * (1 - inside) + inside * (scoop * (0.35 + 0.9 * paint.field(730 + k, 9)) + r.uniform(0, 0.25))
-    fibre = 0.6 * paint.field(740, 190, 1.0, (0.6, 20)) + 0.4 * paint.field(744, 260, 1.2, (0.8, 9))
-    grain = paint.field(741, 46, 1.1, (0.7, 22))
-    c = mixed((0.235, 0.205, 0.172), (0.320, 0.285, 0.240), paint.layers(742, (3, 8))[..., None])
-    c = c * (0.80 + 0.24 * grain + 0.27 * fibre)[..., None]
-    c *= paint.lit(high, 0.46)[..., None]
-    # Sapwood and soot in long stripes, a few knots that the adze went round.
-    c *= (0.86 + 0.26 * paint.field(743, 7, 1.0, (0.6, 5)))[..., None]
-    for _ in range(4):
-        kx, ky, s = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.013, 0.022)
-        q = np.hypot(((X + bend - kx + 0.5) % 1 - 0.5) / s, ((Y - ky + 0.5) % 1 - 0.5) / (s * 1.6))
-        c *= (1 - 0.52 * np.clip(1.2 - q, 0, 1) ** 0.7 - 0.10 * np.exp(-((q - 1.5) ** 2) / 0.12))[..., None]
-    shade = np.ones((M, M))
-    for _ in range(54):  # It cracked as it dried, along the grain and never straight.
-        long, x, y = int(r.uniform(70, 560)), r.uniform(0, M), r.uniform(0, M)
-        wide, drift = r.uniform(0.7, 2.6) * (long / 560) ** 0.4, np.cumsum(r.normal(0, 0.12, long)) + np.cumsum(np.cumsum(r.normal(0, 0.0016, long)))
-        for k in range(long):
-            w = wide * (sin(pi * (k + 0.5) / long)) ** 0.6 * r.uniform(0.75, 1.15)
-            px, py = x + drift[k], int(y + k) % M
-            for i in range(int(np.floor(px - w - 1)), int(np.ceil(px + w + 1)) + 1):
-                e = np.clip(w / 2 + 0.6 - abs(i - px), 0, 1)
-                shade[py, i % M] = min(shade[py, i % M], 1 - 0.80 * e)
-            shade[py, int(px + w / 2 + 2) % M] *= 1.07
-    c *= shade[..., None]
-    for _ in range(150):
-        x, y = int(r.uniform(0, M)), int(r.uniform(0, M))
-        c[y, x] *= 0.35
-        c[(y + 1) % M, x] *= 0.5
-    return np.clip(c, 0, 1)
-
-
 def lime():
     """Lime brushed over lime over clay: the waves of the trowel, the strokes of the brush, and where a coat has let go."""
     size(M)
@@ -666,7 +582,7 @@ if __name__ == "__main__":
     p.add_argument("--png", type=Path)
     p.add_argument("--only")
     a = p.parse_args()
-    for name, make in (("daboard", boards), ("dabeam", beam), ("dalime", lime), ("dastuff", stuff)):
+    for name, make in (("daboard", boards), ("dalime", lime), ("dastuff", stuff)):
         if a.only not in (None, name):
             continue
         rgb = np.clip(make(), 0, 1)

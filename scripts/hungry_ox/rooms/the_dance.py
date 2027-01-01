@@ -17,11 +17,11 @@ from room import cloak, spans
 from shell import *  # noqa: F403
 from works import Batch, Marked
 
-for name_, metres_ in (("daboard", 2.0), ("dabeam", 2.0), ("dalime", 3.0)):
+for name_, metres_ in (("daboard", 2.0), ("dalime", 3.0)):
     pictures.add(name_, metres_)
 # What is hewn and what is limed has pictures of its own here, in the colours that the brushes of the kit stand for.
 OAK = vec(0.300, 0.246, 0.192)
-pictures.KINDS["oak"] = ("dabeam", OAK / pictures.even("dabeam"))
+pictures.KINDS["oak"] = ("oak", OAK / pictures.even("oak"))
 pictures.KINDS["plaster"] = ("dalime", vec(0.390, 0.330, 0.244) / pictures.even("dalime"))
 pictures.KINDS["sawn"] = ("daboard", None)
 pictures.FILES["dastuff"] = "ox_dastuff"
@@ -1712,7 +1712,7 @@ def fall(p, flat, hold, keep_out, steps=170, rounds=10, slip=0.5, soft=0.16):
     return p
 
 
-def on_bench(deep, lumps, thick=0.007):
+def on_bench(deep, lumps, thick=0.007, floor=-0.452):
     """The bench is under Y nothing and behind Z nothing, and a wall stands behind it. In the `lumps` more of the cloth lies under it."""
     def out(p):
         q = p.copy()
@@ -1723,7 +1723,9 @@ def on_bench(deep, lumps, thick=0.007):
         q[..., 1] = np.where(up, high, q[..., 1])
         q[..., 2] = np.where(in_ & ~up, thick, q[..., 2])
         q[..., 2] = np.maximum(q[..., 2], -deep)
-        return q, in_
+        low = q[..., 1] < floor  # What reaches the floor lies there.
+        q[..., 1] = np.maximum(q[..., 1], floor)
+        return q, in_ | low
     return out
 
 
@@ -2026,7 +2028,7 @@ def left_behind(r, old, log, long, strake):
     mug(k, long.on(2.72, 0.465, 0.20, turn=240), kind="turned", handle=False, r=0.05, high=0.075)
     mug(k, long.on(0.35, 0.0, 0.50, turn=100), kind="staves")
     # A gown over the long bench, a pair of clogs that somebody danced without, and a stool that was pulled out.
-    thrown(k, long.on(1.16, 0.463, 0.362), 0.95, 0.80, 0.27, 0.12, vec(0.085, 0.105, 0.120), 5)
+    thrown(k, long.on(1.16, 0.463, 0.362), 0.95, 0.72, 0.27, 0.10, vec(0.085, 0.105, 0.120), 5)
     clogs(k, place(1.34, 0.0, 20.42, 62), 0.95, WORN * 0.62)
     boarded_stool(k, place(6.62, 0, 19.18, 50), 0.44)
     # A shawl, where somebody sat.
