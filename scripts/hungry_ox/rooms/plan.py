@@ -20,6 +20,9 @@ PLACES = HERE.parents[2] / "assets/places"
 # behind the house, which is higher in the city that climbs.
 LOFT = 3.90
 RISE = dict(level=0.0, terraces=0.60)
+# The floors of the new rooms downstairs lie a step over that. Whoever walks there is off the plane of the street, and no
+# way of the street goes through them (`off_plane` in crates/cathedral-sim/src/nav).
+STEP = 0.12
 WIDE, DEEP = 20.0, 28.0
 
 
@@ -41,7 +44,7 @@ class Spec:
         return (*self.u, *self.v)
 
     def lift(self, city):
-        return dict(house=0.0, lane=RISE[city], loft=LOFT)[self.floor]
+        return dict(house=STEP, lane=RISE[city] + STEP, loft=LOFT)[self.floor]
 
 
 ROOMS = dict(

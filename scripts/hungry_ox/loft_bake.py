@@ -9,7 +9,7 @@ its own light alone.
 
 OUT.npz is for loft_look.py. `assets/places/hungry_ox_loft.bin` has the meshes, a batch for each room, light and
 picture: the number of the room, then a blank, "+" or "*" for the three colours, and then the picture.
-`hungry_ox_loft.tsv` has what stops a body, in the plan of the house: up to where it is solid, and what stands there.
+`hungry_ox_loft.tsv` has what stands there, in the plan of the house, and the lamps. The walls are those of hollow.py.
 """
 import struct
 import sys
@@ -23,9 +23,11 @@ from mathutils.bvhtree import BVHTree
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
+import hollow  # noqa: E402
 import loft  # noqa: E402
 from loft import DEEP, DOOR, DOORS, FLOOR, HALL, HEAD, HIGH, HOUSE, LANDING, OUTSIDE, ROOMS, SILL, STAIR_WALL, WINDOWS  # noqa: E402
 from mesh import FINE, curve, divide, join, weld  # noqa: E402
+from rooms import plan  # noqa: E402
 
 # The yards that the tools come from have a pack.py each.
 sys.path.insert(0, str(HERE))
@@ -47,6 +49,8 @@ FILL = dict(hall=(((11.85, -1.9, 4.6), 160_000), ((11.85, 0.2, 7.2), 120_000), (
             pell=(((10.2, 1.3, 13.0), 45_000),), chamber=(((17.3, 1.3, 23.6), 110_000), ((17.3, 1.3, 25.6), 60_000)))
 # The passage below has a lantern and two dips, which shine on the door of the stair.
 PASSAGE = (((10.0, 2.14 - FLOOR, 1.6), 700_000), ((10.62, 1.72 - FLOOR, 6.05), 62_000), ((9.3, 1.72 - FLOOR, 9.1), 62_000), ((10.0, 1.2 - FLOOR, 4.2), 90_000))
+# And what comes in from the lanterns of the new corridor.
+WESTWARD = (((9.3, 1.9, 16.6), 300_000),)
 # Which mesh each material goes into, its tint, and what the picture on that mesh gives back. As in bake.py.
 LINEN, CANVAS = np.array([0.383, 0.338, 0.231]), np.array([0.36, 0.245, 0.099])
 KINDS = dict(
@@ -83,6 +87,9 @@ steps = np.stack([r.uniform(HALL[0] + 0.2, HALL[1] - 0.2, 60), np.zeros(60), r.u
 steps[:, 1] = [loft.nosing(v) + r.uniform(0.6, 1.9) for v in steps[:, 2]]
 passage = np.stack([r.uniform(9.2, 10.75, 40), r.uniform(0.5, 2.3, 40) - FLOOR, r.uniform(0.6, 15.0, 40)], 1)
 EYES = [np.concatenate([within(*HALL, 9.3, 21.0), within(*loft.TURN[:2], loft.TURN[2], 21.0), steps, passage])] + [within(*ROOMS[zone.name], n=130) for zone in zones[1:]]
+# And whoever looks in from the new rooms.
+ways = [within(8.0, 11.4, 15.95, 17.25), within(10.9, 11.3, 19.4, 20.25, edge=0.08, n=20), within(12.6, 13.6, 20.9, 21.3, edge=0.08, n=20)]
+EYES[0] = np.concatenate([EYES[0], *ways])
 EYES = [np.array([HOUSE.at(*e) for e in eyes]) for eyes in EYES]
 spots = r.dirichlet((1, 1, 1), 32)
 spots[0] = 1 / 3
@@ -181,13 +188,22 @@ def slabs(name, boxes, colour):
 
 # What is left of the house, a hair behind its own faces, and above it all a roof. So no light comes in where two
 # things meet.
+# The new corridor is open to this one, and the door that nobody opens stands a little way into its wall.
 e = 0.03
-shell = [(a + e, b - e, c + e, d - e, v0 + e, v1 - e) for a, b, c, d, v0, v1 in loft.solid(-0.78, 0.0) if b - a > 3 * e and d - c > 3 * e and v1 - v0 > 3 * e]
+AIR = [*loft.hollows(0.0), *((a, b, c - FLOOR, d - FLOOR, v0, v1) for a, b, c, d, v0, v1 in hollow.rooms("level")), (loft.SHUT.line[1] + 0.05, HALL[0], 0.0, loft.SHUT.high, *loft.SHUT.along)]
+shell = [(a + e, b - e, c + e, d - e, v0 + e, v1 - e) for a, b, c, d, v0, v1 in hollow.left((0.0, 20.0, LANDING, HIGH, 0.0, DEEP), AIR) if b - a > 3 * e and d - c > 3 * e and v1 - v0 > 3 * e]
 slabs("shell", [*shell, (0, 20, HIGH + 0.03, HIGH + 3, 0, DEEP)], (0.05, 0.05, 0.05))
 h = 0.03
 for name, (which, a, b) in DOORS.items():
     at = dict(east=(HALL[1] + ROOMS["mere"][0]) / 2, west=(HALL[0] + ROOMS["pell"][1]) / 2, end=(loft.END + ROOMS["chamber"][2]) / 2)[which]
     slabs(name + " leaf", [(a, b, 0, DOOR, at - h, at + h) if which == "end" else (at - h, at + h, 0, DOOR, a, b)], tuple(loft.PAINT[name]))
+for key in loft.NEW:
+    door = plan.DOORS[key]
+    if door.leaf:
+        # It hangs at the far face of the wall.
+        far = door.line[1] - 0.06 if key == "closet" else door.line[2]
+        box = (far, far + 0.06, 0, door.high, *door.along) if door.line[0] == "u" else (*door.along, 0, door.high, far, far + 0.06)
+        slabs(key + " leaf", [box], tuple(loft.PAINT[key]))
 # The passage, with its two ends, and the houses over the Cut.
 slabs("passage", [(8.9, 9.06, -FLOOR, -1.3, 0, 17.8), (9.0, 10.92, -FLOOR - 0.1, -FLOOR, 0, 17.8), (9.0, 10.92, 2.56 - FLOOR, 2.7 - FLOOR, 0, 17.8), (9.0, 11.0, -FLOOR, -1.3, 0.35, 0.45), (9.0, 11.0, -FLOOR, -1.3, 17.8, 17.9)], (0.28, 0.22, 0.15))
 slabs("over the way", [(46, 47, -FLOOR, 5.5, -40, 60), (20.05, 46, -FLOOR - 0.1, -FLOOR, -40, 60)], (0.33, 0.29, 0.23))
@@ -239,7 +255,7 @@ def lamp(p, size, lumens, colour=WARM):
 
 always = [lamp(l[:3], l[3], l[4]) for zone in zones for l in zone.always.lights]
 always += [lamp(HOUSE.at(*p), 0.4, much, (1.0, 0.86, 0.66)) for name in ("hall", "chamber") for p, much in FILL[name]]
-always += [lamp(HOUSE.at(*p), 0.1, much) for p, much in PASSAGE]
+always += [lamp(HOUSE.at(*p), 0.1, much) for p, much in PASSAGE + WESTWARD]
 evening = [lamp(l[:3], l[3], l[4]) for zone in zones for l in zone.evening.lights]
 evening += [lamp(HOUSE.at(*p), 0.4, much, (1.0, 0.86, 0.66)) for zone in zones[1:] for p, much in FILL[zone.name]]
 # The sky in a window is a lamp as large as the hole. A few rays of the sky itself would find it, and the corners were full
@@ -418,9 +434,7 @@ places = HERE.parents[1] / "assets/places"
 data = b"".join([b"OXLOFT01", struct.pack("<2I", len(files), 0), *files])
 (places / "hungry_ox_loft.bin").write_bytes(data)
 numbers = lambda *them: "\t".join(f"{x:.4f}".rstrip("0").rstrip(".") for x in them)
-rows = ["# Written by scripts/hungry_ox/loft_bake.py. Over the floor of the house: what is solid in each city, what stands on the loft, and its lamps."]
-for city, low in (("level", 3.12), ("terraces", 3.72)):
-    rows += [f"{city}\t" + numbers(a, b, c + FLOOR, d + FLOOR, e, f) for a, b, c, d, e, f in loft.solid(low - FLOOR)]
+rows = ["# Written by scripts/hungry_ox/loft_bake.py. Over the floor of the house: what stands on the loft, and its lamps."]
 for z, zone in enumerate(zones):
     for ring, low, high in zone.always.solids:
         rows.append(f"thing\t{z}\t" + numbers(low + FLOOR, high + FLOOR, *np.asarray(ring, float).ravel()))

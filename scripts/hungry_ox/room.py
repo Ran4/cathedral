@@ -12,6 +12,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
+from rooms import plan
 from tools import BLACK, CLAY, FLAG, HEMP, HONEY, IRON, LIME, OAK, PEWTER, SMOKED, STONE, TALLOW, TIMBER, UP, WAX, WORN, unit, vec
 from tools import HOUSE as WHOLE
 
@@ -24,7 +25,20 @@ PASSAGE = (9.35, 10.65, 0.0, 2.20)  # From the painted ox.
 HALL = (9.06, 10.92)  # How wide the way in from there is. Beside it are the rooms painted behind the windows.
 PALE = vec(0.42, 0.41, 0.39)
 CUT = (4.90, 6.30, 0.0, 2.32)  # To the Cut, along the eastern side.
-HATCH = (11.7, 13.3, 1.02, 1.95)  # To the kitchen.
+# The ways to the new rooms (`rooms/plan.py`), which lie a step over the floors here.
+STEP = plan.STEP
+
+
+def way(key, along=lambda a: a, back=0.0):
+    """The hole of a door in the plan of the new rooms, as (from, to, foot, head) over the floor here. `along` says where a
+    place along that wall lies in its frame, and `back` is taken from what the plan says first."""
+    door = plan.DOORS[key]
+    a, b = sorted(along(x - back) for x in door.along)
+    return a, b, STEP + plan.SILLS.get(key, 0.0), STEP + door.high
+
+
+HATCH, KITCHEN = way("hatch"), way("kitchen")
+DANCE = tuple(way(key, back=INTO) for key in ("dance_south", "dance_north"))
 SIDE_WINDOWS = (8.35, 10.05)
 # Where the wall to the lane is open. Bertran stands before the second of them, and the fire is after it.
 BAYS = ((11.50, 13.10, 0.0, 2.42), (13.32, 14.92, 0.0, 2.42), (17.86, 19.24, 0.0, 2.42))
@@ -94,6 +108,23 @@ def frame(k, w, hole, wide=0.17, base=TIMBER):
     k.beam(w.at(x0 - wide * 1.4, y1 + wide / 2, 0.01), w.at(x1 + wide * 1.4, y1 + wide / 2, 0.01), 0.18, wide * 1.15, base * 0.95, chip=0.014, cut=1.0)
 
 
+def doorway(k, w, key, hole, wide=0.15, base=TIMBER):
+    """A way to one of the new rooms: its sides as far as the leaf, or halfway if nothing hangs in it, a frame, and a sill of
+    oak that one steps over, worn hollow in the middle."""
+    door = plan.DOORS[key]
+    x0, x1, lo, hi = hole
+    deep = door.line[2] - door.line[1]
+    deep = deep - 0.02 if door.leaf else deep / 2
+    shelf = key in plan.SILLS
+    reveal(k, w, hole, deep=deep, sill=shelf)
+    frame(k, w, (x0, x1, lo if shelf else 0.0, hi), wide, base)
+    if shelf:
+        return
+    k.beam(w.at(x0, 0.045, -0.04), w.at(x1, 0.045, -0.04), 0.20, 0.145, WORN * 0.62, chip=0.014, cut=0.45)
+    if deep > 0.16:
+        k.beam(w.at(x0, lo - 0.015, 0.06 - deep / 2), w.at(x1, lo - 0.015, 0.06 - deep / 2), deep - 0.12, 0.03, WORN * 0.8, chip=0, cut=0.45, ends=False)
+
+
 def door(k, w, hole, open_to=100.0, side=1, base=WORN * 0.42, deep=0.0):
     """A leaf of old boards on two straps, folded back into the room."""
     x0, x1, y0, y1 = hole
@@ -121,10 +152,11 @@ def shell(k):
     move = lambda h, d: (h[0] - d, h[1] - d, h[2], h[3])
     flip = lambda h: (U1 - h[1], U1 - h[0], h[2], h[3])
     pane = lambda s: (s - 0.38, s + 0.38, 1.48, 2.33)
-    holes_front = [move(PASSAGE, U0), move(HATCH, U0)]
-    wall(k, front, wide, holes_front, (0.1, 2.1, 2.62, 4.65, 6.2, 7.7, 9.2, wide - 0.1), boards=((4.8, wide),))
+    holes_front = [move(PASSAGE, U0), move(HATCH, U0), move(KITCHEN, U0)]
+    wall(k, front, wide, holes_front, (0.1, 2.1, 2.62, 4.65, 7.7, 9.2, wide - 0.1), boards=((4.8, holes_front[2][0] - 0.15), (holes_front[2][1] + 0.15, wide)))
     frame(k, front, holes_front[0])
-    frame(k, front, holes_front[1], 0.13)
+    doorway(k, front, "hatch", holes_front[1], 0.13)
+    doorway(k, front, "kitchen", holes_front[2], 0.15, vec(0.045, 0.16, 0.15) * 2.2)
     holes_side = [move(CUT, V0), *(move(pane(s), V0) for s in SIDE_WINDOWS)]
     wall(k, side, deep, holes_side, (0.1, 1.2, 2.5, 5.55, 7.6, deep - 0.1), boards=((0.0, 2.6), (4.95, deep)))
     frame(k, side, holes_side[0], 0.24)
@@ -141,8 +173,15 @@ def shell(k):
         for s in (-1, 1):
             if any(a < u + s * 0.4 < b for a, b, *_ in BAYS):
                 k.knee(f.at(u + s * 0.1, 1.84, V1 + 0.2), f.at(u + s * 0.56, 2.44, V1 + 0.2), TIMBER * 0.85, 0.12, 0.14, bow=0.08, parts=4)
-    wall(k, far, deep, (), (0.1, 1.6, 2.8, 4.8, 6.8, 8.0, deep - 0.1), boards=((0.0, deep),), base=LIME * 0.85)
-    for w, hs in ((front, holes_front), (side, holes_side)):
+    # To the dancing floor, on both sides of the long table there.
+    turned = lambda h: (V1 - h[1], V1 - h[0], h[2], h[3])
+    south, north = (turned(h) for h in DANCE)
+    wall(k, far, deep, (south, north), (0.1, 2.8, 4.8, deep - 0.1), boards=((0.0, south[0] - 0.17), (south[1] + 0.17, north[0] - 0.17), (north[1] + 0.17, deep)), base=LIME * 0.85)
+    for key, h in zip(("dance_south", "dance_north"), (south, north)):
+        doorway(k, far, key, h, 0.17)
+        # It carries the joists of the loft and the end of a girder.
+        k.beam(far.at(h[0] - 0.24, h[3] + 0.15, -0.03), far.at(h[1] + 0.24, h[3] + 0.15, -0.03), 0.30, 0.30, TIMBER * 0.9, chip=0.03, cut=1.0)
+    for w, hs in ((front, holes_front[:1]), (side, holes_side)):
         for n, h in enumerate(hs):
             reveal(k, w, h, sill=n > 0)
             if n > 0 and w is side:
@@ -164,7 +203,7 @@ def shell(k):
     for v in GIRDERS:
         k.beam(f.at(U0 - 0.1, low - 0.135, v), f.at(U1 + 0.1, low - 0.135, v), 0.26, 0.27, TIMBER * 0.72, chip=0.03, cut=1.3, ends=False)
         for u, s in ((U0, 1), (U1, -1)):
-            if s < 0 and CUT[0] - 0.3 < v < CUT[1] + 0.2:
+            if s < 0 and CUT[0] - 0.3 < v < CUT[1] + 0.2 or s > 0 and any(a - 0.1 < v < b + 0.1 for a, b, *_ in DANCE):
                 continue
             k.batten(far if s > 0 else side, ((V1 - v) if s > 0 else (v - V0), 0), ((V1 - v) if s > 0 else (v - V0), low - 0.25), 0.25, TIMBER * 0.85, thick=0.16, cut=1.0)
             k.knee(f.at(u + s * 0.14, 1.95, v), f.at(u + s * 0.80, low - 0.26, v), TIMBER * 0.8, 0.16, 0.18, bow=0.12, parts=4)
@@ -401,11 +440,11 @@ def furniture(k):
     for u, v, kind, long in ((19.15, 6.88, "eels", 0.60), (18.75, 6.76, "eels", 0.48), (19.2, 7.3, "trap", 0.45), (18.7, 7.45, "line", 0), (19.1, 7.75, "eels", 0.5), (18.0, 7.80, "trap", 0.42), (17.15, 8.33, "line", 0), (16.6, 8.0, "trap", 0.5), (15.2, 8.2, "eels", 0.42), (14.7, 8.0, "eels", 0.5), (13.0, 8.33, "line", 0), (11.3, 6.2, "trap", 0.48), (10.4, 4.2, "line", 0), (18.9, 3.76, "line", 0)):
         k.pole(f.at(u, CEIL + 0.01, v), f.at(u, CEIL - 0.44, v), 0.006, IRON, k.iron, 4, 1.0, ends=False)
         hanging(k, f.at(u, CEIL - 0.44, v), kind, long)
-    for w, x, tone in ((side, 5.35, vec(0.16, 0.16, 0.20)), (side, 5.85, vec(0.20, 0.155, 0.11)), (far, 0.55, vec(0.13, 0.15, 0.16)), (far, 1.1, vec(0.22, 0.17, 0.12)), (far, 6.2, vec(0.17, 0.12, 0.09)), (far, 7.3, vec(0.14, 0.14, 0.17))):
+    for w, x, tone in ((side, 5.35, vec(0.16, 0.16, 0.20)), (side, 5.85, vec(0.20, 0.155, 0.11)), (far, 3.55, vec(0.13, 0.15, 0.16)), (far, 4.05, vec(0.22, 0.17, 0.12)), (far, 5.35, vec(0.17, 0.12, 0.09)), (far, 4.45, vec(0.14, 0.14, 0.17))):
         cloak(k, w.on(x, 1.92, 0.06), long=r.uniform(1.0, 1.25), base=tone)
     # A dip on a bracket or a sill wherever somebody has to see what they pay with.
     front, back = f.on(U0, 0, V0), f.on(U1, 0, V1, turn=180)
-    for w, x, y in ((side, 1.9, 1.62), (side, 7.35, 1.62), (far, 2.2, 1.62), (far, 5.8, 1.62), (front, 3.6, 2.12), (front, 5.4, 1.62), (back, 8.75, 1.65)):
+    for w, x, y in ((side, 1.9, 1.62), (side, 7.35, 1.62), (far, 3.05, 1.62), (far, 6.1, 1.62), (front, 3.6, 2.255), (front, 5.3, 1.62), (back, 8.75, 1.65)):
         k.beam(w.at(x, y - 0.015, 0.0), w.at(x, y - 0.015, 0.24), 0.10, 0.025, WORN * 0.6, chip=0)
         k.dip(w.on(x, y, 0.15), r.uniform(0.06, 0.11), 0.018)
     for s in SIDE_WINDOWS:
@@ -418,7 +457,7 @@ def furniture(k):
     for z in (0.3, 0.72):
         k.beam(f.at(16.1, 0.30, V0 + z), f.at(18.6, 0.30, V0 + z), 0.12, 0.14, TIMBER * 0.6, chip=0.01)
     k.solid(f, (16.1, 18.6), (V0, V0 + 0.88), (0, 1.0))
-    slate(k, front.on(7.35, 1.42, 0.10), 1.5, 0.74)
+    slate(k, front.on(8.45, 1.42, 0.10), 1.5, 0.74)
     for j in range(6):
         x, z = 19.28 - 0.09 * j, V0 + 0.14 + 0.04 * (j % 3)
         k.pole(f.at(x - 0.30, 0.0, z + 0.26), f.at(x + 0.04, 2.72 + 0.03 * j, z - 0.03), 0.021, WORN * r.uniform(0.45, 0.75), n=7, thin=0.85)
@@ -555,8 +594,12 @@ def passage(k, drop):
     long = v1 - v0
     posts = [0.12, *np.arange(2.3, long - 1.0, 2.3), long - 0.12]
     right, left = f.on(b, -drop, v0, turn=-90), f.on(a, -drop, v1, turn=90)
-    for w, boards in ((right, ((0.0, 6.0),)), (left, ((long - 6.0, long),))):
-        wall(k, w, long, (), posts if w is right else [long - p for p in posts], boards=boards, base=LIME * 0.9, high=head + drop)
+    store = way("store", lambda v: v - v0, INTO)
+    games, brew = (way(key, lambda v: v1 - v, INTO) for key in ("games", "brew"))
+    for w, holes, boards in ((right, {"store": store}, ((0.0, store[0] - 0.14), (store[1] + 0.14, 6.0))), (left, {"games": games, "brew": brew}, ((brew[1] + 0.14, long),))):
+        wall(k, w, long, holes.values(), posts if w is right else [long - p for p in posts], boards=boards, base=LIME * 0.9, high=head + drop)
+        for key, hole in holes.items():
+            doorway(k, w, key, hole, 0.14, np.asarray(plan.DOORS[key].paint) * 2.2 + TIMBER * 0.4)
     # The two ends, each with its door.
     for w, up in ((f.on(a, -drop, v0), 0.0), (f.on(b, -drop, v1, turn=180), drop)):
         x0, x1 = (PASSAGE[0] - a, PASSAGE[1] - a) if up == 0 and w.z @ f.z > 0 else (b - PASSAGE[1], b - PASSAGE[0])
@@ -577,8 +620,8 @@ def passage(k, drop):
         k.beam(f.at(a, head - 0.10, v0 + p), f.at(b, head - 0.10, v0 + p), 0.22, 0.20, TIMBER * 0.75, chip=0.02, cut=0.8, ends=False)
         for u, s in ((a, 1), (b, -1)):
             k.knee(f.at(u + s * 0.10, head - 0.62, v0 + p), f.at(u + s * 0.52, head - 0.19, v0 + p), TIMBER * 0.8, 0.12, 0.13, bow=0.07, parts=3)
-    # Two doors that are shut, and a dip on its bracket wherever the last one no longer reaches.
-    for w, x in ((right, 7.95), (left, long - 10.2)):
+    # What is under the stair, shut, and a dip on its bracket wherever the last one no longer reaches.
+    for w, x in ((right, 7.95),):
         hole = (x - 0.42, x + 0.42, 0.0, 1.92)
         frame(k, w, hole, 0.14)
         door(k, w, hole, 0, deep=0.03)
@@ -590,7 +633,7 @@ def passage(k, drop):
     k.light(f.at(10.0, head - 0.42, v0 + 1.15), 0.04, 700_000, True)
     for w, x in ((left, long - 2.6), (right, 14.2)):
         k.bench(w.on(x, 0, 0.22), 1.5, high=0.45, deep=0.26)
-    for w, x, tone in ((right, 13.7, vec(0.20, 0.155, 0.11)), (left, long - 6.0, vec(0.13, 0.15, 0.16))):
+    for w, x, tone in ((right, 13.7, vec(0.20, 0.155, 0.11)), (left, long - 4.15, vec(0.13, 0.15, 0.16))):
         cloak(k, w.on(x, 1.88, 0.06), long=r.uniform(1.0, 1.2), base=tone)
     k.barrel(f.on(b - 0.30, -drop, v0 + 6.9), 0.25, 0.68, WORN * 0.5)
     door(k, f.on(PASSAGE[0], -drop, v0), (0.0, PASSAGE[1] - PASSAGE[0], 0, 2.26), 96, side=-1, deep=0.03)
@@ -623,33 +666,22 @@ def threshold(k, drop, ground):
     k.light(f.at(20.55, 2.79, 7.0), 0.04, 1_000_000, True)
 
 
-def kitchen(k):
-    """What one sees of the kitchen through its hatch: a black little room, a board with bowls under the hatch, pots on
-    a shelf, and the light of a fire round the corner."""
-    f, r = HOUSE, k.r
-    a, b, v0, v1, high = 11.15, 13.85, 0.12, V0 - WALL, 2.45
-    back = f.on(a, 0, v0)
-    k.panel(back, b - a, high, (), SMOKED * 1.5, z=0.0, step=0.55, grime=1.3)
-    for w in (f.on(a, 0, v1, turn=90), f.on(b, 0, v0, turn=-90)):
-        k.panel(w, v1 - v0, high, (), SMOKED * 1.3, z=0.0, step=0.55, grime=1.3)
-    for y, way in ((0.0, UP), (high, -UP)):
-        k.tint(k.oak, TIMBER * 0.35, 0.1)
-        k.oak.quad(f.at(a, y, v0), f.at(b, y, v0), f.at(b, y, v1), f.at(a, y, v1), normal=way, long=0)
-    k.board(f, (a, b), (v1 - 0.42, v1 - 0.02), 0.90, planks=2, base=WORN * 0.8)
-    k.bowl(f.on(11.95, 0.90, v1 - 0.22), 0.13, 0.07, CLAY * 0.9)
-    k.jug(f.on(12.95, 0.90, v1 - 0.24), 0.10, 0.27, vec(0.13, 0.046, 0.02))
-    k.dip(f.on(12.48, 0.90, v1 - 0.27), 0.09, 0.02)
-    k.beam(f.at(a, 1.50, v0 + 0.13), f.at(b, 1.50, v0 + 0.13), 0.24, 0.045, WORN * 0.6, chip=0.01, cut=0.9)
-    x = a + 0.22
-    while x < b - 0.2:
-        w = r.uniform(0.08, 0.13)
-        g = f.on(x + w, 1.523, v0 + 0.14)
-        if r.random() < 0.3:
-            k.bowl(g, w, w * 0.8, CLAY * r.uniform(0.6, 1.0))
-        else:
-            k.jug(g, w * 0.9, r.uniform(0.18, 0.30), CLAY * r.uniform(0.6, 1.1), handle=False, n=6)
-        x += 2 * w + r.uniform(0.16, 0.30)
-    k.light(f.at(a + 0.12, 0.75, v0 + 0.55), 0.10, 330_000, True)
+def by_the_hatch(k):
+    """What stands on the board of the hatch, which the cooks push out over it, and what comes in there and by the doors of the
+    fires and the lanterns in the rooms behind."""
+    f = HOUSE
+    u0, u1, sill, _ = HATCH
+    deep = WALL / 2
+    k.beam(f.at(u0, sill - 0.03, V0 - deep / 2 + 0.07), f.at(u1, sill - 0.03, V0 - deep / 2 + 0.07), deep + 0.16, 0.06, WORN * 0.75, chip=0.012, cut=0.5)
+    for u in (u0 + 0.2, u1 - 0.2):
+        k.knee(f.at(u, sill - 0.38, V0 + 0.03), f.at(u, sill - 0.06, V0 + 0.13), TIMBER * 0.8, 0.07, 0.09, bow=0.03, parts=3)
+    k.bowl(f.on(11.98, sill, V0 - 0.02), 0.13, 0.07, CLAY * 0.9, full=vec(0.10, 0.06, 0.03))
+    k.bowl(f.on(12.28, sill, V0 + 0.01), 0.11, 0.06, CLAY * 0.7, full=vec(0.10, 0.06, 0.03))
+    k.jug(f.on(13.02, sill, V0 - 0.05), 0.10, 0.27, vec(0.13, 0.046, 0.02))
+    k.dip(f.on(12.62, sill, V0 - 0.07), 0.09, 0.02)
+    behind = V0 - WALL
+    for u, y, v, lumens in ((12.5, 1.9, behind - 1.1, 260_000), (15.26, 1.7, behind - 0.9, 240_000), (U0 - WALL - 1.3, 1.9, sum(DANCE[0][:2]) / 2, 330_000), (U0 - WALL - 1.3, 1.9, sum(DANCE[1][:2]) / 2, 330_000)):
+        k.light(f.at(u, y, v), 0.12, lumens, True)
 
 
 def last_dip(k, drop):
@@ -720,7 +752,7 @@ def build(k, out, drop=0.0, ground=lambda u, v: 0.0):
     if drop:
         k.block(HOUSE, (U1 + 0.12, U1 + WALL - 0.02), (-0.02, 0.17), (CUT[0], CUT[1]), FLAG * 0.9, 0.02)
     # After all the rest, or every stone and board before them would come out otherwise than it did.
-    kitchen(k)
+    by_the_hatch(k)
     joints(k, drop)
     last_dip(k, drop)
     lane(out)

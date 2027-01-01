@@ -18,6 +18,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from room import cloak, frame, reveal, spans  # noqa: E402
+from rooms import plan  # noqa: E402
 from tools import CLAY, HEMP, IRON, TIMBER, UP, WORN, Inn, noise, vec  # noqa: E402
 from tools import HOUSE as WHOLE  # noqa: E402
 
@@ -36,6 +37,9 @@ STAIR_DOOR, STAIR_WALL = (3.30, 4.40), 10.92
 # Each of these doors: which wall of the corridor it is in, and from where to where.
 DOORS = dict(mere=("east", 11.15, 12.05), pell=("west", 12.55, 13.45), dunn=("east", 16.35, 17.25), chamber=("end", 15.7, 16.7))
 DOOR = 2.10
+# The ways from here to the new rooms (`rooms/plan.py`), and the door at the head of the stair that nobody opens.
+NEW = dict(landing="west", closet="west", brown="end")
+SHUT = plan.SHUT
 # So far the walls go on over the boards of the ceiling, or one saw past their edge into the empty house.
 LAP = 0.03
 # The windows in the wall to the Cut, and how high over the floor they are.
@@ -46,7 +50,7 @@ SILL, HEAD, OUTSIDE = 0.62, 1.97, 20.0
 BLUE, GREEN, OCHRE, RED = vec(0.055, 0.15, 0.34), vec(0.07, 0.21, 0.085), vec(0.50, 0.27, 0.05), vec(0.40, 0.045, 0.028)
 LIMED, BONE, GOLD, NIGHT = vec(0.64, 0.57, 0.44), vec(0.68, 0.61, 0.47), vec(0.72, 0.43, 0.07), vec(0.020, 0.045, 0.125)
 SEA, SOOT, WINE = vec(0.045, 0.16, 0.15), vec(0.022, 0.018, 0.015), vec(0.19, 0.026, 0.022)
-PAINT = dict(mere=BLUE, pell=OCHRE, dunn=GREEN, chamber=RED)
+PAINT = dict(mere=BLUE, pell=OCHRE, dunn=GREEN, chamber=RED, **{key: vec(*(plan.DOORS[key].paint or (0.10, 0.07, 0.045))) for key in NEW})
 # What the pictures of the oak and the plaster give back themselves, so that a colour comes out as it is above.
 on_oak = lambda c: np.asarray(c) / vec(0.319, 0.247, 0.180)
 on_lime = lambda c: np.asarray(c) / vec(0.390, 0.330, 0.244)
@@ -170,6 +174,14 @@ def doorway(k, side, at, colour, deep=0.1, foot=0.0, head=DOOR):
     frame(k, w, hole, 0.13, on_oak(colour * 0.85))
     step(k, w, hole, deep)
     return hole
+
+
+def onward(k, side, key):
+    """A way to one of the new rooms. Its leaf hangs on their side of the wall, so all its depth is seen from here. Where
+    nothing hangs the other half is theirs."""
+    door = plan.DOORS[key]
+    thick = door.line[2] - door.line[1]
+    return doorway(k, side, door.along, PAINT[key], thick - 0.02 if door.leaf else thick / 2, head=door.high)
 
 
 def window(k, side, name):
@@ -373,6 +385,50 @@ def nosing(v):
     return max(LANDING, min(0.0, LANDING + RISE * (v - FIRST) / GOING + RISE))
 
 
+def for_good(k, side):
+    """The door at the head of the stair, on the right. It was nailed up before anybody here came: an iron bar lies across it
+    with a lock that has rusted into one lump, and a lath is nailed over the gap. Gives the hole."""
+    w, _, along = side
+    # Tarred long ago, and gone grey where it has worn off. The iron has a skin of rust, and more light on it than soot has.
+    colour, iron, rust, r = vec(0.115, 0.095, 0.078), vec(0.115, 0.098, 0.082), vec(0.25, 0.098, 0.038), k.r
+    hole = doorway(k, side, SHUT.along, vec(0.085, 0.066, 0.050), deep=0.11, head=SHUT.high)
+    a, b, _, head = hole
+    k.tint(k.clay, SOOT * 0.3, 0.0)
+    k.clay.face([w.at(x, y, -0.105) for x, y in ((a, 0), (b, 0), (b, head), (a, head))], w.z, [(0, 0)] * 4)
+    n = 5
+    for j in range(n):
+        x0, x1 = (a + 0.015 + (b - a - 0.03) * (j + e) / n for e in (0, 1))
+        y0, y1 = 0.025 + r.uniform(0, 0.02), head - 0.02 - r.uniform(0, 0.015)
+        k.plain(k.oak, w, (x0 + 0.004, x1 - 0.004), (y0, y1), (-0.095, -0.062 + r.uniform(0, 0.005)), on_oak(colour * r.uniform(0.7, 1.5)), grain=1)
+    for y in (0.36, 1.78):
+        k.beam(w.at(a + 0.03, y, -0.045), w.at(b - 0.03, y, -0.045), 0.030, 0.13, on_oak(colour * 1.25), chip=0.006)
+        k.beam(w.at(a + 0.02, y, -0.026), w.at(a + 0.62, y, -0.026), 0.010, 0.045, iron, m=k.clay, chip=0, ends=False)
+        for x in (a + 0.10, a + 0.32, a + 0.54):
+            k.pole(w.at(x, y, -0.022), w.at(x, y, -0.012), 0.012, iron * 1.5, k.clay, 6, 0.6)
+    bar_y = 1.06
+    k.beam(w.at(a - 0.10, bar_y, 0.085), w.at(b + 0.10, bar_y, 0.085), 0.016, 0.060, iron * 1.15, m=k.clay, chip=0)
+    for x in (a - 0.065, b + 0.065):
+        k.beam(w.at(x, bar_y - 0.055, 0.083), w.at(x, bar_y + 0.055, 0.083), 0.026, 0.040, iron * 0.8, up=w.z, m=k.clay, chip=0)
+        k.pole(w.at(x, bar_y, 0.09), w.at(x, bar_y, 0.112), 0.016, iron * 1.5, k.clay, 7, 0.7)
+    # The staple, and the lock on it.
+    x = b - 0.17
+    for s in (-1, 1):
+        k.pole(w.at(x + s * 0.022, bar_y - 0.02, 0.098), w.at(x + s * 0.022, bar_y - 0.085, 0.104), 0.0065, rust, k.clay, 6, 1.0, ends=False)
+    k.pole(w.at(x - 0.022, bar_y - 0.02, 0.098), w.at(x + 0.022, bar_y - 0.02, 0.098), 0.0065, rust, k.clay, 6, 1.0)
+    k.plain(k.clay, w, (x - 0.045, x + 0.045), (bar_y - 0.175, bar_y - 0.075), (0.082, 0.120), rust * 0.9)
+    k.plain(k.clay, w, (x - 0.050, x + 0.050), (bar_y - 0.095, bar_y - 0.083), (0.080, 0.123), rust * 1.25)
+    k.plain(k.clay, w, (x - 0.007, x + 0.007), (bar_y - 0.145, bar_y - 0.115), (0.118, 0.1225), SOOT * 0.5)
+    # A lath over the gap at the top, with bent nails, and straw stuffed along the floor against the draught.
+    k.beam(w.at(a - 0.06, head - 0.16, 0.088), w.at(b + 0.05, head - 0.05, 0.088), 0.018, 0.075, WORN * 0.75, chip=0.01, cut=0.5)
+    for x, y in ((a - 0.03, head - 0.155), (a + 0.01, head - 0.15), (b + 0.02, head - 0.055), (b - 0.02, head - 0.062)):
+        k.pole(w.at(x, y, 0.095), w.at(x + r.uniform(-0.01, 0.01), y - 0.006, 0.112), 0.005, IRON * 2, k.iron, 5, 1.0)
+    for _ in range(90):
+        x = r.uniform(a + 0.01, b - 0.06)
+        turn, y = r.uniform(-0.5, 0.5), r.uniform(0.004, 0.035)
+        k.pole(w.at(x, y, r.uniform(-0.055, 0.02)), w.at(x + 0.07 * cos(turn), y + r.uniform(-0.003, 0.012), r.uniform(-0.05, 0.02)), 0.0022, vec(0.24, 0.17, 0.075) * r.uniform(0.6, 1.1), k.clay, 3, 1.0, ends=False)
+    return hole
+
+
 def stair(zone):
     k = zone.always
     u0, u1 = HALL
@@ -412,6 +468,9 @@ def stair(zone):
         for house, (which, d0, d1) in DOORS.items():
             if which == name:
                 holes.append(doorway(k, sides[name], (d0, d1), PAINT[house]))
+        if name == "west":
+            holes += [onward(k, sides[name], key) for key, which in NEW.items() if which == name]
+            holes.append(for_good(k, sides[name]))
         m = k.plaster
         k.tint(m, vec(1, 1, 1), 0.0)
         cuts = {FOOT, top, *np.arange(FIRST, TOP + 0.01, GOING * 2)}
@@ -445,7 +504,10 @@ def stair(zone):
                 # A string of board along the stair, and the skirting of the corridor.
                 if v1 - v0 > 0.02:
                     k.batten(w, (along(v0), foot(v0) + 0.16 if v0 < TOP else 0.07), (along(v1), foot(v1) + 0.16 if v1 < TOP else 0.07), 0.16 if v0 < TOP else 0.14, TIMBER * 0.55, thick=0.045)
-        k.batten(w, (along(FOOT), HIGH - 0.24), (along(top), HIGH - 0.24), 0.15, TIMBER * 0.85, thick=0.07, cut=1.4)
+        # Under the ceiling, as far as the way to the other corridor, which is higher than a door.
+        high = [h for h in holes if h[3] > DOOR + 0.05 and h[2] == 0.0]
+        for a, b in spans(abs(along(top) - along(FOOT)), [(h[0] - 0.13, h[1] + 0.13) for h in high]):
+            k.batten(w, (a, HIGH - 0.24), (b, HIGH - 0.24), 0.15, TIMBER * 0.85, thick=0.07, cut=1.4)
         for v in (TOP + 0.16, 14.75, 18.2):
             if not any(h[0] - 0.2 < along(v) < h[1] + 0.2 for h in holes):
                 k.batten(w, (along(v), 0), (along(v), HIGH - 0.17), 0.17, TIMBER, thick=0.08, cut=0.9)
@@ -490,7 +552,7 @@ def corridor(zone):
     sides = four(arm)
     wall(k, sides["front"], posts=(0.12, 2.4))
     hole = doorway(k, sides["end"], DOORS["chamber"][1:], RED)
-    wall(k, sides["end"], [hole], posts=(1.95, 3.6))
+    wall(k, sides["end"], [hole, onward(k, sides["end"], "brown")], posts=(1.95, 2.9))
     # At the end of it all stands the ox itself, and looks at whoever comes round the corner.
     w, long, _ = sides["east"]
     k.panel(w, long, HIGH + LAP, (), on_lime(vec(0.62, 0.40, 0.14)), z=0.0, step=0.5, grime=0.9)
@@ -510,8 +572,8 @@ def corridor(zone):
     lantern(zone, long_wall, 15.35 - FOOT, HIGH - 0.05, 260_000)
     lantern(zone, sides["end"][0], sides["end"][2](14.3), HIGH - 0.05, 300_000)
     # Who lives where: their shoes by the door, and a picture on a board over it, for not everybody reads.
-    for name, count in (("mere", 2), ("pell", 1), ("dunn", 1), ("chamber", 0)):
-        which, d0, d1 = DOORS[name]
+    for name, count in (("mere", 2), ("pell", 1), ("dunn", 1), ("chamber", 0), ("brown", 1), ("closet", 0)):
+        which, d0, d1 = DOORS[name] if name in DOORS else (NEW[name], *plan.DOORS[name].along)
         if which == "end":
             w, along = sides["end"][0], sides["end"][2]
         elif which == "east":
@@ -519,6 +581,9 @@ def corridor(zone):
         else:
             w, along = place(u0, 0, END, 90), lambda v: END - v
         x0, x1 = sorted((along(d0), along(d1)))
+        if name in ("brown", "closet"):
+            # There is no room for it on the other side.
+            x1 = x0 - 0.66
         for j in range(count):
             clogs(k, w.on(x1 + 0.28 + 0.27 * j, 0, 0.17, turn=4), 1.0 - 0.1 * j, paint=[None, PAINT[name] * 1.1][j])
         token(k, w.on(x1 + 0.34, 1.56, 0.012), name)
@@ -545,6 +610,11 @@ def token(k, f, name):
         round_(0.0, 0.0, 0.095, c)
         round_(0.0, 0.0, 0.072, BONE, 0.001)
         round_(0.0, 0.0, 0.050, c * 1.3, 0.002)
+    elif name == "closet":
+        # A broom, for whoever is sent to fetch it.
+        flat(k, f, [(-0.006, -0.03), (0.006, -0.03), (0.006, 0.115), (-0.006, 0.115)], c * 1.2, z)
+        flat(k, f, [(-0.030, -0.030), (0.030, -0.030), (0.030, -0.012), (-0.030, -0.012)], RED, z + 0.002)
+        flat(k, f, [(-0.058, -0.110), (0.058, -0.110), (0.030, -0.030), (-0.030, -0.030)], OCHRE, z + 0.001)
     else:
         flat(k, f, [(-0.10, -0.045), (0.10, -0.045), (0.10, -0.02), (-0.10, -0.02)], c, z)
         for x in (-0.095, 0.095):
@@ -949,36 +1019,6 @@ def hollows(sill=0.10):
     return out
 
 
-def solid(low, sill=0.10):
-    """What is left of the house between the height `low` and the ceiling of the loft, in boxes. Below the boards of the
-    taproom only the block east of the passage is solid, and there the stair is cut out of it."""
-    parts = [(0.0, 20.0, low, HIGH, 0.0, DEEP), (STAIR_WALL, 20.0, LANDING, low, 0.0, 17.80)]
-    air = hollows(sill)
-    boxes = []
-    for part in parts:
-        inside = [tuple(f(a, b) for a, b, f in zip(h, part, (max, min) * 3)) for h in air]
-        inside = [h for h in inside if h[0] < h[1] and h[2] < h[3] and h[4] < h[5]]
-        cuts = [sorted({part[2 * k], part[2 * k + 1], *(v for h in inside for v in h[2 * k:2 * k + 2])}) for k in range(3)]
-        full = np.ones([len(c) - 1 for c in cuts], bool)
-        for h in inside:
-            at = [slice(c.index(h[2 * k]), c.index(h[2 * k + 1])) for k, c in enumerate(cuts)]
-            full[tuple(at)] = False
-        while full.any():
-            # From the first free corner as far up as it goes, then along the front, and then into the house.
-            first = np.argwhere(full)[0]
-            end = first + 1
-            for axis in (1, 0, 2):
-                while end[axis] < full.shape[axis]:
-                    grown = [slice(a, b) for a, b in zip(first, end)]
-                    grown[axis] = slice(end[axis], end[axis] + 1)
-                    if not full[tuple(grown)].all():
-                        break
-                    end[axis] += 1
-            full[tuple(slice(a, b) for a, b in zip(first, end))] = False
-            boxes.append(tuple(cuts[k][e[k]] for k in range(3) for e in (first, end)))
-    return boxes
-
-
 def loft_leaf(shut=("mere", "pell", "dunn")):
     """The leaves of the doors as the game hangs them, for the pictures: corners, faces and colour of every board."""
     out = {}
@@ -1015,4 +1055,3 @@ if __name__ == "__main__":
         for part, k in (("always", zone.always), ("evening", zone.evening)):
             m = {name: len(b.i) for name, b in k.batches.items() if b.i}
             print(zone.name, part, m, "sum", sum(m.values()), "lights", len(k.lights), "solids", len(k.solids))
-    print("boxes", len(solid(-0.78)))

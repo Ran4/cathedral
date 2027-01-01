@@ -23,7 +23,8 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 import form  # noqa: E402
 from mesh import FINE, curve, divide, join, weld  # noqa: E402
-from room import BAYS, CUT, HALL, HOUSE, INTO, PASSAGE, SIDE_WINDOWS, U0, V0, V1, WALL, across  # noqa: E402
+from room import BAYS, CUT, DANCE, HALL, HATCH, HOUSE, INTO, KITCHEN, PASSAGE, SIDE_WINDOWS, U0, V0, V1, WALL, across  # noqa: E402
+from rooms import plan  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT = Path(ARGS[0])
@@ -79,6 +80,13 @@ eyes += grid((9.3, 10.0, 10.7), tuple(y - DROP for y in (0.5, 1.55, 2.3)), np.ar
 eyes += grid(np.arange(10.5, 24, 1.5), (0.6, 1.55, 2.5), (11.7, 12.6, 13.6))
 eyes += grid((20.4, 21.4, 23.0, 26.0, 31.0), (0.6, 1.55, 3.0), np.arange(1.0, 12.0, 1.2))
 eyes += grid(np.arange(7, 14, 1.0), (0.6 - DROP, 1.55 - DROP), (-17.2, -18.4, -19.6))
+# And those in the new rooms, who look in by the ways between.
+for a, b, *_ in DANCE:
+    eyes += grid((5.5, 7.0, 8.2, 8.7), UP_AND_DOWN, np.linspace(a + 0.2, b - 0.2, 4))
+for a, b, *_ in (HATCH, KITCHEN):
+    eyes += grid(np.linspace(a + 0.2, b - 0.2, 4), (1.3, 1.7, 2.0), (-1.5, 0.2, 1.0))
+for key, u in (("store", 11.1), ("games", 8.85), ("brew", 8.85)):
+    eyes += grid((u,), (0.6 - DROP, 1.55 - DROP), [v - INTO for v in np.linspace(*plan.DOORS[key].along, 4)])
 eyes = np.array(eyes)
 corner, face, first = [], [], 0
 for a in (*within.values(), *without.values()):
@@ -223,7 +231,14 @@ for u0, u1 in ((a, PASSAGE[0]), (PASSAGE[1], b)):
     slab((u0, low, -INTO), (u1, low, -INTO), (u1, 2.6, -INTO), (u0, 2.6, -INTO))
 add("alley", [f.at(*q) for q in ((0, -DROP, -INTO - 3.3), (20, -DROP, -INTO - 3.3), (20, 9.5, -INTO - 3.3), (0, 9.5, -INTO - 3.3))], [(0, 1, 2, 3)], dull("alley", (0.35, 0.31, 0.25)))
 add("alley floor", [f.at(*q) for q in ((0, -DROP - 0.03, -INTO - 3.3), (20, -DROP - 0.03, -INTO - 3.3), (20, -DROP - 0.03, -INTO), (0, -DROP - 0.03, -INTO))], [(0, 1, 2, 3)], dull("alley floor", (0.12, 0.11, 0.10)))
-slab((U0 - 0.3, -0.1, 0), (U0 - 0.3, -0.1, end), (U0 - 0.3, 3.4, end), (U0 - 0.3, 3.4, 0))
+# Behind the wall to the west a dark room, with the lamps that shine in from the dancing floor.
+pierced(lambda x, y: (U0 - 0.3, y, x), end, DANCE)
+far = U0 - 4.0
+slab((far, -0.1, 0), (far, -0.1, end), (far, 3.4, end), (far, 3.4, 0))
+for v in (0.0, end):
+    slab((far, -0.1, v), (U0 - 0.3, -0.1, v), (U0 - 0.3, 3.4, v), (far, 3.4, v))
+for y in (-0.05, 3.4):
+    slab((far, y, 0), (U0 - 0.3, y, 0), (U0 - 0.3, y, end), (far, y, end))
 slab((U0 - 0.3, 3.4, 0), (20, 3.4, 0), (20, 3.4, end), (U0 - 0.3, 3.4, end))
 for u0, u1, v in ((U0 - 0.3, a, 0), (a, b, last), (b, 20, 0)):
     slab((u0, -0.12, v), (u1, -0.12, v), (u1, -0.12, end), (u0, -0.12, end))

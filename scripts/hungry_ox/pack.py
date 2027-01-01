@@ -9,8 +9,8 @@ The rooms come from bake.py. `src/city/pack.rs` reads the files; their batches a
 * out oak, out iron, out ston: what hangs and lies outside, in the light of the city.
 
 The colours of the first two are the squares of what the file says, over 4: a dark room needs fine steps near
-black. All counts from the corner of the house, and up from its floor. `hungry_ox.tsv` has the solids of each city: the
-house as the plan has it with the rooms cut out, and what stands in them. It has the lamps and the fires as well.
+black. All counts from the corner of the house, and up from its floor. `hungry_ox.tsv` has what stands in the
+rooms in each city, and the lamps and the fires. The walls and the floors are those of hollow.py.
 """
 import struct
 import sys
@@ -23,55 +23,9 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 import form  # noqa: E402
 from mesh import curve  # noqa: E402
-from room import BAYS, CEIL, CUT, HALL, HEARTH, HOUSE, INTO, PASSAGE, U0, U1, V0, V1, WALL  # noqa: E402
 
 PICTURE = dict(oak=(0.152, 0.126, 0.100), stone=(0.569, 0.513, 0.408), plaster=(0.410, 0.351, 0.257), plain=(1, 1, 1))
 NOON = np.array([1.8, 1.7, 1.5])
-WIDE, DEEP = 20.0, 28.0
-HEAD = 2.56  # Of the way in from the ox, over the floor of the room.
-
-
-def house(drop):
-    """What is left of the ground floor, as (u from, u to, v from, v to, foot, top) over the floor of the room."""
-    end, foot, top = V1 + WALL, -1.0 - drop, CEIL + 0.02
-    a, b = HALL
-    solids = [
-        (0, U0, -INTO, end, foot, top),
-        (U0, a, -INTO, V0 - WALL, foot, top),
-        (a, PASSAGE[0], -INTO, -INTO + WALL, foot, top),
-        (PASSAGE[1], b, -INTO, -INTO + WALL, foot, top),
-        (PASSAGE[0], PASSAGE[1], -INTO, -INTO + WALL, 2.28 - drop, top),
-        (b, WIDE, -INTO, V0 - WALL, foot, top),
-        (a, b, -INTO + WALL, V0 - WALL, HEAD, top),
-        # Between the way in and the room.
-        (U0, PASSAGE[0], V0 - WALL, V0, foot, top),
-        (PASSAGE[1], WIDE, V0 - WALL, V0, foot, top),
-        (PASSAGE[0], PASSAGE[1], V0 - WALL, V0, PASSAGE[3], top),
-        # The side to the Cut.
-        (U1, WIDE, V0, CUT[0], foot, top),
-        (U1, WIDE, CUT[0], CUT[1], CUT[3], top),
-        (U1, WIDE, CUT[1], end, foot, top),
-    ]
-    # The side to the lane.
-    at = U0
-    for u0, u1, _, high in BAYS:
-        solids += [(at, u0, V1, end, foot, top), (u0, u1, V1, end, high, top)]
-        at = u1
-    solids.append((at, U1, V1, end, foot, top))
-    if drop:
-        # There is no street under a house in the city that climbs.
-        solids += [
-            (U0, WIDE, V0 - WALL, end, -1.0, 0.0),
-            (a, b, -INTO, V0 - WALL, -drop - 1.0, -drop),
-        ]
-        steps = round(drop / 0.15)
-        first = V0 - WALL - 0.25 - 0.30 * steps
-        for j in range(steps):
-            solids.append((a, b, first + 0.30 * j, V0 - WALL, -drop, -drop + drop / steps * (j + 1)))
-        solids.append((U1 + 0.12, WIDE, CUT[0], CUT[1], -0.02, 0.17))
-    for u0, u1, v0, v1, low, high in solids:
-        ring = [HOUSE.at(u, 0, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
-        yield [(p[0], p[2]) for p in ring], low, high
 
 
 def batch(name, p, n, uv, c, i):
@@ -115,7 +69,7 @@ def main():
         for name, a in without.items():
             tint = dict(oak=(1, 1, 1), iron=(1, 1, 1), apron=(1, 1, 1))[name]
             parts.append(batch(dict(oak="out oak", iron="out iron", apron="out ston")[name], a["p"] + up, a["n"], a["uv"], a["c"][:, :3] * tint, a["i"]))
-        solids = [*house(drop), *inside.solids, *outside.solids]
+        solids = [*inside.solids, *outside.solids]
         for ring, low, high in solids:
             numbers = [low + drop, high + drop, *np.asarray(ring, float).ravel()]
             lamps.append("\t".join([city, *(f"{n:.4f}" for n in numbers)]))
