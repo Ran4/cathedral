@@ -97,6 +97,24 @@ def shining(name, picture=None, colour=None, through=False):
     return m
 
 
+# What the game draws from both sides (`is_thin` in src/city/hungry_ox/rooms.rs). Of all the rest one sees only the side that the face
+# looks to, and a shape that is turned inside out is gone.
+# The leaves, cloths and curtains of the dancing floor are in a picture of their own.
+BOTH = {"plain", "glow", "flame", "blaze", "linen", "hay", "hide", "dastuff"}
+
+
+def one_sided(m):
+    n, l = m.node_tree.nodes, m.node_tree.links
+    out = next(x for x in n if x.type == "OUTPUT_MATERIAL")
+    was = out.inputs[0].links[0].from_socket
+    g, t, x = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeMixShader")
+    l.new(g.outputs["Backfacing"], x.inputs[0])
+    l.new(was, x.inputs[1])
+    l.new(t.outputs[0], x.inputs[2])
+    l.new(x.outputs[0], out.inputs[0])
+    return m
+
+
 def add(name, p, i, m, uv=None):
     me = bpy.data.meshes.new(name)
     me.from_pydata(spot(np.asarray(p, float)).tolist(), [], np.asarray(i, int).tolist())
@@ -113,7 +131,7 @@ for key in PACK.files:
     if key.endswith("_p"):
         name = key[:-2]
         a = {k: PACK[f"{name}_{k}"] for k in ("p", "uv", "c", "d", "e", "i") if f"{name}_{k}" in PACK.files}
-        o = add(name, a["p"], a["i"], shining(name, name, through=name.strip(" *") in ("flame", "blaze")), a["uv"])
+        o = add(name, a["p"], a["i"], shining(name, name, through=name.strip(" *") in ("flame", "blaze")) if name.strip(" *") in BOTH else one_sided(shining(name, name)), a["uv"])
         o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
         meshes[name] = o, a
 

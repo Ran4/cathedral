@@ -1,8 +1,8 @@
-"""Paint what the brewhouse alone has: malt, the barm that stands on what ferments, scrubbed oak, the copper of the kettle, and old lime.
+"""Paint what the brewhouse alone has: malt, the barm that stands on what ferments, scrubbed oak, the copper of the kettle, old lime, and rough stone.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_brewhouse.py [--png DIRECTORY]
 
-writes assets/textures/ox_brmalt.ktx2, ox_brbarm.ktx2, ox_brwood.ktx2, ox_brcop.ktx2 and ox_brlime.ktx2 as paint.py does. All repeat, and all are pale, so that the brush says
+writes assets/textures/ox_brmalt.ktx2, ox_brbarm.ktx2, ox_brwood.ktx2, ox_brcop.ktx2, ox_brlime.ktx2 and ox_brstone.ktx2 as paint.py does. All repeat, and all are pale, so that the brush says
 whether it is dry malt, mash or draff, and whether it is white foam or brown crust.
 """
 import argparse
@@ -158,11 +158,35 @@ def brlime():
     return np.clip(out * (0.55 + 0.45 * lit(high, 1.7))[..., None], 0, 1)
 
 
+def brstone():
+    """Field stone and quarry slabs as they come: a rough skin with its light and shade, grains, pits, a few seams, and lichen in specks."""
+    r = np.random.default_rng(701)
+    high = 0.46 * layers(702, (6, 14, 31)) + 0.30 * layers(706, (55, 120)) + 0.15 * field(709, 230) + 0.09 * field(710, 420)
+    out = mix((0.615, 0.565, 0.485), (0.735, 0.690, 0.610), layers(711, (4, 10, 26, 70)))
+    out = mix(out, np.array((0.60, 0.605, 0.600)) * np.ones_like(out), 0.55 * np.clip(layers(715, (3, 8, 20)) * 2.4 - 0.9, 0, 1))
+    out = mix(out, np.array((0.68, 0.560, 0.400)) * np.ones_like(out), 0.42 * np.clip(layers(720, (4, 9, 33)) * 2.6 - 1.45, 0, 1))
+    # Grains of another colour, some dark and some that glitter.
+    out = out * (0.90 + 0.20 * field(725, 480))[..., None]
+    grain = field(726, 330)
+    out = out * (1 - 0.34 * np.clip(grain * 9 - 7.6, 0, 1) + 0.20 * np.clip(1.3 - grain * 9, 0, 1))[..., None]
+    # Pits, and seams where it will split one day.
+    pit = np.clip(field(727, 95) * 8 - 6.3, 0, 1) * np.clip(layers(728, (5, 13)) * 3 - 1.1, 0, 1)
+    seam = np.zeros((N, N))
+    for k in range(3):
+        f = layers(730 + 7 * k, (5, 12, 30, 80), stretch=((1, 0.35), (0.5, 1), (0.8, 0.6))[k]) - 0.5
+        seam = np.maximum(seam, np.clip(1 - np.abs(f) / 0.0042, 0, 1) * np.clip(layers(760 + 5 * k, (4, 9)) * 5 - 3.0, 0, 1))
+    high = high - 0.16 * pit - 0.12 * seam
+    out = out * (1 - 0.30 * pit - 0.45 * seam)[..., None]
+    spots = np.clip(field(770, 60) * 10 - 8.1, 0, 1) * np.clip(layers(771, (4, 9)) * 4 - 2.0, 0, 1)
+    out = mix(out, (0.79, 0.77, 0.67), 0.62 * spots)
+    return np.clip(out * (0.55 + 0.25 * lit(high, 1.9) + 0.20 * lit(layers(780, (7, 17, 38)), 9.0))[..., None], 0, 1)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    for make, n in ((brmalt, 512), (brbarm, 512), (brcop, 512), (brwood, 1024), (brlime, 1024)):
+    for make, n in ((brmalt, 512), (brbarm, 512), (brcop, 512), (brwood, 1024), (brlime, 1024), (brstone, 1024)):
         sized(n)
         rgb = np.clip(make(), 0, 1)
         if a.png:
