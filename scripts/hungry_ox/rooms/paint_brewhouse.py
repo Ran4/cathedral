@@ -1,8 +1,8 @@
-"""Paint what the brewhouse alone has: malt, the barm that stands on what ferments, scrubbed oak, and the copper of the kettle.
+"""Paint what the brewhouse alone has: malt, the barm that stands on what ferments, scrubbed oak, the copper of the kettle, and old lime.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_brewhouse.py [--png DIRECTORY]
 
-writes assets/textures/ox_brmalt.ktx2, ox_brbarm.ktx2, ox_brwood.ktx2 and ox_brcop.ktx2 as paint.py does. All repeat, and all are pale, so that the brush says
+writes assets/textures/ox_brmalt.ktx2, ox_brbarm.ktx2, ox_brwood.ktx2, ox_brcop.ktx2 and ox_brlime.ktx2 as paint.py does. All repeat, and all are pale, so that the brush says
 whether it is dry malt, mash or draff, and whether it is white foam or brown crust.
 """
 import argparse
@@ -111,7 +111,7 @@ def brwood():
 def brcop():
     """Copper that has been beaten out by hand and never polished: broad shallow marks, brown from the fire, and bright where it is rubbed."""
     high = layers(501, (7, 11))
-    shade = lit(high, 1.5)
+    shade = lit(high, 0.8)
     out = mix((0.50, 0.305, 0.215), (0.63, 0.40, 0.285), layers(510, (3, 7, 18)))
     out = mix(out, out * (0.52, 0.46, 0.45), np.clip(layers(520, (3, 8, 24)) * 2.2 - 1.05, 0, 0.42))
     out = mix(out, (0.36, 0.44, 0.38), np.clip(layers(530, (6, 20, 60)) * 4 - 2.9, 0, 0.22))
@@ -119,11 +119,44 @@ def brcop():
     return np.clip(out * (shade * (0.93 + 0.14 * rub))[..., None], 0, 1)
 
 
+def brlime():
+    """An old coat of lime with coarse sand in it, laid on with a float, washed white many times, and cracked as fine as hair."""
+    r = np.random.default_rng(601)
+    x, y = np.meshgrid(np.arange(N) + 0.5, np.arange(N) + 0.5)
+    # How even it is: the float has gone over it in broad sweeps.
+    sweep = field(602, 9, stretch=(1, 0.28)) * 0.6 + field(603, 7, stretch=(0.3, 1)) * 0.4
+    high = 0.55 * layers(604, (3, 6, 13)) + 0.30 * sweep + 0.10 * layers(605, (60, 150))
+    out = mix((0.70, 0.635, 0.52), (0.84, 0.785, 0.67), layers(606, (3, 7, 17)))
+    # Where the last white is worn through there is the sand of the coat under it.
+    worn = np.clip((layers(607, (4, 9, 24, 60)) - 0.53) * 9, 0, 1)
+    sand = 0.80 + 0.34 * field(608, 190) * field(609, 330)
+    under = np.array((0.60, 0.505, 0.375)) * sand[..., None]
+    out = mix(out, under, worn * 0.36)
+    edge = np.clip(1 - np.abs(worn - 0.25) / 0.25, 0, 1) * (layers(610, (5, 11)) > 0.45)
+    out = out * (1 - 0.09 * edge)[..., None]
+    # Grains that stand out, and pits where one has gone.
+    for k in range(2600):
+        a, b, q = r.integers(0, N), r.integers(0, N), r.uniform(0.55, 0.9) if r.random() < 0.7 else 1.10
+        out[b, a] *= q
+        if r.random() < 0.25:
+            out[b, (a + 1) % N] *= q
+            out[(b + 1) % N, a] *= q
+    # Cracks: between the cells of a net that is bent, and only here and there.
+    wx, wy = x + 46 * (layers(611, (6, 15, 40)) - 0.5) * 2, y + 46 * (layers(612, (6, 15, 40)) - 0.5) * 2
+    spots = r.uniform(0, N, (15, 2))
+    d = np.sort(np.stack([np.hypot((wx - a + N / 2) % N - N / 2, (wy - b + N / 2) % N - N / 2) for a, b in spots]), 0)
+    line = np.clip(1.15 - (d[1] - d[0]) / 1.5, 0, 1) * np.clip((layers(613, (4, 9)) - 0.47) * 9, 0, 1)
+    out = mix(out, np.array((0.20, 0.16, 0.12)) * np.ones_like(out), line * 0.62)
+    stain = np.clip(layers(614, (2, 5, 12)) * 2.2 - 1.0, 0, 0.30)
+    out = mix(out, out * (0.80, 0.70, 0.56), stain)
+    return np.clip(out * (0.55 + 0.45 * lit(high, 1.1))[..., None], 0, 1)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    for make in (brmalt, brbarm, brwood, brcop):
+    for make in (brmalt, brbarm, brwood, brcop, brlime):
         rgb = np.clip(make(), 0, 1)
         if a.png:
             from PIL import Image
