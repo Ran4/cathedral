@@ -1,5 +1,5 @@
 Status: 2026-12-30 · Klar. M0 och M1 är i develop (`85b592e`), hela sviten är grön och rösterna är provade på riktigt i spelet.
-M2 och M3 är inte beställda och har egna filer: `features/roster_regi.md` och `features/roster_strommat_svar.md`.
+M2 och M3 är inte beställda och har egna filer: `features/roster_regi.md` och `features/implemented/roster_strommat_svar.md`.
 
 # Röster från ElevenLabs
 

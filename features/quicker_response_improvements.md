@@ -1,8 +1,9 @@
 # Quicker nearby NPC responses
 
 Status: in progress. Cloud TTS streaming and the 400 ms fixed endpoint fallback
-are implemented; smarter endpointing, foreground cognition, and LLM streaming
-remain design/work items.
+are implemented, and the model answers the player without thinking first
+(2027-01-01). LLM streaming was measured and is not worth building. Smarter
+endpointing and foreground cognition remain design/work items.
 
 ## Goal
 
@@ -167,6 +168,13 @@ permits controlled concurrency and can reorder background completions.
 
 ## Streaming LLM output into TTS
 
+**Measured 2027-01-01 and not built** (`features/implemented/roster_strommat_svar.md`,
+`scripts/first_word.py`). A voice that starts after the first sentence saves
+0.1 s in median and one that starts after the whole `say` 0.02 s, for the model
+writes its answer in 0.3 s once it has begun. Most of the wait was thought that
+is never shown. Turning it off for answers to the player took the answer from
+1.9 s to 0.9 s. What follows is the design as it stood before.
+
 The cognition HTTP request currently waits for a complete chat-completions JSON
 response. Streaming can overlap generation with later work, but raw tokens
 cannot be sent directly to TTS. Model output is an action program, for example:
@@ -207,9 +215,10 @@ almost with EOF for the configured model, complexity will not buy useful time.
 4. Remove foreground head-of-line blocking with an explicit cognition policy.
 5. Prototype and evaluate local hybrid semantic endpointing on retained,
    opt-in recordings.
-6. Add LLM SSE plus complete-action parsing and measure the real overlap.
-7. Consider clause-to-TTS streaming only if those measurements justify its
-   semantic and presentation complexity.
+6. **Measured, not built:** LLM SSE plus complete-action parsing saves 0.02 s.
+7. **Measured, not built:** clause-to-TTS streaming saves 0.1 s. **Done
+   instead:** the model answers the player without thinking first, which saves
+   about 1 s.
 
 ## Evaluation and acceptance
 

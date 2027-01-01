@@ -30,6 +30,8 @@ type ReplyFn = Box<dyn FnMut(&str, usize) -> Result<String, CognitionError>>;
 struct ScriptedCognition {
     reply: ReplyFn,
     prompts: Vec<String>,
+    /// Which of the prompts the player was said to be waiting on.
+    answers: Vec<usize>,
     staged: Vec<Completion>,
     next_request_id: u64,
 }
@@ -39,6 +41,7 @@ impl ScriptedCognition {
         Self {
             reply,
             prompts: Vec::new(),
+            answers: Vec::new(),
             staged: Vec::new(),
             next_request_id: 1,
         }
@@ -61,6 +64,15 @@ impl Cognition for ScriptedCognition {
             duration_seconds: 0.25,
         });
         Ok(request_id)
+    }
+
+    fn request_answer(
+        &mut self,
+        prompt: String,
+        _max_output_tokens: Option<u32>,
+    ) -> Result<RequestId, CognitionBusy> {
+        self.answers.push(self.prompts.len());
+        self.request(prompt)
     }
 }
 
@@ -579,6 +591,11 @@ fn player_reaction_survives_a_same_poll_background_handoff() {
     harness.now += 100.0;
     harness.poll();
     assert_eq!(harness.prompted_names(), ["Sven", "Conny", "Ilse"]);
+    assert_eq!(
+        harness.cognition.answers,
+        [1],
+        "only Conny's turn is one the player waits for"
+    );
 }
 
 /// A world nudge and player speech reaching the same NPC buy her one turn, not

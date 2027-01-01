@@ -38,7 +38,7 @@ use crate::{
     prompt::{PromptEnv, parse_reply, render_prompt_and_drain},
     pyfmt::py_repr_map,
     status::{STATE_DEGRADED, STATE_IDLE, STATE_THINKING, StatusEvent},
-    traits::{Cognition, CognitionError, Completion},
+    traits::{Cognition, CognitionBusy, CognitionError, Completion},
     world::World,
 };
 
@@ -106,6 +106,21 @@ enum TurnLane {
     Handoff,
     /// The gated round robin selected this turn.
     Idle,
+}
+
+impl TurnLane {
+    /// Send a turn off, saying so when the player is waiting for it.
+    fn request(
+        self,
+        cognition: &mut dyn Cognition,
+        prompt: String,
+        max_output_tokens: Option<u32>,
+    ) -> Result<RequestId, CognitionBusy> {
+        match self {
+            Self::PlayerReaction => cognition.request_answer(prompt, max_output_tokens),
+            Self::Handoff | Self::Idle => cognition.request_with_budget(prompt, max_output_tokens),
+        }
+    }
 }
 
 /// The one outstanding request.
@@ -824,7 +839,7 @@ impl NpcScheduler {
             }
         };
 
-        match cognition.request_with_budget(prompt.clone(), output_token_budget) {
+        match lane.request(cognition, prompt.clone(), output_token_budget) {
             Ok(request_id) => {
                 // Every lane lands here, and every lane clears news: an actor who
                 // has just answered the player has been shown the same world an
@@ -942,7 +957,7 @@ impl NpcScheduler {
             return;
         };
         let budget = world.characters.get(&flight.actor_id).and_then(turn_budget);
-        if llm && let Ok(request_id) = cognition.request_with_budget(flight.prompt.clone(), budget) {
+        if llm && let Ok(request_id) = flight.lane.request(cognition, flight.prompt.clone(), budget) {
             flight.request_id = request_id;
             return;
         }
