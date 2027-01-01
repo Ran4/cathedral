@@ -3,7 +3,7 @@
 //! Every position shown has White to move, so that whoever bends down and
 //! touches a pebble goes on with the game that lies there.
 
-use super::board::{Match, Point::*, Point, Side, Turn};
+use super::board::{Match, Point, Point::*, Side, Turn};
 use crate::clock::{Office, WorldTime};
 use serde::{Deserialize, Serialize};
 

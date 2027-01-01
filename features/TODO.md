@@ -24,7 +24,7 @@ features/vertikalitet/M17_sex_grander.md [i bygge 59: fronter på de sista slät
 features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51–54). Grupperna vid bodarna i The Cut och sex ärenden till Wool Gate är inne i 55 och väntar på bilder]
 features/portarna_pa_natten.md ⟨solo⟩ [i bygge 56: Wool Gate och Harne Gate stängs på natten med fällgaller. Går in efter 55. Väntar på bilder, se scripts/bild/natten-56/KORPLAN.md]
 features/roster_regi.md [i bygge 59: folk kan viska, låta trötta och ropa med molnrösterna. Rasmus har hört ljudproven och tycker att de låter fint. Väntar på att någon lyssnar i spelet, och på krediter hos ElevenLabs (fylls på 2027-01-24)]
-features/kvarnspelet.md ⟨solo⟩ [till bygge 60: spelaren gör ett drag på det ristade brädet vid The Cut, går därifrån, och någon har svarat. Reglerna får man av folk. Byggs 2027-01-01]
+features/kvarnspelet.md ⟨solo⟩ [till bygge 60, byggt och provat i molnet 2027-01-01: spelaren gör ett drag på det ristade brädet vid The Cut, går därifrån, och någon har svarat. Reglerna får man av folk. Väntar på att ses i spelet och på att en riktig språkmodell förklarar reglerna. Sparningar från 59 går inte att ladda]
 features/folk_i_de_stangda_bladen.md [rättat i bygge 56 med en ny bakning: ingen står i de stängda bladen i Stone Gate och River Gate. Sparningar från 55 nekas. Väntar på bilder]
 
 # Vänta med dessa tills användaren säger till

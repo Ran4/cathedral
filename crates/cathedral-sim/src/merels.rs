@@ -244,7 +244,10 @@ pub(crate) fn play(world: &mut World, player: &ActorId, hand: Hand, now: f64) ->
         return refuse(ActionErrorCode::UnknownActor, "nobody is there");
     };
     if from_stone(at) > HAND_M {
-        return refuse(ActionErrorCode::OutOfRange, "You are too far from the stone.");
+        return refuse(
+            ActionErrorCode::OutOfRange,
+            "You are too far from the stone.",
+        );
     }
     let days = world.current_time.map_or(0.0, |time| time.game_days());
     let merels = &mut world.merels;
@@ -332,13 +335,10 @@ fn speak_up(
         .into_iter()
         .find(|id| world.characters[id].control().is_llm() && !world.custody.holds(id))?;
     let who = cap_first(&identify_ids(world, &onlooker, player));
-    world
-        .characters
-        .get_mut(&onlooker)?
-        .notify_percept(format!(
-            "{who}, at the scratched board by the Cut, {}. That is no move.",
-            did(hand, why)
-        ));
+    world.characters.get_mut(&onlooker)?.notify_percept(format!(
+        "{who}, at the scratched board by the Cut, {}. That is no move.",
+        did(hand, why)
+    ));
     world.merels.spoken_up_at = Some(now);
     Some(onlooker)
 }
@@ -611,7 +611,13 @@ impl MerelsStrings {
 
 /// Words that mean this game wherever they are said.
 const ITS_WORDS: [&str; 7] = [
-    "merels", "morris", "nine men", "pebble", "red tile", "board game", "game",
+    "merels",
+    "morris",
+    "nine men",
+    "pebble",
+    "red tile",
+    "board game",
+    "game",
 ];
 /// Words that mean it within sight of the stone.
 const WORDS_BY_THE_STONE: [&str; 13] = [
@@ -649,8 +655,7 @@ pub(crate) fn sheet_lines(
     };
     let sees = from_stone(actor.position_m()) <= SIGHT_M;
     let player = world.player_id().filter(|player| {
-        *player != actor.id()
-            && from_stone(world.characters[*player].position_m()) <= HAND_M + 1.0
+        *player != actor.id() && from_stone(world.characters[*player].position_m()) <= HAND_M + 1.0
     });
     let lately = recent.iter().rev().take(6).chain(since).copied();
     if !(sees && player.is_some()) && !spoken_of(lately, sees) {

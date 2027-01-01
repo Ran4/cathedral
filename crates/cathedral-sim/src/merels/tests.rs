@@ -39,7 +39,9 @@ impl Referee {
     fn milled(&self, point: usize) -> bool {
         LINES.iter().any(|line| {
             line.iter().any(|&p| p as usize == point)
-                && line.iter().all(|&p| self.board[p as usize] == self.board[point])
+                && line
+                    .iter()
+                    .all(|&p| self.board[p as usize] == self.board[point])
         })
     }
 
@@ -145,7 +147,11 @@ fn whole_games_are_played_by_the_rules_and_by_all_of_them() {
                 "{round} {i} {:?}",
                 game.pos()
             );
-            let depth = if side == Side::Red { 1 + (round % 3) as u8 } else { 1 };
+            let depth = if side == Side::Red {
+                1 + (round % 3) as u8
+            } else {
+                1
+            };
             let turn = if side == Side::White && round % 2 == 0 {
                 turns[salt(&ActorId::from_raw("white"), &game) as usize % turns.len()]
             } else {
@@ -162,7 +168,11 @@ fn whole_games_are_played_by_the_rules_and_by_all_of_them() {
             }
         }
     }
-    let won = |side| ends.get(&format!("{:?}", Outcome::Won(side))).copied().unwrap_or(0);
+    let won = |side| {
+        ends.get(&format!("{:?}", Outcome::Won(side)))
+            .copied()
+            .unwrap_or(0)
+    };
     // Whoever thinks beats whoever does not.
     assert!(won(Side::Red) >= 12, "{ends:?}");
 }
@@ -268,7 +278,8 @@ fn three_may_go_anywhere_and_whoever_is_shut_in_or_down_to_two_has_lost() {
 
     // White's four in the corner have nowhere to go.
     let mut shut = laid(&[A7, D7, A4, B4], &[G7, D6, A1, C4, B2, F6], Side::Red);
-    shut.step(Side::Red, Some(F6), B6).expect_err("no line goes there");
+    shut.step(Side::Red, Some(F6), B6)
+        .expect_err("no line goes there");
     shut.step(Side::Red, Some(D6), B6).unwrap();
     // D6 is open now.
     assert_eq!(shut.outcome(), None);
@@ -363,7 +374,11 @@ fn every_refusal_has_its_rule_among_those_that_people_know() {
         assert!(!told(why).contains("mill") && !told(why).contains("line"));
     }
     assert!(strings.lay.starts_with("Nine white") && MEN == 9);
-    assert!(strings.hop.contains("down to three may put any of them on any empty point"));
+    assert!(
+        strings
+            .hop
+            .contains("down to three may put any of them on any empty point")
+    );
     assert!(strings.end.contains("down to two"));
     assert!(strings.end.contains("third time"));
 }
@@ -498,8 +513,15 @@ fn only_whoever_is_at_the_stone_or_hears_of_the_game_has_its_rules() {
     // knows how the men stand.
     assert_eq!(here[..8], strings().rules());
     assert_eq!(there[..8], strings().rules());
-    assert!(here.iter().any(|line| line.starts_with("On the stone now.")));
-    assert!(!there.iter().any(|line| line.starts_with("On the stone now.")));
+    assert!(
+        here.iter()
+            .any(|line| line.starts_with("On the stone now."))
+    );
+    assert!(
+        !there
+            .iter()
+            .any(|line| line.starts_with("On the stone now."))
+    );
     assert!(here.contains(&strings().regular) && !there.contains(&strings().regular));
 
     put(&mut world, "player", off(6.0));
@@ -522,22 +544,35 @@ fn whoever_sees_a_move_that_is_none_is_told_why_and_not_too_often() {
     assert_eq!(came.onlooker.as_ref(), Some(&carrier));
     let inbox = world.characters[&carrier].inbox().to_vec();
     assert_eq!(inbox.len(), 1);
-    assert!(inbox[0].contains("before the tiles had answered"), "{inbox:?}");
+    assert!(
+        inbox[0].contains("before the tiles had answered"),
+        "{inbox:?}"
+    );
     let line = lines(&world, "p000r", &[]).pop().unwrap();
     assert!(line.ends_with(&strings().fair), "{line}");
     // Again at once: they have said what they had to say.
     assert_eq!(play(&mut world, &player, Hand::Lay(D7), 2.0).onlooker, None);
-    assert!(play(&mut world, &player, Hand::Lay(D7), 40.0).onlooker.is_some());
+    assert!(
+        play(&mut world, &player, Hand::Lay(D7), 40.0)
+            .onlooker
+            .is_some()
+    );
     // A hand that slipped is not worth a word.
-    world.merels.game.as_mut().unwrap().game.play(
-        Side::Red,
-        Turn {
-            from: None,
-            to: F4,
-            take: None,
-        },
-    )
-    .unwrap();
+    world
+        .merels
+        .game
+        .as_mut()
+        .unwrap()
+        .game
+        .play(
+            Side::Red,
+            Turn {
+                from: None,
+                to: F4,
+                take: None,
+            },
+        )
+        .unwrap();
     let came = play(&mut world, &player, Hand::Lay(F4), 90.0);
     assert!(came.said.is_err() && came.onlooker.is_none());
 }

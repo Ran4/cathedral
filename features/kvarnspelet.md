@@ -1,4 +1,5 @@
-Status: 2027-01-01 · **Bestämt, byggs på grenen `claude/project-thread-r074w1`,** ovanpå 59. Går in i bygge 60. Inget är sett i spelet.
+Status: 2027-01-01 · **Byggt på grenen `claude/project-thread-r074w1`,** ovanpå 59, och provat i molnet. Går in i bygge 60. Inget är sett i spelet, och ingen
+riktig språkmodell har förklarat reglerna än.
 
 # Kvarnspelet på gatan: du gör ett drag, går därifrån, och någon har svarat
 
@@ -40,7 +41,7 @@ Spelaren har alltid de vita.
 
 | Spelaren gör | Det här händer |
 |---|---|
-| Står inom två meter och tittar på en punkt | Punkten får en svag ring, och raden under siktet säger vad **E** gör |
+| Står inom två meter och tittar på en punkt | Punkten får en svag ring när det är de vitas tur, och raden under siktet säger vad **E** gör |
 | E på en ledig punkt | Lägger en vit sten ur högen bredvid |
 | E på en egen sten | Lyfter den. E på en ledig punkt lägger ned den, E på samma punkt lägger tillbaka den |
 | E på en röd bit | Försöker ta den |
@@ -111,6 +112,8 @@ Ett parti som spelaren har börjat på sparas med resten av staden.
 
 * Reglerna, partiet, motspelaren och vad folk vet: `crates/cathedral-sim/src/merels.rs` och mappen bredvid.
 * Brädet, pjäserna, ringen och handen: `src/city/morris.rs` och mappen bredvid.
+* Texten med reglerna: `[merels]` i `assets/prompts/strings.toml`. Hur man får se allt i en skriptad körning står under `stone` i
+  `.claude/rules/CATHEDRAL_DRIVE.md`.
 * Inget nytt golv, inget hinder och ingen ny bakning. Sparningar från 59 går inte att ladda i 60.
 
 ## Så provas det

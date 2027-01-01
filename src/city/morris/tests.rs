@@ -168,9 +168,9 @@ fn the_men_lie_where_the_engine_says_and_move_there_when_it_says_otherwise() {
 
     let view = afternoon();
     street.show(view.clone());
-    for man in 0..18 {
+    for (man, &lies) in view.men.iter().enumerate() {
         let at = street.man(man).expect("every man lies somewhere");
-        assert!(at.distance(place(man, view.men[man])) < 1e-4, "{man}: {at}");
+        assert!(at.distance(place(man, lies)) < 1e-4, "{man}: {at}");
     }
 
     // A tile goes from one point to another over some frames, and nothing else moves.
@@ -180,12 +180,9 @@ fn the_men_lie_where_the_engine_says_and_move_there_when_it_says_otherwise() {
     let under_way = street.man(5).unwrap();
     assert!(under_way.y > 0.0 && under_way.distance(on_the_stone(Point::G4)) > 0.01);
     street.frames(60);
-    for man in 0..18 {
+    for (man, &lies) in later.men.iter().enumerate() {
         let at = street.man(man).unwrap();
-        assert!(
-            at.distance(place(man, later.men[man])) < 1e-3,
-            "{man}: {at}"
-        );
+        assert!(at.distance(place(man, lies)) < 1e-3, "{man}: {at}");
     }
 }
 
