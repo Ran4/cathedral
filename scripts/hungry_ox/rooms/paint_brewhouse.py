@@ -1,8 +1,8 @@
-"""Paint what the brewhouse alone has: malt, and the barm that stands on what ferments.
+"""Paint what the brewhouse alone has: malt, the barm that stands on what ferments, scrubbed oak, and the copper of the kettle.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_brewhouse.py [--png DIRECTORY]
 
-writes assets/textures/ox_brmalt.ktx2 and ox_brbarm.ktx2 as paint.py does. Both repeat, and both are pale, so that the brush says
+writes assets/textures/ox_brmalt.ktx2, ox_brbarm.ktx2, ox_brwood.ktx2 and ox_brcop.ktx2 as paint.py does. All repeat, and all are pale, so that the brush says
 whether it is dry malt, mash or draff, and whether it is white foam or brown crust.
 """
 import argparse
@@ -13,7 +13,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
-from paint import N, OUT, ktx2, layers, mix  # noqa: E402
+from paint import N, OUT, X, Y, field, ktx2, layers, lit, mix  # noqa: E402
 
 
 def stamp(out, high, x, y, half, draw):
@@ -82,14 +82,48 @@ def brbarm():
     shade = np.clip(1 + 9 * (np.roll(lump, -3, 0) - np.roll(lump, 3, 0) + np.roll(lump, -3, 1) - np.roll(lump, 3, 1)) * 0.13, 0.78, 1.15)
     out = mix((0.72, 0.63, 0.48), (0.93, 0.88, 0.77), layers(320, (4, 11, 34))) * (np.clip(light, 0.3, 1.15) * shade)[..., None]
     streak = np.clip(layers(340, (3, 9, 40, 90)) * 2.6 - 1.45, 0, 0.5)
-    return np.clip(mix(out, out * (0.62, 0.45, 0.28), streak), 0, 1)
+    out = mix(out, out * (0.62, 0.45, 0.28), streak)
+    # It is cream, and the bubbles are only its skin.
+    smooth = out.mean((0, 1)) * (0.86 + 0.28 * layers(360, (3, 7, 16)))[..., None]
+    return np.clip(mix(smooth, out, np.full((N, N), 0.42)), 0, 1)
+
+
+def brwood():
+    """Oak that has been scrubbed for years: its grain stands up, pale and close, with flecks across it and the line where water stood."""
+    fine = field(401, 2.5, stretch=(0.022, 1))
+    broad = field(402, 1.5, stretch=(0.12, 1))
+    hair = field(403, 9, stretch=(0.05, 1))
+    wave = (field(404, 3) - 0.5) * 0.05
+    rings = 0.5 + 0.5 * np.sin(2 * np.pi * (13 * X + 9 * wave + 1.6 * broad))
+    grain = 0.44 * fine + 0.26 * broad + 0.18 * rings + 0.12 * hair
+    out = mix((0.58, 0.46, 0.325), (0.79, 0.665, 0.49), 1.4 * grain - 0.2)
+    flecks = np.clip(field(405, 30, stretch=(0.5, 1)) * 3.2 - 2.5, 0, 0.7) * (broad > 0.5)
+    out = mix(out, out * 1.16, flecks)
+    # Grain that has opened, and grey where it dried in the draught.
+    open_ = np.clip(field(406, 5, stretch=(0.05, 1)) * 4 - 3.05, 0, 1)
+    out = mix(out, out * (0.42, 0.37, 0.33), open_ * 0.6)
+    out = mix(out, out.mean(-1, keepdims=True) * np.array((1.0, 0.98, 0.94)), 0.55 * layers(410, (2, 5)))
+    out = out * (0.84 + 0.32 * layers(420, (2, 5, 12)))[..., None]
+    stain = np.clip(layers(430, (2, 5, 14)) * 2 - 1.0, 0, 0.22)
+    return np.clip(mix(out, out * (0.60, 0.50, 0.42), stain), 0, 1)
+
+
+def brcop():
+    """Copper that has been beaten out by hand and never polished: broad shallow marks, brown from the fire, and bright where it is rubbed."""
+    high = layers(501, (7, 11))
+    shade = lit(high, 1.5)
+    out = mix((0.50, 0.305, 0.215), (0.63, 0.40, 0.285), layers(510, (3, 7, 18)))
+    out = mix(out, out * (0.52, 0.46, 0.45), np.clip(layers(520, (3, 8, 24)) * 2.2 - 1.05, 0, 0.42))
+    out = mix(out, (0.36, 0.44, 0.38), np.clip(layers(530, (6, 20, 60)) * 4 - 2.9, 0, 0.22))
+    rub = field(540, 150, stretch=(0.12, 1))
+    return np.clip(out * (shade * (0.93 + 0.14 * rub))[..., None], 0, 1)
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    for make in (brmalt, brbarm):
+    for make in (brmalt, brbarm, brwood, brcop):
         rgb = np.clip(make(), 0, 1)
         if a.png:
             from PIL import Image
