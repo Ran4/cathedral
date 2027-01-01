@@ -20,6 +20,9 @@ mod knowledge_tests;
 #[path = "motion_tests.rs"]
 mod motion_tests;
 
+#[path = "streets_tests.rs"]
+mod streets_tests;
+
 const CATALOG: &str = include_str!("../../../../assets/sounds/catalog.toml");
 
 /// The streets of one city. `round.rs` takes this file in twice, and as `climbing_tests` it
@@ -1681,14 +1684,16 @@ fn the_confined_are_fed_and_watered_because_they_cannot_go_and_get_it() {
         let needs = &mut world.characters.get_mut(who).unwrap().state.needs;
         needs.thirst = 60.0;
         needs.hunger = 60.0;
+        // No well of this small town has a keeper, so nobody was bound to one.
+        round.people.get_mut(who).unwrap().source = Some(0);
     }
     // A third of a game day of decay — far past THIRST_PARCHED for anyone the
     // clock is allowed to touch.
     decay_needs(&mut round, &mut world, &nav, &clock, 1200.0);
 
     let kept = &world.characters[&held].state.needs;
-    assert_eq!(kept.thirst, 60.0, "the keeper brings water");
-    assert!(kept.hunger >= 60.0, "and rations: {}", kept.hunger);
+    assert_eq!(kept.thirst, crate::THIRST_MAX, "the keeper brings water");
+    assert_eq!(kept.hunger, HUNGER_MAX, "and rations");
 
     // The control: the same trade, the same street, not held — and hunger, which
     // every enrolled body loses, really does drain out of them. So the exemption
@@ -1703,11 +1708,7 @@ fn the_confined_are_fed_and_watered_because_they_cannot_go_and_get_it() {
         world.characters[&held].state.needs.hunger > outside.hunger,
         "and the difference between them is the ration"
     );
-    // Thirst only drains for someone the round bound a water source to, which a
-    // hand-built fixture may not be; assert the exemption where it is testable.
-    if round.people[&free].draws_water() {
-        assert!(outside.thirst < 60.0, "{}", outside.thirst);
-    }
+    assert!(outside.thirst < 60.0, "{}", outside.thirst);
 }
 
 /// Session 514: a famished Bencher walking the player to the Stone House was

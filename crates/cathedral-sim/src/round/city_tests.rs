@@ -1711,6 +1711,56 @@ fn a_talk_keeps_whoever_is_out() {
 
 /// It takes 23 s without the build cap. The everyday `cargo test --workspace` skips it, and
 /// the acceptance gate runs it as `cargo test --workspace -- --ignored slow::`.
+
+/// The law takes whoever it seizes to the station nearest as the crow flies, and people draw from
+/// the well nearest to them in the same way. In the city that climbs that is the nearest to walk to
+/// as well, or as good as: a wall seldom lies between. In the level city the way is thirty metres
+/// longer than it need be, for there some streets end short of one another.
+#[test]
+fn the_nearest_station_and_well_are_not_behind_a_wall() {
+    let nav = NavData::terraced().unwrap();
+    let (world, round) = the_cast(&nav);
+    let ways = |to: Vec3| nav.distances_from(nav.nearest_node(to.x, to.z).unwrap());
+    // The mean of the ways to those chosen and to the nearest, the longest, and how many
+    // are more than sixty metres longer than they need be.
+    let sum_up = |name: &str, walks: Vec<[f64; 2]>| {
+        let mean = |k: usize| walks.iter().map(|walk| walk[k]).sum::<f64>() / walks.len() as f64;
+        let longest = walks.iter().map(|walk| walk[0]).fold(0.0, f64::max);
+        let round_about = walks.iter().filter(|[own, best]| own - best > 60.0).count();
+        let found = (mean(0) - mean(1), longest, round_about as f64 / walks.len() as f64);
+        println!("CITY_NEAREST {name} n={} {found:.3?}", walks.len());
+        found
+    };
+
+    let stations = crate::custody::STATION_PLACE_NAMES.iter();
+    let stations = stations.filter(|name| **name != crate::custody::STONE_HOUSE_PLACE_NAME);
+    let stations: Vec<_> = stations
+        .map(|name| {
+            let station = crate::custody::station_named(&world.places, name).unwrap();
+            (ways(station.point), station.point)
+        })
+        .collect();
+    let walks = (0..nav.baked_node_count()).step_by(7).map(|node| {
+        let chosen = crate::custody::nearest_station(&world.places, nav.node_point(node)).unwrap();
+        let own = stations.iter().find(|(_, at)| *at == chosen.point).unwrap();
+        let all = stations.iter().map(|(ways, _)| ways[node].unwrap());
+        [own.0[node].unwrap(), all.fold(f64::INFINITY, f64::min)]
+    });
+    let (more, longest, round_about) = sum_up("station", walks.collect());
+    assert!(more < 6.0 && longest < 550.0 && round_about < 0.02);
+
+    let wells: Vec<_> = round.sources.iter().map(|well| ways(well.draw_point)).collect();
+    assert!(round.sources.iter().all(|well| well.keeper.is_some()));
+    let walks = round.people.iter().filter_map(|(id, person)| {
+        let from = person.home.unwrap_or(world.characters[id].position_m());
+        let node = nav.nearest_node(from.x, from.z)?;
+        let all = wells.iter().map(|ways| ways[node].unwrap());
+        Some([wells[person.source?][node]?, all.fold(f64::INFINITY, f64::min)])
+    });
+    let (more, longest, round_about) = sum_up("well", walks.collect());
+    assert!(more < 15.0 && longest < 550.0 && round_about == 0.0);
+}
+
 mod slow {
     #[test]
     #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]

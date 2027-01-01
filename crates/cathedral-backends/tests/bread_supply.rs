@@ -47,18 +47,20 @@ impl Record {
     }
 }
 
-fn full_round() {
+fn full_round(level: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let seed = load_world_seed(&root.join("assets"), &root.join("lore")).unwrap();
     let data = root.join("assets/world");
-    let nav = Arc::new(
+    let streets = if level {
         NavData::from_parts(
             &fs::read_to_string(data.join("navigation.json")).unwrap(),
             &fs::read(data.join("navigation.bin")).unwrap(),
         )
-        .and_then(|nav| nav.with_rooms(sim::rooms::ROOMS_JSON))
-        .unwrap(),
-    );
+    } else {
+        NavData::terraced()
+    };
+    let nav = streets.and_then(|nav| nav.with_rooms(sim::rooms::ROOMS_JSON));
+    let nav = Arc::new(nav.unwrap());
     // As in the board test there is no weather timeline or shelter diversion.
     let mut world = sim::build_world(&seed, Default::default());
     world.nav = Some(nav.clone());
@@ -198,6 +200,12 @@ mod slow {
     #[test]
     #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
     fn full_city_bread_round() {
-        super::full_round();
+        super::full_round(false);
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn full_level_city_bread_round() {
+        super::full_round(true);
     }
 }

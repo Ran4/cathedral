@@ -41,3 +41,5 @@ fn rain_costs_the_round_little_more_than_a_dry_day() {
         assert_eq!(dry_heads, 0.0);
     }
 }
+
+on_level_ground![rain_costs_the_round_little_more_than_a_dry_day];

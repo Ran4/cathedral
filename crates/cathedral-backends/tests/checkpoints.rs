@@ -7926,6 +7926,18 @@ mod slow {
     }
 }
 
+/// Some of the scenarios above once more in the level city, which has its own saves.
+mod level_city {
+    use super::*;
+
+    on_level_ground![
+        the_shipped_city_round_trips_through_a_save_slot_unchanged,
+        the_wagon_in_the_street_is_the_same_after_a_save,
+        an_order_escort_and_an_accepted_agreement_restore_and_finish_once,
+        the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him,
+    ];
+}
+
 #[path = "checkpoints/spare_shadow.rs"]
 mod spare_shadow;
 

@@ -562,3 +562,5 @@ fn procession_obeys_the_calendar_and_never_recruits_a_substitute() {
         assert_eq!(check_posts(&city), keepers);
     }
 }
+
+on_level_ground![procession_four_walks_and_four_refusals_on_both_wanings];

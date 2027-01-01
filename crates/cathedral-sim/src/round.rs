@@ -6870,10 +6870,15 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
         // support"*, and the design's whole point is that families bring bread
         // and a blanket to the grate. So custody feeds and waters: a keeper who
         // let their prisoners die would not be a keeper, and being held is meant
-        // to be a conversation, not a slow death.
-        if person.draws_water() && !kept {
+        // to be a conversation, not a slow death. The water comes with the rations:
+        // two of the eight begin parched, and were so for as long as the city stood.
+        if person.draws_water() {
             let thirst = &mut character.state.needs.thirst;
-            *thirst = (*thirst - thirst_drop).max(0.0);
+            *thirst = if kept {
+                (*thirst + hearth_gain).min(THIRST_MAX)
+            } else {
+                (*thirst - thirst_drop).max(0.0)
+            };
         }
         // Physical presence at a hearth is the test, so a straggler the famished
         // rung sent home is fed exactly like a diner the round did — computed

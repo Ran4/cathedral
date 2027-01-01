@@ -230,3 +230,5 @@ fn regulars_walk_to_the_sign_and_resume_their_round() {
     );
     bindings(&loaded);
 }
+
+on_level_ground![regulars_walk_to_the_sign_and_resume_their_round];

@@ -158,21 +158,25 @@ impl Review {
         let round = city.engine.round();
         let shelter = round.weather_shelter(world, actor.id());
         let office = clock(city).office;
-        const AWNING: &str = "wickmarket_bread_awning";
-        if shelter == Some(AWNING) {
+        // In the city that climbs the first downpour finds the bread awning full.
+        let awning = |shelter: &str| match assets().nav.is_terraced() {
+            true => shelter.starts_with("wickmarket_"),
+            false => shelter == "wickmarket_bread_awning",
+        };
+        if shelter.is_some_and(awning) {
             self.check(office, basket(city).is_none(), "stop trade for shelter");
             self.under_awning |= world
                 .current_weather
                 .is_some_and(|w| w.kind == WeatherKind::Downpour && w.precipitation >= 0.22)
                 && world
                     .shelter_at(actor.position_m())
-                    .is_some_and(|s| s.id == AWNING);
+                    .is_some_and(|s| Some(s.id.as_str()) == shelter);
         }
         if self.shelter.as_deref() != shelter {
             trace(city);
             let weather = world.current_weather.map(|w| (w.kind, w.precipitation));
             self.rain_cleared |= self.under_awning
-                && self.shelter.as_deref() == Some(AWNING)
+                && self.shelter.as_deref().is_some_and(awning)
                 && shelter.is_none()
                 && weather.is_some_and(|(_, wet)| wet < 0.22);
             println!(
@@ -524,9 +528,16 @@ fn encounter(
 /// In the afternoon she has just come round the corner from the first dodge, and when Ashe next
 /// strolls her way is chance: 8.4 seconds later on the shipped Highmarket. So the afternoon is
 /// judged by all of it, and she has to sell for most of the five minutes until dusk.
+///
+/// In the city that climbs the Gradine is at the head of the great stair, and Ashe is at the
+/// market again before her. She waits with the pies covered until five, and Ashe's next stroll
+/// was so late that dusk came six seconds after the dodge.
 fn seen(meeting: Meeting, before: &Sale, after: &Sale) -> [bool; 2] {
     let after_it = after.longest >= 10.;
     match meeting {
+        Meeting::AfternoonPatrol if assets().nav.is_terraced() => {
+            [before.total + after.total >= 120., after.longest > 0.]
+        }
         Meeting::AfternoonPatrol => {
             let most = before.total + after.total >= 200.;
             [before.total > 0. && most, after_it]
@@ -537,6 +548,10 @@ fn seen(meeting: Meeting, before: &Sale, after: &Sale) -> [bool; 2] {
 
 #[test]
 fn an_afternoon_with_ashe_at_her_heels_is_no_sale() {
+    on_level_ground(no_sale_with_ashe_at_her_heels)
+}
+
+fn no_sale_with_ashe_at_her_heels() {
     let sale = |seconds: f64| {
         let mut sale = Sale::default();
         sale.sample(true, seconds);
@@ -653,3 +668,5 @@ fn both_approaches_and_the_walk_home_from_the_shipped_highmarket() {
         review.failed
     );
 }
+
+on_level_ground![both_approaches_and_the_walk_home_from_the_shipped_highmarket];

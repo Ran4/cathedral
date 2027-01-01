@@ -481,3 +481,8 @@ fn interruptions(city: &City) {
     assert!(duty.engine.world().characters[&id].state.intent.is_some());
     assert!(duty.engine.round().errand_debug(&id).unwrap().walk_target != Some(STALLS[0]));
 }
+
+on_level_ground![
+    usual_dayspring_case_keeps_the_water_round_and_goes_home_after_work,
+    clear_waning_two_real_walks_one_moving_shadow_and_a_single_count,
+];
