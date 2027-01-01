@@ -32,7 +32,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # 60 är det bygge som provades i molnet. Slås något mer in är det bara den raden som byts.
-SHA = {"60": "FYLL-I", "59": "037416e1b952862208c0bf7366fad6ebf6679053"}
+SHA = {"60": "900ee0489d738e261fef0e4efd405c768c1204c9", "59": "037416e1b952862208c0bf7366fad6ebf6679053"}
 MAIN = Path(os.environ.get("NATT_HUVUD", "/home/ran/src/rust/cathedralbevy"))
 AREA = Path(os.environ.get("NATT_YTA", "/home/ran/tmp/cathedralbevy"))
 NIGHT = AREA / "natt60"

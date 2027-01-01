@@ -11,7 +11,9 @@
 - **Ett eget rum att hyra** på loftet över The Hungry Ox, med trappa, grannar, säng, kista och sömn (`features/eget_rum.md`)
 - **Korpdrömmen,** som kommer första natten man sover där: riva tornet, stjäla till boet, flyga med flocken in i rosen (`features/korpdrommen.md`)
 
-**Räknat och provat i molnet:** SVITEN
+**I develop sedan 2027-01-01** (`e31abc24`) är allt i listan utom spelmännen. De väntar på Rasmus ja. Koden som mäts, `900ee048`, har dem med.
+
+**Räknat och provat i molnet:** hela sviten är grön, 4 551 vardagsprov och 81 långsamma. Staden har 4 616 meshar (59: 4 560, taket är 5 000). Trianglar från Wickmarket 2 954 250 av 3 230 000, och 116 487 av dem är loftet, som är gömt därifrån i spelet men räknas i provet. The Cut 1 985 587 av 2 320 000, som i 59.
 
 **Sparningar från 59 går inte att ladda i 60**, i någon av städerna: numret är 9 i stället för 8. Spelet säger det i en rad på skärmen.
 
@@ -49,7 +51,7 @@ Räcker natten inte stryker jobbet själv nerifrån och räknar upp det sist (`H
    ```
 2. Hämta bilderna, formerna och ljuden. Bara det som saknas laddas ner:
    ```sh
-   git lfs fetch origin KOD 037416e1b952862208c0bf7366fad6ebf6679053
+   git lfs fetch origin 900ee0489d738e261fef0e4efd405c768c1204c9 037416e1b952862208c0bf7366fad6ebf6679053
    ```
 3. En egen gren för nattens bilder. Den slås aldrig ihop med något:
    ```sh
