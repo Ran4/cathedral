@@ -77,6 +77,8 @@ const WINDOWS: [(usize, [f32; 2]); 3] = [
 ];
 const SILL: f32 = FLOOR + 0.62;
 const HEAD: f32 = FLOOR + 1.97;
+/// The middle of the sill of the last of them, along that wall and up.
+pub(super) const LODGERS_SILL: [f32; 2] = [(WINDOWS[2].1[0] + WINDOWS[2].1[1]) * 0.5, SILL];
 /// The lodger's window has two casements, and the one towards the lane stands open.
 const CASEMENT: f32 = 0.5;
 const AJAR: f32 = 1.25;

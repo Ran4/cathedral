@@ -1,13 +1,14 @@
 //! The tower left under scaffold since F.390. North is +X, the Gradine is
 //! beyond the +Z wall. Everything here rests above the playable church.
 
+mod parts;
 #[cfg(test)]
 mod tests;
 
-use super::{
-    CityMaterials, MeshData, add_dressed_stone, add_face_member, add_oriented_box, cathedral,
-    spawn_batch,
-};
+pub(crate) use parts::{Part, apart};
+use parts::Parts;
+
+use super::{CityMaterials, MeshData, add_face_member, cathedral, spawn_batch};
 use crate::soundscape::NORTH_TOWER_NESTS;
 use bevy::{
     math::{vec2, vec3},
@@ -24,7 +25,7 @@ const LIFTS: [f32; 7] = [18., 24., 30.6, 36.3, 41.8, 47.4, 52.8];
 const RAIL: f32 = LIFTS[LIFTS.len() - 1] + 1.1;
 // Top surface of the squared west handrail. All ten departures and
 // arrivals use its centre line, launching outwards over the Gradine.
-pub(super) const ROOST: Vec3 = vec3(CENTRE.x, RAIL + 0.11, CENTRE.z + POSTS + 0.2);
+pub(crate) const ROOST: Vec3 = vec3(CENTRE.x, RAIL + 0.11, CENTRE.z + POSTS + 0.2);
 
 pub(super) fn spawn(
     commands: &mut Commands,
@@ -33,11 +34,7 @@ pub(super) fn spawn(
     trial: Option<&super::terrain_trial::View>,
 ) {
     let mut stone = masonry();
-    // The picture of the church's own stone covers 9.6 m, that of the city's 2.4.
-    for uv in &mut stone.uvs {
-        *uv = uv.map(|c| c / 4.);
-    }
-    cathedral::weather(&mut stone, &[30.8, 42.6]);
+    weather(&mut stone);
     let batches = [stone, scaffold()];
     let batches = batches.map(|mut batch| {
         let lift = trial.map_or(0., |view| view.church());
@@ -61,8 +58,23 @@ pub(super) fn spawn(
     );
 }
 
+fn weather(stone: &mut MeshData) {
+    // The picture of the church's own stone covers 9.6 m, that of the city's 2.4.
+    for uv in &mut stone.uvs {
+        *uv = uv.map(|c| c / 4.);
+    }
+    cathedral::weather(stone, &[30.8, 42.6]);
+}
+
 fn masonry() -> MeshData {
-    let mut stone = MeshData::default();
+    let mut stone = Parts::whole();
+    foot(&mut stone);
+    crown(&mut stone);
+    stone.into_one()
+}
+
+/// The shaft up to the open storey.
+fn foot(stone: &mut Parts) {
     // The west end of the roof stops just short of the west wall. Bridge
     // that seam with a broad foot, well above the chapel vaults.
     // It stops short of the glass in the west front, which hangs just before the shaft.
@@ -72,13 +84,14 @@ fn masonry() -> MeshData {
         (30.8, 31.5, 7.5, 0.),
     ] {
         stone.set_brush([1., 0.985, 0.955]);
-        add_dressed_stone(
-            &mut stone,
+        stone.stone(
             CENTRE.with_y((high + low) / 2.) - Vec3::Z * short,
             vec3(half, (high - low) / 2., half - short),
         );
     }
+}
 
+fn crown(stone: &mut Parts) {
     // Number of courses left on each stretch, in order around the open
     // crown. Long steps of surviving ashlar, not regular battlements.
     for (out, courses) in [
@@ -89,27 +102,27 @@ fn masonry() -> MeshData {
     ] {
         let along = Vec3::Y.cross(out);
         let block =
-            |mesh: &mut MeshData, [a, b]: [f32; 2], [lo, hi]: [f32; 2], [back, face]: [f32; 2]| {
+            |mesh: &mut Parts, [a, b]: [f32; 2], [lo, hi]: [f32; 2], [back, face]: [f32; 2]| {
                 let mid = CENTRE + along * ((a + b) / 2.) + out * ((back + face) / 2.);
                 let size = along.abs() * (b - a) + out.abs() * (face - back);
-                add_dressed_stone(mesh, mid.with_y((lo + hi) / 2.), size.with_y(hi - lo) / 2.);
+                mesh.stone(mid.with_y((lo + hi) / 2.), size.with_y(hi - lo) / 2.);
             };
         // Each run takes one corner and butts against the next.
         stone.set_brush([0.98, 0.965, 0.935]);
         for span in [[-WALL, -2.05], [2.05, INSIDE]] {
-            block(&mut stone, span, [31.5, 42.6], [INSIDE, WALL]);
+            block(stone, span, [31.5, 42.6], [INSIDE, WALL]);
         }
-        lancet(&mut stone, out);
+        lancet(stone, out);
         stone.set_brush([1.1, 1.09, 1.06]);
-        block(&mut stone, [-2.57, 2.57], [31.34, 31.72], [INSIDE, 7.55]);
-        block(&mut stone, [-0.11, 0.11], [31.72, 41.1], [6.43, 6.85]);
-        block(&mut stone, [-2.05, 2.05], [35., 35.22], [6.45, 6.83]);
+        block(stone, [-2.57, 2.57], [31.34, 31.72], [INSIDE, 7.55]);
+        block(stone, [-0.11, 0.11], [31.72, 41.1], [6.43, 6.85]);
+        block(stone, [-2.05, 2.05], [35., 35.22], [6.45, 6.83]);
         for s in [-1., 1.] {
             let u = s * 6.28;
-            block(&mut stone, [u - 0.64, u + 0.64], [18.55, 30.8], [7., 7.48]);
-            block(&mut stone, [u - 0.46, u + 0.46], [31.5, 42.6], [7., 7.33]);
+            block(stone, [u - 0.64, u + 0.64], [18.55, 30.8], [7., 7.48]);
+            block(stone, [u - 0.46, u + 0.46], [31.5, 42.6], [7., 7.33]);
         }
-        block(&mut stone, [-7.4, INSIDE], [42.6, 43.], [INSIDE, 7.4]);
+        block(stone, [-7.4, INSIDE], [42.6, 43.], [INSIDE, 7.4]);
         let width = (WALL + INSIDE) / courses.len() as f32;
         for (i, count) in courses.into_iter().enumerate() {
             let a = -WALL + i as f32 * width;
@@ -118,7 +131,7 @@ fn masonry() -> MeshData {
                 let wear = ((i + row * 3) % 5) as f32;
                 stone.set_brush([0.92, 0.905, 0.875].map(|c| c + 0.05 * wear));
                 block(
-                    &mut stone,
+                    stone,
                     [a, a + width - 0.012],
                     [y, y + 0.82],
                     [INSIDE, WALL - 0.017 * wear],
@@ -126,12 +139,11 @@ fn masonry() -> MeshData {
             }
         }
     }
-    stone
 }
 
 /// Open arch with a full-depth reveal. Each segment fills the space
 /// between the pointed head and the last continuous course.
-fn lancet(stone: &mut MeshData, out: Vec3) {
+fn lancet(stone: &mut Parts, out: Vec3) {
     let along = Vec3::Y.cross(out);
     let at = |p: Vec2, depth: f32| CENTRE.with_y(p.y) + along * p.x + out * depth;
     for sign in [-1., 1.] {
@@ -150,6 +162,7 @@ fn lancet(stone: &mut MeshData, out: Vec3) {
             };
             if i > 0 {
                 stone.set_brush([0.98, 0.965, 0.935]);
+                let stone = stone.next(Quat::IDENTITY);
                 let front = [a, b, vec2(b.x, 42.6), vec2(a.x, 42.6)];
                 let back = [b, a, front[3], front[2]];
                 stone.quad(front.map(|p| at(p, WALL)), out, front.map(|p| p / 2.4));
@@ -164,7 +177,7 @@ fn lancet(stone: &mut MeshData, out: Vec3) {
             stone.set_brush([1.12, 1.11, 1.08]);
             let lap = (b - a).normalize() * 0.065;
             add_face_member(
-                stone,
+                stone.next(Quat::IDENTITY),
                 (CENTRE + out * WALL).xz(),
                 along.xz(),
                 out.xz(),
@@ -209,7 +222,12 @@ fn pole(wood: &mut MeshData, a: Vec3, b: Vec3, radius: f32) {
 }
 
 fn scaffold() -> MeshData {
-    let mut wood = MeshData::default();
+    let mut wood = Parts::whole();
+    frame(&mut wood);
+    wood.into_one()
+}
+
+fn frame(wood: &mut Parts) {
     // The west standards straddle the perches. Leave a bay either side
     // of the middle of the north run for the alternating ladder flights.
     let front = [-POSTS, -5.58, -1.34, 1.35, 4.52, POSTS];
@@ -230,17 +248,29 @@ fn scaffold() -> MeshData {
             }
             let end = RAIL + [1.14, 0.43, 0.68, 0.29, 0.97, 0.54][i];
             wood.set_brush(GREY);
-            pole(&mut wood, at(u, bottom), at(u, end), 0.155);
+            let from = if wood.is_apart() {
+                LIFTS.map(|lift| lift - 0.1).to_vec()
+            } else {
+                vec![bottom]
+            };
+            for (i, &low) in from.iter().enumerate() {
+                let high = from.get(i + 1).copied().unwrap_or(end);
+                if high > bottom {
+                    wood.pole(at(u, low.max(bottom)), at(u, high), 0.155);
+                }
+            }
             for y in LIFTS[1..].iter().map(|y| y - 0.32).chain([RAIL]) {
                 if y < bottom {
                     continue;
                 }
                 wood.set_brush(ROPE);
                 let knot = at(u, y) + out * 0.18;
-                for sign in [-1., 1.] {
-                    let diagonal = along * 0.24 + Vec3::Y * (0.25 * sign);
-                    pole(&mut wood, knot - diagonal, knot + diagonal, 0.042);
-                }
+                wood.join(|wood| {
+                    for sign in [-1., 1.] {
+                        let diagonal = along * 0.24 + Vec3::Y * (0.25 * sign);
+                        wood.pole(knot - diagonal, knot + diagonal, 0.042);
+                    }
+                });
             }
         }
 
@@ -258,8 +288,7 @@ fn scaffold() -> MeshData {
                 (-7.35, if short { 7. } else { 7.35 })
             };
             wood.set_brush(GREY);
-            pole(
-                &mut wood,
+            wood.pole(
                 at(-9.18, y - 0.32),
                 at(if short { 7. } else { 9.18 }, y - 0.32),
                 0.132,
@@ -269,12 +298,11 @@ fn scaffold() -> MeshData {
                     continue;
                 }
                 let putlog = at(u, y - 0.205);
-                pole(&mut wood, putlog - out * 1.94, putlog + out * 0.49, 0.1);
+                wood.pole(putlog - out * 1.94, putlog + out * 0.49, 0.1);
             }
             if out == Vec3::X {
                 // Across the heads of both ladder bays, outside the posts.
-                add_oriented_box(
-                    &mut wood,
+                wood.board(
                     at(0., y - 0.055) + out * 0.30,
                     vec3(0.20, 0.055, 4.1),
                     Vec2::X,
@@ -283,8 +311,7 @@ fn scaffold() -> MeshData {
             for j in 0..3 {
                 let fade = ((j + i) % 3) as f32 * 0.16;
                 wood.set_brush(GREY.map(|c| c * (1.42 - fade)));
-                add_oriented_box(
-                    &mut wood,
+                wood.board(
                     at((a + b) / 2., y - 0.055) - out * (0.42 + j as f32 * 0.40),
                     vec3((b - a) / 2., 0.055, 0.18),
                     along.xz(),
@@ -304,11 +331,11 @@ fn scaffold() -> MeshData {
                     // Under the ledge the stone of the west front fills the last bay.
                     let inner = if out.x != 0. && y < FRONT { 7. } else { 10. };
                     for [a, b] in runs {
-                        pole(&mut wood, at(a, y), at(f32::min(b, inner), y), 0.085);
+                        wood.pole(at(a, y), at(f32::min(b, inner), y), 0.085);
                     }
                     for &u in stations.iter().skip(k).step_by(2) {
                         if u < inner && (out != Vec3::X || u.abs() > 3.5) {
-                            pole(&mut wood, at(u, y) - out * 1.5, at(u, y) + out * 0.7, 0.07);
+                            wood.pole(at(u, y) - out * 1.5, at(u, y) + out * 0.7, 0.07);
                         }
                     }
                 }
@@ -322,8 +349,7 @@ fn scaffold() -> MeshData {
                 }
                 let (u, v) = (stations[j], stations[j + 1]);
                 let (u, v) = if (i + j) % 2 == 0 { (u, v) } else { (v, u) };
-                pole(
-                    &mut wood,
+                wood.pole(
                     at(u, lo - 0.13) + out * 0.2,
                     at(v, y - 0.19) + out * 0.2,
                     0.112,
@@ -332,20 +358,18 @@ fn scaffold() -> MeshData {
         }
         wood.set_brush(GREY);
         if west {
-            add_oriented_box(
-                &mut wood,
+            wood.board(
                 ROOST - Vec3::Y * 0.11,
                 vec3(9.2, 0.11, 0.16),
                 Vec2::X,
             );
         } else {
-            pole(&mut wood, at(-9.18, RAIL), at(9.18, RAIL), 0.118);
+            wood.pole(at(-9.18, RAIL), at(9.18, RAIL), 0.118);
         }
     }
     for flight in ladders() {
-        flight.build(&mut wood);
+        flight.build(wood);
     }
-    wood
 }
 
 /// World-space path for #86. Walk along the outer board to Z = 72
@@ -371,22 +395,23 @@ impl Ladder {
         (1..steps).map(move |i| self.foot.lerp(self.head, i as f32 / steps as f32))
     }
 
-    fn build(&self, wood: &mut MeshData) {
+    fn build(&self, wood: &mut Parts) {
         let climb = self.head - self.foot;
         let across = climb.cross(Vec3::Y).normalize();
         wood.set_brush([5., 6.4, 8.]);
-        for sign in [-1., 1.] {
-            let edge = across * (0.39 * sign);
-            pole(
-                wood,
-                self.foot + edge,
-                self.head + edge + climb.normalize() * 0.76,
-                0.075,
-            );
-        }
-        for p in self.rungs() {
-            pole(wood, p - across * 0.45, p + across * 0.45, 0.049);
-        }
+        wood.join(|wood| {
+            for sign in [-1., 1.] {
+                let edge = across * (0.39 * sign);
+                wood.pole(
+                    self.foot + edge,
+                    self.head + edge + climb.normalize() * 0.76,
+                    0.075,
+                );
+            }
+            for p in self.rungs() {
+                wood.pole(p - across * 0.45, p + across * 0.45, 0.049);
+            }
+        });
         if self.foot.y == LIFTS[0] {
             return;
         }
@@ -397,12 +422,12 @@ impl Ladder {
         wood.set_brush(GREY);
         for u in [0., 3.65] {
             let edge = level + vec3(10.75, -0.23, sign * u);
-            pole(wood, edge - Vec3::X * 2.52, edge, 0.12);
-            pole(wood, edge - vec3(2., 2., 0.), edge, 0.095);
+            wood.pole(edge - Vec3::X * 2.52, edge, 0.12);
+            wood.pole(edge - vec3(2., 2., 0.), edge, 0.095);
         }
         for j in 0..4 {
             let mid = level + vec3(9.46 + j as f32 * 0.37, -0.055, sign * 1.86);
-            add_oriented_box(wood, mid, vec3(0.17, 0.055, 1.94), Vec2::X);
+            wood.board(mid, vec3(0.17, 0.055, 1.94), Vec2::X);
         }
     }
 }

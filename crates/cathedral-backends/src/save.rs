@@ -31,6 +31,22 @@ pub struct HostSave {
     /// Radians, positive up.
     pub pitch: f32,
     pub flying: bool,
+    /// A save from before there were dreams has none.
+    #[serde(default)]
+    pub dreams: Dreams,
+}
+
+/// What the player has dreamt. Nobody in the city knows of it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dreams {
+    /// What a raven has carried to its nest, one bit for each kind of thing.
+    pub nest: u8,
+    /// How many dreams there have been.
+    pub had: u32,
+    /// Nights without one since the last.
+    pub nights: u32,
+    /// The night that was counted last, by the day on which it began.
+    pub last: Option<i64>,
 }
 
 /// Everything one slot holds.

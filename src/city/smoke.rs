@@ -53,7 +53,7 @@ pub(super) struct ChimneyAnchor {
 
 /// The whole city's smoke: one entity, one mesh rebuilt per frame.
 #[derive(Component)]
-pub(super) struct ChimneySmoke {
+pub(crate) struct ChimneySmoke {
     plumes: Vec<Plume>,
 }
 
@@ -70,6 +70,16 @@ struct Plume {
     /// Lights at the Watch instead of the Kindling.
     early: bool,
     size: f32,
+}
+
+impl ChimneySmoke {
+    /// Where smoke rises at this hour, and how much, from 0 to 1.
+    pub(crate) fn rising(&self, day_fraction: f64) -> impl Iterator<Item = (Vec3, f32)> {
+        self.plumes.iter().filter_map(move |plume| {
+            let heat = hearth_heat(day_fraction, plume.seed, plume.early) * plume.size;
+            (heat > 0.05).then_some((plume.top, heat.min(1.0)))
+        })
+    }
 }
 
 /// A uniform draw from the higher bits of a stack's hash.
@@ -202,7 +212,7 @@ pub(super) struct Puff {
 /// billboarded toward the camera, sorted back-to-front so the blend holds.
 pub(super) fn animate_chimney_smoke(
     time: Res<Time>,
-    clock: Option<Res<crate::smart_actors::WorldClockState>>,
+    clock: crate::smart_actors::SkyClock,
     weather: Option<Res<crate::weather::SmoothedWeather>>,
     camera: Query<&GlobalTransform, With<Camera3d>>,
     smoke: Query<(&ChimneySmoke, &Mesh3d)>,
@@ -228,6 +238,7 @@ pub(super) fn animate_chimney_smoke(
     // either case every hearth burns at full, exactly the pre-clock skyline:
     // the sky is only ever dimmed by information, never by its absence.
     let clock = clock
+        .as_deref()
         .filter(|clock| clock.present)
         .map(|clock| (clock.fraction, clock.scale / clock.seconds_per_day.max(1.0)));
 

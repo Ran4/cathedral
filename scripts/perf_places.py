@@ -7,7 +7,7 @@ RUN is a session directory, or a directory with several below it. A run in `spel
 is the second round of NAME, and the rounds of a name are put together. Any other session has the
 name of its directory.
 
-A place begins three seconds after a `tp`, and again after each thing that changes the picture there.
+A place begins three seconds after a `tp` or a word to the `dream`, and again after each thing that changes the picture there.
 For each place and name it tells
 
   frame    milliseconds for a frame. The median of the windows of two seconds that count, and
@@ -33,7 +33,7 @@ from statistics import median
 
 SETTLING_MS = 3000
 CHANGES = re.compile(
-    r"^\[drive\] [\d.]+s (tp|quit|shot|weather|frame|key|click|mouse|hold|load|lantern)\b ?(.*)"
+    r"^\[drive\] [\d.]+s (tp|quit|shot|weather|frame|key|click|mouse|hold|load|lantern|dream)\b ?(.*)"
 )
 # After these one is somewhere else.
 LEAVES = ("quit", "frame", "hold", "load")
@@ -78,6 +78,8 @@ def places(session: Path) -> list[tuple[str, dict]]:
             lantern = "" if what == "away" else f" (lantern {what})"
         elif action == "tp":
             place, touched = what, ""
+        elif action == "dream":
+            place, touched = f"dream {what}".strip(), ""
         elif action in TOUCHES and what != "Quote":
             touched += f" [{what}]"
         elif action in LEAVES:

@@ -76,6 +76,7 @@ use crate::{
     config::WeatherSettings,
     ground::{City, Ground},
     nav_overlay::streets,
+    dream::{Dream, is_on as is_dreamt},
     opening::{Opening, is_up},
     perf::{self, Probe},
     sleep::{NIGHT_BUDGET, Sleep},
@@ -948,13 +949,14 @@ const PLAYER_ID: &str = "player";
 pub fn pump_local_engine(
     time: Res<Time>,
     opening: Option<Res<Opening>>,
+    dream: Option<Res<Dream>>,
     sleep: Option<Res<Sleep>>,
     mut engine: NonSendMut<LocalEngine>,
     mut timer: Local<PumpTimer>,
 ) {
     let _span = perf::span(Probe::EnginePump);
     let held = sleep.is_some_and(|sleep| sleep.is_held());
-    if (is_up(opening) || held) && engine.engine.is_some() {
+    if (is_up(opening) || is_dreamt(dream) || held) && engine.engine.is_some() {
         engine.stand_still(time.delta_secs_f64());
         return;
     }
@@ -1303,6 +1305,7 @@ impl LocalEngine {
                 facing_yaw: player.facing_yaw() as f32,
                 pitch: host.pitch,
                 flying: host.flying,
+                dreams: host.dreams,
             }),
             Err(_) => warn!("[save] the saved player position does not fit the game"),
         }

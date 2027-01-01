@@ -308,6 +308,20 @@ Actions (each fires ~0.5 s after the previous):
     key KeyT; key KeyT; tp 60 1 200 0; sleep 10; shot before_load; \
     load here; sleep 5; shot after_load; quit' cargo run
   ```
+- `dream` — fall asleep where the player stands and dream of being a raven (`features/korpdrommen.md`), without a
+  bed and on any night. Black for 2.6 s, then some 210 s in the air, and the bell. The sim stands still, so `sleep-sim`
+  counts none of it in the city. `dream fly flock`, `shores`, `nest`, `window` or `<x> <y> <z>` lets the raven fly by itself: after the
+  other ravens and into the rose, from wedge to wedge until the tower comes down, after what glimmers and home to
+  the nest with it, or to the one lit window. `dream at <x> <y> <z> [yaw [pitch]]` puts it there, in the air, with `tp`'s yaw and `y`.
+  `key Escape` wakes, and `hold KeyW 5` beats the wings. The `[dream]` lines in `logs.jsonl` say when it began and ended, and how.
+  Everything on the screen but the dream is put away, and the old sounds are silent until one wakes. The fall of the tower, which
+  takes half a minute to bring about, and the flock's way into the glass, which takes two:
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=300 \
+    CATHEDRAL_DRIVE='wait-online; dream; sleep 5; shot rail; dream fly shores; sleep 12; shot wedge; \
+    sleep 20; shot falls; key Escape; sleep 3; dream; dream fly flock; sleep 115; shot glass; sleep 12; shot awake; quit' cargo run
+  ```
 - `quit` — exit immediately.
 
 Without a trailing `quit` the game exits ~2 s after the last action; a watchdog

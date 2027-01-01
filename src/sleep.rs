@@ -161,15 +161,23 @@ impl Sleep {
     }
 
     /// Keep the night waiting, and take the lids away. Only while it [`Self::is_dark`].
-    #[allow(dead_code)] // for the dream, `features/korpdrommen.md`
     pub fn hold(&mut self) {
         self.held = self.is_dark();
     }
 
     /// Give the dark back. The night begins.
-    #[allow(dead_code)]
     pub fn let_go(&mut self) {
         self.held = false;
+    }
+
+    /// Somebody whose eyes have just shut.
+    #[cfg(test)]
+    pub(crate) fn in_the_dark() -> Self {
+        Self {
+            stage: Stage::Dark { asked: false },
+            down: 1.0,
+            ..default()
+        }
     }
 
     /// Whether the dark is somebody else's, and the city stands still.
@@ -220,7 +228,7 @@ impl Sleep {
         self.hour = None;
     }
 
-    /// The engine would not have it, or it is gone.
+    /// The engine would not have it, or it is gone, or a dream has woken the sleeper.
     pub(crate) fn refused(&mut self) {
         if self.is_dark() || self.is_night() {
             self.held = false;

@@ -129,7 +129,7 @@ impl Default for WeatherRoseWindow {
 }
 
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum WeatherSet {
+pub(crate) enum WeatherSet {
     Smooth,
     Environment,
     Effects,
@@ -166,7 +166,10 @@ impl Plugin for WeatherPlugin {
             )
             .add_systems(
                 Update,
-                (forget_replaced_sky, smooth_weather)
+                (
+                    forget_replaced_sky,
+                    smooth_weather.run_if(not(crate::dream::is_on)),
+                )
                     .chain()
                     .in_set(WeatherSet::Smooth),
             );

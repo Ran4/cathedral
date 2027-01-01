@@ -2,6 +2,7 @@ mod art_style;
 mod city;
 mod config;
 mod controller;
+mod dream;
 mod drive;
 mod fonts;
 mod ground;
@@ -252,6 +253,7 @@ fn game() -> App {
         perf::PerfPlugin,
         materials::PicturesPlugin,
     ))
+    .add_plugins(dream::DreamPlugin)
     // `CATHEDRAL_LOAD=<slot>` starts from a save. Read here, in the real
     // game's startup only, so no test ever boots from the developer's slot.
     .add_plugins(

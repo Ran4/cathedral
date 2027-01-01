@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     controller::PlayerCamera,
-    smart_actors::{WorldClockState, local_engine::LocalEngine, saving::WorldLoaded},
+    smart_actors::{SkyClock, WorldClockState, local_engine::LocalEngine, saving::WorldLoaded},
 };
 use bevy::{prelude::*, render::storage::ShaderBuffer};
 use cathedral_sim::{Office, World as Town};
@@ -566,7 +566,7 @@ impl Candles {
 
 fn light_windows(
     engine: Option<NonSend<LocalEngine>>,
-    clock: Option<Res<WorldClockState>>,
+    clock: SkyClock,
     mut loads: MessageReader<WorldLoaded>,
     loft: Option<Res<loft::Candles>>,
     mut candles: ResMut<Candles>,
@@ -574,7 +574,13 @@ fn light_windows(
 ) {
     let town = engine.as_ref().and_then(|e| e.world());
     let loft = loft.map_or([0.0; ZONES], |loft| loft.burning);
-    if candles.project(town, loads.read().count() > 0, clock.as_deref(), loft) {
+    let changed = candles.project(town, loads.read().count() > 0, clock.as_deref(), loft);
+    if changed && clock.is_dreamt() {
+        // No window is lit in a dream but the sleeper's own, which the dream has itself.
+        candles.samples[1..].fill(0.0);
+        candles.lit.clear();
+    }
+    if changed {
         // Same handle and byte count from the first daylight frame. Bevy
         // updates the existing GPU buffer in place, including the first flame.
         buffers

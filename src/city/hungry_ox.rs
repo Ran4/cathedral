@@ -48,6 +48,17 @@ const CORNER: Vec2 = vec2(-248.682_13, -351.675_17);
 const ALONG: Vec2 = vec2(0.996_194_7, -0.087_155_74);
 const INTO: Vec2 = vec2(0.087_155_74, 0.996_194_7);
 const SIZE: Vec2 = vec2(20.0, 28.0);
+
+/// The middle of the sill of the window of the room that one can rent, which looks out over the Cut,
+/// and the way out.
+pub(crate) fn upstairs_window(view: Option<&View>) -> [Vec3; 2] {
+    let [along, up] = loft::LODGERS_SILL;
+    let at = CORNER + ALONG * SIZE.x + INTO * along;
+    let floor = view.map_or(0.0, |view| view.town_lift(HOUSE));
+    let out = Vec3::new(ALONG.x, 0.0, ALONG.y);
+    [Vec3::new(at.x, floor + up, at.y), out]
+}
+
 /// How far the room lies over the floor of the house in the city that climbs.
 const RISE: f32 = 0.60;
 /// The boards over the room. From there up the house is that of the loft (`loft::solids`).

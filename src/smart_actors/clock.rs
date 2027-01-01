@@ -8,7 +8,7 @@
 //! scale on the `T` key. The weather environment compositor is the sole writer
 //! of sun and ambient light. Nothing here decides the time — it only projects it.
 
-use bevy::prelude::*;
+use bevy::{ecs::system::SystemParam, prelude::*};
 use cathedral_sim::{Office, Weekday};
 
 use super::bridge::{BridgeCommand, BridgeHandle};
@@ -56,6 +56,29 @@ impl WorldClockState {
             minutes.div_euclid(60).rem_euclid(24),
             minutes.rem_euclid(60),
         )
+    }
+}
+
+/// The hour that is seen in the sky, in the smoke and in the windows, where it is another than
+/// the sim's: a dream has one of its own. The sim, the bells and the people never ask for it.
+#[derive(Resource, Debug, Clone, Copy)]
+pub(crate) struct DreamHour(pub WorldClockState);
+
+/// The clock for whatever only looks like an hour and does nothing at it.
+#[derive(SystemParam)]
+pub(crate) struct SkyClock<'w> {
+    world: Option<Res<'w, WorldClockState>>,
+    dream: Option<Res<'w, DreamHour>>,
+}
+
+impl SkyClock<'_> {
+    pub fn as_deref(&self) -> Option<&WorldClockState> {
+        let dream = self.dream.as_deref().map(|hour| &hour.0);
+        dream.or(self.world.as_deref())
+    }
+
+    pub fn is_dreamt(&self) -> bool {
+        self.dream.is_some()
     }
 }
 

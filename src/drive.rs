@@ -28,6 +28,7 @@ use bevy::window::PrimaryWindow;
 use cathedral_sim::{StatusKind, WeatherKind, tenancy::Staged};
 
 use crate::controller::{EYE_OFFSET, PlayerController, TeleportPlayer};
+use crate::dream::{DreamPoke, FallAsleep, Goal};
 use crate::ground::Land;
 use crate::lantern::LanternOrder;
 use crate::map::PointOnMap;
@@ -52,6 +53,10 @@ const ACTION_SPACING: f64 = 0.5;
 const WAIT_ONLINE_TIMEOUT: f64 = 30.0;
 const AUTO_QUIT_DELAY: f64 = 2.0;
 const DEFAULT_RUN_TIMEOUT: f64 = 60.0;
+
+/// Where the script presses keys and everything else that it does.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct DriveSet;
 
 pub struct DrivePlugin {
     actions: Vec<Action>,
@@ -172,6 +177,7 @@ impl Plugin for DrivePlugin {
             // system naturally resets it (to None) on the next frame. Before
             // the chat box, which reads (and then eats) the frame's keyboard.
             run_drive_script
+                .in_set(DriveSet)
                 .after(InputSystems)
                 .after(UiSystems::Focus)
                 .before(crate::smart_actors::ChatInputSet),
@@ -314,11 +320,71 @@ enum Action {
         distance: f32,
         bearing_degrees: f32,
     },
+    /// `dream` falls asleep at once and dreams of being a raven, `dream fly <flock|shores|nest|window|x
+    /// y z>` lets it fly by itself, and `dream at <x> <y> <z> [yaw [pitch]]` puts it there.
+    Dream(DreamWord),
     /// Checkpoint the city into a save slot (D06), as the quicksave key does.
     Save(String),
     /// Replace the running city with a save slot, as the quickload key does.
     Load(String),
     Quit,
+}
+
+/// What a script can do to the dream.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum DreamWord {
+    Sleep,
+    Poke(DreamPoke),
+}
+
+impl DreamWord {
+    fn describe(self) -> String {
+        match self {
+            Self::Sleep => "dream".into(),
+            Self::Poke(DreamPoke::Put { at, yaw, pitch }) => {
+                format!("dream at {} {} {} {yaw} {pitch}", at.x, at.y, at.z)
+            }
+            Self::Poke(DreamPoke::Fly(Goal::To(at))) => {
+                format!("dream fly {} {} {}", at.x, at.y, at.z)
+            }
+            Self::Poke(DreamPoke::Fly(goal)) => format!("dream fly {goal:?}").to_lowercase(),
+        }
+    }
+}
+
+fn parse_dream(argument: &str, statement: &str) -> Result<DreamWord, String> {
+    let needs = || {
+        format!(
+            "`dream` stands alone, or needs `fly <flock|shores|nest|window|x y z>` or `at <x> <y> <z> \
+             [yaw [pitch]]`, got `{statement}`"
+        )
+    };
+    let words: Vec<&str> = argument.split_whitespace().collect();
+    let Some((&verb, rest)) = words.split_first() else {
+        return Ok(DreamWord::Sleep);
+    };
+    let goal = match (verb, rest) {
+        ("fly", ["flock"]) => Some(Goal::Flock),
+        ("fly", ["shores"]) => Some(Goal::Shores),
+        ("fly", ["window"]) => Some(Goal::Window),
+        ("fly", ["nest"]) => Some(Goal::Nest),
+        _ => None,
+    };
+    if let Some(goal) = goal {
+        return Ok(DreamWord::Poke(DreamPoke::Fly(goal)));
+    }
+    let numbers: Result<Vec<f32>, _> = rest.iter().map(|word| word.parse::<f32>()).collect();
+    let numbers = numbers.map_err(|_| needs())?;
+    let poke = match (verb, &numbers[..]) {
+        ("fly", &[x, y, z]) => DreamPoke::Fly(Goal::To(Vec3::new(x, y, z))),
+        ("at", &[x, y, z, ref looks @ ..]) if looks.len() <= 2 => DreamPoke::Put {
+            at: Vec3::new(x, y, z),
+            yaw: looks.first().copied().unwrap_or_default(),
+            pitch: looks.get(1).copied().unwrap_or_default(),
+        },
+        _ => return Err(needs()),
+    };
+    Ok(DreamWord::Poke(poke))
 }
 
 impl Action {
@@ -395,6 +461,7 @@ impl Action {
                 distance,
                 bearing_degrees,
             } => format!("frame {handle} {distance} {bearing_degrees}"),
+            Self::Dream(word) => word.describe(),
             Self::Map(Some(place)) => format!("map point {place}"),
             Self::Map(None) => "map lift".into(),
             Self::Lantern(order) => format!("lantern {order:?}").to_lowercase(),
@@ -582,6 +649,7 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
             })
         }
         "frame" => parse_frame(argument, statement),
+        "dream" => parse_dream(argument, statement).map(Action::Dream),
         "save" | "load"
             if (1..=64).contains(&argument.len())
                 && argument
@@ -875,6 +943,7 @@ fn keycode_from_name(name: &str) -> Option<KeyCode> {
 /// What the ECS layer must carry out on the current frame.
 #[derive(Debug, Clone, PartialEq)]
 enum Directive {
+    Dream(DreamWord),
     PressKey(KeyCode),
     PressMouse(MouseButton),
     Wheel(f32),
@@ -1104,6 +1173,7 @@ impl Scheduler {
                 distance,
                 bearing_degrees,
             }),
+            Action::Dream(word) => Some(Directive::Dream(word)),
             Action::Map(place) => Some(Directive::Map(place)),
             Action::Lantern(order) => Some(Directive::Lantern(order)),
             Action::Save(slot) => Some(Directive::Save(slot)),
@@ -1271,12 +1341,14 @@ fn run_drive_script(
     actors: Query<(&Name, &ActorId, &Transform), With<ActorView>>,
     mut interactions: Query<(&Name, &mut Interaction)>,
     mut teleports: MessageWriter<TeleportPlayer>,
-    (mut cues, mut saves, mut loads, mut points, mut lanterns): (
+    (mut cues, mut saves, mut loads, mut points, mut lanterns, mut sleeps, mut pokes): (
         MessageWriter<SoundscapeCue>,
         MessageWriter<SaveRequest>,
         MessageWriter<LoadRequest>,
         MessageWriter<PointOnMap>,
         MessageWriter<LanternOrder>,
+        MessageWriter<FallAsleep>,
+        MessageWriter<DreamPoke>,
     ),
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -1602,6 +1674,22 @@ fn run_drive_script(
         }
         Some(Directive::Load(slot)) => {
             loads.write(LoadRequest { slot });
+        }
+        Some(Directive::Dream(DreamWord::Sleep)) => {
+            sleeps.write(FallAsleep);
+        }
+        Some(Directive::Dream(DreamWord::Poke(poke))) => {
+            // Over the street, as in `tp`.
+            let raised = |at: Vec3| land.raise(at.as_dvec3()).as_vec3();
+            pokes.write(match poke {
+                DreamPoke::Put { at, yaw, pitch } => DreamPoke::Put {
+                    at: raised(at),
+                    yaw,
+                    pitch,
+                },
+                DreamPoke::Fly(Goal::To(at)) => DreamPoke::Fly(Goal::To(raised(at))),
+                fly => fly,
+            });
         }
         Some(Directive::Tp {
             position,
@@ -2140,6 +2228,24 @@ mod tests {
         assert!(parse_script("save").is_err());
         assert!(parse_script("save ../escape").is_err());
         assert!(parse_script("save two words").is_err());
+        let flies = |goal| Ok(vec![Action::Dream(DreamWord::Poke(DreamPoke::Fly(goal)))]);
+        assert_eq!(parse_script("dream"), Ok(vec![Action::Dream(DreamWord::Sleep)]));
+        assert_eq!(parse_script("dream fly nest"), flies(Goal::Nest));
+        assert_eq!(
+            parse_script("dream fly 1 2 -3"),
+            flies(Goal::To(Vec3::new(1.0, 2.0, -3.0)))
+        );
+        assert_eq!(
+            parse_script("dream at 1 2 3 90"),
+            Ok(vec![Action::Dream(DreamWord::Poke(DreamPoke::Put {
+                at: Vec3::new(1.0, 2.0, 3.0),
+                yaw: 90.0,
+                pitch: 0.0
+            }))])
+        );
+        for wrong in ["dream fly", "dream fly home", "dream at 1 2", "dream on"] {
+            assert!(parse_script(wrong).is_err(), "{wrong}");
+        }
         assert_eq!(
             parse_script("save here; load here"),
             Ok(vec![Action::Save("here".into()), Action::Load("here".into())])
