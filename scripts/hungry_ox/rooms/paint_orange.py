@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paint import OUT  # noqa: E402
 
 LIME, WASH, DADO = (0.63, 0.55, 0.41), (0.68, 0.455, 0.215), (0.52, 0.165, 0.030)
-LEAF, FRUIT, EARTH, INK, OXEN, GOLD = (0.075, 0.155, 0.045), (0.74, 0.215, 0.018), (0.17, 0.085, 0.040), (0.050, 0.026, 0.016), (0.300, 0.060, 0.032), (0.70, 0.40, 0.06)
+LEAF, FRUIT, EARTH, INK, OXEN, GOLD = (0.075, 0.155, 0.045), (0.74, 0.215, 0.018), (0.17, 0.085, 0.040), (0.072, 0.038, 0.022), (0.300, 0.060, 0.032), (0.70, 0.40, 0.06)
 
 
 # ------------------------------------------------------------------------------------------------------------- noise
@@ -124,10 +124,16 @@ class Canvas:
 def paint(c, m, colour, seed, thick=0.9, turn=0.0):
     """Lay a colour over what is there. The brush had more in it here than there, and its hairs show."""
     shape = m.shape
-    load = 0.62 + 0.38 * field(shape, seed, 30)
-    hairs = 0.82 + 0.36 * field(shape, seed + 1, 2.2, turn, 14)
-    tone = 0.86 + 0.28 * field(shape, seed + 2, 18)
-    return mix(c, np.asarray(colour) * (tone * hairs)[..., None], m * np.clip(thick * load * 1.25, 0, 1))
+    load = 0.60 + 0.40 * field(shape, seed, 30) + 0.16 * (field(shape, seed + 3, 2.4) - 0.5)
+    hairs = 0.94 + 0.12 * field(shape, seed + 1, 2.4, turn + 24, 5)
+    tone = 0.84 + 0.32 * field(shape, seed + 2, 16)
+    return mix(c, np.asarray(colour) * (tone * hairs)[..., None], m * np.clip(thick * load * 1.20, 0, 1))
+
+
+def ink(c, m, seed, thick=0.6):
+    """A line with a thin brush, which was dry again after a hand's breadth."""
+    shape = m.shape
+    return mix(c, np.array(INK) * (0.8 + 0.6 * field(shape, seed, 12))[..., None], m * thick * np.clip(field(shape, seed + 1, 22) * 2.2 - 0.25, 0.12, 1))
 
 
 # ------------------------------------------------------------------------------------------------------- what is on a wall
@@ -201,10 +207,12 @@ def foliage(canvas, c, leaves, seed):
 
 def fruit(canvas, c, them, seed):
     """Oranges, by somebody who has only been told of them. They grow two by two, like cherries."""
-    c = paint(c, canvas.mask(lambda pen: [pen.dot(x, y, r * 1.06) for x, y, r in them]), INK, seed, 0.9)
+    c = ink(c, canvas.mask(lambda pen: [pen.dot(x, y, r * 1.06) for x, y, r in them]), seed, 0.85)
     c = paint(c, canvas.mask(lambda pen: [pen.dot(x, y, r * 0.95) for x, y, r in them]), FRUIT, seed + 3, 1.0)
     c = paint(c, canvas.mask(lambda pen: [pen.area([(x + r * 0.93 * cos(a), y + r * 0.93 * sin(a)) for a in np.linspace(-0.55 * pi, 0.25 * pi, 12)] + [(x + r * (0.48 * cos(a) + 0.12), y + r * (0.62 * sin(a) - 0.16)) for a in np.linspace(0.25 * pi, -0.55 * pi, 12)]) for x, y, r in them]), np.array(FRUIT) * (0.62, 0.45, 0.6), seed + 6, 0.8)
-    c = paint(c, canvas.mask(lambda pen: [pen.dot(x - r * 0.33, y + r * 0.36, r * 0.27, flat=0.75) for x, y, r in them]), (0.84, 0.50, 0.13), seed + 9, 0.85)
+    g = np.random.default_rng(seed + 9)
+    light = [(x - r * g.uniform(0.15, 0.45), y + r * g.uniform(0.20, 0.45), r * g.uniform(0.16, 0.34), g.uniform(0.45, 0.9)) for x, y, r in them if g.random() < 0.7]
+    c = paint(c, canvas.mask(lambda pen: [pen.dot(x, y, r, flat=f) for x, y, r, f in light]), (0.80, 0.42, 0.10), seed + 9, 0.6)
     return paint(c, canvas.mask(lambda pen: [pen.brush([(x + r * 0.72 * cos(a), y + r * 0.72 * sin(a)), (x + r * 0.78 * cos(a), y + r * 0.78 * sin(a))], r * 0.1) for x, y, r in them for a in (0.9, 2.9, 4.1, 5.2)]), np.array(FRUIT) * 0.4, seed + 12, 0.7)
 
 
@@ -224,7 +232,7 @@ def wall():
     c = limewash(bare, WASH, 150, np.clip(0.86 + 0.25 * (field(shape, 158, 50) - 0.5), 0, 1))
     wobble = (field(shape, 160, 160) - 0.5) * 0.012
     low = edge(1.015 + wobble - up, 0.006)
-    dado = limewash(bare, DADO, 170, np.clip(0.90 + 0.35 * (field(shape, 178, 40) - 0.5), 0, 1))
+    dado = limewash(bare, DADO, 170, np.clip(0.90 + 0.35 * (field(shape, 178, 40) - 0.5), 0, 1), 0.19)
     c = mix(c, dado, low)
     # Two lines along a cord, and between them a branch that winds.
     wave = lambda x: 1.145 + 0.034 * sin(2 * pi * 4 * x / M) + 0.007 * sin(2 * pi * 3 * x / M + 1)
@@ -281,8 +289,12 @@ def ox(canvas, c, x0, y0, size, seed):
     tuft = s(*line([(-0.03, 0.30), (-0.005, 0.22), (-0.05, 0.10), (-0.115, 0.07), (-0.10, 0.20)], True, 5))
     legs = [far(a, 0) for a in (0.16, 0.34, 0.66, 0.84)]
     dark = np.array(OXEN) * 0.55
+    edges = lambda them: canvas.mask(lambda pen: [pen.brush([*legs[j], legs[j][0]], size * 0.010 * np.array((0.7, 1.3, 0.6, 1.2, 0.8))) for j in them])
     c = paint(c, canvas.mask(lambda pen: [pen.area(legs[j]) for j in (1, 2)]), dark, seed, 0.95)
-    c = paint(c, canvas.mask(lambda pen: [pen.area(legs[j]) for j in (0, 3)] + [pen.area(body), pen.area(head)]), OXEN, seed + 3, 1.0, 80)
+    c = ink(c, edges((1, 2)), seed + 50, 0.8)
+    c = paint(c, canvas.mask(lambda pen: [pen.area(legs[j]) for j in (0, 3)]), OXEN, seed + 2, 1.0, 80)
+    c = ink(c, edges((0, 3)), seed + 52, 0.8)
+    c = paint(c, canvas.mask(lambda pen: [pen.area(body), pen.area(head)]), OXEN, seed + 3, 1.0, 80)
     c = paint(c, canvas.mask(lambda pen: [pen.brush(tail, size * 0.030), pen.area(tuft)]), dark, seed + 6, 0.95)
     # Shade under the belly and behind the shoulder, and a light back.
     c = paint(c, canvas.mask(lambda pen: [pen.area(s(*line([(0.12, 0.40), (0.30, 0.31), (0.55, 0.30), (0.76, 0.35), (0.70, 0.43), (0.50, 0.40), (0.28, 0.41)], True, 5))), pen.brush(s(*line([(0.74, 0.78), (0.69, 0.66), (0.72, 0.50), (0.80, 0.44)])), (size * 0.01, size * 0.035, size * 0.01))]), dark, seed + 9, 0.6)
@@ -296,8 +308,10 @@ def ox(canvas, c, x0, y0, size, seed):
     c = paint(c, canvas.mask(lambda pen: [pen.brush(h, (size * 0.042, size * 0.030, size * 0.006)) for h in horns]), (0.66, 0.57, 0.40), seed + 21, 0.95)
     ear = [s(*line([(0.975, 1.03), (0.93, 1.02), (0.86, 1.055), (0.825, 1.03), (0.88, 0.975), (0.95, 0.97)], True, 5))]
     c = paint(c, canvas.mask(lambda pen: [pen.area(e) for e in ear]), np.array(OXEN) * 1.5, seed + 24, 0.95)
-    lines = [(body, 0.011), (head, 0.012), *((l, 0.010) for l in legs), (ear[0], 0.010)]
-    c = paint(c, canvas.mask(lambda pen: [pen.brush([*l, l[0]], size * w * np.array((0.7, 1.3, 0.6, 1.2, 0.8))) for l, w in lines]), INK, seed + 27, 0.75)
+    lines = [(body, 0.011), (head, 0.012), (ear[0], 0.010)]
+    c = ink(c, canvas.mask(lambda pen: [pen.brush([*l, l[0]], size * w * np.array((0.7, 1.3, 0.6, 1.2, 0.8))) for l, w in lines]), seed + 27, 0.8)
+    # The near legs grow out of the body, and have no line there.
+    c = paint(c, canvas.mask(lambda pen: [pen.area(s(*line([(a - 0.085, 0.50), (a + 0.095, 0.50), (a + 0.078, 0.32), (a - 0.066, 0.32)], True, 4))) for a in (0.16, 0.84)]), OXEN, seed + 29, 1.0, 80)
     c = paint(c, canvas.mask(lambda pen: [pen.area(s((0.86, 0.855), (0.98, 0.95), (1.07, 0.86), (1.00, 0.72), (0.90, 0.74)))]), OXEN, seed + 30, 0.9)
     c = paint(c, canvas.mask(lambda pen: [*(pen.area(h) for h in hooves), *(pen.dot(x0 + size * a, y0 + size * b, size * 0.030, flat=0.8) for a, b in eye), pen.dot(x0 + size * 1.345, y0 + size * 1.045, size * 0.014), pen.brush(s(*line([(1.235, 0.975), (1.30, 0.985), (1.35, 0.985)])), size * 0.010)]), INK, seed + 33, 0.95)
     c = paint(c, canvas.mask(lambda pen: [pen.dot(x0 + size * 1.143, y0 + size * 1.055, size * 0.010)]), (0.7, 0.62, 0.48), seed + 36, 1.0)
@@ -535,7 +549,7 @@ def earthenware():
     """Glaze over thrown clay: rings from the fingers, runs, and pits with the clay in them."""
     ring = 0.5 + 0.5 * np.sin(2 * pi * (GY * 9 + (field(P, 2090, 60) - 0.5) * 0.5))
     c = mix((0.82, 0.80, 0.76), (1.10, 1.08, 1.05), 0.35 * ring + 0.65 * layers(P, 2092, (40, 9)))
-    c = mix(c, (0.52, 0.42, 0.34), np.clip(field(P, 2096, 3.2) * 6 - 5.1, 0, 0.8))
+    c = mix(c, (0.52, 0.42, 0.34), np.clip(field(P, 2096, 2.4) * 6 - 5.2, 0, 0.35))
     return c * (1 - 0.35 * cracks(P, 2098, 30, 0.6))[..., None]
 
 
