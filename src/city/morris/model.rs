@@ -1,12 +1,13 @@
-use super::games::LINES;
+use super::on_the_stone;
 use crate::city::MeshData;
 use bevy::prelude::*;
+use cathedral_sim::merels::LINES;
 use std::f32::consts::TAU;
 
 pub(super) fn scratches() -> Mesh {
     let mut mesh = MeshData::default();
     for (i, [a, _, b]) in LINES.into_iter().enumerate() {
-        let (a, b) = (a.offset(), b.offset());
+        let (a, b) = (on_the_stone(a), on_the_stone(b));
         let along = (b - a).normalize();
         let across = along.cross(Vec3::Y);
         // A dark cut with a fine lip of fresh stone along one edge. The tool
@@ -37,7 +38,7 @@ pub(super) fn scratches() -> Mesh {
     mesh.set_brush([0.013, 0.009, 0.005]);
     for &[a, b, _] in &LINES[..12] {
         for point in [a, b] {
-            let p = point.offset() + Vec3::Y * 0.0012;
+            let p = on_the_stone(point) + Vec3::Y * 0.0012;
             let rim = |i| {
                 let angle = i as f32 * TAU / 9.0;
                 p + Vec3::new(angle.cos(), 0.0, angle.sin()) * 0.0065
@@ -46,6 +47,21 @@ pub(super) fn scratches() -> Mesh {
                 mesh.triangle([p, rim(i), rim(i + 1)], [Vec2::ZERO; 3], true);
             }
         }
+    }
+    mesh.into_mesh()
+}
+
+/// Round a man and clear of the next one.
+pub(super) fn ring() -> Mesh {
+    let mut mesh = MeshData::default();
+    let rim = |i: usize, radius: f32| {
+        let angle = i as f32 * TAU / 32.0;
+        Vec3::new(angle.cos() * radius, 0.0018, angle.sin() * radius)
+    };
+    for i in 0..32 {
+        let j = (i + 1) % 32;
+        let corners = [rim(i, 0.029), rim(j, 0.029), rim(j, 0.0325), rim(i, 0.0325)];
+        mesh.facing_quad(corners, Vec3::Y, [Vec2::ZERO; 4]);
     }
     mesh.into_mesh()
 }

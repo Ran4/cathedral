@@ -23,6 +23,7 @@ use crate::{
         terrain_trial::View,
     },
     controller::{CollisionWorld, PlayerCamera},
+    lantern::show::Picture,
     materials::load_repeating_texture,
     smart_actors::WorldClockState,
 };
@@ -288,7 +289,7 @@ pub(super) fn add_solids(world: &mut CollisionWorld, polygon: &[[f32; 2]], top: 
 }
 
 /// The outline in the plan of the city, the foot and the top over the floor of the house.
-fn solids(climbs: bool) -> impl Iterator<Item = (Vec<[f32; 2]>, f32, f32)> {
+pub(super) fn solids(climbs: bool) -> impl Iterator<Item = (Vec<[f32; 2]>, f32, f32)> {
     let at = |u: f32, v: f32| (CORNER + ALONG * u + INTO * v).to_array();
     let walls = told(if climbs { "terraces" } else { "level" }).map(move |n| {
         let ring = vec![
@@ -404,6 +405,8 @@ pub(crate) struct Candles {
     /// What else burns there: where each flame is, over the floor of the house on the map, and how
     /// strong it is beside the one on the wall.
     pub(crate) set_down: Vec<(Vec3, f32)>,
+    /// The same of the player's own lantern, while it burns in the chamber.
+    lantern: Option<(Vec3, f32)>,
     lit: [Vec<Handle<StandardMaterial>>; ZONES],
     /// The flames themselves.
     flames: [Option<Handle<StandardMaterial>>; ZONES],
@@ -416,7 +419,13 @@ pub(super) fn install(app: &mut App) {
     app.init_resource::<Candles>().add_systems(
         Update,
         (
-            (light_the_candles, show_the_loft, (shine, chamber::relight)).chain(),
+            (
+                bring_the_lantern,
+                light_the_candles,
+                show_the_loft,
+                (shine, chamber::relight),
+            )
+                .chain(),
             (take_down_the_board, write_on_the_door, hang_the_licence),
         ),
     );
@@ -555,6 +564,35 @@ pub(super) fn furnish(
     });
 }
 
+/// How strong the lantern is beside the candle on the wall.
+const LANTERN: f32 = 0.9;
+/// The walls of the chamber have its light in their corners, so they get it anew only so often, and
+/// for a step that one sees.
+const LANTERN_SECONDS: f32 = 0.05;
+const LANTERN_M: f32 = 0.04;
+
+/// What the player's lantern gives the chamber, whether it is in their hand there or stands by the bed.
+fn bring_the_lantern(
+    time: Res<Time>,
+    picture: Option<Res<Picture>>,
+    chamber: Option<Res<chamber::Chamber>>,
+    mut candles: ResMut<Candles>,
+    mut waited: Local<f32>,
+) {
+    *waited += time.delta_secs();
+    let lantern = picture.zip(chamber).and_then(|(picture, chamber)| {
+        let at = picture.wick()? - Vec3::Y * chamber.lift;
+        let strong = (picture.power * picture.dark * 16.0).round() / 16.0;
+        let there = strong > 0.0 && chamber::is_within(at);
+        there.then(|| ((at / LANTERN_M).round() * LANTERN_M, strong * LANTERN))
+    });
+    let goes = lantern.is_none() && candles.lantern.is_some();
+    if candles.lantern != lantern && (goes || *waited >= LANTERN_SECONDS) {
+        *waited = 0.0;
+        candles.lantern = lantern;
+    }
+}
+
 /// The neighbours have their candles from dusk till bedtime, like everybody in the city.
 fn light_the_candles(clock: Option<Res<WorldClockState>>, mut candles: ResMut<Candles>) {
     let clock = clock.filter(|clock| clock.present);
@@ -562,7 +600,8 @@ fn light_the_candles(clock: Option<Res<WorldClockState>>, mut candles: ResMut<Ca
         (None, _) | (_, 0) => 0.0,
         // From the street one cannot tell how many they are.
         (_, CHAMBER) => {
-            let strong = candles.set_down.iter().map(|(_, by)| *by);
+            let others = candles.set_down.iter().chain(&candles.lantern);
+            let strong = others.map(|(_, by)| *by);
             strong.fold(candles.lodger, f32::max).min(1.0)
         }
         (Some(clock), _) => {

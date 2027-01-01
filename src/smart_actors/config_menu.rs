@@ -294,10 +294,16 @@ fn spawn_pill(
 
 pub(super) fn toggle_config_menu(
     keyboard: Res<ButtonInput<KeyCode>>,
+    map: Option<ResMut<crate::map::MapState>>,
     mut menu: ResMut<ConfigMenuState>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
     if keyboard.just_pressed(KeyCode::Escape) {
+        // The map in the hands is put away first, and the menu waits for the next Escape.
+        if let Some(mut map) = map.filter(|map| map.open && !menu.open) {
+            map.open = false;
+            return;
+        }
         let open = !menu.open;
         set_menu_open(&mut menu, &mut cursor, open);
     }

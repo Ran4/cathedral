@@ -253,8 +253,9 @@ fn point(stature: f32) -> PointLight {
     }
 }
 
+/// The light of a lantern that somebody carries.
 #[derive(Component)]
-struct Pool;
+pub(crate) struct Pool;
 
 /// Project the wick through the current, unpropagated pose into root
 /// space. The root already includes the Cut's kerb lift and turns only in

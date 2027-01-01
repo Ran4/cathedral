@@ -180,3 +180,23 @@ focus = "sustained attention"
 continuing = "ongoing exchange"
 invitation = "recent invitation"
 nearest = "proximity only"
+
+# The game scratched in the stone where the Cut leaves the Tallage
+# (`crates/cathedral-sim/src/merels.rs`). The eight rules from `lay` to `fair`
+# are the only ones there are, the code plays by them, and whoever is asked
+# has them word for word. A try that is no move is answered with the rule
+# that it broke, so they are also the reasons.
+[merels]
+# The parenthesis after `**the_scratched_board**`.
+note = "the game scratched in the stone where the Cut leaves the Tallage, pebbles against tiles; you have known since you were small how it goes, as everybody here does"
+lay = "Nine white pebbles play against nine chips of red tile, and white begins. By turns each side lays one on any empty point where the lines meet, until all eighteen are laid."
+slide = "Nothing is moved before all eighteen are laid. After that each turn moves one of your own along a line to the next empty point, never over another and never where no line goes."
+hop = "A side that is down to three may put any of them on any empty point."
+mill = "Three of your own in a row on one line is a mill. Making one, by laying or by moving, takes one of the other side's off the board, and your turn is not done before you have taken it. It is one even if two mills close at once."
+apart = "You take only when you have just made a mill. You may open a mill and close it again, and that takes one again."
+spare = "One that stands in a mill may not be taken while that side has any that does not."
+end = "A side that is down to two, or cannot move, has lost. If the same position comes a third time, nobody has won."
+fair = "One move each, by turns. What has been laid or moved stays."
+# Who plays. The tiles belong to nobody in particular.
+street = "The pebbles are for whoever wants to play. The tiles are the street's: now and then somebody who works or passes near walks up and answers, but only when whoever plays the pebbles has gone on their way, and never over their shoulder. Nobody cheats at it. What would be the use?"
+regular = "You are one of those who answer with the tiles when you have a moment."

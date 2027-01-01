@@ -293,6 +293,12 @@ impl WorldTime {
         self.day as f64 + self.fraction
     }
 
+    /// Whether whoever is about carries a lantern: the streets are as dark as
+    /// the bodies of the city have theirs lit (`smart_actors::body::lanterns`).
+    pub fn is_dark(&self) -> bool {
+        brightness_at(self.fraction, 0.05) <= DARK
+    }
+
     /// The same clock read `days` of **game** time earlier: the instant somebody
     /// who is running late is still living in
     /// (`give_the_crowd_somewhere_to_be.md` M5).
@@ -553,6 +559,9 @@ fn brightness_at(fraction: f64, night: f64) -> f64 {
         lerp(day, night, (fraction - DUSK_START) / (DUSK_END - DUSK_START))
     }
 }
+
+/// The brightness at which people light their lanterns.
+pub const DARK: f64 = 0.22;
 
 fn lerp(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t.clamp(0.0, 1.0)

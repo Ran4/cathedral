@@ -39,6 +39,7 @@ use crate::{
         chamber::{self, Chamber},
     },
     controller::{PlayerCamera, PlayerController},
+    map::MapState,
 };
 
 const REACH: f32 = FURNITURE_REACH_M as f32;
@@ -486,10 +487,11 @@ fn placed(room: &Room, glance: Glance, breadth: f32) -> Option<Place> {
 /// What the player's hand can do in their room, from where they stand and look.
 pub(super) fn look_about(
     runtime: Res<SmartActorRuntime>,
-    (lodging, chamber, shapes): (
+    (lodging, chamber, shapes, map): (
         Res<PlayerLodging>,
         Option<Res<Chamber>>,
         Option<Res<Shapes>>,
+        Option<Res<MapState>>,
     ),
     mirror: Res<WorldMirror>,
     state: Res<InteractionState>,
@@ -511,7 +513,7 @@ pub(super) fn look_about(
         way: camera.forward().into(),
     };
     // Whose lock has been turned may take their things up, and set nothing down.
-    let hands = lodging.is_home || lodging.is_fetching;
+    let hands = (lodging.is_home || lodging.is_fetching) && !map.is_some_and(|map| map.open);
     if !hands || !runtime.interactions_enabled() || !chamber::is_within(glance.body) {
         return;
     }
@@ -570,15 +572,16 @@ pub(super) fn use_the_hand(
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
     focus: Res<ActorFocus>,
     mirror: Res<WorldMirror>,
-    shapes: Option<Res<Shapes>>,
+    (shapes, map): (Option<Res<Shapes>>, Option<Res<MapState>>),
     lodging: Res<PlayerLodging>,
     mut keepsakes: ResMut<Keepsakes>,
     mut hud: ResMut<SmartActorHudState>,
     mut hand: Hand,
 ) {
-    let free = cursor
-        .single()
-        .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
+    let free = !map.is_some_and(|map| map.open)
+        && cursor
+            .single()
+            .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
     let (true, true, true, Some(shapes)) = (
         free,
         hand.runtime.interactions_enabled(),

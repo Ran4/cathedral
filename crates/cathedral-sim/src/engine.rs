@@ -614,6 +614,16 @@ pub enum EngineCommand {
         kind: crate::marks::MarkKind,
         anchor: String,
     },
+    /// The player's hand on the game scratched in the stone by the Cut, through
+    /// [`crate::merels::play`]. In [`Self::PlayerDoor`]'s shape and for its
+    /// reasons: nobody else answers by this way in, and reach is the first
+    /// thing it checks.
+    PlayerMerels {
+        request_id: String,
+        hand: crate::merels::Hand,
+        position_m: Vec3,
+        spatial_seq: i64,
+    },
     /// The player's ask control (`M4_accounts_inquiries_findings.md`): have
     /// somebody give their account of a matter under inquiry without a word
     /// being spoken. It ends in the same [`crate::knowledge::recount`] as the
@@ -723,6 +733,19 @@ pub enum EngineCommand {
     },
     /// Direct sunlight on the player's projected head, observed by the renderer.
     PlayerShadow(Option<round::one_shadow::Shadow>),
+    /// The player takes their map up before them, or puts it away
+    /// ([`crate::city_map`]). Fire-and-forget, like the finger on it.
+    PlayerMap {
+        held: bool,
+    },
+    /// The player lays a finger on the map at this place of the plan, or lifts it.
+    PlayerMapFinger(Option<(f64, f64)>),
+    /// The finger passes over this place without being laid down. The name of the
+    /// place comes back in [`EngineMessage::CityMap`], and nobody in the city sees it.
+    PlayerMapOver(Option<(f64, f64)>),
+    /// The player takes up their lantern, sets it down, lights it or puts it out
+    /// ([`crate::player_lantern`]). Fire-and-forget.
+    PlayerLantern(crate::player_lantern::LanternAct),
     /// CATHEDRAL_DRIVE `commit` (`law_and_order.md` M5): finish the escort at
     /// the Stone House, so a scripted run can look at the inside of the gaol —
     /// the booking, the posted fee, the bell, and what walking out costs.
@@ -730,6 +753,9 @@ pub enum EngineCommand {
     DebugCommit {
         target: Option<String>,
     },
+    /// CATHEDRAL_DRIVE `room`: what would take the player of the room above the
+    /// Ox days ([`crate::tenancy::stage`]).
+    DebugRoom(crate::tenancy::Staged),
     /// Advance the debug time scale to the next of 1× / 10× / 60× (the `T` key).
     /// Fire-and-forget: the host learns the new scale from the next
     /// [`EngineMessage::Clock`], so there is no `CommandResult`.
@@ -1069,6 +1095,10 @@ pub enum EngineMessage {
         /// Everything within [`crate::actions::CHALK_REACH_M`], nearest first.
         anchors: Vec<ChalkableHere>,
     },
+    /// How the men lie on the stone by the Cut ([`crate::merels`]). Hot and
+    /// deduplicated like [`Self::ChalkStanding`]: sent when one is moved, and
+    /// when the street's own game has gone on at a bell.
+    Merels(crate::merels::MerelsView),
     /// The matters under inquiry as the player's record has them
     /// (`M4_accounts_inquiries_findings.md`): each one's reviewer, the review
     /// it awaits or the finding it was given, and every account in the
@@ -1131,6 +1161,13 @@ pub enum EngineMessage {
         /// How long they slept, in game days.
         slept: f64,
     },
+    /// The map in the player's hand ([`crate::city_map`]): what their finger
+    /// means, who sees it, where somebody else has laid theirs, and the
+    /// meetings agreed. On the hot channel, and never sent while it is empty.
+    CityMap(crate::city_map::CityMapView),
+    /// The player's lantern ([`crate::player_lantern`]), when anything about it
+    /// has changed.
+    PlayerLantern(crate::player_lantern::LanternView),
     /// A former `[smart actors] …` stderr line; the host logs it.
     Diagnostic(String),
 }
@@ -1547,6 +1584,8 @@ pub struct Engine {
     /// The last [`EngineMessage::ChalkStanding`] published, on the same terms:
     /// walking a whole street sends nothing until a door comes within reach.
     last_chalk_standing: Option<EngineMessage>,
+    /// The last [`EngineMessage::Merels`] published, on the same terms.
+    last_merels: Option<crate::merels::MerelsView>,
     last_ward_heat: Option<EngineMessage>,
     /// At most one diagnostic per resident/caller pair per game hour.
     door_shut_until: BTreeMap<(ActorId, ActorId), f64>,
@@ -1566,6 +1605,10 @@ pub struct Engine {
     last_room: crate::keepsakes::Room,
     /// The player, asleep: never in a checkpoint.
     asleep: Option<crate::sleep::Sleep>,
+    /// The last [`EngineMessage::CityMap`] sent.
+    last_city_map: crate::city_map::CityMapView,
+    /// The last [`EngineMessage::PlayerLantern`] sent.
+    last_lantern: crate::player_lantern::LanternView,
 }
 
 /// The part of an [`Engine`] a checkpoint carries: its fields minus the
@@ -1652,6 +1695,7 @@ impl Engine {
             ready_emitted: _,
             last_law_standing: _,
             last_chalk_standing: _,
+            last_merels: _,
             last_ward_heat: _,
             last_journal: _,
             last_journal_receipts: _,
@@ -1661,6 +1705,8 @@ impl Engine {
             last_lodging: _,
             last_room: _,
             asleep: _,
+            last_city_map: _,
+            last_lantern: _,
         } = self;
         let time = clock.at(now);
         let area = world
@@ -1875,6 +1921,7 @@ impl Engine {
             ready_emitted: false,
             last_law_standing: None,
             last_chalk_standing: None,
+            last_merels: None,
             last_ward_heat: None,
             door_shut_until,
             last_journal: None,
@@ -1885,6 +1932,8 @@ impl Engine {
             last_lodging: None,
             last_room: Default::default(),
             asleep: None,
+            last_city_map: crate::city_map::CityMapView::default(),
+            last_lantern: crate::player_lantern::LanternView::default(),
         }
     }
 
@@ -2209,6 +2258,7 @@ impl Engine {
             ready_emitted: false,
             last_law_standing: None,
             last_chalk_standing: None,
+            last_merels: None,
             last_ward_heat: None,
             door_shut_until: BTreeMap::new(),
             last_journal: None,
@@ -2219,6 +2269,8 @@ impl Engine {
             last_lodging: None,
             last_room: Default::default(),
             asleep: None,
+            last_city_map: crate::city_map::CityMapView::default(),
+            last_lantern: crate::player_lantern::LanternView::default(),
         })
     }
 
@@ -2345,6 +2397,17 @@ impl Engine {
         }
         for officer in told {
             self.scheduler.prioritize(&self.world, &officer, false, now);
+        }
+        // …and has somebody come and answer the player on the scratched board
+        // by the Cut, while the player is somewhere else
+        // (`features/kvarnspelet.md`).
+        if let Some(line) = crate::merels::tick(
+            &mut self.world,
+            &mut self.round,
+            &self.config.player_id,
+            now,
+        ) {
+            out.push(EngineMessage::Diagnostic(line));
         }
         // …and the ward's other hand (`features/implemented/chalking_the_walls.md` M1):
         // a cross on the door of anyone who owes and has not paid. Gated to
@@ -2517,6 +2580,25 @@ impl Engine {
         let mut completions: Vec<Completion> = Vec::new();
         for command in commands {
             self.apply_command(now, command, &mut completions, &mut out);
+        }
+
+        // The map, after the commands that lay a finger on it: who sees it, and
+        // the meetings agreed over it. Nothing at all before the first map.
+        let speaks = self.speech_router.player_composing();
+        let turned_to = self.conversation.turned_to(now, &self.world).cloned();
+        let told = crate::city_map::tick(
+            &mut self.world,
+            &self.clock,
+            now,
+            turned_to.as_ref(),
+            speaks,
+        );
+        for line in told.lines {
+            out.push(EngineMessage::Diagnostic(line));
+        }
+        for actor in told.turns {
+            self.scheduler
+                .prioritize_player_reaction(&self.world, &actor, now);
         }
 
         // A promise nobody can answer is not a promise: a targeted offer whose
@@ -2727,11 +2809,14 @@ impl Engine {
         self.world.rouse = None;
         self.publish_law_standing(&mut out);
         self.publish_chalk_standing(&mut out);
+        self.publish_merels(&mut out);
         self.publish_journal(now, &mut out);
         self.publish_case(&mut out);
         self.publish_things(&mut out);
         self.publish_lodging(&mut out);
         self.publish_room(&mut out);
+        self.publish_city_map(&mut out);
+        self.publish_lantern(&mut out);
         self.publish_ward_heat(&mut out);
         done(PollPart::Publishing);
         out
@@ -3380,6 +3465,34 @@ impl Engine {
                 }
             }
 
+            EngineCommand::PlayerMerels {
+                request_id,
+                hand,
+                position_m,
+                spatial_seq,
+            } => {
+                let player = self.config.player_id.clone();
+                let mut onlooker = None;
+                let result = self
+                    .world
+                    .update_positions(
+                        spatial_seq,
+                        &[SpatialActorUpdate::new(player.clone(), position_m, None)],
+                    )
+                    .map_err(CommandError::from)
+                    .and_then(|_| {
+                        let came = crate::merels::play(&mut self.world, &player, hand, now);
+                        onlooker = came.onlooker;
+                        came.said.map_err(CommandError::from)
+                    });
+                // Whoever saw a move that is none gets the turn to say so.
+                if let Some(onlooker) = onlooker {
+                    self.scheduler
+                        .prioritize(&self.world, &onlooker, false, now);
+                }
+                self.finish_player_action(now, &request_id, result, out);
+            }
+
             EngineCommand::PlayerAsk {
                 request_id,
                 target_id,
@@ -3556,6 +3669,23 @@ impl Engine {
             }
 
             EngineCommand::PlayerShadow(shadow) => self.round.observe_shadow(now, shadow),
+
+            EngineCommand::PlayerMap { held } => {
+                crate::city_map::hold(&mut self.world, now, held);
+            }
+
+            EngineCommand::PlayerMapFinger(Some((x, z))) => {
+                crate::city_map::lay_finger(&mut self.world, now, x, z);
+            }
+
+            EngineCommand::PlayerMapFinger(None) => {
+                crate::city_map::lift_finger(&mut self.world, now);
+            }
+
+            EngineCommand::PlayerMapOver(at) => crate::city_map::finger_over(&mut self.world, at),
+
+            EngineCommand::PlayerLantern(act) => crate::player_lantern::act(&mut self.world, act),
+
             EngineCommand::PlayerSight { actor_id, sighting } => {
                 if let Some(line) = crate::things::sighted(&mut self.world, &actor_id, sighting) {
                     out.push(EngineMessage::Diagnostic(line));
@@ -3563,6 +3693,14 @@ impl Engine {
             }
 
             EngineCommand::DebugCommit { target } => self.debug_commit(now, target.as_deref(), out),
+
+            EngineCommand::DebugRoom(what) => {
+                let line = match crate::tenancy::stage(&mut self.world, what) {
+                    Ok(line) => format!("[lodging] staged: {line}"),
+                    Err(error) => format!("[lodging] not staged: {}", error.message),
+                };
+                out.push(EngineMessage::Diagnostic(line));
+            }
 
             // Continuity-preserving (see `WorldClock::with_scale`): time speeds
             // up without jumping. The next poll's `Clock` message carries the new
@@ -4591,6 +4729,10 @@ impl Engine {
         self.last_case = None;
         self.last_things = None;
         self.last_lodging = None;
+        self.last_merels = None;
+        self.last_city_map = Default::default();
+        self.last_lantern = Default::default();
+        self.world.player_lantern.tell_anew();
         self.last_room = Default::default();
     }
 
@@ -6753,6 +6895,24 @@ impl Engine {
         }
     }
 
+    /// The map, when anything on it has changed.
+    fn publish_city_map(&mut self, out: &mut Vec<EngineMessage>) {
+        let view = crate::city_map::view(&self.world, &self.config.player_id);
+        if view != self.last_city_map {
+            self.last_city_map = view.clone();
+            out.push(EngineMessage::CityMap(view));
+        }
+    }
+
+    /// The lantern, when anything about it has changed.
+    fn publish_lantern(&mut self, out: &mut Vec<EngineMessage>) {
+        let view = crate::player_lantern::view(&self.world, &self.config.player_id);
+        if view != self.last_lantern {
+            self.last_lantern = view.clone();
+            out.push(EngineMessage::PlayerLantern(view));
+        }
+    }
+
     /// What the player's hand could chalk from where it is standing, on the hot
     /// channel — republished only when it changes, which for a player crossing
     /// open ground is never.
@@ -6761,6 +6921,15 @@ impl Engine {
     /// host owns the geometry and works out which *wall* a mark lies on, and the
     /// sim owns the places registry and is the only half that can answer which
     /// *door* is within arm's reach. Neither can do the other's half.
+    /// Sent when a man was moved on the stone, and not otherwise.
+    fn publish_merels(&mut self, out: &mut Vec<EngineMessage>) {
+        let view = self.world.merels.view();
+        if view.is_some() && self.last_merels != view {
+            out.extend(view.clone().map(EngineMessage::Merels));
+            self.last_merels = view;
+        }
+    }
+
     fn publish_chalk_standing(&mut self, out: &mut Vec<EngineMessage>) {
         let player_id = &self.config.player_id;
         let known = |owner: &ActorId| {

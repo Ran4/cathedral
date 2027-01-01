@@ -318,6 +318,23 @@ pub(super) fn add_solids(
     true
 }
 
+/// What stands in the house on level ground under its roof, with the loft and its stair or as it
+/// was before them, for [`super::carved`].
+#[cfg(test)]
+pub(super) fn block(lofty: bool) -> CollisionWorld {
+    let mut world = CollisionWorld::default();
+    for (ring, low, high) in solids(false) {
+        let high = if lofty { loft::lowered(&ring, high) } else { high };
+        world.add_convex_prism(&ring, low, high);
+    }
+    if lofty {
+        for (ring, low, high) in loft::solids(false) {
+            world.add_convex_prism(&ring, low, high);
+        }
+    }
+    world
+}
+
 /// How high over the street the rain ends, and on what.
 pub(crate) fn roof(x: f32, z: f32) -> Option<(f32, CoverMaterial)> {
     let at = own(vec2(x, z));

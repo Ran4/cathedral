@@ -33,7 +33,7 @@ from statistics import median
 
 SETTLING_MS = 3000
 CHANGES = re.compile(
-    r"^\[drive\] [\d.]+s (tp|dream|quit|shot|weather|frame|key|click|mouse|hold|load)\b ?(.*)"
+    r"^\[drive\] [\d.]+s (tp|quit|shot|weather|frame|key|click|mouse|hold|load|lantern|dream)\b ?(.*)"
 )
 # After these one is somewhere else.
 LEAVES = ("quit", "frame", "hold", "load")
@@ -68,12 +68,14 @@ def places(session: Path) -> list[tuple[str, dict]]:
     changes = [(row["ts_ms"], found) for row in drive if (found := CHANGES.match(row["message"]))]
     windows = [json.loads(line) for line in (session / "perf_stages.jsonl").open()]
     windows = [window for window in windows if "stages" in window]
-    out, place, weather, touched = [], None, "", ""
+    out, place, weather, lantern, touched = [], None, "", "", ""
     ends = [time for time, _ in changes[1:]] + [float("inf")]
     for (time, change), end in zip(changes, ends):
         action, what = change.groups()
         if action == "weather":
             weather = "" if what.startswith("clear") else f" ({what})"
+        elif action == "lantern":
+            lantern = "" if what == "away" else f" (lantern {what})"
         elif action == "tp":
             place, touched = what, ""
         elif action == "dream":
@@ -87,7 +89,7 @@ def places(session: Path) -> list[tuple[str, dict]]:
         for window in windows:
             began = window["ts_ms"] - 1000 * (window["to"] - window["from"])
             if began >= time + SETTLING_MS and window["ts_ms"] <= end:
-                out.append((place + weather + touched, window))
+                out.append((place + weather + lantern + touched, window))
     return out
 
 

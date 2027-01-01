@@ -17,6 +17,9 @@ mod bread_line_tests;
 #[path = "knowledge_tests.rs"]
 mod knowledge_tests;
 
+#[path = "meeting_tests.rs"]
+mod meeting_tests;
+
 #[path = "motion_tests.rs"]
 mod motion_tests;
 
@@ -2935,6 +2938,7 @@ fn a_night_trade_is_not_sent_home_by_curfew() {
             panic!("a tavern worker carries no taper")
         }
         Decision::ErrandWalk(_) | Decision::ErrandAct => panic!("nobody set an errand"),
+        Decision::WalkToStone(_) => panic!("nobody plays"),
     }
     // And their active Snuffing leg is a work post (the Hungry Ox / Bellstand).
     let leg = active_leg(&round.people[&id].legs, Office::Snuffing, Weekday::Bellday)

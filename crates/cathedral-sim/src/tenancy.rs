@@ -576,6 +576,46 @@ pub fn act(world: &mut World, act: LodgingAct) -> Result<String, ActionError> {
     }
 }
 
+/// A scripted run's short way to what takes the player days.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Staged {
+    /// The room is let to the player, the first week on the slate, wherever
+    /// the two of them stand.
+    Let,
+    /// The rent fell due so many days ago, and nobody has paid it.
+    Late(f64),
+    /// Bertran has bought the licence that hangs by the door.
+    Licence,
+    /// Nan does the washing, and the linen lies on the stool.
+    Linen,
+}
+
+/// Stage it (`CATHEDRAL_DRIVE`'s `room`). What follows is the ordinary tick's.
+pub fn stage(world: &mut World, what: Staged) -> Result<String, ActionError> {
+    let Some((player, time)) = world.player_id().cloned().zip(world.current_time) else {
+        return Err(refusal("there is no player to let it to, or no clock"));
+    };
+    let Some(tenancy) = world.tenancy.as_mut() else {
+        return Err(refusal("there is no room to let"));
+    };
+    match (what, tenancy.lease.as_mut()) {
+        (Staged::Let, Some(_)) => Err(refusal("the room is let already")),
+        (Staged::Let, None) => let_it(world, &player, RENT, 0, time),
+        (_, None) => Err(refusal("the room is not let: `room let` first")),
+        (Staged::Late(days), Some(lease)) => {
+            lease.due = time.game_days() - days;
+            lease.since = lease.since.min(lease.due - WEEK);
+            (lease.ahead, lease.late) = (0, None);
+            Ok(format!("the rent fell due {days} days ago"))
+        }
+        (Staged::Licence, Some(_)) => Ok(callers::stage_licence(world, &player, time)),
+        (Staged::Linen, Some(_)) => {
+            callers::stage_washing(world);
+            Ok("Nan does the washing".into())
+        }
+    }
+}
+
 /// What the player owes for the room, a lodger or not.
 pub fn owed(world: &World) -> u32 {
     world.tenancy.as_ref().map_or(0, |tenancy| {

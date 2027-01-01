@@ -1751,10 +1751,25 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
             spatial_seq: to_seq(spatial_seq),
         },
         BridgeCommand::PlayerWake => EngineCommand::PlayerWake,
+        BridgeCommand::PlayerMerels {
+            request_id,
+            hand,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerMerels {
+            request_id,
+            hand,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
+        },
         BridgeCommand::PlayerSight { actor_id, sighting } => EngineCommand::PlayerSight {
             actor_id: SimActorId::from_raw(actor_id.0),
             sighting,
         },
+        BridgeCommand::PlayerMap { held } => EngineCommand::PlayerMap { held },
+        BridgeCommand::PlayerMapFinger(at) => EngineCommand::PlayerMapFinger(at),
+        BridgeCommand::PlayerMapOver(at) => EngineCommand::PlayerMapOver(at),
+        BridgeCommand::PlayerLantern(act) => EngineCommand::PlayerLantern(act),
         BridgeCommand::PlayerShadow(shadow) => EngineCommand::PlayerShadow(shadow),
         BridgeCommand::PlayerSound { sound_id } => EngineCommand::PlayerSound { sound_id },
         BridgeCommand::PlayerGrabbed { holder_id } => EngineCommand::PlayerGrabbed {
@@ -1785,6 +1800,7 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
             EngineCommand::DebugSeize { officer, target }
         }
         BridgeCommand::DebugCommit { target } => EngineCommand::DebugCommit { target },
+        BridgeCommand::DebugRoom(what) => EngineCommand::DebugRoom(what),
         BridgeCommand::DebugSound {
             sound_id,
             position_m,

@@ -84,6 +84,18 @@ Actions (each fires ~0.5 s after the previous):
   of the journal's Case page.
 
 - `shot <name>` — capture a PNG to `logs/latest_session/screenshots/<name>.png`.
+- `map point <place>` / `map point <x> <z>` / `map lift` — lay the player's finger on the map in their
+  hand (`features/fysisk_karta.md`), on a named place or on a spot of the plan, or lift it. `map point`
+  takes the map up if it is away. `key KeyM` takes it up and puts it away, and Escape puts it away. In a headless run the real
+  mouse does not move the finger, and `mouse Left` lays it where it is. The map is held and is no overlay:
+  the cursor stays grabbed, so `Enter`, walking and the rest go on as before with it up.
+  The one you talk to has to be within 4 m. The fake answers a question
+  for a place with a finger, and agrees to `Will you meet me here now?`:
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=120 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; frame Ilse 1.7; key KeyM; sleep 1; shot map_up; map point The Tallage; sleep 1; shot map_point; map lift; key Enter; type Where is the Bellstand?; key Enter; sleep 8; shot map_answer; map point The Wickmarket; key Enter; type Will you meet me here now?; key Enter; sleep 8; shot map_promise; key KeyM; sleep 1; shot map_away; quit' cargo run
+  ```
 - `sleep <seconds>` — wait on real elapsed time.
 - `sleep-sim <seconds>` — wait for that much existing virtual simulation time.
   This does not advance, accelerate, or unpause the clock. Use it for timed
@@ -211,6 +223,29 @@ Actions (each fires ~0.5 s after the previous):
   (yaw 0 looks toward -Z, positive pitch looks up); switches to flying so an
   elevated vantage holds for a `shot`. `y` is the height over the street at that
   point, so a script fits both cities (`CATHEDRAL_CITY` below).
+- `stone <point>` / `stone middle` — hang right over the game scratched in the
+  stone where The Cut leaves The Tallage (`features/kvarnspelet.md`), with the
+  crosshair on that point of it. The points are named as on paper, `A7` to `G1`:
+  A is towards The Cut, and 7 towards the bollard. It is a `tp` under another
+  name, and the evidence line says which. The player has the pebbles: `key KeyE`
+  lays one, lifts one, puts it down or takes a tile, and `hold KeyE 2` over the
+  middle sweeps the stone. The line under the crosshair says what the hand does,
+  and a toast says so when it was no move. Nobody answers within 15 m, so a
+  script has to go away and come back, and give somebody time to walk there:
+  some ten seconds by day, minutes late at night. In the first minutes of a
+  Dayspring start the people who play are still on their way in. The
+  `[merels] …` lines in `logs.jsonl` say who answered and how, and who was on the
+  way and did not come. Press E before any overlay, like the other gameplay keys:
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=900 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; sleep-sim 300; stone middle; hold KeyE 2; stone D6; shot aimed; key KeyE; sleep 1; tp -207.35 0.91 22.86 90 -62; shot laid; tp -168 0.91 22.86 90; sleep-sim 60; tp -207.35 0.91 22.86 90 -62; sleep 1; shot answered; quit' cargo run
+  ```
+- `room let` / `room late <days>` / `room licence` / `room linen` — the short way to what the room above The Hungry Ox
+  (below) takes the player days for. `let` puts its key in the hand, with the first week on the slate, wherever the two of
+  them stand. After that, `late 2.5` makes the rent so many days overdue (from 2 it stands in chalk on the door, from 3
+  the lock is turned as soon as the player is out of the room), `licence` hangs the ward's licence by the door and `linen`
+  lays Nan's washing on the stool. The `[lodging] …` lines in `logs.jsonl` say what was done, or why not.
 - `frame <name-or-id> [distance [bearing_deg]]` — photograph a named actor:
   stand off their *front* by `distance` metres (default 2.6) at eye height and
   look back at them. The handle is a case-insensitive substring of the display
@@ -228,6 +263,18 @@ Actions (each fires ~0.5 s after the previous):
   the same camera operation and log the selected id. They move only the player
   camera. A moving selector means an admitted optional route, not a measured
   displacement; inspect paired evidence for that claim.
+- `lantern up` / `lit` / `down` / `out` / `away` — do with the player's own lantern (`src/lantern.rs`) what Q does: into the left
+  hand, burning, on the ground before the feet, blown out, back at the belt. `lit` takes it up as well and needs no fire near by,
+  which Q does: `key KeyQ` beside a brazier, a street lamp or a candle is the real way, and `hold KeyQ 1` blows it out and hangs
+  it up. Its light is off by day, so a picture of it is taken after dark, and a street is darkest after 21:00, when the lamps
+  are put out. A flame takes some two seconds to grow. A run puts it out too, but a script holds only one key at a time and cannot
+  run. To lay its shadows beside none, `CATHEDRAL_LANTERN_SHADOWS=0`. In the lane north of Saint Maren's, held and then set down:
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=120 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; key KeyT; key KeyT; sleep-sim 38; key KeyT; tp -126.3 0.91 -306 -20 -10; key Quote; \
+    lantern lit; sleep 4; shot lantern_held; lantern down; sleep 2; shot lantern_down; quit' cargo run
+  ```
 - `save <slot>` — checkpoint the whole city into `saves/terraces/<slot>.save`, or
   `saves/<slot>.save` in the level city, as the F6 quicksave does (slot `quick`). The pump captures after its next poll and a
   worker thread writes the file, so leave a few seconds before `quit`; the
@@ -546,6 +593,46 @@ off, lock the service door first, before any overlay (`tp -189.95 4.24 33.2
 off at 10:18, was turned round in the loft, and the row read `BROKEN OFF …
 they turned back before the end` at 10:23.
 
+The Hungry Ox has a loft over its taproom (`features/eget_rum.md`), and at the end of it behind a red door the room that
+Bertran (`g5brt`) lets. It is in the same place in both cities. Every key here wants the cursor, so press it before any
+overlay, and with the map away. On foot:
+
+```sh
+tp -238.28 0.91 -348.67 -85; key Quote      # the foot of the stair, from the passage
+tp -236.01 4.81 -342.85 -175 -2; key Quote  # the corridor, from the head of the stair
+tp -233.76 4.81 -332.60 -97 -2; key Quote   # round the corner, to the red door
+tp -231.10 4.81 -333.09 -175 -12; key Quote # before the door (O opens it, L locks it)
+tp -232.09 4.81 -332.95 -179; key Quote     # before the licence, once there is one
+tp -230.54 4.81 -331.28 -168 -11; key Quote # the room, from the door
+tp -229.80 4.81 -328.03 114 -38; key Quote  # by the bed (P lies down)
+tp -230.22 4.81 -330.00 97 -41; key Quote   # by the chest (U looks in)
+tp -228.99 4.81 -328.50 -85 -28; key Quote  # before the table
+tp -229.21 4.81 -329.89 -124 -44; key Quote # the stool with the linen
+tp -220.91 0.91 -332.52 104 28; key Quote   # its window, from the street
+```
+
+Within 4 m of Bertran, `key KeyP` asks about the room, takes it, pays and pays ahead, and `key KeyH` does the other thing
+that there is to do: fetch one's things after the lock was turned, or ask who owes him for ale. The line under the crosshair says what each
+does and what it costs. He answers with lines of his own, also without a model. Whoever owes him is asked with P too, and so is Nan (`e9nan`).
+
+By the bed P lies down, the wheel or the brackets choose the bell to wake at, and P again shuts the eyes. The night then goes by in some seconds of
+real time, whatever the pace of the clock: give it `sleep 20`.
+On waking the city is saved in the slot `room`. In the room, a digit key holds something out, the crosshair says where it would stand,
+`mouse Right` sets it down, `wheel 1` turns it, U takes it up again, and P lights or blows out a candle.
+
+From the Dayspring start, a room with everything in it, a night, and the morning:
+
+```sh
+CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=300 \
+  CATHEDRAL_DRIVE='wait-online; weather clear; room let; room licence; room linen; sleep 2; \
+  tp -233.76 4.81 -332.60 -97 -2; key Quote; sleep 1; shot red_door; tp -231.10 4.81 -333.09 -175 -12; key Quote; sleep 1; key KeyO; sleep 2; shot door_open; \
+  tp -230.54 4.81 -331.28 -168 -11; key Quote; sleep 1; shot room_day; tp -229.21 4.81 -329.89 -124 -44; key Quote; sleep 1; shot linen; \
+  key KeyT; key KeyT; sleep-sim 38; key KeyT; tp -230.54 4.81 -331.28 -168 -11; key Quote; sleep 1; shot room_night; \
+  tp -229.80 4.81 -328.03 114 -38; key Quote; sleep 1; shot by_the_bed; key KeyP; sleep 3; shot on_the_pillow; key KeyP; sleep 20; shot morning; quit' cargo run
+```
+
+The four who sleep up there come up the stair at two in the morning and are out in the street again by half past seven. Between those, `tp -230.77 4.81 -340.89 -135 -34` looks down on Gude Mere (`p001l`) in her bed.
+
 The orders pack (M7) goes over the rooms pack, in this order:
 `CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_orders.json` (a person
 has one post, and it posts nobody the rooms pack does). Ewart Toll (`bn9et`)
@@ -743,6 +830,8 @@ stand there with their hands at the belt, as before, and without tools, `src/sma
 `[work]` in the log says that it took),
 `CATHEDRAL_NO_FOOTING=1` (for measuring: everybody stands straight on both legs, as before, and not in one of the five ways of
 `src/smart_actors/body/footing.rs`. The line `[footing]` in the log says that it took),
+`CATHEDRAL_LANTERN_SHADOWS=0` (for measuring, or to lay two pictures side by side: the lantern in the player's hand throws no
+shadows, and its shadow map is not drawn),
 `CATHEDRAL_NO_LOADS=1` (for measuring: those who bring planks, sacks and pails from Coswald's Yard to the works go with
 empty hands, `src/smart_actors/body/loads.rs`. The line `[loads]` in the log says that it took),
 `CATHEDRAL_NO_VISITS=1` (for measuring: none of the extra residents goes on an errand between the bells, and none of those who

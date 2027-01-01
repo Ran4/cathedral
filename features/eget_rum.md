@@ -1,4 +1,4 @@
-Status: 2027-01-01 · **R1 till R5 byggda, inte sedda i spelet. R6, R7 och R8 återstår.** Byggs ovanpå bygge 59 på grenen `claude/project-thread-uxrpne` och går in tidigast i bygge 60.
+Status: 2027-01-01 · **Alla åtta etapperna byggda och provade i molnet, ingen sedd i spelet.** Ligger på grenen `claude/project-thread-uxrpne`, ovanpå 59 med kvarnspelet, kartan och lyktan inslagna (`ac3f6c85`), och går in i bygge 60. Vad som ska ses och höras på datorn står sist.
 
 # Ett eget rum att hyra
 
@@ -231,8 +231,12 @@ uppför trappan och knackar, och står och vrider på förklädet. Dag tre står
 | Tre dagar efter, 18:00 | låset byts. Nyckeln passar inte. Dina saker är kvar inne |
 | Sedan | P hos Bertran: betala skulden och 4 gnistor för låset, och du får en ny nyckel. Eller H: "let me fetch my things", så öppnar han en timme |
 
+* **Så går han upp:** han lämnar grytan mellan 12:00 och 20:00, går upp för trappan på egna ben, knackar en gång till efter åtta minuter och väntar högst tjugo. Är du inne säger
+  han sitt i dörren, och P där betalar. Är du ute går han ner igen och säger det nästa gång ni ses. Sover du väcks du av knackningen.
+* Skulden växer aldrig över två veckors hyra. Låset kostar 4 gnistor till, och de skrivs på tavlan i stället för att krävas på en gång.
+* Det som står på dörren är det du är skyldig just då: "28 OWED, PLEASE, BERTRAN", och när låset är bytt "LOCK CHANGED, ASK BERTRAN".
 * Ryktet: att du har mist rummet är en nyhet som sprids som andra, med Bertran som den som vet och grannarna som de som pratar. Betalar du tillbaka sprids det också.
-* Gjorde du honom besviken två gånger på en månad vill han ha två veckor i förskott.
+* Dagarna räknas inte medan lagen håller dig, och inte förrän dagen efter att du är fri.
 
 **Kantfall.** Du är i rummet när låset ska bytas: han väntar tills du går ut, och du kan alltid gå ut. Du sover: han väcker dig. Du sitter i Stone House: klockan står stilla tills dagen efter att du är fri.
 Du är skyldig mer än en vecka: högst två veckors hyra räknas. Bertran själv är gripen. Du betalar en del: då köper det dagar. Du har pengar men orkar inte gå ner: lägg dem på bordet med en lapp går inte, men han tar dem vid dörren när han knackar.
@@ -243,11 +247,23 @@ En sparning från mitt i alltihop. Nyckeln är utlånad när låset byts.
 **Vad spelaren upplever.** Bakom tappen hänger tavlan med alla skulder som Bertran aldrig driver in. Du kan göra det åt honom. Någon betalar med en suck, någon säger
 nästa vecka, någon bjuder på en historia i stället. Du får behålla en del av det du kommer hem med, och det räcker till hyran.
 
-* Fem till sex skulder i taget, 4–12 gnistor, hos folk som finns och dricker där: Ewart Alder, Tobin Alder, Renn of the Slip, Ansel of Harne och några båtsmän till.
-* P hos Bertran: be om att få driva in en skuld. Han säger vem och hur mycket, och ser olycklig ut.
-* P hos gäldenären, eller ett samtal: de betalar, ber om tid eller vägrar. Det beror på vad de har i börsen och vem de är. Med språkmodell är det deras eget verb, `pay_tab`.
-* Du lämnar pengarna till Bertran och behåller var tredje gnista. Behåller du alltihop märker han det när gäldenären säger att det är betalt.
-* Nya skulder skrivs upp av sig själva under veckan. Räknat ska fyra skulder om veckan räcka till hyran.
+* H hos Bertran: fråga vem som är skyldig honom. Han nämner en i taget, den med längst tavla först, säger var man brukar hitta dem och ser olycklig ut. Du kan ha tre ärenden åt gången.
+* P hos den som är skyldig, eller ett samtal. Vad som händer beror på vem det är:
+
+| Vem | Så gör de |
+|---|---|
+| Ewart Alder (`g4ewt`) | betalar bara när han har druckit, alltså på kvällen vid krogen |
+| Tobin Alder (`g7tbn`) | betalar, men aldrig så att Wyn hör det |
+| Renn of the Slip (`g8rnn`) | "i morgon". Kom tillbaka samma eftermiddag, så betalar han |
+| Ansel of Harne (`g3ans`) | blir rädd och betalar genast |
+| Jonet Galt (`p0039`) | berättar en historia först. Lyssnar du klart betalar hon |
+| Renn Skell (`hrnsk`) | singlar slant om det |
+
+* **Pengarna kommer någonstans ifrån.** Var och en lägger undan av sin lön till tavlan, 4 gnistor från början och 3 till varje kväll, och behåller alltid 2 i börsen. En lång skuld betalas i flera omgångar.
+  Tavlan växer av sig själv med vad de dricker.
+* H hos Bertran när du kommer tillbaka: du lämnar pengarna och behåller var tredje gnista. Är du själv skyldig hyra är P fortfarande att betala den.
+* Behåller du alltihop saknar han det efter två dagar, och efter fyra är det ett rykte. Då får du inga fler ärenden förrän du har lämnat det, och en vecka till.
+* Med språkmodell har gäldenären ett eget verb, `pay_tab {"sparks": n}`, och kan inte betala mer än de har.
 
 **Kantfall.** Gäldenären är fattig, gripen eller borta. Du har redan fått pengarna och sover på dem. Du är själv skyldig Bertran: då dras din del av på hyran om du vill. Skulden är betald av någon annan under tiden.
 
@@ -256,12 +272,28 @@ nästa vecka, någon bjuder på en historia i stället. Du får behålla en del 
 **Vad spelaren upplever.** En morgon står Nan i din dörr med armarna i kors och ser på sängen som gjordes åt henne. Och en dag vill Clemence Pike, som har licens på
 sina egna sängar, veta vem som sover ovanför The Hungry Ox utan en.
 
-* Nan kommer upp första Bellday efter att du har flyttat in, går sakta i trappan, säger vad hon tycker och tar din tvätt mot en gnista i veckan om du vill.
-  Hon minns varje skuld på gatan, och hon säger till dig innan Bertran gör det.
-* Clemence Pike får veta om rummet när ryktet når henne. Hon går dit och frågar Bertran, dig och en granne. Det slutar på ett av tre sätt: Bertran köper licens och hyran går upp en gnista,
-  du säger att du är släkt och grannarna håller med eller inte, eller så lägger hon saken till handlingarna för att Nan går ner och talar med henne.
+* **Nan** (`e9nan`) går hemifrån klockan 05:00 första Bellday efter att du har flyttat in och står utanför den röda dörren till klockan 10. Hon knackar när Dayspring har ringt. Öppnar du säger hon vad hon
+  tycker i fyra repliker, som beror på om du är skyldig hyra och om du har ställt något i rummet, och ger dig två ljus: ett ska stå i fönstret, så att hon ser det från The Cut. Är du inte där försöker hon två Belldays till.
+* Efter det kan man be henne om tvätten (P vid hennes sida). Det kostar en gnista i veckan som läggs på hyran, för hon skulle aldrig be sin son om den. Då ligger rent linne på pallen vid bordet,
+  och hon säger till om hyran en och en halv dag innan den ska in.
+* **Clemence Pike** (`bn4cp`) får veta om rummet genom ryktet, senast tolv dagar efter att du flyttade in. Dagen efter kommer hon till Bertrans gryta mellan 10 och 17 och vill ha ett namn och ett skäl, och
+  dagen därpå kommer hon för svaret. Däremellan säger Bertran det till dig, och du väljer:
 
-**Kantfall.** Du har redan flyttat. Ryktet når aldrig Pike. Hon möter en stängd dörr. Nan är gripen eller sjuk.
+| Du | Så slutar det |
+|---|---|
+| låter honom köpa licensen (H), eller svarar inte | en gnista mer i veckan, och en blå tavla med sigill vid den röda dörren |
+| säger att ni är släkt (P) | hon frågar på loftet. Känner minst två av grannarna dig skriver hon upp dig som släkt. Annars blir det licens och fyra gnistor i böter på tavlan |
+| går och talar med Nan (P vid hennes sida) | Nan går ner dit själv. "I washed your sheets the year you opened." Ingen frågar mer |
+
+**Kantfall.** Du har redan flyttat: de stannar hemma, och nästa gång du hyr börjar det om med Pike men inte med Nan. Nan eller Pike är gripen: en annan dag, från början. Bertran är inte vid grytan: de står där han står.
+Nan hinner inte ner i tid: Pike säger att de har träffats i The Cut.
+
+## Med kartan och lyktan i samma bygge
+
+* Med kartan i händerna gör P, höger musknapp och U ingenting i rummet, och man lägger sig inte.
+* Håller man lyktan när man lägger sig ställs den ner bredvid sängen och brinner där. Kliver man upp igen är den i handen. Efter en natt står den kvar vid sängen.
+* På kudden gör M, Q och E ingenting: händerna är under täcket.
+* Väggarna i kammaren har sitt ljus inräknat, så lyktans sken läggs på dem särskilt, både när den hålls och när den står. I korridoren och i grannarnas rum gör den det inte.
 
 ## Vad det kostar
 
@@ -274,5 +306,11 @@ sina egna sängar, veta vem som sover ovanför The Hungry Ox utan en.
 
 ## Vad som måste ses på datorn
 
-Trappan till fots upp och ner i båda städerna, rummet på morgonen och på kvällen med tänt ljus, fönstret utifrån i skymningen, en hel natts sömn med klockan i hand,
-sorlet genom golvet, en granne som går upp klockan två, och dörren med krita på.
+**Se:** trappan till fots upp och ner i båda städerna, rummet på morgonen och på kvällen med tänt ljus, fönstret utifrån i skymningen, en hel natts sömn med klockan i hand, en granne som går upp klockan två,
+de fyra i sina sängar, dörren med krita på, tavlan med licensen, linnet på pallen, saker på bordet och fönsterbrädan, och lyktan vid sängen.
+
+**Höra:** sorlet genom golvet, det knarrande trappsteget och knackningen. De två sista är uträknade ljud som ingen har lyssnat på.
+
+**Känna:** om siktet hittar rätt när man ställer ner saker, om huvudet på kudden känns rätt, och om natten är lagom lång i mörkret.
+
+**Med en riktig språkmodell:** om Bertran prutar lagom (`let_room`) och om de skyldiga betalar när man frågar dem (`pay_tab`). Båda verben är bara provade med den låtsade.

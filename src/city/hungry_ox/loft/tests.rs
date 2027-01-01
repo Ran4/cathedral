@@ -543,6 +543,24 @@ fn the_licence_hangs_beside_the_red_door() {
     assert!(drawn > 50, "{drawn}: that is not the wall");
 }
 
+#[test]
+fn the_licence_hangs_for_as_long_as_there_is_one() {
+    use crate::smart_actors::lodging::PlayerLodging;
+    let mut app = App::new();
+    app.init_resource::<PlayerLodging>()
+        .add_systems(Update, hang_the_licence);
+    let paper = app.world_mut().spawn((Licence, Visibility::Hidden)).id();
+    for (is_licensed, seen) in [
+        (false, Visibility::Hidden),
+        (true, Visibility::Inherited),
+        (false, Visibility::Hidden),
+    ] {
+        app.world_mut().resource_mut::<PlayerLodging>().is_licensed = is_licensed;
+        app.update();
+        assert_eq!(app.world().get::<Visibility>(paper), Some(&seen));
+    }
+}
+
 /// Who is up there counts from the floor of the house in both cities, and who is in the room below
 /// from that of the room.
 #[test]

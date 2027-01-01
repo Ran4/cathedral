@@ -1,13 +1,14 @@
 //! The in-game city map: a persistent minimap (bottom-right, ~1/6 screen width)
-//! and an `M`-toggled fullscreen map. Both draw the baked
-//! `assets/textures/city_map.png` — rendered from the authoritative cadastral
-//! SVG by `scripts/render_map_texture.py` — with a "you are here" marker that
-//! tracks the player's position and facing. The city that climbs has a picture of
-//! its own, the same with its walls and stairs on it.
+//! and the map in the player's hands that `M` takes up ([`held`], [`rig`]). The
+//! minimap draws the baked `assets/textures/city_map.png` — rendered from the
+//! authoritative cadastral SVG by `scripts/render_map_texture.py` — with a "you
+//! are here" marker that tracks the player's position and facing. The city that
+//! climbs has a picture of its own, the same with its walls and stairs on it. The
+//! one in the hands is drawn by `scripts/draw_hand_map.py` and has a crop of its own.
 //!
-//! In "debug mode" (the `B` area overlay), clicking the fullscreen map teleports
-//! the player. The target is snapped onto the baked walkable surface, so a click
-//! can never drop you inside a wall.
+//! In "debug mode" (the `B` area overlay), laying a finger on the map in the hands
+//! teleports the player. The target is snapped onto the baked walkable surface, so
+//! a click can never drop you inside a wall.
 //!
 //! ## World <-> map transform (single source of truth)
 //!
@@ -29,23 +30,23 @@
 //! projection is that plan flipped vertically: the reflection is gone while the
 //! familiar left-right layout is preserved, at the cost of north-up.
 
+mod held;
+pub(crate) mod rig;
+
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::math::Rot2;
 use bevy::prelude::*;
-use bevy::ui::RelativeCursorPosition;
-use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use cathedral_sim::WALK_Y;
+use cathedral_sim::city_map::{CityMapView, MeetingView};
 
-use crate::controller::{PlayerController, TeleportPlayer};
-use crate::fonts::CathedralFonts;
-use crate::ground::{City, Land};
-use crate::nav_overlay::Navigation;
-use crate::smart_actors::{
-    AreaDebugState, ChatInputState, ConfigMenuState, InventoryUiState, JournalUiState,
-};
+use crate::controller::PlayerController;
+use crate::ground::City;
+use crate::smart_actors::{ChatInputState, ConfigMenuState, InventoryUiState, JournalUiState};
+
+pub use held::PointOnMap;
 
 // --- The baked crop, mirrored from scripts/render_map_texture.py ------------ //
 // (The building bounding box; the script prints these when it re-bakes.)
@@ -54,15 +55,13 @@ const VX1: f32 = 484.0;
 const VY0: f32 = -371.5;
 const VY1: f32 = 364.5;
 
-/// Image aspect (width / height), from the crop. The minimap and fullscreen
-/// frames are sized in one viewport axis and derive the other from this, so the
-/// map never stretches regardless of window shape.
+/// Image aspect (width / height), from the crop. The minimap is sized in one
+/// viewport axis and derives the other from this, so it never stretches
+/// regardless of window shape.
 const MAP_ASPECT: f32 = (VX1 - VX0) / (VY1 - VY0);
 
 /// Minimap width as a fraction of the viewport width (~1/6).
 const MINIMAP_WIDTH_VW: f32 = 16.6;
-/// Fullscreen map height as a fraction of the viewport height.
-const FULLSCREEN_HEIGHT_VH: f32 = 88.0;
 
 /// Snap a click to a named place if it lands within this many metres of one.
 const PLACE_SNAP_M: f64 = 20.0;
@@ -70,13 +69,11 @@ const PLACE_SNAP_M: f64 = 20.0;
 const NODE_SNAP_M: f64 = 8.0;
 
 const MAP_FRAME: Color = Color::srgb(0.14, 0.12, 0.09);
-const MAP_BACKDROP: Color = Color::srgba(0.0, 0.0, 0.0, 0.82);
 /// The minimap panel behind the (transparent) map, so the floating houses read
 /// against a steady dark field rather than the moving world.
 const MINIMAP_PANEL: Color = Color::srgba(0.06, 0.07, 0.10, 0.88);
 const MARKER_FILL: Color = Color::srgb(0.86, 0.18, 0.16);
 const MARKER_OUTLINE: Color = Color::srgb(0.99, 0.96, 0.88);
-const CAPTION_MUTED: Color = Color::srgb(0.62, 0.64, 0.66);
 
 /// World `(x, z)` -> normalized `(u, v)` over the baked map image.
 fn world_to_uv(x: f32, z: f32) -> Vec2 {
@@ -84,6 +81,7 @@ fn world_to_uv(x: f32, z: f32) -> Vec2 {
 }
 
 /// Normalized `(u, v)` over the map image -> world `(x, z)`.
+#[cfg(test)]
 fn uv_to_world(uv: Vec2) -> (f32, f32) {
     let z = -(VX0 + uv.x * (VX1 - VX0));
     let x = VY0 + uv.y * (VY1 - VY0);
@@ -106,10 +104,41 @@ fn marker_rotation(yaw: f32) -> Rot2 {
     Rot2::radians(FRAC_PI_2 - yaw)
 }
 
-/// Whether the player is `fullscreen_open` on the city map.
+/// Whether the player has the map up before them, in their hands.
 #[derive(Resource, Default)]
 pub struct MapState {
-    pub fullscreen_open: bool,
+    pub open: bool,
+    /// How far the camera is turned down to look at it, in radians, on top of
+    /// where the player looks. Zero or less, and zero when it is put away.
+    pub tilt: f32,
+}
+
+/// What the engine says there is on the map in the hands.
+#[derive(Resource, Default)]
+pub struct CityMapState {
+    pub view: CityMapView,
+    /// Until then a meeting on it is an old one that a save brought back, by the
+    /// clock of [`Time`].
+    pub quiet_until: f64,
+}
+
+impl CityMapState {
+    /// Takes in what has changed, and returns what to tell the player of it:
+    /// somebody has promised to meet them.
+    pub fn take(&mut self, view: CityMapView, now: f64) -> Option<String> {
+        let old = std::mem::replace(&mut self.view, view);
+        let news = self.view.meetings.iter().find(|new| {
+            let promise = |m: &&MeetingView| (m.actor_id.clone(), m.place.clone(), m.due);
+            !old.meetings.iter().any(|known| promise(&known) == promise(new))
+        })?;
+        (now >= self.quiet_until).then(|| {
+            let (who, place) = (&news.who, &news.place);
+            match news.when.as_str() {
+                "now" => format!("{who} is going to {place} to meet you"),
+                when => format!("{who} will meet you at {place}: {when}"),
+            }
+        })
+    }
 }
 
 /// The sim's whole-percent projection. Kept out of WorldMirror/PublicSnapshot.
@@ -118,56 +147,28 @@ pub struct WardHeatState {
     pub wards: Vec<cathedral_sim::WardHeatRow>,
 }
 
-#[derive(Component)]
-struct WardHeatDot(cathedral_sim::lore::PlanningWard);
-
-/// The fullscreen overlay root; its [`Visibility`] follows [`MapState`].
-#[derive(Component)]
-struct FullscreenMapRoot;
-
-/// The corner minimap root; hidden while the fullscreen map is open.
+/// The corner minimap root; hidden while the map is up in the hands.
 #[derive(Component)]
 struct MinimapRoot;
 
-/// The fullscreen map image — carries [`RelativeCursorPosition`] for clicks.
+/// The "you are here" marker of the minimap.
 #[derive(Component)]
-struct MapClickArea;
+struct PlayerMapMarker;
 
-/// A "you are here" marker container (one on each map). `on_fullscreen` says
-/// which of the two it belongs to, because only one map is ever on screen and
-/// moving the other one's marker is pure waste: the write dirties its `Node`,
-/// which forces taffy to recompute that whole map's subtree on every frame the
-/// player walks — for a panel nobody can see.
-#[derive(Component)]
-struct PlayerMapMarker {
-    on_fullscreen: bool,
-}
-
-/// Adds the minimap and the `M`-toggled fullscreen map with click-to-teleport.
+/// Adds the minimap and the map in the hands.
 pub struct MapPlugin;
 
 impl Plugin for MapPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MapState>()
+            .init_resource::<CityMapState>()
             .init_resource::<WardHeatState>()
             .add_systems(Startup, setup_map)
             .add_systems(
                 Update,
-                (
-                    (
-                        toggle_fullscreen_map,
-                        handle_map_teleport_click,
-                        sync_map_state,
-                    )
-                        .chain(),
-                    // `update_map_markers` only touches the marker of the map
-                    // that is up, so it has to read this frame's toggle — an
-                    // unordered run could place the opening map's marker a
-                    // frame late.
-                    update_map_markers.after(toggle_fullscreen_map),
-                    update_ward_heat.after(toggle_fullscreen_map),
-                ),
+                (toggle_map, show_minimap, update_map_marker).chain(),
             );
+        held::install(app);
     }
 }
 
@@ -175,31 +176,21 @@ impl Plugin for MapPlugin {
 #[cfg(test)]
 pub(crate) fn add_overlay_input_for_tests(app: &mut App) {
     app.init_resource::<MapState>()
-        .add_systems(Update, (toggle_fullscreen_map, sync_map_state).chain());
+        .add_systems(Update, toggle_map);
 }
 
-/// The picture of a city, and the words for what is marked on it.
+/// The picture of a city for the minimap.
 /// `scripts/terrain/draw_terrace_map.py` draws the one of the city that climbs.
-fn picture(city: City) -> (&'static str, &'static str) {
+fn picture(city: City) -> &'static str {
     match city {
-        City::Level => ("textures/city_map.png", ""),
-        City::Terraces => (
-            "textures/city_map_terraces.png",
-            "gold: stairs, bright at the top    ·    white: walls    ·    ",
-        ),
+        City::Level => "textures/city_map.png",
+        City::Terraces => "textures/city_map_terraces.png",
     }
 }
 
-fn setup_map(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    fonts: Res<CathedralFonts>,
-    city: Option<Res<City>>,
-) {
-    let (path, key) = picture(city.map_or(City::Level, |city| *city));
-    let image = asset_server.load(path);
-    spawn_minimap(&mut commands, image.clone());
-    spawn_fullscreen_map(&mut commands, image, key, &fonts);
+fn setup_map(mut commands: Commands, asset_server: Res<AssetServer>, city: Option<Res<City>>) {
+    let path = picture(city.map_or(City::Level, |city| *city));
+    spawn_minimap(&mut commands, asset_server.load(path));
 }
 
 /// The always-on minimap, framed in the bottom-right corner.
@@ -223,161 +214,32 @@ fn spawn_minimap(commands: &mut Commands, image: Handle<Image>) {
             BorderColor::all(MAP_FRAME),
         ))
         .with_children(|frame| {
-            spawn_map_image(frame, image, false);
+            spawn_map_image(frame, image);
         });
 }
 
-/// The fullscreen map: a dimmed backdrop with a centered, framed map and a
-/// short caption. Hidden until `M` is pressed.
-fn spawn_fullscreen_map(
-    commands: &mut Commands,
-    image: Handle<Image>,
-    key: &str,
-    fonts: &CathedralFonts,
-) {
-    commands
+/// The map image filling its frame, with the player marker on top.
+fn spawn_map_image(parent: &mut ChildSpawnerCommands, image: Handle<Image>) {
+    parent
         .spawn((
-            Name::new("Fullscreen map"),
-            FullscreenMapRoot,
+            Name::new("City map"),
+            ImageNode::new(image),
             Node {
-                position_type: PositionType::Absolute,
-                top: px(0),
-                left: px(0),
                 width: percent(100),
                 height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(10),
                 ..default()
             },
-            BackgroundColor(MAP_BACKDROP),
-            GlobalZIndex(50),
-            Visibility::Hidden,
         ))
-        .with_children(|root| {
-            // No frame or panel here: the houses float directly on the dimmed
-            // backdrop.
-            root.spawn((
-                Name::new("Map frame"),
-                Node {
-                    width: vh(FULLSCREEN_HEIGHT_VH * MAP_ASPECT),
-                    height: vh(FULLSCREEN_HEIGHT_VH),
-                    ..default()
-                },
-            ))
-            .with_children(|frame| {
-                spawn_map_image(frame, image, true);
-            });
-
-            root.spawn((
-                Text::new(format!(
-                    "{key}M  close map    ·    B debug mode: click a place to travel"
-                )),
-                TextFont {
-                    font: fonts.body(),
-                    font_size: FontSize::Px(13.0),
-                    ..default()
-                },
-                TextColor(CAPTION_MUTED),
-            ));
-        });
-}
-
-/// The map image filling its frame, with the player marker on top. When
-/// `clickable`, it also carries the click-area components used by teleport.
-fn spawn_map_image(parent: &mut ChildSpawnerCommands, image: Handle<Image>, clickable: bool) {
-    let mut image_node = parent.spawn((
-        Name::new("City map"),
-        ImageNode::new(image),
-        Node {
-            width: percent(100),
-            height: percent(100),
-            ..default()
-        },
-    ));
-    if clickable {
-        image_node.insert((MapClickArea, RelativeCursorPosition::default()));
-    }
-    // `clickable` is the fullscreen map: the two flags always move together.
-    image_node.with_children(|marker| {
-        // Eight translucent dots are legible on the full map; on the 1/6-width
-        // minimap they are mush. Spawn below the player arrow in sibling order.
-        if clickable {
-            for ward in cathedral_sim::lore::PlanningWard::ALL {
-                marker.spawn((
-                    Name::new(format!("Ward talk: {}", ward.as_str())),
-                    WardHeatDot(ward),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    UiTransform::from_translation(Val2::percent(-50.0, -50.0)),
-                    BackgroundColor(Color::NONE),
-                    Visibility::Hidden,
-                ));
-            }
-        }
-        spawn_marker(marker, clickable);
-    });
-}
-
-/// Layout writes happen only when the quantised projection or map visibility
-/// changes. Each comparison also protects the map's subtree on opening.
-fn update_ward_heat(
-    state: Res<WardHeatState>,
-    map: Res<MapState>,
-    mut dots: Query<(
-        &WardHeatDot,
-        &mut Node,
-        &mut BackgroundColor,
-        &mut Visibility,
-    )>,
-) {
-    if !map.fullscreen_open || (!state.is_changed() && !map.is_changed()) {
-        return;
-    }
-    for (dot, mut node, mut color, mut visibility) in &mut dots {
-        let Some(row) = state
-            .wards
-            .iter()
-            .find(|row| row.ward == dot.0 && row.heat_pct > 0)
-        else {
-            if *visibility != Visibility::Hidden {
-                *visibility = Visibility::Hidden;
-            }
-            continue;
-        };
-        let uv = world_to_uv(row.at.x as f32, row.at.z as f32);
-        let heat = f32::from(row.heat_pct.min(100)) / 100.0;
-        let diameter = px(10.0 + 22.0 * heat);
-        let left = percent(uv.x * 100.0);
-        let top = percent(uv.y * 100.0);
-        if node.left != left || node.top != top || node.width != diameter || node.height != diameter
-        {
-            node.left = left;
-            node.top = top;
-            node.width = diameter;
-            node.height = diameter;
-        }
-        let tint = BackgroundColor(Color::srgba(0.93, 0.53, 0.13, 0.18 + heat * 0.55));
-        if *color != tint {
-            *color = tint;
-        }
-        if *visibility != Visibility::Inherited {
-            *visibility = Visibility::Inherited;
-        }
-    }
+        .with_children(spawn_marker);
 }
 
 /// The "you are here" marker: a round dot with an arrow "prow" pointing in the
-/// player's facing direction. Positioned and rotated each frame its map is up.
-fn spawn_marker(parent: &mut ChildSpawnerCommands, on_fullscreen: bool) {
+/// player's facing direction. Positioned and rotated each frame the minimap is seen.
+fn spawn_marker(parent: &mut ChildSpawnerCommands) {
     parent
         .spawn((
             Name::new("Player map marker"),
-            PlayerMapMarker { on_fullscreen },
+            PlayerMapMarker,
             Node {
                 position_type: PositionType::Absolute,
                 left: percent(50),
@@ -387,7 +249,7 @@ fn spawn_marker(parent: &mut ChildSpawnerCommands, on_fullscreen: bool) {
                 ..default()
             },
             // Centered on its (left, top) point and rotated to face; both fields
-            // are overwritten every frame by `update_map_markers`.
+            // are overwritten every frame by `update_map_marker`.
             UiTransform {
                 translation: Val2::percent(-50.0, -50.0),
                 scale: Vec2::ONE,
@@ -432,9 +294,11 @@ fn spawn_marker(parent: &mut ChildSpawnerCommands, on_fullscreen: bool) {
         });
 }
 
-/// `M` toggles the fullscreen map (ignored while typing chat or in the settings
-/// menu); the map also closes itself if the settings menu opens.
-pub(crate) fn toggle_fullscreen_map(
+/// `M` takes the map up and puts it away (ignored while typing chat or in the
+/// settings menu, the inventory or the journal). Escape puts it away too, in
+/// place of opening the settings menu (`config_menu::toggle_config_menu`), and a
+/// menu that opens all the same has the map put away.
+pub(crate) fn toggle_map(
     keyboard: Res<ButtonInput<KeyCode>>,
     menu: Option<Res<ConfigMenuState>>,
     chat: Option<Res<ChatInputState>>,
@@ -447,9 +311,8 @@ pub(crate) fn toggle_fullscreen_map(
     let inventory_open = inventory.map(|i| i.open).unwrap_or(false);
     let journal_open = journal.is_some_and(|journal| journal.open);
 
-    if menu_open && map_state.fullscreen_open {
-        // The settings menu takes over the cursor; yield the map to it.
-        map_state.fullscreen_open = false;
+    if menu_open && map_state.open {
+        map_state.open = false;
         return;
     }
     if keyboard.just_pressed(KeyCode::KeyM)
@@ -458,87 +321,33 @@ pub(crate) fn toggle_fullscreen_map(
         && !inventory_open
         && !journal_open
     {
-        map_state.fullscreen_open = !map_state.fullscreen_open;
+        map_state.open = !map_state.open;
     }
 }
 
-/// Sets every matched node's [`Visibility`], skipping no-op writes so change
-/// detection stays quiet.
-fn set_visibility<F: bevy::ecs::query::QueryFilter>(
-    query: &mut Query<&mut Visibility, F>,
-    wanted: Visibility,
-) {
-    for mut visibility in query.iter_mut() {
-        if *visibility != wanted {
-            *visibility = wanted;
-        }
-    }
-}
-
-/// Applies `fullscreen_open`: shows/hides the overlay and, on the open/close
-/// edge, releases or recaptures the mouse cursor (like the settings menu). The
-/// cursor is only recaptured when the settings menu is not the one holding it.
-#[allow(clippy::too_many_arguments)] // Independent Bevy resources and filtered queries.
-fn sync_map_state(
+/// The player has one map before them at a time.
+fn show_minimap(
     map_state: Res<MapState>,
-    menu: Option<Res<ConfigMenuState>>,
-    inventory: Option<Res<InventoryUiState>>,
-    journal: Option<Res<JournalUiState>>,
-    mut previous_open: Local<Option<bool>>,
-    mut fullscreen: Query<&mut Visibility, (With<FullscreenMapRoot>, Without<MinimapRoot>)>,
-    mut minimap: Query<&mut Visibility, (With<MinimapRoot>, Without<FullscreenMapRoot>)>,
-    cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>,
+    mut minimap: Query<&mut Visibility, With<MinimapRoot>>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Map);
-    let open = map_state.fullscreen_open;
-    // The fullscreen map shows only when open; the corner minimap hides then, so
-    // the two never stack.
-    set_visibility(
-        &mut fullscreen,
-        if open {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        },
-    );
-    set_visibility(
-        &mut minimap,
-        if open {
-            Visibility::Hidden
-        } else {
-            Visibility::Visible
-        },
-    );
-
-    if *previous_open == Some(open) {
-        return;
-    }
-    *previous_open = Some(open);
-
-    let Some(mut cursor) = cursor else {
-        return;
+    let wanted = if map_state.open {
+        Visibility::Hidden
+    } else {
+        Visibility::Visible
     };
-    if open {
-        cursor.visible = true;
-        cursor.grab_mode = CursorGrabMode::None;
-    } else if !menu.map(|m| m.open).unwrap_or(false)
-        && !inventory.map(|i| i.open).unwrap_or(false)
-        && !journal.is_some_and(|journal| journal.open)
-    {
-        cursor.visible = false;
-        cursor.grab_mode = CursorGrabMode::Locked;
+    for mut visibility in &mut minimap {
+        visibility.set_if_neq(wanted);
     }
 }
 
-/// Positions and rotates the marker of whichever map is currently up, from the
-/// player's pose. Runs after `toggle_fullscreen_map` so the map that opens this
-/// frame gets its marker placed before the frame is laid out and drawn.
-fn update_map_markers(
+/// Positions and rotates the marker of the minimap from the player's pose.
+fn update_map_marker(
     map_state: Res<MapState>,
     player: Option<Single<(&PlayerController, &Transform)>>,
-    mut markers: Query<(&PlayerMapMarker, &mut Node, &mut UiTransform)>,
+    mut markers: Query<(&mut Node, &mut UiTransform), With<PlayerMapMarker>>,
 ) {
-    let Some(player) = player else {
+    let Some(player) = player.filter(|_| !map_state.open) else {
         return;
     };
     let (controller, transform) = player.into_inner();
@@ -548,14 +357,9 @@ fn update_map_markers(
     let left = percent(uv.x * 100.0);
     let top = percent(uv.y * 100.0);
     let translation = Val2::percent(-50.0, -50.0);
-    for (marker, mut node, mut ui_transform) in &mut markers {
-        // Exactly one of the two maps is on screen; the other's marker is not
-        // worth dirtying, and its map's layout not worth recomputing.
-        if marker.on_fullscreen != map_state.fullscreen_open {
-            continue;
-        }
+    for (mut node, mut ui_transform) in &mut markers {
         // A stationary player repeats the same values; writing them anyway
-        // would dirty UI layout for the shown map every frame.
+        // would dirty UI layout for the map every frame.
         if node.left != left || node.top != top {
             node.left = left;
             node.top = top;
@@ -565,56 +369,6 @@ fn update_map_markers(
             ui_transform.translation = translation;
         }
     }
-}
-
-/// In debug mode (the `B` overlay), a left-click on the fullscreen map teleports
-/// the player to a walkable point near the click, snapping to a named place when
-/// one is close. Never lands inside a wall — the target is always on the
-/// baked walkable surface, which goes on into the rooms that people walk into.
-fn handle_map_teleport_click(
-    mouse: Res<ButtonInput<MouseButton>>,
-    area_debug: Option<Res<AreaDebugState>>,
-    navigation: Option<Res<Navigation>>,
-    click_area: Query<&RelativeCursorPosition, With<MapClickArea>>,
-    player: Option<Single<&PlayerController>>,
-    land: Land,
-    mut map_state: ResMut<MapState>,
-    mut teleports: MessageWriter<TeleportPlayer>,
-) {
-    if !map_state.fullscreen_open || !mouse.just_pressed(MouseButton::Left) {
-        return;
-    }
-    if !area_debug.map(|d| d.is_enabled()).unwrap_or(false) {
-        return; // Not in debug mode: the fullscreen map is view-only.
-    }
-    let (Some(navigation), Some(player)) = (navigation, player) else {
-        return;
-    };
-    let Ok(cursor) = click_area.single() else {
-        return;
-    };
-    if !cursor.cursor_over {
-        return;
-    }
-    let Some(normalized) = cursor.normalized else {
-        return;
-    };
-    // `RelativeCursorPosition.normalized` is centred: (-0.5, -0.5) is the
-    // top-left corner, (0.5, 0.5) the bottom-right. Shift to [0, 1] for the map.
-    let uv = normalized + Vec2::splat(0.5);
-    let (x, z) = uv_to_world(uv);
-    let Some(target) = resolve_teleport_target(&navigation.0, x as f64, z as f64) else {
-        return; // Clicked off any reachable ground.
-    };
-
-    teleports.write(TeleportPlayer {
-        position: land.raise(target).as_vec3(),
-        yaw_degrees: player.yaw().to_degrees(),
-        pitch_degrees: 0.0,
-        // Land walking on the ground — travelling the map is not flying.
-        fly: false,
-    });
-    map_state.fullscreen_open = false;
 }
 
 /// Resolve a clicked world point to a safe, walkable teleport target:
@@ -661,81 +415,6 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn ward_heat_dots_are_fullscreen_only_and_do_not_rewrite_quiet_layout() {
-        #[derive(Resource, Default)]
-        struct Writes(usize);
-        fn spawn(mut commands: Commands) {
-            commands.spawn(Node::default()).with_children(|p| {
-                spawn_map_image(p, Handle::default(), false);
-                spawn_map_image(p, Handle::default(), true);
-            });
-        }
-        fn writes(nodes: Query<(), (With<WardHeatDot>, Changed<Node>)>, mut count: ResMut<Writes>) {
-            count.0 = nodes.iter().count();
-        }
-        let mut app = App::new();
-        app.init_resource::<MapState>()
-            .init_resource::<WardHeatState>()
-            .init_resource::<Writes>()
-            .add_systems(Startup, spawn)
-            .add_systems(Update, update_ward_heat)
-            .add_systems(Last, writes);
-        app.update();
-        let mut dots = app
-            .world_mut()
-            .query::<(&WardHeatDot, &Node, &Visibility, &ChildOf)>();
-        assert_eq!(
-            dots.iter(app.world()).count(),
-            8,
-            "the minimap adds no second set"
-        );
-        for (_, _, visible, parent) in dots.iter(app.world()) {
-            assert_eq!(*visible, Visibility::Hidden);
-            assert!(app.world().get::<MapClickArea>(parent.parent()).is_some());
-        }
-        app.world_mut().resource_mut::<MapState>().fullscreen_open = true;
-        let ward = cathedral_sim::PlanningWard::Fabric;
-        let at = cathedral_sim::Vec3::new(10.0, 0.0, 20.0);
-        app.world_mut()
-            .resource_mut::<WardHeatState>()
-            .wards
-            .push(cathedral_sim::WardHeatRow {
-                ward,
-                label: "Fabric".into(),
-                at,
-                heat_pct: 50,
-                words: 3,
-            });
-        app.update();
-        let uv = world_to_uv(at.x as f32, at.z as f32);
-        for (dot, node, visible, _) in dots.iter(app.world()) {
-            if dot.0 == ward {
-                assert_eq!(*visible, Visibility::Inherited);
-                assert_eq!(node.left, percent(uv.x * 100.0));
-                assert_eq!(node.top, percent(uv.y * 100.0));
-                assert_eq!((node.width, node.height), (px(21), px(21)));
-            } else {
-                assert_eq!(*visible, Visibility::Hidden);
-            }
-        }
-        assert_eq!(app.world().resource::<Writes>().0, 1);
-        app.update();
-        assert_eq!(app.world().resource::<Writes>().0, 0);
-        // Even an identical hot-channel assignment must not alter the layout.
-        app.world_mut()
-            .resource_mut::<WardHeatState>()
-            .set_changed();
-        app.update();
-        assert_eq!(app.world().resource::<Writes>().0, 0);
-        app.world_mut().resource_mut::<WardHeatState>().wards[0].heat_pct = 0;
-        app.update();
-        assert!(
-            dots.iter(app.world())
-                .all(|(_, _, v, _)| *v == Visibility::Hidden)
-        );
-    }
-
     /// The picture of the city that climbs is drawn from the tables of its walls and
     /// stairs. After a change to them it has to be drawn anew.
     #[test]
@@ -746,7 +425,7 @@ mod tests {
         let [level, climbing] = [City::Level, City::Terraces].map(|city| {
             let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
             Image::from_buffer(
-                &std::fs::read(assets.join(picture(city).0)).unwrap(),
+                &std::fs::read(assets.join(picture(city))).unwrap(),
                 ImageType::Extension("png"),
                 CompressedImageFormats::NONE,
                 true,

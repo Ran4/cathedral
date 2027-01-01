@@ -179,7 +179,7 @@ fn times(at: &[Vec3], out: &[Vec3], lodger: f32, others: &[(Vec3, f32)]) -> Vec<
 }
 
 /// Give every corner the light of what burns now. It costs a few milliseconds, when a candle is lit
-/// or put out.
+/// or put out, or the player walks about there with their lantern.
 pub(super) fn relight(
     candles: Res<Candles>,
     chamber: Option<Res<Chamber>>,
@@ -189,7 +189,8 @@ pub(super) fn relight(
     let (Some(chamber), Some(mut meshes)) = (chamber, meshes) else {
         return;
     };
-    let now = (candles.lodger, candles.set_down.clone());
+    let others = candles.set_down.iter().chain(&candles.lantern);
+    let now = (candles.lodger, others.copied().collect::<Vec<_>>());
     if last.as_ref() == Some(&now) {
         return;
     }

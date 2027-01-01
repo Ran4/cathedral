@@ -137,6 +137,14 @@ pub enum PlayerIntent {
         spatial_seq: u64,
         position: Vec3,
     },
+    /// The E key over the game scratched in the stone by the Cut
+    /// (`features/kvarnspelet.md`).
+    Merels {
+        request_id: String,
+        hand: cathedral_sim::merels::Hand,
+        spatial_seq: u64,
+        position: Vec3,
+    },
     /// The I-screen's take and put, and the H key's ask for leave, at a piece
     /// of furniture of the rooms layer (M6) or, for leave, at a door (M10).
     Furniture {
@@ -205,6 +213,8 @@ pub(super) enum PendingKind {
     /// Something of the player's own set down, taken up or lit in their room.
     /// One sees that it came about.
     Keepsake,
+    /// A hand on the scratched board. The board itself shows what came of it.
+    Merels,
 }
 
 impl PendingKind {
@@ -224,7 +234,8 @@ impl PendingKind {
             | Self::Leave
             | Self::Lodging
             | Self::Sleep
-            | Self::Keepsake => None,
+            | Self::Keepsake
+            | Self::Merels => None,
         }
     }
 
@@ -238,6 +249,7 @@ impl PendingKind {
                 | Self::Lodging
                 | Self::Sleep
                 | Self::Keepsake
+                | Self::Merels
         )
     }
 }
@@ -567,8 +579,9 @@ pub fn reconcile_interaction_state(
     focus: Res<ActorFocus>,
     mark_focus: Option<Res<crate::city::MarkFocus>>,
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
-    (things, lodging, keepsakes, sleep): (
+    (things, merels, lodging, keepsakes, sleep): (
         Option<Res<PlayerThings>>,
+        Option<Res<crate::city::MerelsHand>>,
         Option<Res<super::lodging::PlayerLodging>>,
         Option<Res<Keepsakes>>,
         Option<Res<crate::sleep::Sleep>>,
@@ -686,6 +699,14 @@ pub fn reconcile_interaction_state(
             Some(door) => format!("{door}    {hint}"),
             None => hint,
         };
+        // Whoever looks down at the scratched board within reach of it looks
+        // at nothing else.
+        let over_the_stone = merels.as_deref().map_or("", |hand| hand.line());
+        let line = if over_the_stone.is_empty() {
+            line
+        } else {
+            over_the_stone.to_owned()
+        };
         // The furniture in reach (M6) takes only a line nothing else wants,
         // so everything above reads as it did before there was any.
         let line = match things.as_deref().and_then(|things| things.here.as_ref()) {
@@ -738,11 +759,14 @@ pub fn select_inventory_item(
     journal: Option<Res<super::journal_ui::JournalUiState>>,
     menu: Option<Res<super::config_menu::ConfigMenuState>>,
     keepsakes: Option<Res<Keepsakes>>,
+    map: Option<Res<crate::map::MapState>>,
     mut state: ResMut<InteractionState>,
 ) {
     // The inventory, journal and settings menu own the pointer while open:
     // their wheel and digit input must not also change the quickbar selection.
-    if inventory.is_some_and(|inventory| inventory.open)
+    // Nor does the wheel that brings the map in the player's hands nearer.
+    if map.is_some_and(|map| map.open)
+        || inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
         || menu.is_some_and(|menu| menu.open)
         || keepsakes.is_some_and(|keepsakes| keepsakes.is_held())
@@ -799,11 +823,14 @@ pub fn collect_item_interaction_input(
     mirror: Res<WorldMirror>,
     focus: Res<ActorFocus>,
     players: Query<&GlobalTransform, With<PlayerController>>,
+    map: Option<Res<crate::map::MapState>>,
     mut spatial: ResMut<PlayerSpatialState>,
     mut state: ResMut<InteractionState>,
     mut hud: ResMut<SmartActorHudState>,
     mut intents: MessageWriter<PlayerIntent>,
 ) {
+    // Both hands are on the map, and the right button turns the head then.
+    let hands_full = map.is_some_and(|map| map.open);
     if !runtime.interactions_enabled()
         || cursor
             .single()
@@ -834,7 +861,7 @@ pub fn collect_item_interaction_input(
         }
     }
 
-    if mouse.just_pressed(MouseButton::Right) {
+    if !hands_full && mouse.just_pressed(MouseButton::Right) {
         let (Some(item_id), Some(target)) = (state.selected_item.clone(), focus.item.as_ref())
         else {
             return;
@@ -1100,13 +1127,15 @@ pub fn collect_furniture_input(
     keepsakes: Option<Res<Keepsakes>>,
     players: Query<&GlobalTransform, With<PlayerController>>,
     land: Land,
+    map: Option<Res<crate::map::MapState>>,
     mut inventory: ResMut<InventoryUiState>,
     mut spatial: ResMut<PlayerSpatialState>,
     mut state: ResMut<InteractionState>,
     mut hud: ResMut<SmartActorHudState>,
     mut intents: MessageWriter<PlayerIntent>,
 ) {
-    let look = keyboard.just_pressed(KeyCode::KeyU);
+    // The I-screen does not open over the map, which has both hands.
+    let look = keyboard.just_pressed(KeyCode::KeyU) && !map.is_some_and(|map| map.open);
     if !(look || keyboard.just_pressed(KeyCode::KeyH)) || !runtime.interactions_enabled() {
         return;
     }
@@ -1157,6 +1186,39 @@ pub fn collect_furniture_input(
         request_id,
         furniture: scope,
         op: FurnitureOp::AskLeave,
+        spatial_seq,
+        position,
+    });
+}
+
+/// What the player's hand did over the scratched board, sent to the engine,
+/// which alone knows whether it was a move. The key is read where the eye is
+/// followed, in `crate::city::morris`.
+pub fn collect_merels_input(
+    hand: Option<ResMut<crate::city::MerelsHand>>,
+    runtime: Res<SmartActorRuntime>,
+    players: Query<&GlobalTransform, With<PlayerController>>,
+    mut spatial: ResMut<PlayerSpatialState>,
+    mut state: ResMut<InteractionState>,
+    mut intents: MessageWriter<PlayerIntent>,
+) {
+    let Some(mut hand) = hand.filter(|hand| hand.has_done_something()) else {
+        return;
+    };
+    let (Some(hand), Ok(player)) = (hand.take(), players.single()) else {
+        return;
+    };
+    let position = player.translation();
+    let request_id = state.request_id();
+    state.insert_pending(
+        request_id.clone(),
+        PendingKind::Merels,
+        runtime.mirror_revision.unwrap_or(0),
+    );
+    let spatial_seq = spatial.position_for_action(position);
+    intents.write(PlayerIntent::Merels {
+        request_id,
+        hand,
         spatial_seq,
         position,
     });

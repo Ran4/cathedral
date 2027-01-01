@@ -17,6 +17,7 @@ use super::{
 };
 use crate::{
     controller::PlayerController,
+    map::MapState,
     sleep::{Sleep, SleepRequest},
 };
 
@@ -99,7 +100,7 @@ pub(super) fn collect_lodging_input(
     cursor: Query<&CursorOptions, With<PrimaryWindow>>,
     runtime: Res<SmartActorRuntime>,
     lodging: Res<PlayerLodging>,
-    keepsakes: Option<Res<Keepsakes>>,
+    (keepsakes, map): (Option<Res<Keepsakes>>, Option<Res<MapState>>),
     players: Query<&GlobalTransform, With<PlayerController>>,
     mut spatial: ResMut<PlayerSpatialState>,
     mut state: ResMut<InteractionState>,
@@ -117,6 +118,8 @@ pub(super) fn collect_lodging_input(
         || cursor
             .single()
             .map_or(true, |cursor| cursor.grab_mode == CursorGrabMode::None)
+        // Nobody counts out sparks with the map in both hands.
+        || map.is_some_and(|map| map.open)
         // It lights the candle that one looks at.
         || aside.is_none() && keepsakes.is_some_and(|keepsakes| keepsakes.burns().is_some())
     {
