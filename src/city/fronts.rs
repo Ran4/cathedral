@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 52] = [
+static STREETS: [Street; 59] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -365,6 +365,48 @@ static STREETS: [Street; 52] = [
         name: "the western half of the ring street in the north",
         file: "east_ring_lower",
         pack: include_bytes!("../../assets/places/east_ring_lower.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lane along the south side of the cathedral",
+        file: "south_service",
+        pack: include_bytes!("../../assets/places/south_service.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lane below the south side, towards the Gradine",
+        file: "south_service_low",
+        pack: include_bytes!("../../assets/places/south_service_low.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lane along the north side of the cathedral",
+        file: "north_service",
+        pack: include_bytes!("../../assets/places/north_service.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lane from the Tallage's weigh-house up to the cathedral",
+        file: "weigh_north_lane",
+        pack: include_bytes!("../../assets/places/weigh_north_lane.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from the Tallage to the Gradine",
+        file: "tallage_to_gradine",
+        pack: include_bytes!("../../assets/places/tallage_to_gradine.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lower end of the Needle",
+        file: "needle_foot",
+        pack: include_bytes!("../../assets/places/needle_foot.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lane behind the choir",
+        file: "apse_lane",
+        pack: include_bytes!("../../assets/places/apse_lane.bin"),
         told: "",
     },
 ];

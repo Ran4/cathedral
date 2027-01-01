@@ -37,6 +37,7 @@ import northside  # noqa: E402
 import opposite  # noqa: E402
 import parish  # noqa: E402
 import portway  # noqa: E402
+import precinct  # noqa: E402,F401
 import sides  # noqa: E402
 import slip  # noqa: E402
 import stock  # noqa: E402
@@ -104,6 +105,8 @@ class Street:
         self.past = 0.42
         # And where two that stand askew would meet over the gap between them: the most at either end of these houses.
         self.tight = {}
+        # How much farther out than its tiles the rain ends on a roof, to the left and to the right, where the roof of a neighbour goes in far below it.
+        self.drips = {}
         # How much farther out one half of a broad house stands than the other.
         self.halves = (0.55, 0.8)
         # The tip of a beam with a load, how high it starts over the eaves and how much it rises, and the
@@ -964,7 +967,8 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
         roofs[way] = wood.slope(s.at(c + e0, low(e0) + 0.05, near), s.at(c + e1, low(e1) + 0.05, far), s.at(c, peak + ridge, far), s.at(c, peak + ridge, near), sag=0.02, step=1.4 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l")
         wood.brace(face.moved(0.33), (e0, low(e0) - 0.05), (0, peak - 0.04), 0.24, 0.06, p.oak * 0.85)
     wood.seated_ridge(s, p.mid, roofs, (out + 0.42, VERGE - 0.12 if single else -1.2), p.tiles, *(((0.8, 0.95), 3) if h.street.lean else ()))
-    h.tents.append((p.mid - half - ends[0], p.mid + half + ends[1], p.mid, BEHIND, out + 0.50, peak + ridge, slope))
+    drip = h.street.drips.get(h.id, (0.0, 0.0))
+    h.tents.append((p.mid - half - ends[0] - drip[0], p.mid + half + ends[1] + drip[1], p.mid, BEHIND, out + 0.50, peak + ridge, slope))
     if h.street.carved:
         chapter.knob(k, s.at(p.mid, peak + 0.10, out + 0.36), p.oak)
     if not single:

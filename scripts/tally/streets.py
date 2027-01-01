@@ -1101,4 +1101,74 @@ EAST_RING_LOW = across(
 
 NORTHSIDE = (ARC, ARC_UP, NORTH_RING, NORTH_RING_LOW, EAST_RING, EAST_RING_LOW)
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS, WICK, RESERVE, LOFTS, *BACK, *NORTHSIDE)}
+# Around the cathedral and from there to the Tallage (`M1E_runt_katedralen.md`). The lanes are narrow, but the houses stand well back from them, and behind
+# many of them or before them the ground goes down or up a whole terrace. What is the house's own is in `precinct.py`.
+def close(name, middle, houses, dice, **more):
+    """The houses along the lanes round the cathedral. All that they have hangs over the street or lies flat on the wall, so nobody has to go round anything."""
+    look = dict(
+        width=12.0, last=(0.85, 1.10), first=(0.68, 0.90), step=(0.26, 0.40), most=1.5, brow=(0.18, 0.30), brow_most=1.75, halves=(0.24, 0.38), loft=(0.75, 0.95),
+        arm=3.4, rise=lambda h: (1.4, 1.5) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.2), sail=(0.75, 0.95), board=(0.85, 1.0), carts=(1.5, 2.6),
+        limes=(0.30, 0.26, 0.16, 0.20, 0.08), homes=0.25, stretch=70.0,
+    )
+    return back(name, middle, houses, dice, **(look | more))
+
+
+PRECINCT = (
+    # Along the south side, from the forecourt: the master of the ringers, the daughter who is to be one, the one who counts the candles, and across from them an old
+    # painter, a housekeeper, a forwarder and one who smells of mint.
+    close(
+        "south_service", (-75.0, 30.0),
+        {"omb_f0148": 2, "omb_i0330": 2, "omb_i0068": 2, "omb_i0447": 2, "omb_i0193": 2, "omb_i0497": 0, "omb_i0279": 0, "omb_i0275": 0, "omb_i0224": 0}, 27760,
+        # The street is a storey over the floor of the first, behind a wall a good metre from it.
+        high={"omb_f0148", "omb_i0275"}, close={"omb_i0068": 2.3, "omb_i0193": 2.9}, taken={"omb_f0148": (-9.0, 9.0), "omb_i0275": (-9.0, 9.0)},
+        # Where the own thing of a house is, and nothing else may come.
+        kept={"omb_i0497": [(0.62, 4.02, 6.2, 9.5)], "omb_i0275": [(-3.2, 3.2, 6.3, 9.2), (0.5, 2.9, 2.9, 5.5)], "omb_i0447": [(0.02, 3.20, 3.8, 6.6)], "omb_i0193": [(-0.55, 0.60, 3.7, 12.9)]},
+        across={
+            "omb_i0497": ("wheel", 2.32), "omb_i0224": ("ropes", (-2.78, 4, 0.46), (3.32, 3, 0.48)), "omb_i0275": ("candles", 0.0, 2.75), "omb_i0330": ("mint",),
+            "omb_i0068": ("altar", -0.04, 1.16), "omb_i0447": ("crate", 1.60), "omb_i0193": ("sewn", 0.0),
+        },
+        arms={"omb_f0148": (0.0, "bale")}, shops={"omb_i0279"}, signs={"omb_i0279": [(0.0, 0.9, (1, 2))]},
+    ),
+    # And on behind the transept: two of the same name who are not related, and one who mends shoes.
+    close(
+        "south_service_low", (-76.0, -75.0), {"omb_i0337": 2, "omb_i0560": 1, "omb_i0353": 0, "omb_i0382": 0}, 28760, close={"omb_i0560": 2.2},
+        kept={"omb_i0382": [(0.70, 4.20, 6.2, 9.6)]},
+        across={"omb_i0353": ("sunburst", 2.73, 7.75, 2.15), "omb_i0382": ("badge", 2.45), "omb_i0560": ("boots", -3.20)},
+        shops={"omb_i0337"}, signs={"omb_i0337": [(0.0, 0.9, (0, 2))]},
+    ),
+    # The north side: a house for pilgrims, two workshops, a clerk, and the Praelucent.
+    close(
+        "north_service", (76.0, -15.0), {"omb_i0540": 2, "omb_i0411": 2, "omb_i0412/1": 1, "omb_i0136": 0, "omb_i0396": 0, "omb_i0145": 3}, 29760, stretch=80.0,
+        close={"omb_i0136": 1.7, "omb_i0396": 1.3, "omb_i0145": 2.8}, high={"omb_i0136", "omb_i0396"}, taken={"omb_i0136": (-9.0, 9.0), "omb_i0396": (-9.0, 9.0)},
+        kept={"omb_i0396": [(1.95, 4.85, 6.2, 12.9)], "omb_i0136": [(-0.9, 0.9, 6.2, 9.8), (-0.2, 2.1, 2.9, 5.5)]},
+        across={"omb_i0136": ("coat",), "omb_i0396": ("petitions", 3.40), "omb_i0411": ("gallery", 2)},
+        airy={"omb_i0411": (2, "beds")}, arms={"omb_i0540": (0.0, "planks"), "omb_i0145": (0.0, "basket")}, bays={"omb_i0412/1"},
+    ),
+    close(
+        "weigh_north_lane", (-126.0, 82.0), {"omb_i0035": 3, "omb_f0441": 0, "omb_i0302": 0, "omb_i0480": 0, "omb_f0172": 1}, 30760, close={"omb_f0172": 2.3},
+        # The roof of the forwarder next door goes in under this one.
+        tight={"omb_i0480": (0.40, 0.42)}, drips={"omb_i0480": (0.12, 0.0)},
+        kept={"omb_i0480": [(-1.35, 1.75, 4.2, 9.2)]}, across={"omb_i0480": ("hammers", 0.05)},
+        arms={"omb_i0302": (0.0, "bale"), "omb_i0035": (-0.28, "cask")}, hatches={"omb_i0302"}, shops={"omb_f0441"},
+    ),
+    close(
+        "tallage_to_gradine", (-95.0, 105.0), {"omb_f0172/2": 2, "omb_i0495": 3, "omb_f0173": 0, "omb_i0536": 2, "omb_f0174": 0}, 31760,
+        kept={"omb_f0174": [(-1.5, 1.5, 6.2, 12.9)]}, across={"omb_f0174": ("fire_hooks", 0.0)},
+        arms={"omb_f0173": (0.0, "bale"), "omb_i0495": (-0.26, "basket")}, pents={"omb_i0536"},
+    ),
+    # The lower end of The Needle, where the walls stand three metres apart between two stores.
+    close(
+        "needle_foot", (-152.0, 122.0), {"omb_f0138": 2, "omb_f0139": 2, "omb_f0141": 2, "omb_f0140": 0}, 32760, width=3.2,
+        last=(0.50, 0.66), first=(0.46, 0.56), step=(0.11, 0.14), most=0.80, brow=(0.06, 0.09), brow_most=0.90, halves=(0.08, 0.15), loft=(0.5, 0.6), arm=2.0, carts=(0.6, 1.2), homes=0.0,
+        walk=[(-91.0, 189.0), (-113.4, 161.0), (-157.5, 112.0), (-178.5, 88.5)],
+        kept={"omb_f0139": [(-4.1, -1.7, 6.3, 8.9)], "omb_f0140": [(-5.4, -3.0, 6.3, 8.9)]}, across={"omb_f0139": ("stuck", -2.90, 7.55, 2.50)},
+        arms={"omb_f0141": (0.0, "bale")}, numbers={"omb_f0138": 21},
+    ),
+    # Behind the choir.
+    close(
+        "apse_lane", (0.0, -118.0), {"omb_i0483": 2, "omb_i0109": 2, "omb_f0093": 0, "omb_i0412": 0}, 33760, stretch=90.0, close={"omb_i0483": 2.2, "omb_i0109": 2.2, "omb_f0093": 1.25},
+        kept={"omb_i0109": [(0.2, 3.7, 4.2, 6.1), (-3.7, 0.3, 6.3, 9.6)]}, across={"omb_i0109": ("arrows", (1.75, 5.08, 3.3, -7), (-1.75, 7.85, 3.7, 152), (1.95, 9.05, 2.9, 4))},
+    ),
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS, WICK, RESERVE, LOFTS, *BACK, *NORTHSIDE, *PRECINCT)}
