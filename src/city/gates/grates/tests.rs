@@ -8,10 +8,14 @@ use crate::{
     smart_actors::{
         ConfigMenuState,
         custody::PlayerCustodyState,
-        model::{ActorControl, ActorId, ActorSnapshot, Position, RoadCartSnapshot, WorldSnapshot},
+        model::{
+            ActorControl, ActorId, ActorSnapshot, Position, RoadCartSnapshot, WorldSnapshot,
+        },
     },
 };
-use bevy::{asset::AssetPlugin, input::mouse::AccumulatedMouseMotion, time::TimeUpdateStrategy};
+use bevy::{
+    asset::AssetPlugin, input::mouse::AccumulatedMouseMotion, time::TimeUpdateStrategy,
+};
 use std::time::Duration;
 
 pub(in crate::city::gates) const TICK: f32 = 0.1;
@@ -82,11 +86,7 @@ impl Gates {
     fn stand(&mut self, who: Entity, site: usize, out: f32) {
         let y = if who == self.player { STANDING_M } else { 0.0 };
         let there = Self::place(site, out, 0.5, y);
-        *self
-            .app
-            .world_mut()
-            .get_mut::<GlobalTransform>(who)
-            .unwrap() = there;
+        *self.app.world_mut().get_mut::<GlobalTransform>(who).unwrap() = there;
     }
 
     fn go(&mut self, site: usize, out: f32) {
@@ -107,10 +107,7 @@ impl Gates {
             let mut time = self.app.world_mut().resource_mut::<Time<Real>>();
             time.advance_by(Duration::from_secs_f32(TICK));
             self.app.update();
-            let mut cues = self
-                .app
-                .world_mut()
-                .resource_mut::<Messages<SoundscapeCue>>();
+            let mut cues = self.app.world_mut().resource_mut::<Messages<SoundscapeCue>>();
             for cue in cues.drain() {
                 match cue {
                     SoundscapeCue::GrateWindlass { position } => self.heard.push(position),
@@ -175,10 +172,7 @@ fn the_grates_come_down_at_the_curfew_and_go_up_at_sunrise() {
     assert_eq!(gates.heard, []);
     gates.strike(1, Office::Snuffing);
     gates.after(LOWER_SECONDS - 0.5);
-    assert!(
-        BOTH.into_iter()
-            .all(|site| !gates.is_down(site) && !gates.is_up(site))
-    );
+    assert!(BOTH.into_iter().all(|site| !gates.is_down(site) && !gates.is_up(site)));
     gates.after(1.0);
     assert!(BOTH.into_iter().all(|site| gates.is_down(site)));
     // Each is heard from its own gate, and once.
@@ -234,9 +228,9 @@ fn the_grates_follow_a_clock_that_leaps_and_need_none() {
         .init_resource::<GateRuntime>()
         .add_message::<SoundscapeCue>()
         .add_systems(Startup, |mut commands: Commands| {
-            spawn(&mut commands, None);
-            postern::spawn(&mut commands, 0.0);
-        });
+                spawn(&mut commands, None);
+                postern::spawn(&mut commands, 0.0);
+            });
     install(&mut app);
     for _ in 0..3 {
         app.update();
@@ -269,11 +263,7 @@ fn a_loaded_city_has_its_gates_as_its_hour_has_them() {
             gates.after(TICK);
             let shut = after.1.gates_are_shut();
             for site in BOTH {
-                let there = if shut {
-                    gates.is_down(site)
-                } else {
-                    gates.is_up(site)
-                };
+                let there = if shut { gates.is_down(site) } else { gates.is_up(site) };
                 assert!(there, "{before:?} {after:?} {late}");
             }
             let world = gates.app.world_mut();
@@ -308,11 +298,7 @@ fn a_grate_waits_over_whoever_is_under_it_and_then_goes_up_again() {
                 "person" => gates.somebody(site, 0.0),
                 _ => {
                     let there = Gates::place(site, 0.0, -3.0, 0.0);
-                    gates
-                        .app
-                        .world_mut()
-                        .spawn((StreetDog::default(), there))
-                        .id()
+                    gates.app.world_mut().spawn((StreetDog::default(), there)).id()
                 }
             };
             gates.stand(body, site, 0.1);
@@ -322,11 +308,7 @@ fn a_grate_waits_over_whoever_is_under_it_and_then_goes_up_again() {
                 gates.after(TICK);
                 lowest = lowest.min(gates.points(site));
             }
-            assert!(
-                gates.waits_over_somebody(site),
-                "{who}: {}",
-                gates.points(site)
-            );
+            assert!(gates.waits_over_somebody(site), "{who}: {}", gates.points(site));
             assert!(lowest > 2.0 * STANDING_M + 0.3, "{who}: {lowest}");
             assert!(gates.is_down(1 - site), "the other does not wait");
             gates.after(PATIENCE_SECONDS + RAISE_SECONDS - 10.0);
@@ -391,14 +373,7 @@ fn a_grate_never_stays_halfway() {
             // They hop in and out under it, and now and then one of them calls. Then they go away for half a minute.
             let [player, other] = [dice(), dice()].map(|at| at * 5.0 - 2.5);
             let stopped = gates.points(site) < 2.0 * STANDING_M;
-            gates.go(
-                site,
-                if stopped {
-                    player.signum() * 2.4
-                } else {
-                    player
-                },
-            );
+            gates.go(site, if stopped { player.signum() * 2.4 } else { player });
             gates.stand(person, site, if stopped { -2.4 } else { other });
             let away = step % 150 >= 50;
             if away {
@@ -421,10 +396,7 @@ fn a_grate_never_stays_halfway() {
             }
             longest = longest.max(between);
         }
-        println!(
-            "{}: {longest:.1} s between, {ups} up, {downs} down",
-            SITES[site].title
-        );
+        println!("{}: {longest:.1} s between, {ups} up, {downs} down", SITES[site].title);
         assert!(ups >= 20 && downs >= 20);
         assert!(longest < PATIENCE_SECONDS + RAISE_SECONDS + LOWER_SECONDS + 1.0);
     }
@@ -626,11 +598,7 @@ fn a_gate_with_leaves_tells_the_late_where_to_go() {
     ] {
         let there = GlobalTransform::from_xyz(x, STANDING_M, z);
         let player = gates.player;
-        *gates
-            .app
-            .world_mut()
-            .get_mut::<GlobalTransform>(player)
-            .unwrap() = there;
+        *gates.app.world_mut().get_mut::<GlobalTransform>(player).unwrap() = there;
         gates.after(TICK);
         assert_eq!(gates.hint(), hint, "{x}");
     }
@@ -674,10 +642,7 @@ fn nobody_has_a_way_beyond_a_grate() {
                     nearest = nearest.max((z as f32 - site.at.y) * site.out);
                 }
             }
-            println!(
-                "{city:?}: {nearest:.2} m from the grate of the {}",
-                site.title
-            );
+            println!("{city:?}: {nearest:.2} m from the grate of the {}", site.title);
             assert!(nearest < -OTHERS_ROOM_M, "{city:?} {}", site.title);
             for node in 0..nav.node_count() {
                 let at = Vec2::from(nav.node_xz(node).map(|k| k as f32));
@@ -701,30 +666,25 @@ fn nobody_has_a_way_beyond_a_grate() {
 pub(in crate::city::gates) fn walk(city: City) -> App {
     let mut app = App::new();
     // The gates read where the player is in the picture, as the rest of the game does.
-    app.add_plugins((
-        MinimalPlugins,
-        TransformPlugin,
-        AssetPlugin::default(),
-        ControllerPlugin,
-    ))
-    .init_asset::<Mesh>()
-    .init_asset::<Image>()
-    .init_asset::<StandardMaterial>()
-    .init_asset::<WindowGlassMaterial>()
-    .init_resource::<ButtonInput<KeyCode>>()
-    .init_resource::<ButtonInput<MouseButton>>()
-    .init_resource::<AccumulatedMouseMotion>()
-    .init_resource::<PlayerCustodyState>()
-    .init_resource::<ConfigMenuState>()
-    .init_resource::<MapState>()
-    .init_resource::<GateRuntime>()
-    .add_message::<SoundscapeCue>()
-    .insert_resource(clock(1, Office::Snuffing))
-    .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
-        TICK,
-    )))
-    .add_systems(Startup, crate::city::build_city)
-    .add_systems(Update, super::super::animate_gate_mechanisms);
+    app.add_plugins((MinimalPlugins, TransformPlugin, AssetPlugin::default(), ControllerPlugin))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<WindowGlassMaterial>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AccumulatedMouseMotion>()
+        .init_resource::<PlayerCustodyState>()
+        .init_resource::<ConfigMenuState>()
+        .init_resource::<MapState>()
+        .init_resource::<GateRuntime>()
+        .add_message::<SoundscapeCue>()
+        .insert_resource(clock(1, Office::Snuffing))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(
+            Duration::from_secs_f32(TICK),
+        ))
+        .add_systems(Startup, crate::city::build_city)
+        .add_systems(Update, super::super::animate_gate_mechanisms);
     install(&mut app);
     if city == City::Terraces {
         View::terraces().stand(&mut app);
@@ -755,10 +715,7 @@ fn on_foot(city: City) {
         .iter()
         .map(|site| {
             let mut all = grates.iter(app.world());
-            all.find(|(grate, _)| grate.site.key == site.key)
-                .unwrap()
-                .0
-                .foot
+            all.find(|(grate, _)| grate.site.key == site.key).unwrap().0.foot
         })
         .collect();
     let mut day = 1;
@@ -767,10 +724,7 @@ fn on_foot(city: City) {
             let (body, controller) = bodies.single(app.world()).unwrap();
             let at = body.current;
             assert!(!controller.flying);
-            assert!(
-                (at.y - foot - STANDING_M).abs() < 0.05,
-                "{city:?} {at} {foot}"
-            );
+            assert!((at.y - foot - STANDING_M).abs() < 0.05, "{city:?} {at} {foot}");
             Vec2::new(at.x - site.at.x, (at.z - site.at.y) * site.out)
         };
         let go = |app: &mut App, out: f32, inward: bool| {
@@ -803,10 +757,7 @@ fn on_foot(city: City) {
             press(&mut app, KeyCode::KeyW, 40);
             let at = body(&app).y;
             println!("{name}: stopped {at:.3} m out");
-            assert!(
-                (0.5..0.56).contains(&at.abs()) && (at > 0.0) == inward,
-                "{name}: {at}"
-            );
+            assert!((0.5..0.56).contains(&at.abs()) && (at > 0.0) == inward, "{name}: {at}");
         }
         // They are outside now. The watch lifts it, and they walk in.
         press(&mut app, KeyCode::KeyO, 1);
@@ -841,10 +792,7 @@ fn on_foot(city: City) {
             let mut all = grates.iter(app.world());
             let (grate, pose) = all.find(|(grate, _)| grate.site.key == site.key).unwrap();
             let points = pose.translation.y - grate.site.high_m * 0.5;
-            assert!(
-                own.y + HALF_BODY_M < points + 0.02,
-                "{name}: {own} under {points}"
-            );
+            assert!(own.y + HALF_BODY_M < points + 0.02, "{name}: {own} under {points}");
             assert!((own.xz() - site.at).length() < 0.05, "{name}: {own}");
         }
     }

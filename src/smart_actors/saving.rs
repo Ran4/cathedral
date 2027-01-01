@@ -55,10 +55,7 @@ pub fn request_saves(
     controller: Single<&PlayerController>,
     mut hud: ResMut<SmartActorHudState>,
 ) {
-    let mut slots: Vec<String> = requests
-        .read()
-        .map(|request| request.slot.clone())
-        .collect();
+    let mut slots: Vec<String> = requests.read().map(|request| request.slot.clone()).collect();
     if keyboard.just_pressed(KeyCode::F6) {
         slots.push(QUICKSAVE_SLOT.to_string());
     }
@@ -86,10 +83,7 @@ pub fn request_loads(
     handle: Res<BridgeHandle>,
     mut hud: ResMut<SmartActorHudState>,
 ) {
-    let mut slots: Vec<String> = requests
-        .read()
-        .map(|request| request.slot.clone())
-        .collect();
+    let mut slots: Vec<String> = requests.read().map(|request| request.slot.clone()).collect();
     if keyboard.just_pressed(KeyCode::F9) {
         slots.push(QUICKSAVE_SLOT.to_string());
     }

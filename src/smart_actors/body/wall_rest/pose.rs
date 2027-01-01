@@ -136,7 +136,8 @@ impl Frame {
         let chest = rest.torso.scale;
         let (sin, cos) = PITCH.sin_cos();
         // Scale occurs before the waist rotates and again at the hips.
-        let depth = hip * (self.shoulder.x * chest.y * sin + self.shoulder.y * chest.z * cos);
+        let depth =
+            hip * (self.shoulder.x * chest.y * sin + self.shoulder.y * chest.z * cos);
         let at = root
             .translation
             .xz()

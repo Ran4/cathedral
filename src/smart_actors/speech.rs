@@ -1462,10 +1462,8 @@ mod tests {
             .write_message(npc_speech(1, "sven", "walking while talking"));
         app.update();
 
-        let stack_entity = app
-            .world()
-            .resource::<SpeechPresentationState>()
-            .bubble_stacks[&ActorId("sven".into())];
+        let stack_entity = app.world().resource::<SpeechPresentationState>().bubble_stacks
+            [&ActorId("sven".into())];
         let stack_position = |app: &App| {
             app.world()
                 .get::<SpeechBubbleStack>(stack_entity)
@@ -1498,10 +1496,8 @@ mod tests {
             .write_message(npc_speech(1, "sven", "a first line"));
         app.update();
         assert_eq!(stack_count(&mut app), 1);
-        let first_stack = app
-            .world()
-            .resource::<SpeechPresentationState>()
-            .bubble_stacks[&ActorId("sven".into())];
+        let first_stack = app.world().resource::<SpeechPresentationState>().bubble_stacks
+            [&ActorId("sven".into())];
 
         // Past the line's reading time with no audio holding it: the bubble
         // goes, and the stack behind it goes in the same frame.
@@ -1525,14 +1521,9 @@ mod tests {
         app.update();
         assert_eq!(bubble_count(&mut app), 1);
         assert_eq!(stack_count(&mut app), 1);
-        let second_stack = app
-            .world()
-            .resource::<SpeechPresentationState>()
-            .bubble_stacks[&ActorId("sven".into())];
-        assert_ne!(
-            first_stack, second_stack,
-            "a fresh stack, not a revived one"
-        );
+        let second_stack = app.world().resource::<SpeechPresentationState>().bubble_stacks
+            [&ActorId("sven".into())];
+        assert_ne!(first_stack, second_stack, "a fresh stack, not a revived one");
     }
 
     /// The audio callback used to take the shared PCM mutex once per sample —

@@ -425,15 +425,11 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
             "Left" => Ok(Action::Mouse(MouseButton::Left)),
             "Right" => Ok(Action::Mouse(MouseButton::Right)),
             "Middle" => Ok(Action::Mouse(MouseButton::Middle)),
-            _ => Err(format!(
-                "`mouse` needs Left, Right or Middle, got `{statement}`"
-            )),
+            _ => Err(format!("`mouse` needs Left, Right or Middle, got `{statement}`")),
         },
         "wheel" => match argument.parse::<f32>() {
             Ok(lines) if lines.is_finite() && lines != 0.0 => Ok(Action::Wheel(lines)),
-            _ => Err(format!(
-                "`wheel` needs a number of lines, got `{statement}`"
-            )),
+            _ => Err(format!("`wheel` needs a number of lines, got `{statement}`")),
         },
         "hold" | "hold-sim" => {
             let (key_name, duration) = argument
@@ -2026,10 +2022,7 @@ mod tests {
         assert!(parse_script("save two words").is_err());
         assert_eq!(
             parse_script("save here; load here"),
-            Ok(vec![
-                Action::Save("here".into()),
-                Action::Load("here".into())
-            ])
+            Ok(vec![Action::Save("here".into()), Action::Load("here".into())])
         );
         assert!(parse_script("load").is_err());
         assert!(parse_script("load ../escape").is_err());

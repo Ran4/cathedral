@@ -306,10 +306,7 @@ pub enum VoiceScript {
 impl VoiceScript {
     /// One piece of sound and the end of the turn.
     pub fn speaking(samples: &[i16]) -> Self {
-        Self::Answer(vec![
-            audio(samples),
-            json!({"is_final_audio_for_turn": true}),
-        ])
+        Self::Answer(vec![audio(samples), json!({"is_final_audio_for_turn": true})])
     }
 
     pub fn error(error: &str, message: &str) -> Self {
@@ -480,11 +477,7 @@ async fn answer(
             VoiceScript::Refuse(..) | VoiceScript::Silent | VoiceScript::HangUp => continue,
         };
         for answer in answers {
-            if socket
-                .send(Message::text(answer.to_string()))
-                .await
-                .is_err()
-            {
+            if socket.send(Message::text(answer.to_string())).await.is_err() {
                 return;
             }
         }

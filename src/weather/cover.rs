@@ -745,10 +745,7 @@ mod tests {
         ("the room of the Hungry Ox", Vec3::new(-233.1, 1.5, -332.4)),
         ("its door to the Cut", Vec3::new(-227.1, 1.5, -331.2)),
         ("the lane behind it", Vec3::new(-231.9, 1.5, -323.4)),
-        (
-            "the passage of the Reed Postern",
-            Vec3::new(-318.5, 1.5, -374.5),
-        ),
+        ("the passage of the Reed Postern", Vec3::new(-318.5, 1.5, -374.5)),
         ("its doorway", Vec3::new(-327.9, 1.5, -373.3)),
         ("its arch to the city", Vec3::new(-309.6, 1.5, -375.6)),
     ];

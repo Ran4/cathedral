@@ -11,7 +11,9 @@ use cathedral_sim::{
     NullTranscription, NullTts, RequestId, TtsBackendKind, World, WorldSeed,
     custody::{self, CUSTODY_ESCORT_CONTACT_M, Confinement, Station},
 };
-use prompt_support::{actor, areas, asset, catalog, demo_seed, prompt_env, repo_root, seed_world};
+use prompt_support::{
+    actor, areas, asset, catalog, demo_seed, prompt_env, repo_root, seed_world,
+};
 
 const OFFICER: &str = "k0fb1";
 const PRISONER: &str = "cb947";
@@ -24,10 +26,7 @@ fn level() -> NavData {
 fn both_cities() -> [(&'static str, Arc<NavData>); 2] {
     [
         ("level", Arc::new(level())),
-        (
-            "terraces",
-            Arc::new(NavData::terraced().expect("the terraced nav loads")),
-        ),
+        ("terraces", Arc::new(NavData::terraced().expect("the terraced nav loads"))),
     ]
 }
 
@@ -56,13 +55,9 @@ fn nobody_is_led_into_a_house() {
         let mut world = seed_world();
         let (officer, prisoner) = (actor(OFFICER), actor(PRISONER));
         world.nav = Some(nav.clone());
-        world.custody.seize(
-            prisoner.clone(),
-            officer.clone(),
-            None,
-            a_station_far_off(),
-            0.0,
-        );
+        world
+            .custody
+            .seize(prisoner.clone(), officer.clone(), None, a_station_far_off(), 0.0);
         let mut led = 0;
         for node in 0..nav.baked_node_count() {
             let at = nav.node_point(node);
@@ -71,12 +66,7 @@ fn nobody_is_led_into_a_house() {
             }
             place(&mut world, &prisoner, at, 0.0);
             for turn in 0..8 {
-                place(
-                    &mut world,
-                    &officer,
-                    at,
-                    f64::from(turn) * std::f64::consts::FRAC_PI_4,
-                );
+                place(&mut world, &officer, at, f64::from(turn) * std::f64::consts::FRAC_PI_4);
                 custody::follow_escorts(&mut world, 1.0);
                 let stands = world.characters[&prisoner].position_m();
                 assert!(
@@ -148,8 +138,7 @@ fn whoever_is_led_by_an_officer_taken_in_charge_goes_free() {
     assert!(world.custody.holds(&taken), "and that frees no officer");
     let told = world.characters[&led].inbox();
     assert!(
-        told.iter()
-            .any(|line| line.contains("an officer taken in charge leads nobody")),
+        told.iter().any(|line| line.contains("an officer taken in charge leads nobody")),
         "{told:?}"
     );
 }

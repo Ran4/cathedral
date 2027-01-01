@@ -95,8 +95,8 @@ mod tests {
         let eye = eye.as_dvec3();
         let ray = target.as_dvec3() - eye;
         mesh.indices.chunks_exact(3).any(|t| {
-            let [a, b, c] =
-                [t[0], t[1], t[2]].map(|i| Vec3::from_array(mesh.positions[i as usize]).as_dvec3());
+            let [a, b, c] = [t[0], t[1], t[2]]
+                .map(|i| Vec3::from_array(mesh.positions[i as usize]).as_dvec3());
             let p = ray.cross(c - a);
             let det = (b - a).dot(p);
             if det <= 1e-12 {

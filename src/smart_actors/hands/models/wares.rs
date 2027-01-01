@@ -164,14 +164,8 @@ pub(super) fn apple() -> Mesh {
             ]),
         ),
         // The side that was in the shade.
-        (
-            green,
-            oval(vec3(0.0365, 0.030, 0.0365), vec3(0.004, 0.040, 0.003)),
-        ),
-        (
-            BARK,
-            rod(vec3(0.0, 0.066, 0.0), vec3(0.006, 0.087, 0.002), 0.0018),
-        ),
+        (green, oval(vec3(0.0365, 0.030, 0.0365), vec3(0.004, 0.040, 0.003))),
+        (BARK, rod(vec3(0.0, 0.066, 0.0), vec3(0.006, 0.087, 0.002), 0.0018)),
     ])
 }
 
@@ -192,18 +186,9 @@ pub(super) fn candle() -> Mesh {
             .rotated_by(lying())
             .translated_by(at),
         ),
-        (
-            BONE,
-            oval(vec3(0.016, 0.004, 0.005), vec3(-0.058, 0.040, 0.004)),
-        ),
-        (
-            HEMP,
-            rod(vec3(0.092, 0.027, 0.0), vec3(0.106, 0.029, 0.002), 0.0017),
-        ),
-        (
-            DARK,
-            rod(vec3(0.105, 0.029, 0.002), vec3(0.113, 0.034, 0.003), 0.0018),
-        ),
+        (BONE, oval(vec3(0.016, 0.004, 0.005), vec3(-0.058, 0.040, 0.004))),
+        (HEMP, rod(vec3(0.092, 0.027, 0.0), vec3(0.106, 0.029, 0.002), 0.0017)),
+        (DARK, rod(vec3(0.105, 0.029, 0.002), vec3(0.113, 0.034, 0.003), 0.0018)),
     ])
 }
 
@@ -237,10 +222,7 @@ pub(super) fn letter() -> Mesh {
     ));
     for (i, long) in [0.062, 0.074, 0.040].into_iter().enumerate() {
         let z = -0.044 + 0.013 * i as f32;
-        parts.push((
-            INK,
-            block(vec3(long, 0.0006, 0.0028), vec3(-0.004, 0.0032, z)),
-        ));
+        parts.push((INK, block(vec3(long, 0.0006, 0.0028), vec3(-0.004, 0.0032, z))));
     }
     painted(parts)
 }
@@ -267,10 +249,7 @@ pub(super) fn page() -> Mesh {
         }
     }
     let foot = on(0.05);
-    parts.push((
-        SEAL,
-        oval(vec3(0.012, 0.0035, 0.012), foot + vec3(0.048, 0.0, 0.0)),
-    ));
+    parts.push((SEAL, oval(vec3(0.012, 0.0035, 0.012), foot + vec3(0.048, 0.0, 0.0))));
     painted(parts)
 }
 
@@ -278,15 +257,9 @@ pub(super) fn page() -> Mesh {
 pub(super) fn book() -> Mesh {
     let board = block(vec3(0.172, 0.005, 0.232), Vec3::ZERO);
     let mut parts = vec![
-        (
-            LEATHER,
-            planar(board.clone().translated_by(Vec3::Y * 0.0165)),
-        ),
+        (LEATHER, planar(board.clone().translated_by(Vec3::Y * 0.0165))),
         (LEATHER, planar(board.translated_by(Vec3::Y * 0.0535))),
-        (
-            PARCHMENT,
-            block(vec3(0.160, 0.034, 0.220), vec3(0.002, 0.035, 0.0)),
-        ),
+        (PARCHMENT, block(vec3(0.160, 0.034, 0.220), vec3(0.002, 0.035, 0.0))),
         (
             LEATHER,
             solid(&[
@@ -306,14 +279,8 @@ pub(super) fn book() -> Mesh {
         parts.push((LEATHER, band.translated_by(vec3(-0.082, 0.035, z))));
     }
     for z in [-0.062, 0.062] {
-        parts.push((
-            GILT,
-            block(vec3(0.004, 0.046, 0.013), vec3(0.087, 0.035, z)),
-        ));
-        parts.push((
-            GILT,
-            block(vec3(0.026, 0.002, 0.013), vec3(0.075, 0.0568, z)),
-        ));
+        parts.push((GILT, block(vec3(0.004, 0.046, 0.013), vec3(0.087, 0.035, z))));
+        parts.push((GILT, block(vec3(0.026, 0.002, 0.013), vec3(0.075, 0.0568, z))));
     }
     // Clear of the cuff.
     painted(parts).translated_by(Vec3::NEG_Z * 0.062)
@@ -340,15 +307,9 @@ pub(super) fn coins() -> Mesh {
                 Ring::new(0.0012, 0.0125, 0.0125),
             ])),
         ));
-        parts.push((
-            COPPER,
-            lie(hoop(0.0116, 0.0008).translated_by(Vec3::Y * 0.0012)),
-        ));
+        parts.push((COPPER, lie(hoop(0.0116, 0.0008).translated_by(Vec3::Y * 0.0012))));
         // Worn faces and worn letters.
-        parts.push((
-            [232, 142, 84],
-            lie(oval(vec3(0.006, 0.0010, 0.0036), Vec3::Y * 0.0012)),
-        ));
+        parts.push(([232, 142, 84], lie(oval(vec3(0.006, 0.0010, 0.0036), Vec3::Y * 0.0012))));
     }
     painted(parts)
 }
@@ -387,11 +348,7 @@ pub(super) fn cheese() -> Mesh {
     for i in 0..4 {
         let a = -0.48 + 0.24 * i as f32;
         let slice = Triangle2d::new(Vec2::new(-0.086, 0.0), edge(a), edge(a + 0.24));
-        for (dye, thick, high) in [
-            (paste, 0.070, 0.053),
-            (rind, 0.004, 0.090),
-            (rind, 0.004, 0.016),
-        ] {
+        for (dye, thick, high) in [(paste, 0.070, 0.053), (rind, 0.004, 0.090), (rind, 0.004, 0.016)] {
             let piece = planar(Mesh::from(Extrusion::new(slice, thick)));
             parts.push((
                 dye,
@@ -409,11 +366,7 @@ pub(super) fn cheese() -> Mesh {
         ));
     }
     // The eyes in the cut.
-    for (t, high, size) in [
-        (0.45, 0.044, 0.0070),
-        (0.70, 0.066, 0.0055),
-        (0.86, 0.040, 0.0048),
-    ] {
+    for (t, high, size) in [(0.45, 0.044, 0.0070), (0.70, 0.066, 0.0055), (0.86, 0.040, 0.0048)] {
         for side in [-1.0, 1.0] {
             let at = Vec2::new(-0.086, 0.0).lerp(edge(side * 0.48), t);
             let eye = oval(vec3(size, size * 0.8, 0.0012), Vec3::ZERO);
@@ -457,13 +410,8 @@ pub(super) fn tally_stick() -> Mesh {
         (BARK, half(0.0050).translated_by(Vec3::Y * 0.0180)),
         (PINE, half(0.0042).translated_by(Vec3::Y * 0.0212)),
     ];
-    for x in [
-        -0.066, -0.058, -0.050, -0.042, -0.020, -0.012, 0.014, 0.040, 0.048, 0.056,
-    ] {
-        parts.push((
-            DARK,
-            block(vec3(0.0024, 0.0020, 0.0150), vec3(x, 0.0250, 0.0)),
-        ));
+    for x in [-0.066, -0.058, -0.050, -0.042, -0.020, -0.012, 0.014, 0.040, 0.048, 0.056] {
+        parts.push((DARK, block(vec3(0.0024, 0.0020, 0.0150), vec3(x, 0.0250, 0.0))));
     }
     painted(parts)
 }
@@ -519,18 +467,9 @@ pub(super) fn hide() -> Mesh {
     let mut parts = Vec::new();
     for i in 0..5 {
         let low = 0.013 + 0.0145 * i as f32;
-        let [wide, deep] = [
-            [0.112, 0.080],
-            [0.106, 0.083],
-            [0.111, 0.078],
-            [0.104, 0.082],
-        ][i % 4];
+        let [wide, deep] = [[0.112, 0.080], [0.106, 0.083], [0.111, 0.078], [0.104, 0.082]][i % 4];
         parts.push((
-            if i % 2 == 0 {
-                [150, 106, 72]
-            } else {
-                [178, 142, 106]
-            },
+            if i % 2 == 0 { [150, 106, 72] } else { [178, 142, 106] },
             solid(&[
                 Ring::new(low, wide - 0.008, deep - 0.008).boxy(4.0),
                 Ring::new(low + 0.005, wide, deep).boxy(4.0),
@@ -582,10 +521,7 @@ pub(super) fn leather() -> Mesh {
             .scaled_by(vec3(1.0, 3.0, 1.0))
             .rotated_by(lying());
         parts.push((LEATHER, strap.translated_by(middle + Vec3::X * x)));
-        parts.push((
-            GILT,
-            block(vec3(0.022, 0.018, 0.004), vec3(x, 0.066, -0.0555)),
-        ));
+        parts.push((GILT, block(vec3(0.022, 0.018, 0.004), vec3(x, 0.066, -0.0555))));
     }
     painted(parts)
 }
@@ -634,16 +570,10 @@ pub(super) fn dough() -> Mesh {
             Ring::new(0.076, 0.022, 0.021),
         ]),
     )];
-    parts.push((
-        BONE,
-        oval(vec3(0.046, 0.006, 0.044), vec3(0.004, 0.073, 0.002)),
-    ));
+    parts.push((BONE, oval(vec3(0.046, 0.006, 0.044), vec3(0.004, 0.073, 0.002))));
     for turn in [0.6, 2.17] {
         let score = oval(vec3(0.036, 0.0022, 0.0030), Vec3::Y * 0.0780);
-        parts.push((
-            [198, 166, 120],
-            score.rotated_by(Quat::from_rotation_y(turn)),
-        ));
+        parts.push(([198, 166, 120], score.rotated_by(Quat::from_rotation_y(turn))));
     }
     painted(parts)
 }
@@ -651,38 +581,14 @@ pub(super) fn dough() -> Mesh {
 /// A shank, with its fat and the bone it was hewn through.
 pub(super) fn meat_cut() -> Mesh {
     painted([
-        (
-            [146, 62, 52],
-            oval(vec3(0.086, 0.042, 0.058), vec3(-0.012, 0.056, 0.0)),
-        ),
-        (
-            [124, 50, 44],
-            oval(vec3(0.052, 0.036, 0.046), vec3(0.042, 0.052, 0.010)),
-        ),
-        (
-            [214, 176, 146],
-            oval(vec3(0.078, 0.030, 0.050), vec3(-0.016, 0.0715, 0.006)),
-        ),
-        (
-            BONE,
-            rod(vec3(0.060, 0.054, 0.012), vec3(0.126, 0.060, 0.018), 0.0098),
-        ),
-        (
-            BONE,
-            oval(vec3(0.012, 0.014, 0.013), vec3(0.128, 0.064, 0.012)),
-        ),
-        (
-            BONE,
-            oval(vec3(0.011, 0.012, 0.012), vec3(0.128, 0.057, 0.027)),
-        ),
-        (
-            BONE,
-            oval(vec3(0.006, 0.017, 0.017), vec3(-0.0935, 0.058, 0.0)),
-        ),
-        (
-            SEAL,
-            oval(vec3(0.004, 0.009, 0.009), vec3(-0.0975, 0.058, 0.0)),
-        ),
+        ([146, 62, 52], oval(vec3(0.086, 0.042, 0.058), vec3(-0.012, 0.056, 0.0))),
+        ([124, 50, 44], oval(vec3(0.052, 0.036, 0.046), vec3(0.042, 0.052, 0.010))),
+        ([214, 176, 146], oval(vec3(0.078, 0.030, 0.050), vec3(-0.016, 0.0715, 0.006))),
+        (BONE, rod(vec3(0.060, 0.054, 0.012), vec3(0.126, 0.060, 0.018), 0.0098)),
+        (BONE, oval(vec3(0.012, 0.014, 0.013), vec3(0.128, 0.064, 0.012))),
+        (BONE, oval(vec3(0.011, 0.012, 0.012), vec3(0.128, 0.057, 0.027))),
+        (BONE, oval(vec3(0.006, 0.017, 0.017), vec3(-0.0935, 0.058, 0.0))),
+        (SEAL, oval(vec3(0.004, 0.009, 0.009), vec3(-0.0975, 0.058, 0.0))),
     ])
 }
 
@@ -723,14 +629,8 @@ pub(super) fn honeycomb() -> Mesh {
             parts.push((honey, filled.translated_by(vec3(x, 0.0365, z))));
         }
     }
-    parts.push((
-        honey,
-        oval(vec3(0.006, 0.013, 0.008), vec3(0.062, 0.024, 0.022)),
-    ));
-    parts.push((
-        honey,
-        oval(vec3(0.012, 0.003, 0.016), vec3(0.058, 0.0375, 0.014)),
-    ));
+    parts.push((honey, oval(vec3(0.006, 0.013, 0.008), vec3(0.062, 0.024, 0.022))));
+    parts.push((honey, oval(vec3(0.012, 0.003, 0.016), vec3(0.058, 0.0375, 0.014))));
     painted(parts)
 }
 
@@ -749,24 +649,14 @@ pub(super) fn herbs() -> Mesh {
         for leaf in 0..4 {
             let t = 0.36 + 0.17 * leaf as f32;
             let side = if (leaf + i) % 2 == 0 { 1.0 } else { -1.0 };
-            let blade = block(
-                vec3(0.0170, 0.0012, 0.0170),
-                vec3(0.0110, 0.0, side * 0.0110),
-            )
-            .rotated_by(Quat::from_rotation_x(side * -0.5 + fan * 0.4))
-            .translated_by(tie + way * t);
+            let blade = block(vec3(0.0170, 0.0012, 0.0170), vec3(0.0110, 0.0, side * 0.0110))
+                .rotated_by(Quat::from_rotation_x(side * -0.5 + fan * 0.4))
+                .translated_by(tie + way * t);
             parts.push((greens[(leaf + i) % 3], blade));
         }
         if i % 3 != 1 {
             let head = oval(vec3(0.0070, 0.0060, 0.0070), tie + way * 1.02);
-            parts.push((
-                if i % 2 == 0 {
-                    [214, 180, 82]
-                } else {
-                    [138, 112, 138]
-                },
-                head,
-            ));
+            parts.push((if i % 2 == 0 { [214, 180, 82] } else { [138, 112, 138] }, head));
         }
     }
     let cord = hoop(0.0105, 0.0026).rotated_by(lying());
@@ -832,14 +722,8 @@ pub(super) fn lamp() -> Mesh {
             .translated_by(vec3(-0.036, 0.038, 0.0)),
         ),
         (DARK, oval(vec3(0.0150, 0.0030, 0.0150), Vec3::Y * 0.0510)),
-        (
-            LINEN,
-            rod(vec3(-0.080, 0.050, 0.0), vec3(-0.093, 0.060, 0.0), 0.0036),
-        ),
-        (
-            DARK,
-            rod(vec3(-0.092, 0.059, 0.0), vec3(-0.096, 0.064, 0.0), 0.0038),
-        ),
+        (LINEN, rod(vec3(-0.080, 0.050, 0.0), vec3(-0.093, 0.060, 0.0), 0.0036)),
+        (DARK, rod(vec3(-0.092, 0.059, 0.0), vec3(-0.096, 0.064, 0.0), 0.0038)),
         (
             CLAY,
             hoop(0.0180, 0.0048)
@@ -874,20 +758,12 @@ pub(super) fn milk_can() -> Mesh {
         (IRON, bail(0.093, 0.158)),
     ];
     for (high, wide) in [(-0.340, 0.1080), (-0.255, 0.1000), (-0.172, 0.0930)] {
-        parts.push((
-            IRON,
-            hoop(wide, 0.0045)
-                .scaled_by(vec3(1.0, 1.8, 1.0))
-                .translated_by(Vec3::Y * high),
-        ));
+        parts.push((IRON, hoop(wide, 0.0045).scaled_by(vec3(1.0, 1.8, 1.0)).translated_by(Vec3::Y * high)));
     }
     for i in 0..14 {
         let (sin, cos) = (i as f32 * TAU / 14.0).sin_cos();
         let out = vec3(cos, 0.0, sin);
-        let (low, high) = (
-            out * 0.1088 - Vec3::Y * 0.358,
-            out * 0.0912 - Vec3::Y * 0.158,
-        );
+        let (low, high) = (out * 0.1088 - Vec3::Y * 0.358, out * 0.0912 - Vec3::Y * 0.158);
         parts.push((BARK, rod(low, high, 0.0014)));
     }
     painted(parts)
@@ -913,10 +789,7 @@ pub(super) fn cook_pot() -> Mesh {
                 Ring::new(-0.290, 0.080, 0.080),
             ]),
         ),
-        (
-            [92, 90, 88],
-            hoop(0.1205, 0.0060).translated_by(Vec3::NEG_Y * 0.130),
-        ),
+        ([92, 90, 88], hoop(0.1205, 0.0060).translated_by(Vec3::NEG_Y * 0.130)),
         (IRON, bail(0.124, 0.136)),
     ];
     for i in 0..3 {
@@ -940,10 +813,7 @@ pub(super) fn packet() -> Mesh {
         ]),
     )];
     for x in [-0.052, 0.052] {
-        parts.push((
-            DARK,
-            block(vec3(0.0012, 0.0012, 0.112), vec3(x, 0.0420, 0.0)),
-        ));
+        parts.push((DARK, block(vec3(0.0012, 0.0012, 0.112), vec3(x, 0.0420, 0.0))));
     }
     for (size, turn) in [(0.1005, 0.0), (0.0645, FRAC_PI_2)] {
         let cord = hoop(0.0160, 0.0018)
@@ -1000,18 +870,9 @@ pub(super) fn pie() -> Mesh {
 pub(super) fn turd() -> Mesh {
     let brown = [86, 62, 42];
     painted([
-        (
-            brown,
-            oval(vec3(0.030, 0.015, 0.016), vec3(-0.018, 0.026, 0.004)),
-        ),
-        (
-            brown,
-            oval(vec3(0.026, 0.014, 0.015), vec3(0.014, 0.026, -0.004)),
-        ),
-        (
-            brown,
-            oval(vec3(0.017, 0.010, 0.011), vec3(0.036, 0.024, 0.003)),
-        ),
+        (brown, oval(vec3(0.030, 0.015, 0.016), vec3(-0.018, 0.026, 0.004))),
+        (brown, oval(vec3(0.026, 0.014, 0.015), vec3(0.014, 0.026, -0.004))),
+        (brown, oval(vec3(0.017, 0.010, 0.011), vec3(0.036, 0.024, 0.003))),
     ])
 }
 
@@ -1080,26 +941,9 @@ pub(super) fn writing_kit() -> Mesh {
             .rotated_by(Quat::from_rotation_z(-1.25))
             .translated_by(vec3(-0.010, 0.030, -0.040)),
         ),
-        (
-            GILT,
-            oval(vec3(0.0060, 0.0138, 0.0138), vec3(0.0095, 0.0365, -0.040)),
-        ),
-        (
-            HEMP,
-            rod(
-                vec3(-0.016, 0.040, -0.033),
-                vec3(-0.040, 0.047, -0.016),
-                0.0016,
-            ),
-        ),
-        (
-            BONE,
-            rod(
-                vec3(-0.090, 0.0520, 0.010),
-                vec3(0.112, 0.0560, -0.006),
-                0.0019,
-            ),
-        ),
+        (GILT, oval(vec3(0.0060, 0.0138, 0.0138), vec3(0.0095, 0.0365, -0.040))),
+        (HEMP, rod(vec3(-0.016, 0.040, -0.033), vec3(-0.040, 0.047, -0.016), 0.0016)),
+        (BONE, rod(vec3(-0.090, 0.0520, 0.010), vec3(0.112, 0.0560, -0.006), 0.0019)),
         (
             [218, 210, 196],
             block(vec3(0.098, 0.0010, 0.0220), Vec3::ZERO)
@@ -1122,10 +966,7 @@ pub(super) fn wax_block() -> Mesh {
                 Ring::new(0.057, 0.030, 0.030),
             ]),
         ),
-        (
-            [196, 150, 78],
-            hoop(0.0560, 0.0020).translated_by(Vec3::Y * 0.0575),
-        ),
+        ([196, 150, 78], hoop(0.0560, 0.0020).translated_by(Vec3::Y * 0.0575)),
     ])
 }
 
@@ -1142,10 +983,7 @@ pub(super) fn tallow_block() -> Mesh {
             ]),
         ),
         // What stuck to the wire.
-        (
-            BONE,
-            oval(vec3(0.030, 0.0030, 0.012), vec3(0.018, 0.0725, -0.014)),
-        ),
+        (BONE, oval(vec3(0.030, 0.0030, 0.012), vec3(0.018, 0.0725, -0.014))),
     ])
 }
 
@@ -1153,18 +991,9 @@ pub(super) fn tallow_block() -> Mesh {
 pub(super) fn catch_half() -> Mesh {
     painted([
         (GILT, block(vec3(0.0150, 0.0026, 0.0120), Vec3::Y * 0.0150)),
-        (
-            GILT,
-            hoop(0.0050, 0.0013).translated_by(vec3(0.0110, 0.0156, 0.0)),
-        ),
-        (
-            IRON,
-            oval(vec3(0.0016, 0.0012, 0.0016), vec3(0.0036, 0.0166, 0.0032)),
-        ),
-        (
-            IRON,
-            oval(vec3(0.0016, 0.0012, 0.0016), vec3(0.0036, 0.0166, -0.0032)),
-        ),
+        (GILT, hoop(0.0050, 0.0013).translated_by(vec3(0.0110, 0.0156, 0.0))),
+        (IRON, oval(vec3(0.0016, 0.0012, 0.0016), vec3(0.0036, 0.0166, 0.0032))),
+        (IRON, oval(vec3(0.0016, 0.0012, 0.0016), vec3(0.0036, 0.0166, -0.0032))),
         (
             [238, 206, 138],
             block(vec3(0.0016, 0.0022, 0.0104), Vec3::ZERO)

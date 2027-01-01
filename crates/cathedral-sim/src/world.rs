@@ -486,7 +486,11 @@ impl World {
     }
 
     /// Every key of `pattern` that `actor` holds, promised away or not.
-    pub fn fitting_keys(&self, actor: &ActorId, pattern: &str) -> impl Iterator<Item = &ItemId> {
+    pub fn fitting_keys(
+        &self,
+        actor: &ActorId,
+        pattern: &str,
+    ) -> impl Iterator<Item = &ItemId> {
         self.characters
             .get(actor)
             .into_iter()
@@ -1665,7 +1669,8 @@ impl World {
             // legitimately appear twice.
             if self.item_catalog.stackable(item) {
                 for (other_id, other_meta) in &seen_stuff {
-                    if self.items[*other_id].kind == item.kind && *other_meta == &item.metadata {
+                    if self.items[*other_id].kind == item.kind && *other_meta == &item.metadata
+                    {
                         return Err(format!(
                             "actor {} holds two same-stuff stacks {other_id} and {item_id} \
                              that should have merged",
@@ -1890,12 +1895,8 @@ impl World {
                 "an examination by {} runs by another kind of method",
                 examination.examiner
             );
-            if let (
-                Run::Walk {
-                    passed: Some(passed),
-                },
-                How::Walk { stops, .. },
-            ) = (&examination.run, &method.how)
+            if let (Run::Walk { passed: Some(passed) }, How::Walk { stops, .. }) =
+                (&examination.run, &method.how)
             {
                 ensure!(
                     *passed < stops.len(),

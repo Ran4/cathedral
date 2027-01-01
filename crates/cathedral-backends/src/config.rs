@@ -73,7 +73,8 @@ pub const DEFAULT_REALTIME_URL: &str = "wss://api.openai.com/v1/realtime?intent=
 pub const ELEVENLABS_KEY_ENV: &str = "ELEVENLABS_API_KEY";
 /// What the player reads when the cloud voices are asked for without their key.
 pub const NO_VOICE_KEY: &str = "Cloud NPC voices need ELEVENLABS_API_KEY in .env; voices are off";
-pub const DEFAULT_ELEVENLABS_URL: &str = "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input";
+pub const DEFAULT_ELEVENLABS_URL: &str =
+    "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input";
 pub const DEFAULT_ELEVENLABS_MODEL: &str = "eleven_v4_turbo";
 /// The OpenAI SDK's default base URL, spelled out (it is a field so the tests
 /// can point the client at a loopback mock).
@@ -1060,17 +1061,11 @@ mod tests {
             let environment = environment.with_voice_key_from(&root);
             assert_eq!(environment.get("OPENAI_API_KEY"), None);
             assert_eq!(environment.get("LLM_PROVIDER"), None);
-            assert!(
-                environment.worker_env().is_empty(),
-                "the workers get no key"
-            );
+            assert!(environment.worker_env().is_empty(), "the workers get no key");
             environment.get(ELEVENLABS_KEY_ENV).map(str::to_string)
         };
         assert_eq!(key(env(&[])).as_deref(), Some("xi-root"));
-        assert_eq!(
-            key(env(&[(ELEVENLABS_KEY_ENV, "  ")])).as_deref(),
-            Some("xi-root")
-        );
+        assert_eq!(key(env(&[(ELEVENLABS_KEY_ENV, "  ")])).as_deref(), Some("xi-root"));
         assert_eq!(
             key(env(&[(ELEVENLABS_KEY_ENV, "xi-process")])).as_deref(),
             Some("xi-process"),

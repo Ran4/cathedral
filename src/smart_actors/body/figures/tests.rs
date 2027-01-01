@@ -61,18 +61,14 @@ fn near(look: &AppearanceSnapshot, tailoring: Tailoring) -> BodyForm {
 }
 
 /// All the ways somebody like this can be dressed, seen near by.
-fn dressed(
-    look: &AppearanceSnapshot,
-    tailoring: Tailoring,
-) -> impl Iterator<Item = BodyForm> + use<> {
+fn dressed(look: &AppearanceSnapshot, tailoring: Tailoring) -> impl Iterator<Item = BodyForm> + use<> {
     let form = near(look, tailoring);
     (0..tailoring.cuts()).map(move |cut| BodyForm { cut, ..form })
 }
 
 /// Everybody on their feet, in all the ways there are.
 fn standing() -> impl Iterator<Item = (AppearanceSnapshot, BodyForm)> {
-    looks()
-        .flat_map(|look| dressed(&look, Tailoring::of(&look)).map(move |form| (look.clone(), form)))
+    looks().flat_map(|look| dressed(&look, Tailoring::of(&look)).map(move |form| (look.clone(), form)))
 }
 
 /// The joints of a standing or walking figure, composed as the hierarchy does it.
@@ -198,10 +194,7 @@ fn every_body_stands_on_the_ground_with_its_collar_under_the_chin() {
                     let face = (b.at - a.at).cross(c.at - a.at);
                     inward += usize::from(face.dot(a.normal + b.normal + c.normal) < 0.0);
                 }
-                assert!(
-                    inward * 40 < triangles.len() / 3,
-                    "{form:?}: {inward} turned in"
-                );
+                assert!(inward * 40 < triangles.len() / 3, "{form:?}: {inward} turned in");
                 let right_shoe = triangles
                     .iter()
                     .any(|&k| vertices[usize::from(k)].piece() == Piece::RightShin);
@@ -228,9 +221,7 @@ fn skins(mesh: &Mesh) -> usize {
 fn no_part_of_a_body_or_a_hand_is_inside_out() {
     for look in looks() {
         let tailoring = Tailoring::of(&look);
-        for (form, detail) in
-            dressed(&look, tailoring).flat_map(|f| [Near, Mid, Far].map(|d| (f, d)))
-        {
+        for (form, detail) in dressed(&look, tailoring).flat_map(|f| [Near, Mid, Far].map(|d| (f, d))) {
             let form = BodyForm { detail, ..form };
             let (vertices, triangles) = tailor(form);
             let at: Vec<_> = vertices.iter().map(|v| v.at).collect();
@@ -338,10 +329,7 @@ fn sleeves_follow_the_arm_to_the_hand() {
             let middle = end.iter().sum::<Vec3>() / end.len() as f32;
             assert!(middle.xz().length() < 0.012, "{form:?} {piece:?}: {middle}");
             let reach = end.iter().map(|p| p.y).fold(f32::MAX, f32::min);
-            assert!(
-                (reach - WRIST_Y).abs() < 0.03,
-                "{form:?} {piece:?}: {reach}"
-            );
+            assert!((reach - WRIST_Y).abs() < 0.03, "{form:?} {piece:?}: {reach}");
         }
     }
 }
@@ -549,11 +537,7 @@ fn nobody_stands_with_a_hand_or_a_leg_through_the_cloth() {
         } else {
             hand_mesh(side, false)
         };
-        inside_out::parts_of(&hand)
-            .0
-            .into_iter()
-            .step_by(5)
-            .collect()
+        inside_out::parts_of(&hand).0.into_iter().step_by(5).collect()
     };
     let hands = [false, true]
         .map(|closed| [BodySide::Left, BodySide::Right].map(|side| hands(closed, side)));
@@ -590,10 +574,7 @@ fn nobody_stands_with_a_hand_or_a_leg_through_the_cloth() {
                     && let Some(out) = cloth(&points, &hem, p)
                 {
                     let through = p.xz().length() - out;
-                    assert!(
-                        through < 0.006,
-                        "{form:?} in way {way}: a leg is {through} m out"
-                    );
+                    assert!(through < 0.006, "{form:?} in way {way}: a leg is {through} m out");
                 }
             }
             if way >= idle {
@@ -607,10 +588,7 @@ fn nobody_stands_with_a_hand_or_a_leg_through_the_cloth() {
                             - middle;
                         if let Some(out) = cloth(&points, &hem, p) {
                             let within = out - p.xz().length();
-                            assert!(
-                                within < 0.021,
-                                "{form:?} in way {way}: a hand is {within} m in"
-                            );
+                            assert!(within < 0.021, "{form:?} in way {way}: a hand is {within} m in");
                         }
                     }
                 }
@@ -624,10 +602,7 @@ fn nobody_stands_with_a_hand_or_a_leg_through_the_cloth() {
 fn a_seated_dress_goes_with_the_legs() {
     for look in looks() {
         let (vertices, _) = tailor(near(&look, Tailoring::Seated));
-        for v in vertices
-            .iter()
-            .filter(|v| v.piece() == Piece::Skirt && v.at.y < -0.05)
-        {
+        for v in vertices.iter().filter(|v| v.piece() == Piece::Skirt && v.at.y < -0.05) {
             let legs = [
                 Joint::LeftThigh,
                 Joint::RightThigh,
@@ -635,10 +610,7 @@ fn a_seated_dress_goes_with_the_legs() {
                 Joint::RightShin,
             ]
             .map(|joint| v.share(joint));
-            assert!(
-                (legs.iter().sum::<f32>() - 1.0).abs() < 1e-4,
-                "{look:?}: {v:?}"
-            );
+            assert!((legs.iter().sum::<f32>() - 1.0).abs() < 1e-4, "{look:?}: {v:?}");
             assert!(v.at.z.abs() < 0.13, "{look:?}: {v:?}");
         }
     }
@@ -654,10 +626,7 @@ fn the_neck_in_the_collar_is_dyed_as_the_nape() {
         for detail in [Near, Mid] {
             let form = BodyForm { detail, ..form };
             let (vertices, _) = tailor(form);
-            assert!(
-                vertices.iter().any(|v| v.kind & 7 == 5),
-                "{form:?}: pack bodies.bin again"
-            );
+            assert!(vertices.iter().any(|v| v.kind & 7 == 5), "{form:?}: pack bodies.bin again");
             for v in &vertices {
                 let trunk = v.piece() == Piece::Trunk;
                 assert_ne!(v.kind & 7, if trunk { 3 } else { 5 }, "{form:?}: {v:?}");
@@ -700,11 +669,7 @@ fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
             }
         }
     }
-    assert_eq!(
-        coats.len(),
-        7 * OUTFIT_TINT_BAND,
-        "every dye is worn by somebody"
-    );
+    assert_eq!(coats.len(), 7 * OUTFIT_TINT_BAND, "every dye is worn by somebody");
     let majors = ["sven", "conny", "ilse"].map(|name| {
         dyes(&AppearanceSnapshot {
             bespoke: Some(name.into()),
@@ -752,10 +717,7 @@ fn everybody_has_a_way_of_dressing_for_good() {
     // Every cut has one pair of sleeves and one thing round the waist.
     for (_, form) in standing() {
         let cut = Cut::of(form);
-        assert!(
-            cut.wears(ALWAYS) && cut.wears(SLEEVES) != cut.wears(OTHERS),
-            "{form:?}"
-        );
+        assert!(cut.wears(ALWAYS) && cut.wears(SLEEVES) != cut.wears(OTHERS), "{form:?}");
         assert_eq!((6..9).filter(|&k| cut.wears(k)).count(), 1, "{form:?}");
         assert!(!(cut.wears(CAPE) && cut.wears(COLLAR)), "{form:?}");
         assert!((0.8..1.4).contains(&cut.length), "{form:?}");
@@ -789,10 +751,7 @@ fn hats_have_dyes_of_their_own() {
             let grey = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
             let c = Color::srgb_u8(r, g, b).to_linear();
             let expected = Vec4::new(c.red / grey, c.green / grey, c.blue / grey, 1.0);
-            assert!(
-                palette.colours[first + k].distance(expected) < 1e-4,
-                "{hat:?} {k}"
-            );
+            assert!(palette.colours[first + k].distance(expected) < 1e-4, "{hat:?} {k}");
         }
     }
 }
@@ -817,7 +776,8 @@ fn a_person_follows_the_camera_through_the_details() {
                         .id();
                     let id = ActorId(format!("person{k}"));
                     let look = AppearanceSnapshot::default();
-                    let rig = spawn_body(&mut commands, root, &assets, &id, &look, &crowd_fade());
+                    let rig =
+                        spawn_body(&mut commands, root, &assets, &id, &look, &crowd_fade());
                     commands.entity(root).insert(rig);
                     root
                 })
@@ -944,12 +904,7 @@ fn a_few_take_a_new_shape_in_a_frame_and_the_nearest_go_first() {
 fn renna_has_a_cape_and_tobin_rolled_sleeves() {
     for (id, outfit, build, needs) in [
         ("p004e", OutfitClass::Cleric, Build::Female, CAPE),
-        (
-            idle_arms::TOBIN,
-            OutfitClass::Craftsman,
-            Build::Male,
-            SLEEVES,
-        ),
+        (idle_arms::TOBIN, OutfitClass::Craftsman, Build::Male, SLEEVES),
     ] {
         let id = cathedral_sim::ActorId::from_raw(id);
         let look = AppearanceSnapshot {
@@ -959,10 +914,7 @@ fn renna_has_a_cape_and_tobin_rolled_sleeves() {
             ..default()
         };
         for tailoring in [Tailoring::Plain, Tailoring::Seated] {
-            assert!(
-                Cut::of(BodyForm::of(&look, tailoring)).wears(needs),
-                "{id} {tailoring:?}"
-            );
+            assert!(Cut::of(BodyForm::of(&look, tailoring)).wears(needs), "{id} {tailoring:?}");
         }
     }
 }

@@ -159,9 +159,9 @@ pub fn update_actor_focus(
         .iter()
         .filter(|(_, id, _, transform)| {
             transform.translation().distance_squared(body_origin) <= cull_radius * cull_radius
-                && doors
-                    .as_ref()
-                    .is_none_or(|doors| doors.within_reach(id, body_origin, ACTOR_FOCUS_RADIUS_M))
+                && doors.as_ref().is_none_or(|doors| {
+                    doors.within_reach(id, body_origin, ACTOR_FOCUS_RADIUS_M)
+                })
         })
         .map(|(entity, actor_id, target, transform)| {
             let (center, half_extents) = world_aabb(*target, transform);
@@ -204,9 +204,9 @@ pub fn update_actor_focus(
     )
     .map(|hit| focused_actor(&actor_records, hit))
     .filter(|hit| {
-        doors
-            .as_ref()
-            .is_none_or(|doors| doors.within_reach(&hit.actor_id, body_origin, ITEM_FOCUS_RADIUS_M))
+        doors.as_ref().is_none_or(|doors| {
+            doors.within_reach(&hit.actor_id, body_origin, ITEM_FOCUS_RADIUS_M)
+        })
     });
 }
 
@@ -308,8 +308,10 @@ pub(super) fn report_watch_sight(
     };
     let sighting = match bodies.iter().find(|(id, ..)| *id == watched) {
         Some((_, target, transform)) => {
-            let overlay_open =
-                journal.open || inventory.open || menu.open || map.is_some_and(|map| map.open);
+            let overlay_open = journal.open
+                || inventory.open
+                || menu.open
+                || map.is_some_and(|map| map.open);
             let barriers: Vec<(Vec3, Vec3)> = barriers
                 .iter()
                 .filter(|(barrier, _)| barrier.active)
@@ -600,14 +602,7 @@ mod tests {
             Sighting::Away
         );
         assert_eq!(
-            sighting(
-                Vec3::ZERO,
-                Vec3::NEG_Z,
-                Vec3::NEG_Z * 30.5,
-                &open,
-                &[],
-                false
-            ),
+            sighting(Vec3::ZERO, Vec3::NEG_Z, Vec3::NEG_Z * 30.5, &open, &[], false),
             Sighting::Away
         );
         let wide = Quat::from_rotation_y(36f32.to_radians()) * ahead;

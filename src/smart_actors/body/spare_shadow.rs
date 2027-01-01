@@ -235,9 +235,7 @@ fn cradle(
                 }
             }
             // Her hair lies flat under the linen.
-            if let (Ok(mut form), Ok(mut mesh)) =
-                (heads.get_mut(rig.head), meshes.get_mut(rig.head))
-            {
+            if let (Ok(mut form), Ok(mut mesh)) = (heads.get_mut(rig.head), meshes.get_mut(rig.head)) {
                 form.covered = kit.worn || rig.headgear.is_some();
                 mesh.0 = assets.heads.mesh(*form);
             }

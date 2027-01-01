@@ -35,11 +35,7 @@ impl Gates {
         let y = if who == self.player { STANDING_M } else { 0.0 };
         let at = at(d, v);
         let there = GlobalTransform::from_xyz(at.x, y, at.y);
-        *self
-            .app
-            .world_mut()
-            .get_mut::<GlobalTransform>(who)
-            .unwrap() = there;
+        *self.app.world_mut().get_mut::<GlobalTransform>(who).unwrap() = there;
     }
 
     fn come(&mut self, d: f32, v: f32) {
@@ -51,13 +47,7 @@ impl Gates {
     fn leaf(&mut self) -> (f32, bool) {
         let world = self.app.world_mut();
         let mut hinges = world.query_filtered::<&Transform, With<Hinge>>();
-        let open = hinges
-            .single(world)
-            .unwrap()
-            .rotation
-            .to_euler(EulerRot::YXZ)
-            .0
-            / -FRAC_PI_2;
+        let open = hinges.single(world).unwrap().rotation.to_euler(EulerRot::YXZ).0 / -FRAC_PI_2;
         let mut locks = world.query_filtered::<&DynamicBarrier, With<Shut>>();
         (open, locks.single(world).unwrap().active)
     }
@@ -149,13 +139,7 @@ fn without_a_clock_the_door_is_open() {
 #[test]
 fn the_door_never_shuts_on_anybody() {
     // Wherever they are in its way, and whenever they come there.
-    for (d, v) in [
-        (BEHIND, 0.0),
-        (-8.6, 0.6),
-        (-6.7, -0.8),
-        (-9.0, 0.0),
-        (-6.6, 0.9),
-    ] {
+    for (d, v) in [(BEHIND, 0.0), (-8.6, 0.6), (-6.7, -0.8), (-9.0, 0.0), (-6.6, 0.9)] {
         for wait in [0.0, 0.5, 1.2, 2.2] {
             let mut gates = Gates::at(Office::Lamplight);
             gates.strike(1, Office::Snuffing);
@@ -168,10 +152,7 @@ fn the_door_never_shuts_on_anybody() {
             for _ in 0..600 {
                 gates.after(TICK);
                 let (now, stops) = gates.leaf();
-                assert!(
-                    now >= open - 1e-3 && !(stops && now > THROUGH),
-                    "{d} {v} {wait}: {now}"
-                );
+                assert!(now >= open - 1e-3 && !(stops && now > THROUGH), "{d} {v} {wait}: {now}");
                 open = now;
             }
             assert!(gates.is_open(), "{d} {v} {wait}");
@@ -187,11 +168,7 @@ fn the_door_never_shuts_on_anybody() {
     let mut gates = Gates::at(Office::Lamplight);
     let there = at(BEHIND, 0.4);
     let there = GlobalTransform::from_xyz(there.x, 0.0, there.y);
-    let dog = gates
-        .app
-        .world_mut()
-        .spawn((StreetDog::default(), there))
-        .id();
+    let dog = gates.app.world_mut().spawn((StreetDog::default(), there)).id();
     gates.strike(1, Office::Snuffing);
     gates.after(40.0);
     assert!(gates.is_open());
@@ -308,19 +285,11 @@ fn nobody_goes_out_at_night_and_no_other_key_knocks() {
     assert!(gates.is_shut());
     gates.app.world_mut().resource_mut::<ChatInputState>().open = false;
     // On the wall over it, and behind the tower, nobody is at the door.
-    for (d, v, y) in [
-        (BEFORE, 0.0, 9.0),
-        (BEFORE, 9.0, STANDING_M),
-        (WITHIN, 0.0, 18.0),
-    ] {
+    for (d, v, y) in [(BEFORE, 0.0, 9.0), (BEFORE, 9.0, STANDING_M), (WITHIN, 0.0, 18.0)] {
         let place = at(d, v);
         let player = gates.player;
         let there = GlobalTransform::from_xyz(place.x, y, place.y);
-        *gates
-            .app
-            .world_mut()
-            .get_mut::<GlobalTransform>(player)
-            .unwrap() = there;
+        *gates.app.world_mut().get_mut::<GlobalTransform>(player).unwrap() = there;
         gates.after(TICK);
         assert_eq!(gates.hint(), "", "{d} {v} {y}");
         gates.call();
@@ -350,13 +319,9 @@ fn tower() -> Building {
 #[test]
 fn the_measures_are_those_of_the_plan() {
     let ring: Vec<Vec2> = tower().polygon.into_iter().map(Vec2::from).collect();
-    let [a, b, c, d] = ring[..] else {
-        panic!("{ring:?}")
-    };
+    let [a, b, c, d] = ring[..] else { panic!("{ring:?}") };
     assert!(((a + b + c + d) * 0.25).distance(MIDDLE) < 0.002);
-    assert!(
-        (b - a).normalize().distance(INTO) < 1e-3 && (c - b).normalize().distance(NORTH) < 1e-3
-    );
+    assert!((b - a).normalize().distance(INTO) < 1e-3 && (c - b).normalize().distance(NORTH) < 1e-3);
     assert!(((b - a).length() * 0.5 - DEEP_M).abs() < 0.005);
     assert!((INTO.length() - 1.0).abs() < 1e-5 && INTO.dot(NORTH).abs() < 1e-6);
     for (d, v) in [(0.0, 0.0), (-8.9, 1.1), (4.0, -7.0)] {
@@ -378,23 +343,12 @@ fn a_body_goes_through_and_nowhere_else() {
     assert!(add_solids(&mut world, &house, [-1.0, 21.0]));
     let mut other = house.clone();
     other.id = "gate_wool_1".into();
-    assert!(!add_solids(
-        &mut CollisionWorld::default(),
-        &other,
-        [0.0, 9.0]
-    ));
+    assert!(!add_solids(&mut CollisionWorld::default(), &other, [0.0, 9.0]));
     let ring: Vec<Vec2> = house.polygon.iter().copied().map(Vec2::from).collect();
     let solids = stone(ring.try_into().unwrap(), [-1.0, 21.0]);
     let stops = |at: Vec2, y: f32| {
-        let mut own = solids
-            .iter()
-            .filter(|(_, [low, high])| (*low..*high).contains(&y));
-        own.any(|(ring, _)| {
-            crate::city::point_in_polygon(
-                at,
-                &ring.iter().map(|at| at.to_array()).collect::<Vec<_>>(),
-            )
-        })
+        let mut own = solids.iter().filter(|(_, [low, high])| (*low..*high).contains(&y));
+        own.any(|(ring, _)| crate::city::point_in_polygon(at, &ring.iter().map(|at| at.to_array()).collect::<Vec<_>>()))
     };
     for i in -99..=99 {
         for j in -119..=119 {
@@ -406,10 +360,7 @@ fn a_body_goes_through_and_nowhere_else() {
                 assert_eq!(stops(at(d, v), y), !free, "{d} {v} {y}");
             }
             // The floor, and what is over the vault.
-            assert!(
-                stops(at(d, v), -0.1) && stops(at(d, v), 3.5) && stops(at(d, v), 12.0),
-                "{d} {v}"
-            );
+            assert!(stops(at(d, v), -0.1) && stops(at(d, v), 3.5) && stops(at(d, v), 12.0), "{d} {v}");
             assert!(free || stops(at(d, v), 3.0) || leaf);
         }
     }
@@ -419,10 +370,7 @@ fn a_body_goes_through_and_nowhere_else() {
         let arch = |v: f32| high + rise - r + (r * r - v * v).sqrt();
         let mut before = 0.0;
         for [end, y] in steps {
-            assert!(
-                y > arch(end) - 0.001 && y < arch(before) && y > 2.0 * HALF_BODY_M,
-                "{end} {y}"
-            );
+            assert!(y > arch(end) - 0.001 && y < arch(before) && y > 2.0 * HALF_BODY_M, "{end} {y}");
             before = end;
         }
     }
@@ -444,40 +392,20 @@ fn the_leaf_fits_its_doorway() {
         })
     };
     let bounds = |open: f32| {
-        placed(open).fold([Vec3::MAX, Vec3::MIN], |[low, high], at| {
-            [low.min(at), high.max(at)]
-        })
+        placed(open).fold([Vec3::MAX, Vec3::MIN], |[low, high], at| [low.min(at), high.max(at)])
     };
     let [low, high] = bounds(0.0);
-    assert!(
-        low.z < -DOOR_M - 0.03 && low.z > -HALF_M && high.z > DOOR_M + 0.03 && high.z < HALF_M,
-        "{low} {high}"
-    );
-    assert!(
-        low.x > SHUT_M - 0.02 && low.x < HINGE.x && high.x < HINGE.x + THICK_M + RING_M,
-        "{low} {high}"
-    );
+    assert!(low.z < -DOOR_M - 0.03 && low.z > -HALF_M && high.z > DOOR_M + 0.03 && high.z < HALF_M, "{low} {high}");
+    assert!(low.x > SHUT_M - 0.02 && low.x < HINGE.x && high.x < HINGE.x + THICK_M + RING_M, "{low} {high}");
     // Its ring reaches out into the doorway, clear of the stone. The heads of its nails sink a little into that.
     assert!(placed(0.0).all(|at| at.x > SHUT_M - 0.012 || at.z.abs() < DOOR_M - 0.05));
-    assert!(
-        low.y > 0.045 && low.y < 0.08 && (high.y - HIGH_M).abs() < 0.005,
-        "{low} {high}"
-    );
+    assert!(low.y > 0.045 && low.y < 0.08 && (high.y - HIGH_M).abs() < 0.005, "{low} {high}");
     let [low, high] = bounds(1.0);
-    assert!(
-        low.z > HINGE.y - RING_M - 0.005 && high.z < HALF_M,
-        "{low} {high}"
-    );
-    assert!(
-        low.x > SHUT_M && high.x < HINGE.x + LONG_M + 0.03,
-        "{low} {high}"
-    );
+    assert!(low.z > HINGE.y - RING_M - 0.005 && high.z < HALF_M, "{low} {high}");
+    assert!(low.x > SHUT_M && high.x < HINGE.x + LONG_M + 0.03, "{low} {high}");
     for step in 0..=40 {
         let [low, high] = bounds(step as f32 / 40.0);
-        assert!(
-            low.x > SHUT_M - 0.02 && low.z > -HALF_M && high.z < HALF_M,
-            "{step}: {low} {high}"
-        );
+        assert!(low.x > SHUT_M - 0.02 && low.z > -HALF_M && high.z < HALF_M, "{step}: {low} {high}");
         // Under the vault, that is lowest at the walls.
         assert!(high.y < VAULT[1][1], "{high}");
     }
@@ -490,18 +418,12 @@ fn the_leaf_fits_its_doorway() {
             d += 0.002;
         }
         let stand = |d: f32| Stand { d, v, soles: 0.0 };
-        assert!(
-            !stand(d).swung_over() && stand(d).outside(KNOCK_M),
-            "{v}: {d}"
-        );
+        assert!(!stand(d).swung_over() && stand(d).outside(KNOCK_M), "{v}: {d}");
         let mut d = -5.0;
         while in_free(middle, half, at(d, v)) {
             d -= 0.002;
         }
-        assert!(
-            stand(d).swung_over() && stand(d).behind_the_door(),
-            "{v}: {d}"
-        );
+        assert!(stand(d).swung_over() && stand(d).behind_the_door(), "{v}: {d}");
     }
     // It is behind the leaf everywhere, or one would see through it.
     for (d, v) in [(HINGE.x, 1.0), (HINGE.x + THICK_M, -0.9)] {
@@ -521,20 +443,12 @@ fn nobody_but_the_player_goes_through() {
     for (city, view, nav) in &cities() {
         for node in 0..nav.node_count() {
             let there = from_the_middle(Vec2::from(nav.node_xz(node).map(|k| k as f32)));
-            assert!(
-                !(there.y.abs() < 12.0 && there.x < DEEP_M + 0.3),
-                "{city:?}: a way to {there}"
-            );
+            assert!(!(there.y.abs() < 12.0 && there.x < DEEP_M + 0.3), "{city:?}: a way to {there}");
         }
         for i in 0..400 {
             for j in -5..=5 {
-                let spot = at(-40.0 + i as f32 * 0.125, j as f32 * 0.25)
-                    .to_array()
-                    .map(f64::from);
-                assert!(
-                    !nav.is_walkable(spot[0], spot[1])
-                        || from_the_middle(Vec2::from(spot.map(|k| k as f32))).x > DEEP_M
-                );
+                let spot = at(-40.0 + i as f32 * 0.125, j as f32 * 0.25).to_array().map(f64::from);
+                assert!(!nav.is_walkable(spot[0], spot[1]) || from_the_middle(Vec2::from(spot.map(|k| k as f32))).x > DEEP_M);
             }
         }
         // The ground is level under it, and before it on both sides.
@@ -553,9 +467,7 @@ fn nobody_but_the_player_goes_through() {
 /// Through it and back by day, stopped by the leaf at night, and in from outside with the watch: on foot, in the city as it is built.
 fn on_foot(city: City) {
     let mut app = walk(city);
-    let mut bodies = app
-        .world_mut()
-        .query::<(&PhysicalPosition, &PlayerController)>();
+    let mut bodies = app.world_mut().query::<(&PhysicalPosition, &PlayerController)>();
     let mut hinges = app.world_mut().query_filtered::<&Transform, With<Hinge>>();
     let foot = hinges.single(app.world()).unwrap().translation.y;
     let mut where_ = |app: &App| {
@@ -579,28 +491,19 @@ fn on_foot(city: City) {
     };
     let mut press = |app: &mut App, key: KeyCode, ticks: usize| {
         let mut heights = [f32::MAX, f32::MIN];
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(key);
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
         for _ in 0..ticks {
             app.update();
-            app.world_mut()
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .clear();
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
             let (there, y) = where_(app);
             // Further in the street goes up the slope, and further out the bank goes down.
             if there.x.abs() < DEEP_M + 1.0 {
                 heights = [heights[0].min(y), heights[1].max(y)];
             }
         }
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .release(key);
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(key);
         // Nobody stumbles, or falls through the floor.
-        assert!(
-            heights[0] > -0.06 && heights[1] < 0.06,
-            "{city:?}: {heights:?}"
-        );
+        assert!(heights[0] > -0.06 && heights[1] < 0.06, "{city:?}: {heights:?}");
         where_(app).0
     };
     // By night, from both sides. What stops them lies along the axes and the way does not, so that they slide along it to a wall.
@@ -672,8 +575,7 @@ fn meets(faces: &[[Vec3; 3]], from: Vec3, way: Vec3) -> f32 {
 #[test]
 fn nobody_sees_into_the_tower_past_its_stones() {
     let (into, north) = (INTO.extend(0.0).xzy(), NORTH.extend(0.0).xzy());
-    let place =
-        |d: f32, y: f32, v: f32| MIDDLE.extend(0.0).xzy() + into * d + north * v + Vec3::Y * y;
+    let place = |d: f32, y: f32, v: f32| MIDDLE.extend(0.0).xzy() + into * d + north * v + Vec3::Y * y;
     // The doorway and the passage: how far under the line of its opening a place is, or over it.
     let free = |way: &Doorway, y: f32, v: f32| {
         let round = (way.half * way.half + way.rise * way.rise) / (2.0 * way.rise);
@@ -689,9 +591,7 @@ fn nobody_sees_into_the_tower_past_its_stones() {
             .into_iter()
             .filter(|face| {
                 let low = face.iter().any(|at| at.y < 6.5);
-                low && face
-                    .iter()
-                    .any(|at| (at.xz() - MIDDLE).dot(NORTH).abs() < 5.0)
+                low && face.iter().any(|at| (at.xz() - MIDDLE).dot(NORTH).abs() < 5.0)
             })
             .collect();
         assert!(faces.len() > 50, "{}", faces.len());
@@ -704,12 +604,8 @@ fn nobody_sees_into_the_tower_past_its_stones() {
                 for j in 3..218 {
                     let [v, y] = [i, j].map(|k| k as f32 * 0.02 + 0.003);
                     if free(way, y, v) < -spare {
-                        let deep =
-                            meets(&faces, place(d * 1.3, y, v), into * -d.signum()) - DEEP_M * 0.3;
-                        assert!(
-                            deep < 0.05,
-                            "afar: {afar}, a hole at {v} {y} from {d}: {deep}"
-                        );
+                        let deep = meets(&faces, place(d * 1.3, y, v), into * -d.signum()) - DEEP_M * 0.3;
+                        assert!(deep < 0.05, "afar: {afar}, a hole at {v} {y} from {d}: {deep}");
                         asked += 1;
                     }
                 }
@@ -740,10 +636,7 @@ fn nobody_sees_into_the_tower_past_its_stones() {
                 let far = meets(&faces, place(d, 1.0, 0.0), north * aside + Vec3::Y * up);
                 let there = free(way, 1.0 + far * up, far * aside);
                 let hatch = aside < 0.0 && (d + 7.15).abs() < 0.3;
-                assert!(
-                    there > if hatch { -0.35 } else { -0.05 },
-                    "a hole at {d}, {k}: {there}"
-                );
+                assert!(there > if hatch { -0.35 } else { -0.05 }, "a hole at {d}, {k}: {there}");
             }
         }
     }

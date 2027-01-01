@@ -31,22 +31,8 @@ struct Ox {
 }
 
 const OXEN: [Ox; 2] = [
-    Ox {
-        at: Vec2::new(-0.65, 0.0),
-        turn: 4.0,
-        nod: 0.04,
-        look: -0.16,
-        ahead: 0.0,
-        coat: 0,
-    },
-    Ox {
-        at: Vec2::new(0.65, -0.04),
-        turn: -3.0,
-        nod: 0.30,
-        look: 0.10,
-        ahead: 17.3,
-        coat: 1,
-    },
+    Ox { at: Vec2::new(-0.65, 0.0), turn: 4.0, nod: 0.04, look: -0.16, ahead: 0.0, coat: 0 },
+    Ox { at: Vec2::new(0.65, -0.04), turn: -3.0, nod: 0.30, look: 0.10, ahead: 17.3, coat: 1 },
 ];
 
 #[derive(Component)]
@@ -91,26 +77,12 @@ impl Ox {
         );
         for (side, ear) in EARS.into_iter().enumerate() {
             let out = [-1.0, 1.0][side];
-            let flick =
-                now_and_then(clock * [0.11, 0.15][side], 0.10) * (0.6 + 0.4 * (clock * 23.0).sin());
-            pose.turn(
-                ear,
-                HEAD,
-                Quat::from_rotation_z(out * 0.35 * flick)
-                    * Quat::from_rotation_y(out * 0.4 * flick),
-            );
+            let flick = now_and_then(clock * [0.11, 0.15][side], 0.10) * (0.6 + 0.4 * (clock * 23.0).sin());
+            pose.turn(ear, HEAD, Quat::from_rotation_z(out * 0.35 * flick) * Quat::from_rotation_y(out * 0.4 * flick));
         }
         let swish = |clock: f32| now_and_then(clock * 0.083, 0.30) * (clock * 3.1).sin();
-        pose.turn(
-            TAIL,
-            BODY,
-            Quat::from_rotation_z(0.03 * (clock * 0.9).sin() + 0.24 * swish(clock)),
-        );
-        pose.turn(
-            SWITCH,
-            TAIL,
-            Quat::from_rotation_z(0.45 * swish(clock - 0.35)),
-        );
+        pose.turn(TAIL, BODY, Quat::from_rotation_z(0.03 * (clock * 0.9).sin() + 0.24 * swish(clock)));
+        pose.turn(SWITCH, TAIL, Quat::from_rotation_z(0.45 * swish(clock - 0.35)));
         pose.joints
     }
 }
@@ -123,20 +95,10 @@ fn lead_out(
     mut materials: ResMut<Assets<StandardMaterial>>,
     server: Option<Res<AssetServer>>,
 ) {
-    let animal = Animal::new(
-        Kind::Ox,
-        &mut meshes,
-        &mut binds,
-        &mut materials,
-        server.as_deref(),
-    );
+    let animal = Animal::new(Kind::Ox, &mut meshes, &mut binds, &mut materials, server.as_deref());
     for ox in OXEN {
         let root = commands
-            .spawn((
-                Name::new("Tallage ox"),
-                ox.place(|plan| land.y(plan)),
-                Visibility::default(),
-            ))
+            .spawn((Name::new("Tallage ox"), ox.place(|plan| land.y(plan)), Visibility::default()))
             .id();
         let bones = ox
             .pose(&animal.rest, 0.0)
@@ -202,10 +164,7 @@ mod tests {
             let place = ox.place(|_| 7.0);
             assert!((place.translation.y - 7.0 - UP).abs() < 1e-5);
             let neck = place.transform_point(Vec3::NEG_Z * (1.02 - ox.at.y)) - Vec3::Y * 7.0;
-            assert!(
-                (neck.distance(middle) - 0.65).abs() < 0.08,
-                "{neck} {middle}"
-            );
+            assert!((neck.distance(middle) - 0.65).abs() < 0.08, "{neck} {middle}");
             let mut jaws: Vec<Quat> = Vec::new();
             for k in 0..400 {
                 let now = ox.pose(&rest, k as f32 * 0.173);

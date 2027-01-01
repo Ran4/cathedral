@@ -699,10 +699,12 @@ fn things_said(messages: &[EngineMessage]) -> Option<(Vec<Paper>, Option<Furnitu
 /// What the player found at a piece: its id, and the names of what lies in
 /// it or the reason they may not look.
 fn found(here: &FurnitureHere) -> (&str, Result<Vec<String>, String>) {
-    let names = here
-        .contents
-        .as_ref()
-        .map(|items| items.iter().map(|item| item.display_name.clone()).collect());
+    let names = here.contents.as_ref().map(|items| {
+        items
+            .iter()
+            .map(|item| item.display_name.clone())
+            .collect()
+    });
     (here.id.as_str(), names.map_err(String::clone))
 }
 
@@ -765,12 +767,7 @@ fn the_players_hand_takes_puts_and_asks_leave_by_command() {
         )
     );
     assert_eq!(
-        hand(
-            &mut engine,
-            "dev_chest",
-            FurnitureOp::AskLeave,
-            BY_THE_CHEST
-        ),
+        hand(&mut engine, "dev_chest", FurnitureOp::AskLeave, BY_THE_CHEST),
         (
             Ok("OWNER gives you leave to search the chest until 08:05 on day 3".into()),
             Vec::new()
@@ -862,11 +859,7 @@ fn the_things_message_says_what_the_player_reads_and_reaches() {
         ("dev_shelf", Ok(vec!["letter to the hall".to_string()]))
     );
     assert!(!here.ask_leave, "nobody owns the shelf");
-    assert_eq!(
-        step(&mut engine, 1.5, BY_THE_SHELF, None),
-        None,
-        "unchanged"
-    );
+    assert_eq!(step(&mut engine, 1.5, BY_THE_SHELF, None), None, "unchanged");
 
     let (papers, here) = step(
         &mut engine,
@@ -876,10 +869,7 @@ fn the_things_message_says_what_the_player_reads_and_reaches() {
     )
     .expect("taken");
     assert_eq!(papers, [paper.clone()]);
-    assert_eq!(
-        found(&here.expect("in reach")),
-        ("dev_shelf", Ok(Vec::new()))
-    );
+    assert_eq!(found(&here.expect("in reach")), ("dev_shelf", Ok(Vec::new())));
 
     let (papers, here) = step(&mut engine, 2.5, BY_THE_CHEST, None).expect("at the chest");
     assert_eq!(papers, [paper.clone()]);
@@ -916,10 +906,7 @@ fn the_things_message_says_what_the_player_reads_and_reaches() {
     // The desk is never searched: shut, but asking is no use, so not offered.
     let (_, here) = step(&mut engine, 64.25, BY_THE_DESK, None).expect("at the desk");
     let here = here.expect("in reach");
-    assert_eq!(
-        found(&here),
-        ("dev_desk", Err("the desk is OWNER's".into()))
-    );
+    assert_eq!(found(&here), ("dev_desk", Err("the desk is OWNER's".into())));
     assert!(!here.ask_leave);
 
     assert_eq!(
@@ -969,13 +956,7 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
     let mut engine = hall_engine();
     let world = engine.world_mut();
     let owner = ActorId::from_raw("owner");
-    let clerk = add(
-        world,
-        "clerk",
-        Vec3::new(181.5, 4.06, -456.0),
-        Control::Llm,
-        &[],
-    );
+    let clerk = add(world, "clerk", Vec3::new(181.5, 4.06, -456.0), Control::Llm, &[]);
     for who in [&owner, &clerk] {
         world
             .characters
@@ -985,16 +966,9 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
             .daily_round = vec!["at Dayspring: keep the hall".into()];
     }
     inquiry::install(world, &comparing_pack()).expect("the pack installs");
-    for (kind, display) in [
-        ("letter", "letter to the hall"),
-        ("deed", "deed of the yard"),
-    ] {
+    for (kind, display) in [("letter", "letter to the hall"), ("deed", "deed of the yard")] {
         world
-            .add_stock(
-                &player(),
-                &stock(kind, &[("display", display)], 1),
-                &format!("test:{kind}"),
-            )
+            .add_stock(&player(), &stock(kind, &[("display", display)], 1), &format!("test:{kind}"))
             .expect("in the player's hands");
     }
     let examine = |examiner: &ActorId| EngineCommand::PlayerExamine {
@@ -1007,13 +981,7 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
         did: format!("compared {compared}"),
         state,
     };
-    let hands = |state| {
-        row(
-            "OWNER",
-            "the letter to the hall and the deed of the yard",
-            state,
-        )
-    };
+    let hands = |state| row("OWNER", "the letter to the hall and the deed of the yard", state);
     let seals = |state| {
         row(
             "a stranger (id clerk)",
@@ -1034,21 +1002,15 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
     );
     assert_eq!(
         answer(&said, "examine owner"),
-        Ok(
-            "OWNER begins to compare the letter to the hall and the deed of the yard; done at \
+        Ok("OWNER begins to compare the letter to the hall and the deed of the yard; done at \
             about 07:21 on day 3"
-                .into()
-        )
+            .into())
     );
     let under_way = hands(CaseExaminationState::UnderWay {
         when: "done at about 07:21 on day 3".into(),
     });
     assert_eq!(comparisons_said(&said), Some(vec![under_way]));
-    assert_eq!(
-        comparisons_said(&engine.poll(10.0, Vec::new())),
-        None,
-        "unchanged"
-    );
+    assert_eq!(comparisons_said(&engine.poll(10.0, Vec::new())), None, "unchanged");
 
     let said = engine.poll(25.0, Vec::new());
     let held = hands(CaseExaminationState::Held {
@@ -1083,11 +1045,9 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
     let said = engine.poll(26.0, vec![examine(&clerk)]);
     assert_eq!(
         answer(&said, "examine clerk"),
-        Ok(
-            "A stranger (id clerk) begins to compare the deed of the yard and the letter to \
+        Ok("A stranger (id clerk) begins to compare the deed of the yard and the letter to \
             the hall; done at about 07:56 on day 3"
-                .into()
-        )
+            .into())
     );
     let seals_under_way = seals(CaseExaminationState::UnderWay {
         when: "done at about 07:56 on day 3".into(),
@@ -1118,10 +1078,7 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
     );
     let world = engine.world();
     assert!(
-        world
-            .knowledge
-            .key_of(&cathedral_sim::FactId::from_raw("test.seals"))
-            .is_none(),
+        world.knowledge.key_of(&cathedral_sim::FactId::from_raw("test.seals")).is_none(),
         "and found nothing"
     );
 }
@@ -1255,11 +1212,9 @@ fn a_named_comparison_takes_the_examiners_own_thing() {
     let said = engine.poll(1.0, vec![stand(BY_THE_SHELF, 1), ask_to_compare(&owner)]);
     assert_eq!(
         answer(&said, "examine"),
-        Ok(
-            "OWNER begins to compare the candle book and the chandler's docket; done at about \
+        Ok("OWNER begins to compare the candle book and the chandler's docket; done at about \
             07:21 on day 3"
-                .into()
-        )
+            .into())
     );
     let world = engine.world();
     assert!(matches!(
@@ -1269,23 +1224,13 @@ fn a_named_comparison_takes_the_examiners_own_thing() {
 
     engine.poll(25.0, Vec::new());
     let world = engine.world();
-    assert!(matches!(
-        world.things.examinations[0].end,
-        Some(End::Held(_))
-    ));
+    assert!(matches!(world.things.examinations[0].end, Some(End::Held(_))));
     let accounts = &world.knowledge.player_learned[&FactId::from_raw("test.counted")].accounts;
     assert_eq!(
-        (
-            accounts.len(),
-            &accounts[0].speaker,
-            accounts[0].origin.as_ref()
-        ),
+        (accounts.len(), &accounts[0].speaker, accounts[0].origin.as_ref()),
         (1, &owner, Some(&owner))
     );
-    assert!(
-        world.characters[&owner].holds().contains(&book),
-        "the book never moved"
-    );
+    assert!(world.characters[&owner].holds().contains(&book), "the book never moved");
     assert!(world.characters[&player()].holds().contains(&docket));
 }
 
@@ -1346,10 +1291,7 @@ fn a_named_comparison_goes_on_when_the_examiner_takes_back_what_they_keep() {
 
     engine.poll(2.0, Vec::new());
     let world = engine.world();
-    assert!(
-        world.characters[&owner].holds().contains(&docket),
-        "taken back"
-    );
+    assert!(world.characters[&owner].holds().contains(&docket), "taken back");
     assert!(
         world.things.examinations[0].end.is_none(),
         "{:?}",
@@ -1376,11 +1318,7 @@ fn a_finding_leave_passes_the_owner_not_the_lock_until_it_lapses() {
         place(&mut world, who, BY_THE_DESK);
     }
     world
-        .add_stock(
-            &clerk,
-            &stock("key", &[("pattern", "desk")], 1),
-            "test:clerk",
-        )
+        .add_stock(&clerk, &stock("key", &[("pattern", "desk")], 1), "test:clerk")
         .expect("a desk key");
     let desk = Scope::Piece("dev_desk".into());
     let open = |world: &World, who: &ActorId, piece: &str| {
@@ -1391,12 +1329,12 @@ fn a_finding_leave_passes_the_owner_not_the_lock_until_it_lapses() {
     assert_eq!(refused(open(&world, &you, "dev_desk")), theirs);
 
     found_in_full(&mut world, "test_desk", 0.0);
-    world.inquiries[0].finding.as_mut().expect("found").missing = vec![Support::IndependentSource];
-    assert_eq!(
-        leave(&world, &desk),
-        None,
-        "a finding still wanting gives none"
-    );
+    world.inquiries[0]
+        .finding
+        .as_mut()
+        .expect("found")
+        .missing = vec![Support::IndependentSource];
+    assert_eq!(leave(&world, &desk), None, "a finding still wanting gives none");
     assert_eq!(refused(open(&world, &you, "dev_desk")), theirs);
 
     found_in_full(&mut world, "test_desk", 0.0);
@@ -1481,11 +1419,7 @@ fn asked_under_a_leave_the_holder_hands_over_within_reach_only() {
             events[0].text.as_deref(),
             events[0].item_id.as_ref()
         ),
-        (
-            "take_thing",
-            Some("the candle book from OWNER"),
-            Some(&book)
-        )
+        ("take_thing", Some("the candle book from OWNER"), Some(&book))
     );
     assert!(events[0].recipient_ids.contains(&owner));
     assert_eq!(
@@ -1598,11 +1532,9 @@ fn an_owner_on_an_errand_to_the_desk_keeps_its_key_until_done() {
     world.things.errands.push(errand(&owner, &book));
     assert_eq!(
         inquiry::ask(&mut world, &owner, "test_desk"),
-        Ok(
-            "OWNER tells you: \"the candles came up short\", but will not give up the key to \
+        Ok("OWNER tells you: \"the candles came up short\", but will not give up the key to \
             the desk until done with it"
-                .to_string()
-        )
+            .to_string())
     );
     assert!(world.characters[&owner].holds().contains(&key));
     world.things.errands.clear();
@@ -1629,7 +1561,8 @@ fn an_owner_on_an_errand_to_the_desk_keeps_its_key_until_done() {
         refused(inquiry::ask(&mut world, &clerk, "test_desk")),
         (
             ActionErrorCode::InvalidAction,
-            "A stranger (id clerk) will not give up the key to the desk until done with it".into()
+            "A stranger (id clerk) will not give up the key to the desk until done with it"
+                .into()
         )
     );
     assert!(world.characters[&clerk].holds().contains(&key));
@@ -1673,11 +1606,7 @@ fn a_keeper_lends_a_paper_a_matters_comparison_needs_and_takes_it_back() {
         Err("A stranger (id clerk) has nothing to tell you about that".into())
     );
     assert!(engine.world().characters[&clerk].holds().contains(&docket));
-    engine
-        .world_mut()
-        .things
-        .keepers
-        .insert(docket.clone(), kept);
+    engine.world_mut().things.keepers.insert(docket.clone(), kept);
     engine
         .world_mut()
         .things
@@ -1692,11 +1621,9 @@ fn a_keeper_lends_a_paper_a_matters_comparison_needs_and_takes_it_back() {
     let said = engine.poll(3.0, vec![ask(&clerk, "test_book")]);
     assert_eq!(
         answer(&said, "ask clerk test_book"),
-        Ok(
-            "A stranger (id clerk) lends you the chandler's docket; hold it out to them when you \
+        Ok("A stranger (id clerk) lends you the chandler's docket; hold it out to them when you \
             are done"
-                .into()
-        )
+            .into())
     );
     assert_eq!(
         moves(&said),
@@ -1739,10 +1666,7 @@ fn a_keeper_lends_a_paper_a_matters_comparison_needs_and_takes_it_back() {
     let said = engine.poll(4.0, vec![offer(&owner, 2)]);
     assert!(answer(&said, "offer owner").is_ok(), "{said:?}");
     assert_eq!(took_back(&engine.poll(5.0, Vec::new())), 0);
-    assert!(
-        engine.world().offers.contains_key(&docket),
-        "OWNER does not keep it"
-    );
+    assert!(engine.world().offers.contains_key(&docket), "OWNER does not keep it");
 
     let retract = EngineCommand::PlayerRetract {
         request_id: "retract".into(),
@@ -1751,8 +1675,7 @@ fn a_keeper_lends_a_paper_a_matters_comparison_needs_and_takes_it_back() {
     engine.poll(6.0, vec![retract, offer(&clerk, 3)]);
     let said = engine.poll(7.0, Vec::new());
     assert!(
-        said.iter()
-            .any(|message| matches!(message, EngineMessage::Diagnostic(line)
+        said.iter().any(|message| matches!(message, EngineMessage::Diagnostic(line)
             if *line == format!("[things] clerk took back {docket}"))),
         "{said:?}"
     );
@@ -1860,13 +1783,7 @@ const CARRIED: &str = "test.carried";
 /// world, the player, OWNER and the packet.
 fn watch_world() -> (World, ActorId, ActorId, ItemId) {
     let mut world = hall_world();
-    let you = add(
-        &mut world,
-        "you",
-        ACROSS_THE_HALL,
-        Control::Player,
-        &["owner", "clerk"],
-    );
+    let you = add(&mut world, "you", ACROSS_THE_HALL, Control::Player, &["owner", "clerk"]);
     let owner = add(&mut world, "owner", BY_THE_SHELF, Control::Llm, &[]);
     add(&mut world, "clerk", BY_THE_DESK, Control::Llm, &[]);
     own_the_chest_and_desk(&mut world, &owner);
@@ -1939,36 +1856,21 @@ fn a_watch_starts_only_in_sight_and_holds_to_the_put() {
         let (mut world, _, owner, packet) = watch_world();
         things::sighted(&mut world, &ActorId::from_raw(whom), sighting);
         things::errand_act(&mut world, &owner);
-        assert!(
-            world.characters[&owner].holds().contains(&packet),
-            "taken all the same"
-        );
+        assert!(world.characters[&owner].holds().contains(&packet), "taken all the same");
         assert_eq!(world.things.watch, None, "{whom} {sighting:?}");
     }
 
     let (mut world, _, owner, packet) = watch_world();
-    assert_eq!(
-        things::watch_target(&world),
-        Some(owner.clone()),
-        "a live errand"
-    );
+    assert_eq!(things::watch_target(&world), Some(owner.clone()), "a live errand");
     // CLERK, nearer the player, has a live errand of their own until 07:01:30.
     let letter = world
-        .place_new(
-            "dev_shelf",
-            &stock("letter", &[("display", "letter")], 1),
-            "test:letter",
-        )
+        .place_new("dev_shelf", &stock("letter", &[("display", "letter")], 1), "test:letter")
         .expect("on the shelf");
     let mut theirs = world.things.errands[0].clone();
     (theirs.actor, theirs.item, theirs.watched) = (clerk.clone(), letter, None);
     theirs.ends = clock().at(1.5).game_days();
     world.things.errands.push(theirs);
-    assert_eq!(
-        things::watch_target(&world),
-        Some(clerk.clone()),
-        "the nearest"
-    );
+    assert_eq!(things::watch_target(&world), Some(clerk.clone()), "the nearest");
     let began = world.current_time.expect("a clock");
     things::sighted(&mut world, &owner, Sighting::Seen);
     things::errand_act(&mut world, &owner);
@@ -2005,11 +1907,7 @@ fn a_watch_starts_only_in_sight_and_holds_to_the_put() {
         Some("dev_desk")
     );
     let lines = things::tick(&mut world);
-    assert_eq!(
-        lines.len(),
-        1,
-        "CLERK's errand lapses, and nothing else: {lines:?}"
-    );
+    assert_eq!(lines.len(), 1, "CLERK's errand lapses, and nothing else: {lines:?}");
     assert!(world.things.errands.is_empty());
     assert_eq!(things::watch_target(&world), None);
     assert_eq!(world.things.sight, None, "nobody to watch, no sample kept");
@@ -2049,10 +1947,7 @@ fn a_carrier_first_seen_at_the_piece_with_the_thing_is_watched_from_there() {
     assert_eq!(watch.end, Some(End::Held(clock().at(2.0))));
     let carried = FactId::from_raw(CARRIED);
     let accounts = &world.knowledge.player_learned[&carried].accounts;
-    assert!(
-        accounts.iter().any(|account| account.speaker == you),
-        "{accounts:?}"
-    );
+    assert!(accounts.iter().any(|account| account.speaker == you), "{accounts:?}");
 
     let (mut world, _, owner, _) = watch_world();
     things::sighted(&mut world, &owner, Sighting::Away);
@@ -2144,30 +2039,16 @@ fn a_watch_held_gives_the_player_their_own_lodgeable_account() {
     things::errand_act(&mut world, &owner);
 
     let carried = FactId::from_raw(CARRIED);
-    let fact = world
-        .knowledge
-        .fact_by_id(&carried)
-        .expect("installed at the put");
+    let fact = world.knowledge.fact_by_id(&carried).expect("installed at the put");
     assert_eq!(
-        (
-            fact.seeded.iter().collect::<Vec<_>>(),
-            &fact.subject,
-            fact.decays
-        ),
+        (fact.seeded.iter().collect::<Vec<_>>(), &fact.subject, fact.decays),
         (vec![&you], &vec![owner.clone()], false)
     );
-    assert!(
-        knowledge::holds(&world, &owner, &carried).is_none(),
-        "the player's alone"
-    );
+    assert!(knowledge::holds(&world, &owner, &carried).is_none(), "the player's alone");
     let accounts = &world.knowledge.player_learned[&carried].accounts;
     assert_eq!(accounts.len(), 1);
     assert_eq!(
-        (
-            &accounts[0].speaker,
-            accounts[0].origin.as_ref(),
-            accounts[0].word.as_str()
-        ),
+        (&accounts[0].speaker, accounts[0].origin.as_ref(), accounts[0].word.as_str()),
         (
             &you,
             Some(&you),

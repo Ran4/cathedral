@@ -524,9 +524,7 @@ fn the_slow_end_may_never_leave_its_ward() {
          picked it up and walked out is the affinity table doing its job — check the \
          pack's subject trade against the cast (the_cadence_pack_seeds_four_off_affinity_mouths) \
          before re-solving anything",
-        day.wards_reached,
-        day.carriers_by_ward,
-        day.holder_exits_same_trade
+        day.wards_reached, day.carriers_by_ward, day.holder_exits_same_trade
     );
 }
 

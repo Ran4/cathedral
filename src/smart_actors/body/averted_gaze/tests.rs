@@ -183,7 +183,11 @@ fn four_pairs_turn_outward_in_a_crowd_and_release_both_heads_at_six_metres() {
                 ease.right_upper_arm,
                 state.rest.right_upper_arm,
             ),
-            (rig.left_forearm, ease.left_forearm, state.rest.left_forearm),
+            (
+                rig.left_forearm,
+                ease.left_forearm,
+                state.rest.left_forearm,
+            ),
             (
                 rig.right_forearm,
                 ease.right_forearm,

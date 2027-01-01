@@ -333,14 +333,9 @@ pub(super) fn animate_chimney_smoke(
                     .colors
                     .push([puff.tint[0], puff.tint[1], puff.tint[2], puff.alpha]);
             }
-            batch.indices.extend_from_slice(&[
-                first,
-                first + 1,
-                first + 2,
-                first,
-                first + 2,
-                first + 3,
-            ]);
+            batch
+                .indices
+                .extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
         }
         // Past the Snuffing the whole city is cold and this frame has no
         // quads at all; the batch parks on its idle triangle until dawn.

@@ -89,8 +89,9 @@ fn step_pose(t: f32, idle: &PoseDeltas) -> PoseDeltas {
     let lifted = forward + (1.24 - forward) * knee;
     let cheer = smoothstep(0.08, 0.56, t) * release;
     let pitch = |angle| JointDelta::from_rotation(Quat::from_rotation_x(angle));
-    let raise =
-        |hung: JointDelta, to: Quat| JointDelta::from_rotation(hung.rotation.slerp(to, cheer));
+    let raise = |hung: JointDelta, to: Quat| {
+        JointDelta::from_rotation(hung.rotation.slerp(to, cheer))
+    };
     let spread = |side: f32| Quat::from_rotation_z(side * 2.12) * Quat::from_rotation_x(0.22);
     let bent = Quat::from_rotation_x(0.32);
     PoseDeltas {
@@ -124,7 +125,10 @@ fn stamp(
             continue;
         }
         let rest = &state.rest;
-        let pose = step_pose(game.elapsed as f32, &PoseDeltas::at_ease(rest, state.seed));
+        let pose = step_pose(
+            game.elapsed as f32,
+            &PoseDeltas::at_ease(rest, state.seed),
+        );
         let mut turn = |part, rest: &Transform, delta: JointDelta| {
             if let Ok(mut target) = parts.get_mut(part) {
                 target.rotation = rest.rotation * delta.rotation;

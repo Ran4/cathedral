@@ -89,8 +89,7 @@ fn word(at: usize) -> usize {
 pub(super) fn landmarks(portrait: usize) -> Landmarks {
     assert!(portrait < FACE_COUNT);
     let at = MAGIC.len() + 8 + portrait * MARKS * 4;
-    let metres =
-        |k: usize| f32::from_le_bytes(PACK[at + 4 * k..at + 4 * k + 4].try_into().unwrap());
+    let metres = |k: usize| f32::from_le_bytes(PACK[at + 4 * k..at + 4 * k + 4].try_into().unwrap());
     Landmarks {
         crown: metres(0),
         #[cfg(test)]
@@ -137,19 +136,16 @@ fn unpack(block: usize) -> Mesh {
         // hat keeps other things there (`hat_mesh`).
         uvs.push([10, 12].map(|k| f32::from(part(v, k)) / 8192.0));
     }
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_indices(Indices::U16(
-        corners
-            .chunks_exact(2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
-            .collect(),
-    ))
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_indices(Indices::U16(
+            corners
+                .chunks_exact(2)
+                .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                .collect(),
+        ))
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
 }
 
 /// Where the jaw turns, just before the ears, from the joint of the neck.
@@ -234,14 +230,12 @@ impl Hat {
                 (false, _) => &[Self::Brim, Self::Veil],
             },
         };
-        Some(
-            match choice[figures::draw(look, 0x5851_F42D, choice.len())] {
-                Self::Veil if look.stature() < 1.0 => Self::Knotted,
-                // A cape or a collar would lie on the ends of an open one.
-                Self::Veil if figures::covers_shoulders(look) => Self::Wrapped,
-                hat => hat,
-            },
-        )
+        Some(match choice[figures::draw(look, 0x5851_F42D, choice.len())] {
+            Self::Veil if look.stature() < 1.0 => Self::Knotted,
+            // A cape or a collar would lie on the ends of an open one.
+            Self::Veil if figures::covers_shoulders(look) => Self::Wrapped,
+            hat => hat,
+        })
     }
 }
 
@@ -269,11 +263,7 @@ fn hat_mesh(hat: Hat, far: bool) -> Mesh {
         })
         .collect();
     // Whether the picture is dyed for the wearer (clothes.wgsl). Iron and straw are as painted.
-    let dyed = if matches!(hat, Hat::Kettle | Hat::Straw) {
-        0.0
-    } else {
-        1.0
-    };
+    let dyed = if matches!(hat, Hat::Kettle | Hat::Straw) { 0.0 } else { 1.0 };
     let mesh = unpack(block)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, vec![[dyed, 0.0]; shade.len()])
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, shade);
@@ -328,11 +318,7 @@ impl Heads {
         meshes: &mut Assets<Mesh>,
         poses: Option<&mut Assets<SkinnedMeshInverseBindposes>>,
     ) -> Self {
-        assert_eq!(
-            &PACK[..MAGIC.len()],
-            MAGIC,
-            "assets/figures/heads.bin: git lfs pull?"
-        );
+        assert_eq!(&PACK[..MAGIC.len()], MAGIC, "assets/figures/heads.bin: git lfs pull?");
         assert_eq!(word(MAGIC.len()), FACE_COUNT);
         assert_eq!(word(MAGIC.len() + 4), FACE_COUNT * FORMS + HATS);
         Self {

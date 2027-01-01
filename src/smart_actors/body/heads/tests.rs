@@ -33,17 +33,12 @@ fn every_sitter_has_a_nose_a_chin_and_eyes_in_the_right_places() {
                 nose.x.abs() < 0.008 && (0.075..0.110).contains(&nose.y),
                 "face_{portrait:02}: {nose:?}"
             );
-            assert!(
-                (-0.122..-0.098).contains(&nose.z),
-                "face_{portrait:02}: {nose:?}"
-            );
+            assert!((-0.122..-0.098).contains(&nose.z), "face_{portrait:02}: {nose:?}");
             // The cheeks stand well behind it, on both sides.
             for side in [-1.0, 1.0] {
                 let cheek = p
                     .iter()
-                    .filter(|v| {
-                        (v.y - nose.y).abs() < 0.008 && (0.034..0.046).contains(&(side * v.x))
-                    })
+                    .filter(|v| (v.y - nose.y).abs() < 0.008 && (0.034..0.046).contains(&(side * v.x)))
                     .map(|v| v.z)
                     .fold(f32::MAX, f32::min);
                 assert!(cheek > nose.z + 0.020, "face_{portrait:02}: {cheek}");
@@ -53,14 +48,8 @@ fn every_sitter_has_a_nose_a_chin_and_eyes_in_the_right_places() {
                 assert!(near < 0.007, "face_{portrait:02}: {near}");
             }
             let marks = landmarks(portrait);
-            assert!(
-                (0.215..0.250).contains(&marks.crown),
-                "face_{portrait:02}: {marks:?}"
-            );
-            assert!(
-                (0.090..0.142).contains(&marks.back),
-                "face_{portrait:02}: {marks:?}"
-            );
+            assert!((0.215..0.250).contains(&marks.crown), "face_{portrait:02}: {marks:?}");
+            assert!((0.090..0.142).contains(&marks.back), "face_{portrait:02}: {marks:?}");
             if !covered {
                 assert!((reach(|v| v.y) - marks.crown).abs() < 0.004);
                 assert!((reach(|v| v.z) - marks.back).abs() < 0.0002);
@@ -122,17 +111,9 @@ fn the_portrait_is_upright_unmirrored_and_shaded_from_outside() {
             let n = points(&mesh, Mesh::ATTRIBUTE_NORMAL);
             let uv = picture(&mesh);
             // The unrolled skin fills the upper three quarters. Look at the front of it.
-            for (p, uv) in p
-                .iter()
-                .zip(&uv)
-                .filter(|(p, uv)| p.z < -0.03 && uv.y < 0.74)
-            {
+            for (p, uv) in p.iter().zip(&uv).filter(|(p, uv)| p.z < -0.03 && uv.y < 0.74) {
                 if p.x.abs() > 0.01 {
-                    assert_eq!(
-                        p.x > 0.0,
-                        uv.x < 0.5,
-                        "face_{portrait:02} is mirrored at {p:?}"
-                    );
+                    assert_eq!(p.x > 0.0, uv.x < 0.5, "face_{portrait:02} is mirrored at {p:?}");
                 }
                 if p.y > 0.18 {
                     assert!(uv.y < 0.26, "face_{portrait:02} is upside down at {p:?}");
@@ -191,19 +172,14 @@ fn the_hats_cover_every_covered_head() {
             } else {
                 &[Detail::Near, Detail::Mid, Detail::Far]
             };
-            for (portrait, detail) in
-                (0..FACE_COUNT).flat_map(|p| details.iter().map(move |d| (p, *d)))
-            {
+            for (portrait, detail) in (0..FACE_COUNT).flat_map(|p| details.iter().map(move |d| (p, *d))) {
                 let head = block(portrait, true, detail);
                 for v in points(&head, Mesh::ATTRIBUTE_POSITION) {
                     let v = v - Vec3::Y * HEAD_CENTER_ABOVE_NECK;
                     if v.y < above {
                         continue;
                     }
-                    assert!(
-                        v.y < top,
-                        "face_{portrait:02} stands out of the {hat:?} at {v:?}"
-                    );
+                    assert!(v.y < top, "face_{portrait:02} stands out of the {hat:?} at {v:?}");
                     let wide = round[bin(&v)]
                         .iter()
                         .filter(|h| (h.y - v.y).abs() < 0.030)
@@ -228,22 +204,9 @@ fn a_wrapped_linen_stays_on_the_shoulders_when_the_head_turns() {
             .into_iter()
             .zip(on_shoulders(Hat::Wrapped, far))
             .collect();
-        assert!(
-            shares
-                .iter()
-                .filter(|(p, _)| p.y > -0.080)
-                .all(|(_, s)| *s == 0.0)
-        );
-        assert!(
-            shares
-                .iter()
-                .filter(|(p, _)| p.y < -0.180)
-                .all(|(_, s)| *s > 0.98)
-        );
-        assert!(
-            shares.iter().any(|(p, _)| p.y < -0.40),
-            "no end down the back"
-        );
+        assert!(shares.iter().filter(|(p, _)| p.y > -0.080).all(|(_, s)| *s == 0.0));
+        assert!(shares.iter().filter(|(p, _)| p.y < -0.180).all(|(_, s)| *s > 0.98));
+        assert!(shares.iter().any(|(p, _)| p.y < -0.40), "no end down the back");
     }
     for hat in Hat::ALL {
         let skinned = hat_mesh(hat, false).contains_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT);
@@ -270,17 +233,11 @@ fn a_face_can_blink_and_speak() {
                     .filter(|(p, _)| p.xy().distance(eye) < 0.02)
                     .map(|(_, m)| -m.position.y)
                     .fold(0.0, f32::max);
-                assert!(
-                    (0.004..0.016).contains(&falls),
-                    "face_{portrait:02}: {falls}"
-                );
+                assert!((0.004..0.016).contains(&falls), "face_{portrait:02}: {falls}");
             }
             for (p, m) in rest.iter().zip(lids) {
                 let near = (p.x.abs() - 0.0315).abs() < 0.032 && (p.y - 0.124).abs() < 0.03;
-                assert!(
-                    near || m.position == Vec3::ZERO,
-                    "face_{portrait:02}: {p} by {m:?}"
-                );
+                assert!(near || m.position == Vec3::ZERO, "face_{portrait:02}: {p} by {m:?}");
             }
             let chin = landmarks(portrait).chin;
             let drop = rest
@@ -291,10 +248,7 @@ fn a_face_can_blink_and_speak() {
                 .fold(0.0, f32::max);
             assert!((0.007..0.022).contains(&drop), "face_{portrait:02}: {drop}");
             for (p, m) in rest.iter().zip(jaw) {
-                assert!(
-                    p.y < 0.102 || m.position.length() < 0.0015,
-                    "face_{portrait:02}: {p}"
-                );
+                assert!(p.y < 0.102 || m.position.length() < 0.0015, "face_{portrait:02}: {p}");
             }
         }
     }
@@ -323,15 +277,9 @@ fn everybody_has_a_hat_of_their_own() {
         }
         // No choice is only somebody's.
         for hat in &worn {
-            assert!(
-                worn.iter().filter(|other| *other == hat).count() >= 10,
-                "{hat:?}"
-            );
+            assert!(worn.iter().filter(|other| *other == hat).count() >= 10, "{hat:?}");
         }
-        Hat::ALL
-            .into_iter()
-            .filter(|hat| worn.contains(hat))
-            .collect()
+        Hat::ALL.into_iter().filter(|hat| worn.contains(hat)).collect()
     };
     let (man, woman) = (Build::Male, Build::Female);
     let (linen, brim) = (Headgear::Coif, Headgear::Brim);
@@ -339,24 +287,12 @@ fn everybody_has_a_hat_of_their_own() {
     assert_eq!(wear(man, OutfitClass::Laborer, linen, None), [Coif, Straw]);
     assert_eq!(wear(woman, OutfitClass::Cleric, linen, None), [Wrapped]);
     assert_eq!(wear(woman, OutfitClass::Cleric, linen, Some(70)), [Knotted]);
-    assert_eq!(
-        wear(woman, OutfitClass::Laborer, linen, None),
-        [Knotted, Wrapped, Veil]
-    );
+    assert_eq!(wear(woman, OutfitClass::Laborer, linen, None), [Knotted, Wrapped, Veil]);
     assert_eq!(wear(man, OutfitClass::Notable, brim, None), [Brim, Rolled]);
-    assert_eq!(
-        wear(woman, OutfitClass::Merchant, brim, None),
-        [Brim, Wrapped, Veil]
-    );
-    assert_eq!(
-        wear(woman, OutfitClass::Merchant, brim, Some(70)),
-        [Brim, Knotted]
-    );
+    assert_eq!(wear(woman, OutfitClass::Merchant, brim, None), [Brim, Wrapped, Veil]);
+    assert_eq!(wear(woman, OutfitClass::Merchant, brim, Some(70)), [Brim, Knotted]);
     assert_eq!(wear(man, OutfitClass::Craftsman, brim, None), [Brim, Straw]);
-    assert_eq!(
-        wear(man, OutfitClass::Watch, Headgear::KettleHelm, None),
-        [Kettle]
-    );
+    assert_eq!(wear(man, OutfitClass::Watch, Headgear::KettleHelm, None), [Kettle]);
     assert_eq!(wear(woman, OutfitClass::Poor, Headgear::Hood, None), [Hood]);
 }
 
@@ -374,10 +310,7 @@ fn only_the_helmet_is_iron() {
     let assets = app.world().resource::<BodyAssets>();
     let materials = app.world().resource::<Assets<figures::ClothesMaterial>>();
     for hat in Hat::ALL {
-        let base = &materials
-            .get(&assets.figures.hat_material(hat))
-            .unwrap()
-            .base;
+        let base = &materials.get(&assets.figures.hat_material(hat)).unwrap().base;
         let iron = hat == Hat::Kettle;
         assert_eq!(base.metallic > 0.2, iron, "{hat:?}");
         assert_eq!(base.perceptual_roughness < 0.7, iron, "{hat:?}");

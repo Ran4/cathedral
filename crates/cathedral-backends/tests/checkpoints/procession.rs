@@ -95,8 +95,7 @@ fn at(city: &City, mark: fn(usize) -> Vec3) -> bool {
 }
 
 fn pike_gap(city: &City) -> f64 {
-    city.position_of("amt4p")
-        .distance(city.position_of("a2gpk"))
+    city.position_of("amt4p").distance(city.position_of("a2gpk"))
 }
 
 fn describe(city: &City, who: &str) -> String {
@@ -211,8 +210,7 @@ fn advance(city: &mut City, pilgrim: &mut Pilgrim) -> bool {
             let gap = pike_gap(city);
             println!(
                 "  refusal {attempt} at {:.2}s, Pikes {gap:.2} m apart, Ilse {:?}",
-                city.now,
-                city.position_of(PILGRIM)
+                city.now, city.position_of(PILGRIM)
             );
             assert!(gap >= 6.0, "Dunstan is within averted-gaze range of Gile");
             if attempt == 4 {
@@ -461,10 +459,7 @@ fn procession_four_walks_and_four_refusals_on_both_wanings() {
         let waited = city.now - pilgrim.waiting_since.unwrap();
         assert!(waited > 10.0, "Ilse waited only {waited:.2}s");
         assert!(city.position_of(PILGRIM).distance(WAIT) <= 0.08);
-        println!(
-            "  released after {waited:.2}s: {}",
-            describe(&city, PILGRIM)
-        );
+        println!("  released after {waited:.2}s: {}", describe(&city, PILGRIM));
         if day == 3 {
             record(&dir, "clear", &city);
         }

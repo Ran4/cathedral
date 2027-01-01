@@ -1453,10 +1453,7 @@ fn an_officer_in_the_laws_hands_takes_nobody() {
     raise_word(&mut world, "wrdn", "srgnt");
     let refused = say_and_seize(&mut world, "wrdn", "srgnt").unwrap_err();
     assert_eq!(refused.code, ActionErrorCode::InvalidAction, "{refused}");
-    assert!(
-        refused.message.contains("in the law's hands yourself"),
-        "{refused}"
-    );
+    assert!(refused.message.contains("in the law's hands yourself"), "{refused}");
     assert!(!world.custody.holds(&actor("srgnt")));
     world.custody.release(&actor("wrdn")).expect("taken");
     say_and_seize(&mut world, "wrdn", "srgnt").expect("let go, he serves the law again");
@@ -1549,10 +1546,9 @@ fn a_held_actor_follows_their_escort_and_is_committed_at_the_station() {
 /// the station's door commit them, where they stand.
 #[test]
 fn the_player_in_charge_commits_only_on_reaching_the_station_themselves() {
-    for (station, officer_at, short, arrived) in [
-        (toll_house(), 10.0, 15.0, 12.0),
-        (stone_house(), 0.0, 5.0, 3.0),
-    ] {
+    for (station, officer_at, short, arrived) in
+        [(toll_house(), 10.0, 15.0, 12.0), (stone_house(), 0.0, 5.0, 3.0)]
+    {
         let mut world = law_world();
         let mut you = person("you", "You", short, None);
         you.sheet.control = Control::Player;
@@ -1570,12 +1566,7 @@ fn the_player_in_charge_commits_only_on_reaching_the_station_themselves() {
 
         move_to(&mut world, "you", arrived);
         let step = custody::follow_escorts(&mut world, 2.0);
-        assert_eq!(
-            step.committed,
-            [(player.clone(), Vec::new())],
-            "{}",
-            station.name
-        );
+        assert_eq!(step.committed, [(player.clone(), Vec::new())], "{}", station.name);
         assert!(step.moved.is_empty());
         assert_eq!(
             world.characters[&player].position_m(),
@@ -1605,10 +1596,7 @@ fn an_officer_held_on_a_warrant_cannot_release_himself() {
     )
     .unwrap_err();
     assert_eq!(refused.code, ActionErrorCode::InvalidAction, "{refused}");
-    assert!(
-        refused.message.contains("in the law's hands yourself"),
-        "{refused}"
-    );
+    assert!(refused.message.contains("in the law's hands yourself"), "{refused}");
     assert!(world.custody.holds(&actor("wrdn")));
     let order = world
         .notices
@@ -1629,10 +1617,7 @@ fn an_officer_committed_at_the_stone_house_keeps_nobody_there() {
     world
         .custody
         .seize(actor("wrdn"), actor("srgnt"), None, stone_house(), 0.0);
-    world
-        .custody
-        .commit(&actor("wrdn"), 1.0)
-        .expect("committed");
+    world.custody.commit(&actor("wrdn"), 1.0).expect("committed");
     world.custody.seed_inmate(actor("tamrd"), stone_house());
     // The free sergeant at the same door keeps them both; that is the post.
     assert_eq!(
@@ -1644,10 +1629,7 @@ fn an_officer_committed_at_the_stone_house_keeps_nobody_there() {
     assert!(custody::kept_by(&world, &held).is_empty());
     assert!(!custody::keeps_anyone(&world, &held));
     for prisoner in ["wrdn", "tamrd"] {
-        assert!(
-            !custody::keeps(&world, &held, &actor(prisoner)),
-            "{prisoner}"
-        );
+        assert!(!custody::keeps(&world, &held, &actor(prisoner)), "{prisoner}");
     }
     let sheet = compact(&render_prompt(&world, &held, None, &env).unwrap());
     assert!(sheet.contains("**you_are_held**"), "{sheet}");
@@ -2126,10 +2108,7 @@ fn a_word_raised_in_earshot_or_by_the_wronged_still_hardens() {
     // deed he watches, minutes later, is as seen as the first.
     let mut world = law_world();
     let first = raise_word(&mut world, "wrdn", "tamrd");
-    assert!(
-        world.notices.settle(first).is_some(),
-        "the spark given back"
-    );
+    assert!(world.notices.settle(first).is_some(), "the spark given back");
     world.current_time = Some(at(10.0));
     let next = raise_word(&mut world, "wrdn", "tamrd");
     assert!(
@@ -2294,15 +2273,7 @@ fn hearsay_02_the_accused_never_in_his_senses_is_hearsay() {
 fn hearsay_05_a_warm_law_telling_ten_minutes_old_is_hearsay() {
     let mut world = law_world();
     lay_facts(&mut world, SPARK);
-    told_fact(
-        &mut world,
-        "wrdn",
-        "test.spark",
-        "gossp",
-        1,
-        1.0,
-        Some(at(0.0).game_days()),
-    );
+    told_fact(&mut world, "wrdn", "test.spark", "gossp", 1, 1.0, Some(at(0.0).game_days()));
     world.current_time = Some(at(25.0));
     let id = raise_word(&mut world, "wrdn", "tamrd");
     assert!(is_hearsay(&world, id));
@@ -2318,15 +2289,7 @@ fn hearsay_06_a_cold_talk_rumour_within_the_hour_is_hearsay() {
         r#"{"id": "test.rumour", "topic": "talk", "said": "{subject} keeps odd hours",
             "subject": ["tamrd"], "seeded": ["gossp"]}"#,
     );
-    told_fact(
-        &mut world,
-        "wrdn",
-        "test.rumour",
-        "gossp",
-        2,
-        0.05,
-        Some(at(0.0).game_days()),
-    );
+    told_fact(&mut world, "wrdn", "test.rumour", "gossp", 2, 0.05, Some(at(0.0).game_days()));
     let id = raise_word(&mut world, "wrdn", "tamrd");
     assert!(is_hearsay(&world, id));
 }
@@ -2397,11 +2360,7 @@ fn hearsay_10_a_report_by_description_is_hearsay_on_both_paths() {
             (None, Some(actor("gossp")))
         );
         if word_first {
-            coin(
-                &mut world,
-                "wrdn",
-                "a man in a grey hood took a purse from the stall",
-            );
+            coin(&mut world, "wrdn", "a man in a grey hood took a purse from the stall");
             assert_eq!(occasion_from(&world, "wrdn"), None, "spent into his claim");
         }
         let id = raise_word(&mut world, "wrdn", "tamrd");
@@ -2421,11 +2380,7 @@ fn hearsay_11_a_teller_naming_herself_before_the_accused_is_hearsay() {
         "I, Ulla Brant, saw Tam Rud take it from the stall",
     );
     let occasion = world.knowledge.occasion(&actor("wrdn")).expect("armed");
-    assert_eq!(
-        occasion.subject,
-        Some(actor("gossp")),
-        "the lowest id named"
-    );
+    assert_eq!(occasion.subject, Some(actor("gossp")), "the lowest id named");
     let id = raise_word(&mut world, "wrdn", "tamrd");
     assert!(is_hearsay(&world, id));
 }
@@ -2441,11 +2396,7 @@ fn hearsay_12_his_own_word_coined_on_a_telling_is_hearsay() {
         "wrdn",
         "Tam Rud stole a spark from the tenter-frames",
     );
-    coin(
-        &mut world,
-        "wrdn",
-        "Tam Rud stole a spark from the tenter-frames",
-    );
+    coin(&mut world, "wrdn", "Tam Rud stole a spark from the tenter-frames");
     assert!(
         knowledge::holdings_of(&world, &actor("wrdn"))
             .iter()
@@ -2464,11 +2415,7 @@ fn hearsay_13_his_own_word_coined_on_what_he_saw_is_first_hand() {
     world
         .knowledge
         .note_occasion(&actor("wrdn"), None, None, at(0.0).game_days());
-    coin(
-        &mut world,
-        "wrdn",
-        "Tam Rud took a spark from the tenter-frames",
-    );
+    coin(&mut world, "wrdn", "Tam Rud took a spark from the tenter-frames");
     let id = raise_word(&mut world, "wrdn", "tamrd");
     assert!(!is_hearsay(&world, id));
 }
@@ -2477,15 +2424,7 @@ fn hearsay_13_his_own_word_coined_on_what_he_saw_is_first_hand() {
 fn hearsay_14_seeing_something_else_of_him_cancels_no_telling() {
     let mut world = law_world();
     lay_facts(&mut world, &format!("{SPARK}, {SEEN_MARK}"));
-    told_fact(
-        &mut world,
-        "wrdn",
-        "test.spark",
-        "gossp",
-        1,
-        1.0,
-        Some(at(0.0).game_days()),
-    );
+    told_fact(&mut world, "wrdn", "test.spark", "gossp", 1, 1.0, Some(at(0.0).game_days()));
     assert_eq!(
         knowledge::holds(&world, &actor("wrdn"), &FactId::from_raw("test.mark"))
             .map(|held| held.hops),
@@ -2537,15 +2476,7 @@ fn hearsay_17_another_officers_word_from_the_air_after_it_is_crowded_out_is_hear
     let first = raise_word(&mut world, "wrdn", "tamrd");
     let word = format!("law.word.{first}:wrdn");
     assert!(knowledge::holds(&world, &actor("srgnt"), &FactId::from_raw(word.clone())).is_none());
-    told_fact(
-        &mut world,
-        "srgnt",
-        &word,
-        "gossp",
-        1,
-        1.0,
-        Some(at(0.0).game_days()),
-    );
+    told_fact(&mut world, "srgnt", &word, "gossp", 1, 1.0, Some(at(0.0).game_days()));
     crowd_the_ward(&mut world);
     assert!(world.notices.get(first).is_none());
     move_to(&mut world, "srgnt", 0.0);
@@ -2597,15 +2528,7 @@ fn hearsay_21_a_second_word_after_a_telling_is_hearsay_while_the_first_still_ope
     lay_facts(&mut world, SPARK);
     let first = raise_word(&mut world, "srgnt", "tamrd");
     assert!(!is_hearsay(&world, first));
-    told_fact(
-        &mut world,
-        "srgnt",
-        "test.spark",
-        "gossp",
-        1,
-        1.0,
-        Some(at(0.0).game_days()),
-    );
+    told_fact(&mut world, "srgnt", "test.spark", "gossp", 1, 1.0, Some(at(0.0).game_days()));
     world.current_time = Some(at(10.0));
     let second = raise_word(&mut world, "srgnt", "tamrd");
     assert!(is_hearsay(&world, second));
@@ -2617,15 +2540,7 @@ fn hearsay_21_a_second_word_after_a_telling_is_hearsay_while_the_first_still_ope
 fn hearsay_22_a_warm_telling_nearly_three_hours_old_then_a_deed_he_watches_is_first_hand() {
     let mut world = law_world();
     lay_facts(&mut world, SPARK);
-    told_fact(
-        &mut world,
-        "wrdn",
-        "test.spark",
-        "gossp",
-        1,
-        1.0,
-        Some(at(0.0).game_days()),
-    );
+    told_fact(&mut world, "wrdn", "test.spark", "gossp", 1, 1.0, Some(at(0.0).game_days()));
     world.current_time = Some(at(400.0));
     let id = raise_word(&mut world, "wrdn", "tamrd");
     assert!(!is_hearsay(&world, id));
@@ -2702,11 +2617,7 @@ fn hearsay_26_the_accused_s_own_words_to_him_are_first_hand() {
 #[test]
 fn hearsay_27_an_unrelated_assertion_by_another_mouth_within_the_hour_is_hearsay() {
     for (teller, said, to) in [
-        (
-            "gossp",
-            "the Wick loaves are late again this morning",
-            Some("wrdn"),
-        ),
+        ("gossp", "the Wick loaves are late again this morning", Some("wrdn")),
         ("srgnt", "Stand still. You are coming with me.", None),
     ] {
         let mut world = law_world();
@@ -2726,12 +2637,7 @@ fn hearsay_27_an_unrelated_assertion_by_another_mouth_within_the_hour_is_hearsay
 #[test]
 fn hearsay_28_known_limit_an_assertion_overwritten_before_his_turn_is_first_hand() {
     let mut world = law_world();
-    tell(
-        &mut world,
-        "gossp",
-        "wrdn",
-        "Tam Rud took a spark from the tenter-frames",
-    );
+    tell(&mut world, "gossp", "wrdn", "Tam Rud took a spark from the tenter-frames");
     world
         .knowledge
         .note_occasion(&actor("wrdn"), None, None, at(0.0).game_days());
@@ -2745,12 +2651,7 @@ fn hearsay_28_known_limit_an_assertion_overwritten_before_his_turn_is_first_hand
 #[test]
 fn hearsay_29_known_limit_an_accusation_he_only_overheard_is_first_hand() {
     let mut world = law_world();
-    tell(
-        &mut world,
-        "gossp",
-        "srgnt",
-        "Tam Rud took a spark from the tenter-frames",
-    );
+    tell(&mut world, "gossp", "srgnt", "Tam Rud took a spark from the tenter-frames");
     assert_eq!(occasion_from(&world, "srgnt"), Some(actor("gossp")));
     assert_eq!(occasion_from(&world, "wrdn"), None);
     let id = raise_word(&mut world, "wrdn", "tamrd");
@@ -2763,12 +2664,7 @@ fn hearsay_29_known_limit_an_accusation_he_only_overheard_is_first_hand() {
 fn hearsay_30_known_limit_an_assertion_the_gate_refused_is_first_hand() {
     let mut world = law_world();
     lay_facts(&mut world, SEEN_MARK);
-    tell(
-        &mut world,
-        "gossp",
-        "wrdn",
-        "Tam Rud took a spark from the tenter-frames",
-    );
+    tell(&mut world, "gossp", "wrdn", "Tam Rud took a spark from the tenter-frames");
     assert_eq!(occasion_from(&world, "wrdn"), None);
     let id = raise_word(&mut world, "wrdn", "tamrd");
     assert!(!is_hearsay(&world, id));
@@ -2819,18 +2715,8 @@ fn each_arrival_at_the_gaol_is_stood_where_nobody_is() {
 fn only_the_issuer_releases_a_grounded_hold() {
     let mut world = law_world();
     world.add_character(person("revwr", "Ewan Fell", 5.0, Some("civic_officer")));
-    world.add_character(person(
-        "victm",
-        "Wat Hale",
-        2.5,
-        Some("watchman_and_keeper"),
-    ));
-    world.add_character(person(
-        "witns",
-        "Joan Bry",
-        3.0,
-        Some("militia_and_soldier"),
-    ));
+    world.add_character(person("victm", "Wat Hale", 2.5, Some("watchman_and_keeper")));
+    world.add_character(person("witns", "Joan Bry", 3.0, Some("militia_and_soldier")));
     let fact = FactId::from_raw("test.cart");
     world.inquiries.push(Inquiry {
         id: "test_cart".into(),
@@ -2882,10 +2768,7 @@ fn only_the_issuer_releases_a_grounded_hold() {
 
     move_to(&mut world, "revwr", 60.0);
     for who in ["victm", "witns", "srgnt", "wrdn", "revwr"] {
-        assert!(
-            !custody::keeps(&world, &actor(who), &actor("tamrd")),
-            "{who}"
-        );
+        assert!(!custody::keeps(&world, &actor(who), &actor("tamrd")), "{who}");
         let refused = apply_action(
             &mut world,
             &actor(who),
@@ -2921,10 +2804,7 @@ fn only_the_issuer_releases_a_grounded_hold() {
         ),
         "{held}"
     );
-    assert!(
-        !held.contains("The posted gaol fee"),
-        "no fee buys a review: {held}"
-    );
+    assert!(!held.contains("The posted gaol fee"), "no fee buys a review: {held}");
 
     move_to(&mut world, "revwr", 5.0);
     assert_eq!(custody::kept_by(&world, &actor("revwr")), [actor("tamrd")]);
@@ -2938,13 +2818,7 @@ fn only_the_issuer_releases_a_grounded_hold() {
     )
     .expect("the issuer may let them go");
     assert!(!world.custody.holds(&actor("tamrd")));
-    let order = world
-        .notices
-        .get(notice_id)
-        .unwrap()
-        .order
-        .as_ref()
-        .unwrap();
+    let order = world.notices.get(notice_id).unwrap().order.as_ref().unwrap();
     assert!(order.recalled());
     assert_eq!(order.received.get(&actor("revwr")), Some(&true));
     assert_eq!(

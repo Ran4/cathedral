@@ -70,14 +70,9 @@ pub(super) fn stole() -> Mesh {
                 });
                 let mut strip = loft(&rings, 12, Caps::BOTH, 0.2);
                 let lean = |y: f32| {
-                    let k = hang
-                        .iter()
-                        .rposition(|row| row.0 <= y)
-                        .unwrap_or(0)
-                        .min(hang.len() - 2);
+                    let k = hang.iter().rposition(|row| row.0 <= y).unwrap_or(0).min(hang.len() - 2);
                     let t = ((y - hang[k].0) / (hang[k + 1].0 - hang[k].0)).clamp(0.0, 1.0);
-                    let [low, high] =
-                        [hang[k].1, hang[k + 1].1].map(|[inner, outer]| outer - inner);
+                    let [low, high] = [hang[k].1, hang[k + 1].1].map(|[inner, outer]| outer - inner);
                     low + (high - low) * t
                 };
                 // It leans as the cape does, and slopes across the shoulder.
@@ -98,11 +93,7 @@ pub(super) fn stole() -> Mesh {
             pieces.push((
                 FLAX,
                 oval(
-                    Vec3::new(
-                        side * 0.087,
-                        0.063,
-                        face * if face < 0.0 { 0.124 } else { 0.115 },
-                    ),
+                    Vec3::new(side * 0.087, 0.063, face * if face < 0.0 { 0.124 } else { 0.115 }),
                     Vec3::new(0.010, 0.025, 0.006),
                 ),
             ));

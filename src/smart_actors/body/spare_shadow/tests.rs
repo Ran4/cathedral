@@ -173,9 +173,7 @@ fn has_wood(app: &mut App, item: &str) -> bool {
 fn check_carrying_clothes(world: &World) {
     let assets = world.resource::<BodyAssets>();
     let meshes = world.resource::<Assets<Mesh>>();
-    let veil = meshes
-        .get(assets.heads.hat(heads::Hat::Veil, false))
-        .unwrap();
+    let veil = meshes.get(assets.heads.hat(heads::Hat::Veil, false)).unwrap();
     // All four mothers, with their hair as it lies under a hat.
     for portrait in [9, 35, 15, 36] {
         let form = heads::HeadForm {
@@ -227,16 +225,8 @@ fn spare_shadow_real_rigs_wear_linen_only_at_prayer_and_return_the_firewood() {
         for (id, rig, kit) in women.iter(world) {
             assert_eq!(kit.stole.is_some(), id.0 == "p004e");
             for (palm, worn, ordinary) in [
-                (
-                    kit.palms[0],
-                    &assets.chapel.palms[0],
-                    &assets.left_hand_mesh,
-                ),
-                (
-                    kit.palms[1],
-                    &assets.chapel.palms[1],
-                    &assets.right_hand_mesh,
-                ),
+                (kit.palms[0], &assets.chapel.palms[0], &assets.left_hand_mesh),
+                (kit.palms[1], &assets.chapel.palms[1], &assets.right_hand_mesh),
             ] {
                 let expected = if lift.is_some() { worn } else { ordinary };
                 assert_eq!(world.get::<Mesh3d>(palm).unwrap().0.id(), expected.id());
@@ -245,16 +235,8 @@ fn spare_shadow_real_rigs_wear_linen_only_at_prayer_and_return_the_firewood() {
             // on return. The two younger paintings have aged with the women.
             let index = [9, 35, 15, 36][mother_index(&id.0).unwrap()];
             let form = world.get::<heads::HeadForm>(rig.head).unwrap();
-            assert_eq!(
-                form.covered,
-                lift.is_some() || rig.headgear.is_some(),
-                "{}",
-                id.0
-            );
-            assert_eq!(
-                world.get::<Mesh3d>(rig.head).unwrap().0,
-                assets.heads.mesh(*form)
-            );
+            assert_eq!(form.covered, lift.is_some() || rig.headgear.is_some(), "{}", id.0);
+            assert_eq!(world.get::<Mesh3d>(rig.head).unwrap().0, assets.heads.mesh(*form));
             let expected = &assets.portraits[index];
             let material = |part| {
                 world

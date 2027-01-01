@@ -489,11 +489,8 @@ fn add_raked_slab(mesh: &mut MeshData, x: [f32; 2], z: [f32; 2], up: f32, thickn
     );
     let first = mesh.positions.len() as u32;
     let turned = |v: [f32; 3]| turn * Vec3::from_array(v);
-    mesh.positions.extend(
-        slab.positions
-            .into_iter()
-            .map(|p| (center + turned(p)).to_array()),
-    );
+    mesh.positions
+        .extend(slab.positions.into_iter().map(|p| (center + turned(p)).to_array()));
     mesh.normals
         .extend(slab.normals.into_iter().map(|n| turned(n).to_array()));
     mesh.uvs.extend(slab.uvs);
@@ -606,12 +603,7 @@ pub(super) fn build_tallage(
     // room for them and stops at the seam. The seam edge is all opening, so
     // no stud stands on it.
     let rooms = Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses");
-    let pawnshop = [
-        [-196.3, 19.6],
-        [SEAM_X, 19.6],
-        [SEAM_X, 46.6],
-        [-196.3, 46.6],
-    ];
+    let pawnshop = [[-196.3, 19.6], [SEAM_X, 19.6], [SEAM_X, 46.6], [-196.3, 46.6]];
     let mut framed = vec![Vec::new(); pawnshop.len()];
     framed[1].push(FacadeOpening {
         along: (46.6 - 19.6) * 0.5,
@@ -690,34 +682,14 @@ pub(super) fn build_tallage(
     // dark stone storey as well as against the plaster.
     let mut load = MeshData::default();
     let half = LOAD_HEIGHT_M * 0.5;
-    add_oriented_box(
-        &mut load,
-        Vec3::Y * half,
-        Vec3::new(0.25, half, 0.25),
-        Vec2::X,
-    );
+    add_oriented_box(&mut load, Vec3::Y * half, Vec3::new(0.25, half, 0.25), Vec2::X);
     load.set_brush([0.25, 0.2, 0.16]);
     for y in [0.07, LOAD_HEIGHT_M - 0.07] {
-        add_oriented_box(
-            &mut load,
-            Vec3::Y * y,
-            Vec3::new(0.265, 0.035, 0.265),
-            Vec2::X,
-        );
+        add_oriented_box(&mut load, Vec3::Y * y, Vec3::new(0.265, 0.035, 0.265), Vec2::X);
     }
     for (part, mesh, material, name) in [
-        (
-            HoistPart::Rope,
-            rope,
-            &materials.dark_wood,
-            "Pawnshop hoist rope",
-        ),
-        (
-            HoistPart::Load,
-            load,
-            &materials.cloth_ochre,
-            "Pawnshop hoist load",
-        ),
+        (HoistPart::Rope, rope, &materials.dark_wood, "Pawnshop hoist rope"),
+        (HoistPart::Load, load, &materials.cloth_ochre, "Pawnshop hoist load"),
     ] {
         let pose = part.pose(0.0);
         let pose = pose.with_translation(pose.translation + Vec3::Y * lift);
@@ -738,13 +710,7 @@ pub(super) fn build_tallage(
         add_sack(&mut sacks, foot, Vec3::new(0.10, high, 0.12), z, false);
     }
     super::terrain_trial::parcels::shift(&mut sacks, 0, lift);
-    spawn_batch(
-        commands,
-        mesh_assets,
-        &materials.canvas,
-        sacks,
-        "Pawnshop goods",
-    );
+    spawn_batch(commands, mesh_assets, &materials.canvas, sacks, "Pawnshop goods");
 
     for lamp in LAMPS {
         for (stuff, half, up) in [
@@ -1142,10 +1108,7 @@ mod tests {
                     since = 0.0;
                 }
             }
-            let highest = way
-                .iter()
-                .map(|&stand| self.stands[stand].1)
-                .fold(0.0, f32::max);
+            let highest = way.iter().map(|&stand| self.stands[stand].1).fold(0.0, f32::max);
             (points.join(" "), highest)
         }
     }
@@ -1236,9 +1199,7 @@ mod tests {
         );
         let ground = Ground::read(&collision, (city == City::Terraces).then_some(&land));
         let [start, goal] = [counter, table].map(|at| ground.stand_at(there(at)));
-        let (out_m, out) = ground
-            .fastest(start, goal)
-            .expect("a public way to the table");
+        let (out_m, out) = ground.fastest(start, goal).expect("a public way to the table");
         let (back_m, back) = ground.fastest(goal, start).expect("a public way back");
         let detour_s = (out_m + back_m) / RUN_MPS;
         let (out, out_top) = ground.describe(&out);
@@ -1283,10 +1244,7 @@ mod tests {
             "\nLIV_PUBLIC_WAY {city:?}: from the pawn counter to the comparison table and back, \
              while the hoist lifts"
         );
-        println!(
-            "  lift       {lift_s:.1} s ({} clock minutes)",
-            hoist::LIFT_MINUTES
-        );
+        println!("  lift       {lift_s:.1} s ({} clock minutes)", hoist::LIFT_MINUTES);
         println!(
             "  unseen     {unseen_s:.1} s: the lift, and {watch_m:.1} m to the hoist yard and back"
         );
@@ -1316,25 +1274,13 @@ mod tests {
 
         assert!(!short, "a public way beats the hoist: {detour_s:.1} s");
         assert!(detour_s < 60.0, "the public way takes {detour_s:.1} s");
-        assert!(
-            private_s <= lift_s,
-            "the private way takes {private_s:.1} s"
-        );
+        assert!(private_s <= lift_s, "the private way takes {private_s:.1} s");
         assert!(seen.is_empty(), "the counter is seen from {seen:?}");
         let hearing_m = HEARING_RADIUS_M as f32;
         assert!(beam_m <= hearing_m && writer_m <= hearing_m);
-        assert!(
-            yard_m > hearing_m,
-            "the hoist yard hears the table, {yard_m} m round"
-        );
-        assert!(
-            shop_m.is_infinite(),
-            "the shop hears the table, {shop_m} m round"
-        );
-        assert!(
-            shop_open_m.is_infinite(),
-            "not even with the street door open"
-        );
+        assert!(yard_m > hearing_m, "the hoist yard hears the table, {yard_m} m round");
+        assert!(shop_m.is_infinite(), "the shop hears the table, {shop_m} m round");
+        assert!(shop_open_m.is_infinite(), "not even with the street door open");
     }
 
     /// The hoist keeps the clock: the load stands on the stone, rises to the
@@ -1343,16 +1289,9 @@ mod tests {
     #[test]
     fn the_load_rides_the_hoist_clock() {
         let mut app = App::new();
-        app.add_plugins(MinimalPlugins)
-            .add_systems(Update, pose_hoist);
-        let rope = app
-            .world_mut()
-            .spawn((HoistPart::Rope, Transform::default()))
-            .id();
-        let load = app
-            .world_mut()
-            .spawn((HoistPart::Load, Transform::default()))
-            .id();
+        app.add_plugins(MinimalPlugins).add_systems(Update, pose_hoist);
+        let rope = app.world_mut().spawn((HoistPart::Rope, Transform::default())).id();
+        let load = app.world_mut().spawn((HoistPart::Load, Transform::default())).id();
         let foot = |app: &App| app.world().get::<Transform>(load).unwrap().translation.y;
         for (hour, minute, height) in [
             (7, 0, 0.0),
@@ -1394,10 +1333,7 @@ mod tests {
     #[test]
     fn the_hoist_hatch_is_clear_of_the_windows_beside_it() {
         let plan = plan::load();
-        let house = plan
-            .buildings
-            .iter()
-            .find(|building| building.id == "named_copp_shop");
+        let house = plan.buildings.iter().find(|building| building.id == "named_copp_shop");
         let house = house.expect("the plan has the pawnshop");
         let (base_y, eave_y) = building_verticals(house);
         let (edge, hatch) = HOIST_HATCH;
@@ -1405,10 +1341,7 @@ mod tests {
         assert!(!openings[edge].is_empty());
         for window in &openings[edge] {
             let apart = (window.along - hatch.along).abs() - (window.width + hatch.width) * 0.5;
-            assert!(
-                apart > 0.25,
-                "a window {apart} m from the hatch, frames and all"
-            );
+            assert!(apart > 0.25, "a window {apart} m from the hatch, frames and all");
         }
     }
 
@@ -1445,10 +1378,7 @@ mod tests {
                         .fold(f32::MAX, f32::min)
                 })
                 .fold(0.0, f32::max);
-            assert!(
-                proud <= FRAME_M + 1e-4,
-                "{block:?} stands {proud:.2} m proud"
-            );
+            assert!(proud <= FRAME_M + 1e-4, "{block:?} stands {proud:.2} m proud");
         }
     }
 
@@ -1458,10 +1388,7 @@ mod tests {
     fn the_carry(nav: &NavData, rooms: &Rooms) -> Vec<Vec3> {
         let at = |id: &str| {
             let piece = rooms.furniture(id);
-            piece
-                .unwrap_or_else(|| panic!("rooms.json has no {id}"))
-                .at
-                .as_vec3()
+            piece.unwrap_or_else(|| panic!("rooms.json has no {id}")).at.as_vec3()
         };
         let (rack, desk) = (at("tallage_rack"), at("tallage_desk"));
         let route = nav.route_between(rack.as_dvec3(), desk.as_dvec3());

@@ -753,11 +753,7 @@ fn eating_an_entirely_offered_singular_item_is_rejected() {
     assert_eq!(error.code, ActionErrorCode::ItemCommitted);
     assert!(world.items.contains_key(&item("apple")));
     assert!(world.offers.contains_key(&item("apple")));
-    assert!(
-        world.characters[&actor("giver")]
-            .holds()
-            .contains(&item("apple"))
-    );
+    assert!(world.characters[&actor("giver")].holds().contains(&item("apple")));
     world.assert_invariants();
 }
 
@@ -979,13 +975,8 @@ fn offer_n(world: &mut World, giver: &str, id: &str, target: &str, quantity: Opt
 }
 
 fn accept(world: &mut World, taker: &str, id: &str) -> Result<String, ActionErrorCode> {
-    apply_action(
-        world,
-        &actor(taker),
-        "accept_offered_item",
-        &json!({"item_id": id}),
-    )
-    .map_err(|error| error.code)
+    apply_action(world, &actor(taker), "accept_offered_item", &json!({"item_id": id}))
+        .map_err(|error| error.code)
 }
 
 /// The milestone's headline scenario: a scripted turn offers `quantity: 2`, the
@@ -1055,10 +1046,7 @@ fn a_whole_stack_offer_merges_into_the_receivers_stack() {
     assert!(world.characters[&actor("giver")].holds().is_empty());
     assert_eq!(world.characters[&actor("receiver")].holds(), [item("keep")]);
     assert_eq!(world.items[&item("keep")].quantity, 7);
-    assert!(
-        !world.items.contains_key(&item("give")),
-        "the moving id is gone"
-    );
+    assert!(!world.items.contains_key(&item("give")), "the moving id is gone");
     world.assert_invariants();
 }
 
@@ -1137,34 +1125,14 @@ fn eating_decrements_then_removes_and_refuses_non_food() {
     hold_stack(&mut world, "giver", "hrr", "herring", 2);
     hold_stack(&mut world, "giver", "spk", "spark", 1);
 
-    apply_action(
-        &mut world,
-        &actor("giver"),
-        "eat",
-        &json!({"item_id": "hrr"}),
-    )
-    .unwrap();
+    apply_action(&mut world, &actor("giver"), "eat", &json!({"item_id": "hrr"})).unwrap();
     assert_eq!(world.items[&item("hrr")].quantity, 1);
 
-    apply_action(
-        &mut world,
-        &actor("giver"),
-        "eat",
-        &json!({"item_id": "hrr"}),
-    )
-    .unwrap();
-    assert!(
-        !world.items.contains_key(&item("hrr")),
-        "the last unit is gone"
-    );
+    apply_action(&mut world, &actor("giver"), "eat", &json!({"item_id": "hrr"})).unwrap();
+    assert!(!world.items.contains_key(&item("hrr")), "the last unit is gone");
 
-    let error = apply_action(
-        &mut world,
-        &actor("giver"),
-        "eat",
-        &json!({"item_id": "spk"}),
-    )
-    .unwrap_err();
+    let error =
+        apply_action(&mut world, &actor("giver"), "eat", &json!({"item_id": "spk"})).unwrap_err();
     assert_eq!(error.code, ActionErrorCode::NotEdible);
     world.assert_invariants();
 }
@@ -1182,10 +1150,7 @@ fn an_accept_of_more_than_remains_is_a_stale_offer() {
     // enforced centrally, but accept still repairs stale imported state.
     world.items.get_mut(&item("hrr")).unwrap().quantity = 1;
 
-    assert_eq!(
-        accept(&mut world, "receiver", "hrr"),
-        Err(ActionErrorCode::StaleOffer)
-    );
+    assert_eq!(accept(&mut world, "receiver", "hrr"), Err(ActionErrorCode::StaleOffer));
     assert!(world.offers.is_empty(), "the stale offer was repaired");
     assert_eq!(world.items[&item("hrr")].quantity, 1);
     world.assert_invariants();
@@ -1205,13 +1170,7 @@ fn the_ilse_purchase_walks_offer_accept_and_eat() {
     world.add_character(character("ilse", "Ilse", 0.0));
     world.add_character(character("wyn", "Wyn", 1.0)); // within the 4 m exchange radius
     // Famished, one spark to her name — Ilse's exact arithmetic.
-    world
-        .characters
-        .get_mut(&actor("ilse"))
-        .unwrap()
-        .state
-        .needs
-        .hunger = HUNGER_FAMISHED - 7.0;
+    world.characters.get_mut(&actor("ilse")).unwrap().state.needs.hunger = HUNGER_FAMISHED - 7.0;
     hold_stack(&mut world, "ilse", "c0prs", "spark", 1);
     hold_stack(&mut world, "wyn", "hrr", "herring", 6);
     world.assert_invariants();
@@ -1223,46 +1182,25 @@ fn the_ilse_purchase_walks_offer_accept_and_eat() {
         world.characters[&actor("ilse")].holds().is_empty(),
         "Ilse spent her only spark"
     );
-    assert_eq!(
-        world.items[&item("c0prs")].quantity,
-        1,
-        "the spark is whole, just moved"
-    );
+    assert_eq!(world.items[&item("c0prs")].quantity, 1, "the spark is whole, just moved");
     assert!(
-        world.characters[&actor("wyn")]
-            .holds()
-            .contains(&item("c0prs")),
+        world.characters[&actor("wyn")].holds().contains(&item("c0prs")),
         "the spark is in the vendor's purse"
     );
 
     // 3. The vendor offers a herring; 4. Ilse accepts — one splits off the board.
     offer_n(&mut world, "wyn", "hrr", "ilse", Some(1));
     accept(&mut world, "ilse", "hrr").expect("Ilse takes the herring");
-    assert_eq!(
-        world.items[&item("hrr")].quantity,
-        5,
-        "one herring left the board"
-    );
+    assert_eq!(world.items[&item("hrr")].quantity, 5, "one herring left the board");
     let herring = world.characters[&actor("ilse")]
         .holds()
         .iter()
-        .find(|id| {
-            world
-                .items
-                .get(*id)
-                .is_some_and(|item| item.kind.as_str() == "herring")
-        })
+        .find(|id| world.items.get(*id).is_some_and(|item| item.kind.as_str() == "herring"))
         .cloned()
         .expect("Ilse now holds a herring");
 
     // 5. Ilse eats it: the herring's satiety (70) lifts her clear of the condition.
-    apply_action(
-        &mut world,
-        &actor("ilse"),
-        "eat",
-        &json!({ "item_id": herring.as_str() }),
-    )
-    .unwrap();
+    apply_action(&mut world, &actor("ilse"), "eat", &json!({ "item_id": herring.as_str() })).unwrap();
     assert!(
         world.characters[&actor("ilse")].holds().is_empty(),
         "she carries nothing after the meal — wallet empty, hands empty"

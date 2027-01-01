@@ -557,12 +557,7 @@ impl SessionTask {
                 keys.push(active);
             }
             // Tombstones from `clear()` name no utterance.
-            keys.extend(
-                state
-                    .pending_commits
-                    .drain(..)
-                    .filter(|key| !key.is_empty()),
-            );
+            keys.extend(state.pending_commits.drain(..).filter(|key| !key.is_empty()));
             keys.extend(state.items.values().cloned());
             state.items.clear();
             state.connected = false;

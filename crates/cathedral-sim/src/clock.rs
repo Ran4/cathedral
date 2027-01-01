@@ -127,10 +127,10 @@ impl Office {
         match self {
             Office::Watch => {
                 "deep night; the gates are shut and the streets are empty but for the watch"
-            }
+            },
             Office::Kindling => {
                 "before first light; the gates are still shut, but the working city is already stirring"
-            }
+            },
             Office::Dayspring => "sunrise; the gates are open and the day's work has begun",
             Office::HighWick => "noon; the dinner hour, and the markets are at their busiest",
             Office::Waning => "mid-afternoon; the day's work goes on",
@@ -387,12 +387,7 @@ pub struct WorldClock {
 
 impl WorldClock {
     /// A clock that reads `start_office` on `start_day` at `now == 0`.
-    pub fn new(
-        seconds_per_day: f64,
-        start_office: Office,
-        start_day: i64,
-        night_brightness: f64,
-    ) -> Self {
+    pub fn new(seconds_per_day: f64, start_office: Office, start_day: i64, night_brightness: f64) -> Self {
         let seconds_per_day = if seconds_per_day.is_finite() {
             seconds_per_day.max(MIN_SECONDS_PER_DAY)
         } else {
@@ -557,19 +552,11 @@ fn brightness_at(fraction: f64, night: f64) -> f64 {
     if !(DAWN_START..DUSK_END).contains(&fraction) {
         night
     } else if fraction < DAWN_END {
-        lerp(
-            night,
-            day,
-            (fraction - DAWN_START) / (DAWN_END - DAWN_START),
-        )
+        lerp(night, day, (fraction - DAWN_START) / (DAWN_END - DAWN_START))
     } else if fraction < DUSK_START {
         day
     } else {
-        lerp(
-            day,
-            night,
-            (fraction - DUSK_START) / (DUSK_END - DUSK_START),
-        )
+        lerp(day, night, (fraction - DUSK_START) / (DUSK_END - DUSK_START))
     }
 }
 
@@ -599,11 +586,7 @@ mod tests {
     #[test]
     fn office_boundaries_are_inclusive_at_the_ring() {
         let f = |hour: f64| hour / 24.0;
-        assert_eq!(
-            office_at(f(0.0)),
-            Office::Snuffing,
-            "midnight is still curfew"
-        );
+        assert_eq!(office_at(f(0.0)), Office::Snuffing, "midnight is still curfew");
         assert_eq!(office_at(f(1.999)), Office::Snuffing);
         assert_eq!(office_at(f(2.0)), Office::Watch);
         assert_eq!(office_at(f(4.999)), Office::Watch);
@@ -643,11 +626,7 @@ mod tests {
         // `now` hours past the 02:00 open read straight off the office table.
         let clock = WorldClock::new(DAY, Office::Watch, 0, 0.05);
         assert_eq!(clock.at(0.0).office, Office::Watch, "02:00");
-        assert_eq!(
-            clock.at(2.0 * 3600.0).office,
-            Office::Watch,
-            "04:00 is still the Watch"
-        );
+        assert_eq!(clock.at(2.0 * 3600.0).office, Office::Watch, "04:00 is still the Watch");
         assert_eq!(clock.at(3.0 * 3600.0).office, Office::Kindling, "05:00");
         assert_eq!(clock.at(10.0 * 3600.0).office, Office::HighWick, "12:00");
         assert_eq!(clock.at(16.0 * 3600.0).office, Office::Lamplight, "18:00");
@@ -689,13 +668,13 @@ mod tests {
         assert_eq!(
             crossed,
             vec![
-                Office::HighWick,  // 12:00 day 0
-                Office::Waning,    // 15:00
-                Office::Lamplight, // 18:00
-                Office::Snuffing,  // 21:00
-                Office::Watch,     // 02:00 day 1
-                Office::Kindling,  // 05:00
-                Office::Dayspring, // 07:00 day 1
+                Office::HighWick, // 12:00 day 0
+                Office::Waning,   // 15:00
+                Office::Lamplight,// 18:00
+                Office::Snuffing, // 21:00
+                Office::Watch,    // 02:00 day 1
+                Office::Kindling, // 05:00
+                Office::Dayspring,// 07:00 day 1
             ]
         );
     }
@@ -782,25 +761,13 @@ mod tests {
         // and ambient fill on the host).
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let clock = WorldClock::new(DAY, Office::Watch, 0, bad);
-            assert!(
-                clock.night_brightness().is_finite(),
-                "floor from {bad} must be finite"
-            );
-            assert!(
-                clock.brightness(0.0).is_finite(),
-                "midnight brightness from {bad} must be finite"
-            );
-            assert!(
-                clock.brightness(10.0 * 3600.0).is_finite(),
-                "noon brightness from {bad} must be finite"
-            );
+            assert!(clock.night_brightness().is_finite(), "floor from {bad} must be finite");
+            assert!(clock.brightness(0.0).is_finite(), "midnight brightness from {bad} must be finite");
+            assert!(clock.brightness(10.0 * 3600.0).is_finite(), "noon brightness from {bad} must be finite");
             // The whole trapezoid stays finite and in range.
             for hour in 0..24 {
                 let b = clock.brightness(f64::from(hour) * 3600.0);
-                assert!(
-                    (0.0..=1.0).contains(&b),
-                    "brightness at {hour}:00 out of range: {b}"
-                );
+                assert!((0.0..=1.0).contains(&b), "brightness at {hour}:00 out of range: {b}");
             }
         }
     }
@@ -808,10 +775,7 @@ mod tests {
     #[test]
     fn the_snuffing_rings_seven_strokes_three_seconds_apart() {
         let strokes: Vec<f64> = stroke_times(Office::Snuffing, 100.0).collect();
-        assert_eq!(
-            strokes,
-            vec![100.0, 103.0, 106.0, 109.0, 112.0, 115.0, 118.0]
-        );
+        assert_eq!(strokes, vec![100.0, 103.0, 106.0, 109.0, 112.0, 115.0, 118.0]);
         assert_eq!(stroke_times(Office::Watch, 5.0).count(), 1);
     }
 
@@ -896,22 +860,10 @@ mod tests {
 
     #[test]
     fn office_names_parse_from_config() {
-        assert_eq!(
-            Office::from_config_name("dayspring"),
-            Some(Office::Dayspring)
-        );
-        assert_eq!(
-            Office::from_config_name("High Wick"),
-            Some(Office::HighWick)
-        );
-        assert_eq!(
-            Office::from_config_name("high_wick"),
-            Some(Office::HighWick)
-        );
-        assert_eq!(
-            Office::from_config_name("the Snuffing"),
-            Some(Office::Snuffing)
-        );
+        assert_eq!(Office::from_config_name("dayspring"), Some(Office::Dayspring));
+        assert_eq!(Office::from_config_name("High Wick"), Some(Office::HighWick));
+        assert_eq!(Office::from_config_name("high_wick"), Some(Office::HighWick));
+        assert_eq!(Office::from_config_name("the Snuffing"), Some(Office::Snuffing));
         assert_eq!(Office::from_config_name("nope"), None);
     }
 }

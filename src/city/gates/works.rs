@@ -274,14 +274,12 @@ struct Holder {
 fn dress(world: &mut World, pieces: Vec<Piece>) {
     let mut holders = Vec::new();
     let mut grates = world.query::<(Entity, &Grate)>();
-    holders.extend(grates.iter(world).map(|(entity, grate)| {
-        Holder {
-            key: grate.site.key,
-            what: "grate",
-            entity,
-            pose: Transform::from_xyz(0.0, grate.sole(), 0.0)
-                .with_rotation(Site::of(grate.site.key).turned()),
-        }
+    holders.extend(grates.iter(world).map(|(entity, grate)| Holder {
+        key: grate.site.key,
+        what: "grate",
+        entity,
+        pose: Transform::from_xyz(0.0, grate.sole(), 0.0)
+            .with_rotation(Site::of(grate.site.key).turned()),
     }));
     if !old() {
         dress_the_leaves(world, &mut holders);

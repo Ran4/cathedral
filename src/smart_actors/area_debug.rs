@@ -208,10 +208,7 @@ pub(super) fn update_area_debug_ui(
     }
     let Ok(player) = players.single() else {
         state.visible_area_ids.clear();
-        set_text(
-            &mut player_text,
-            "AREA DEBUG  ·  player transform unavailable",
-        );
+        set_text(&mut player_text, "AREA DEBUG  ·  player transform unavailable");
         hide_box_labels(&mut box_labels);
         return;
     };

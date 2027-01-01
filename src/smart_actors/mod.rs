@@ -1385,14 +1385,12 @@ fn drain_bridge_messages(
                 flying,
             } => {
                 let position = Vec3::from(position_m);
-                presentation
-                    .teleports
-                    .write(crate::controller::TeleportPlayer {
-                        position,
-                        yaw_degrees: facing_yaw.to_degrees(),
-                        pitch_degrees: pitch.to_degrees(),
-                        fly: flying,
-                    });
+                presentation.teleports.write(crate::controller::TeleportPlayer {
+                    position,
+                    yaw_degrees: facing_yaw.to_degrees(),
+                    pitch_degrees: pitch.to_degrees(),
+                    fly: flying,
+                });
                 spatial.await_restored_position(position, hot.time.elapsed_secs_f64());
             }
             bridge::BridgeEvent::Saved(Ok(message) | Err(message)) => hud.toast(message),
@@ -3275,8 +3273,9 @@ mod tests {
         assert!(defaults.smart_actors.knowledge.enabled);
         assert_eq!(defaults.smart_actors.knowledge.case_packs, shipped);
 
-        let enabled_only: AppConfig = ron::from_str("(smart_actors: (knowledge: (enabled: true)))")
-            .expect("a knowledge block naming only enabled parses");
+        let enabled_only: AppConfig =
+            ron::from_str("(smart_actors: (knowledge: (enabled: true)))")
+                .expect("a knowledge block naming only enabled parses");
         assert_eq!(enabled_only.smart_actors.knowledge.case_packs, shipped);
     }
 
@@ -3607,11 +3606,7 @@ mod tests {
         assert_eq!(fails(Local, Some("cloud")), (false, true));
         assert_eq!(fails(Off, Some("cloud")), (false, true));
         assert_eq!(fails(Cloud, Some("cloud")), (true, true));
-        assert_eq!(
-            fails(Cloud, Some("cloud")),
-            (true, false),
-            "it is known by now"
-        );
+        assert_eq!(fails(Cloud, Some("cloud")), (true, false), "it is known by now");
         // A row without a kind is about whatever is chosen.
         assert_eq!(fails(Cloud, None), (true, false));
     }
@@ -4100,11 +4095,12 @@ mod tests {
                 .expect("room in the queue");
         }
         {
-            let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+            let mut engine = app
+                .world_mut()
+                .non_send_mut::<local_engine::LocalEngine>();
             let world = engine.world_mut().expect("the engine is running");
-            let mut visitor = world.characters[&cathedral_sim::ActorId::from_raw("k0fb1")]
-                .sheet
-                .clone();
+            let mut visitor =
+                world.characters[&cathedral_sim::ActorId::from_raw("k0fb1")].sheet.clone();
             visitor.id = cathedral_sim::ActorId::from_raw("zz9vt");
             visitor.name = "A Visitor".into();
             visitor.holds.clear();
@@ -4144,7 +4140,8 @@ mod tests {
         });
         // Long enough at 60× for the clock to have visibly moved on.
         update_until(&mut app, "the clock to run on", |app| {
-            app.world().resource::<clock::WorldClockState>().fraction - saved_clock.fraction > 0.01
+            app.world().resource::<clock::WorldClockState>().fraction - saved_clock.fraction
+                > 0.01
         });
         app.world_mut()
             .resource_mut::<hud::SmartActorHudState>()
@@ -4166,20 +4163,12 @@ mod tests {
         // with a reason, and this city carries on.
         std::fs::write(saves.join("torn.save"), b"not a save at all\n").expect("writable");
         for slot in ["nowhere", "torn"] {
-            app.world_mut()
-                .write_message(saving::LoadRequest { slot: slot.into() });
+            app.world_mut().write_message(saving::LoadRequest { slot: slot.into() });
             update_until(&mut app, "the refusal", |app| {
-                toast(app)
-                    .is_some_and(|text| text.starts_with(&format!("Could not load slot {slot}")))
+                toast(app).is_some_and(|text| text.starts_with(&format!("Could not load slot {slot}")))
             });
-            assert!(
-                (sim_player(&app).z - 141.0).abs() < 0.5,
-                "{slot}: still where we walked"
-            );
-            assert!(
-                has_puppet(&mut app, "zz9vt"),
-                "{slot}: the visitor is still here"
-            );
+            assert!((sim_player(&app).z - 141.0).abs() < 0.5, "{slot}: still where we walked");
+            assert!(has_puppet(&mut app, "zz9vt"), "{slot}: the visitor is still here");
         }
 
         // F9's slot — while the player keeps reporting where they walked to,
@@ -4229,10 +4218,7 @@ mod tests {
             clock.fraction,
             saved_clock.fraction
         );
-        assert!(
-            (clock.scale - saved_clock.scale).abs() < 0.5,
-            "and runs at its pace"
-        );
+        assert!((clock.scale - saved_clock.scale).abs() < 0.5, "and runs at its pace");
         // …and stays there while the controller is on its way (it never gets
         // there in this app, which has no controller to move).
         for _ in 0..5 {
@@ -4240,22 +4226,10 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         back_where_saved(&app);
-        assert!(
-            !has_puppet(&mut app, "zz9vt"),
-            "the visitor came after the save"
-        );
+        assert!(!has_puppet(&mut app, "zz9vt"), "the visitor came after the save");
         assert!(has_puppet(&mut app, "k0fb1"));
-        assert_eq!(
-            bubbles(&mut app),
-            0,
-            "the conversation happened in the other world"
-        );
-        assert!(
-            app.world()
-                .resource::<model::WorldMirror>()
-                .offer(&coin)
-                .is_none()
-        );
+        assert_eq!(bubbles(&mut app), 0, "the conversation happened in the other world");
+        assert!(app.world().resource::<model::WorldMirror>().offer(&coin).is_none());
         let hud = app.world().resource::<hud::SmartActorHudState>();
         assert!(hud.subtitle.is_empty());
         assert_eq!(hud.offer_outcome_text(), None);
@@ -4276,11 +4250,7 @@ mod tests {
             app.update();
             thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(
-            bubbles(&mut app),
-            0,
-            "no answer to a question this world never asked"
-        );
+        assert_eq!(bubbles(&mut app), 0, "no answer to a question this world never asked");
         assert_eq!(
             replaced_cognition.undelivered(),
             1,
@@ -5300,8 +5270,10 @@ mod tests {
         let things = app.world().resource::<inventory_ui::PlayerThings>();
         things.here.as_ref().map(|here| {
             let names = here.contents.as_ref().map(|items| {
-                let mut names: Vec<String> =
-                    items.iter().map(|item| item.display_name.clone()).collect();
+                let mut names: Vec<String> = items
+                    .iter()
+                    .map(|item| item.display_name.clone())
+                    .collect();
                 names.sort();
                 names
             });
@@ -5323,10 +5295,7 @@ mod tests {
     /// The id of what lies in the piece in reach under `name`.
     fn lying(app: &App, name: &str) -> model::ItemId {
         let things = app.world().resource::<inventory_ui::PlayerThings>();
-        let items = things
-            .here
-            .as_ref()
-            .and_then(|here| here.contents.as_ref().ok());
+        let items = things.here.as_ref().and_then(|here| here.contents.as_ref().ok());
         let item = items
             .and_then(|items| items.iter().find(|item| item.display_name == name))
             .unwrap_or_else(|| panic!("no {name} in reach"));
@@ -5341,9 +5310,7 @@ mod tests {
     }
 
     fn inventory_open(app: &App) -> bool {
-        app.world()
-            .resource::<inventory_ui::InventoryUiState>()
-            .open
+        app.world().resource::<inventory_ui::InventoryUiState>().open
     }
 
     fn player_holds(app: &App, item: &model::ItemId) -> bool {
@@ -5382,11 +5349,7 @@ mod tests {
         const PACKET: &str = "packet sealed with a red cross";
         let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
         stand_player_at(&mut app, BEFORE_THE_SHELF, 0.0);
-        reach(
-            &mut app,
-            "dev_shelf",
-            Ok(vec!["letter to the hall", PACKET]),
-        );
+        reach(&mut app, "dev_shelf", Ok(vec!["letter to the hall", PACKET]));
         assert_eq!(focus_line(&app), "U: look in the shelf");
 
         tap_overlay_key(&mut app, KeyCode::KeyU);
@@ -5405,20 +5368,14 @@ mod tests {
         click(&mut app, "Inv action: Take");
         let took = "You take the packet sealed with a red cross from the shelf";
         update_until(&mut app, took, |app| toast(app).as_deref() == Some(took));
-        update_until(&mut app, "the packet in hand", |app| {
-            player_holds(app, &packet)
-        });
+        update_until(&mut app, "the packet in hand", |app| player_holds(app, &packet));
         reach(&mut app, "dev_shelf", Ok(vec!["letter to the hall"]));
 
         click(&mut app, &tile);
         click(&mut app, "Inv action: Put in the shelf");
         let put = "You put the packet sealed with a red cross in the shelf";
         update_until(&mut app, put, |app| toast(app).as_deref() == Some(put));
-        reach(
-            &mut app,
-            "dev_shelf",
-            Ok(vec!["letter to the hall", PACKET]),
-        );
+        reach(&mut app, "dev_shelf", Ok(vec!["letter to the hall", PACKET]));
         assert!(!player_holds(&app, &packet));
     }
 
@@ -5565,9 +5522,7 @@ mod tests {
             cathedral_sim::things::put(sim, &her, &packet, "dev_desk").expect("her desk key fits");
         }
         let told = format!("{keeper} puts the packet sealed with a red cross in the desk");
-        update_until(&mut app, &told, |app| {
-            toast(app).as_deref() == Some(told.as_str())
-        });
+        update_until(&mut app, &told, |app| toast(app).as_deref() == Some(told.as_str()));
     }
 
     /// U and H with no furniture in reach do nothing at all.
@@ -5622,21 +5577,20 @@ mod tests {
     /// sections.
     fn reading_shown(app: &mut App) -> bool {
         let world = app.world_mut();
-        let mut reading = world.query_filtered::<&Node, With<inventory_ui::InventoryReadingRoot>>();
+        let mut reading =
+            world.query_filtered::<&Node, With<inventory_ui::InventoryReadingRoot>>();
         let shown = reading.single(world).expect("the read view").display == Display::Flex;
         let mut sections =
             world.query_filtered::<&Node, With<inventory_ui::InventorySectionsRoot>>();
         let hidden = sections.single(world).expect("the sections").display == Display::None;
-        assert_eq!(
-            shown, hidden,
-            "the read view stands in place of the sections"
-        );
+        assert_eq!(shown, hidden, "the read view stands in place of the sections");
         shown
     }
 
     fn reading_page(app: &mut App) -> Entity {
         let world = app.world_mut();
-        let mut pages = world.query_filtered::<Entity, With<inventory_ui::InventoryReadingPage>>();
+        let mut pages =
+            world.query_filtered::<Entity, With<inventory_ui::InventoryReadingPage>>();
         pages.single(world).expect("the read view's page")
     }
 
@@ -5681,10 +5635,7 @@ mod tests {
             .paper(&letter)
             .expect("the letter is a paper")
             .clone();
-        assert!(
-            paper.body.contains("\n\n"),
-            "a letter of several paragraphs"
-        );
+        assert!(paper.body.contains("\n\n"), "a letter of several paragraphs");
         tap_overlay_key(&mut app, KeyCode::KeyI);
         app.update();
         assert!(!reading_shown(&mut app));
@@ -5695,11 +5646,9 @@ mod tests {
         assert!(shown.contains(&paper.body));
 
         let opened_at = sim_game_days(&app);
-        update_until(
-            &mut app,
-            "the clock to run on while the letter is read",
-            |app| sim_game_days(app) > opened_at,
-        );
+        update_until(&mut app, "the clock to run on while the letter is read", |app| {
+            sim_game_days(app) > opened_at
+        });
         assert!(inventory_open(&app) && reading_shown(&mut app));
 
         let page = reading_page(&mut app);
@@ -5735,9 +5684,7 @@ mod tests {
             sim.touch_public_state();
         }
         let gone = format!("“{}” is no longer in your hands", paper.title);
-        update_until(&mut app, &gone, |app| {
-            toast(app).as_deref() == Some(gone.as_str())
-        });
+        update_until(&mut app, &gone, |app| toast(app).as_deref() == Some(gone.as_str()));
         app.update();
         assert!(inventory_open(&app));
         assert!(!reading_shown(&mut app));
@@ -5770,18 +5717,11 @@ mod tests {
         assert!(!inventory_open(&app));
 
         stand_player_at(&mut app, BEFORE_THE_SHELF, 0.0);
-        reach(
-            &mut app,
-            "dev_shelf",
-            Ok(vec!["packet sealed with a red cross"]),
-        );
+        reach(&mut app, "dev_shelf", Ok(vec!["packet sealed with a red cross"]));
         tap_overlay_key(&mut app, KeyCode::KeyU);
         assert!(inventory_open(&app));
         app.update();
-        assert!(
-            !reading_shown(&mut app),
-            "U shows the shelf, not the letter"
-        );
+        assert!(!reading_shown(&mut app), "U shows the shelf, not the letter");
         assert!(texts(&mut app).contains(&"In the shelf".to_string()));
 
         read(&mut app, &letter);
@@ -5867,11 +5807,7 @@ mod tests {
                 let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
                 let sim = engine.world_mut().expect("the engine is live");
                 let her = cathedral_sim::ActorId::from_raw(EXAMINER);
-                sim.characters
-                    .get_mut(&her)
-                    .expect("in the city")
-                    .state
-                    .movement = None;
+                sim.characters.get_mut(&her).expect("in the city").state.movement = None;
             }
             face(app, Some(EXAMINER));
             click(app, "Case examine");
@@ -5982,10 +5918,7 @@ mod tests {
             1,
             "only the comparison reads done: {shown:?}"
         );
-        assert!(
-            !shown.iter().any(|text| text.starts_with(&row)),
-            "{shown:?}"
-        );
+        assert!(!shown.iter().any(|text| text.starts_with(&row)), "{shown:?}");
         assert!(
             requests(&app)
                 .iter()
@@ -6399,11 +6332,7 @@ mod tests {
                 .filter(|name| name.starts_with("Case agree: "))
                 .collect()
         };
-        assert_eq!(
-            controls,
-            ["Case agree: dev_hush"],
-            "the hush is still offered"
-        );
+        assert_eq!(controls, ["Case agree: dev_hush"], "the hush is still offered");
         assert_eq!(toast(&app), Some(format!("Agreement made: {line}")));
         let agreeing: Vec<_> = requests(&app)
             .into_iter()
@@ -6601,10 +6530,7 @@ mod tests {
         update_until(app, "the keeper in sight", |app| {
             sight_sent(app) == Some(cathedral_sim::things::Sighting::Seen)
         });
-        assert_eq!(
-            the_watch(app),
-            (Some(cathedral_sim::things::Sighting::Seen), None)
-        );
+        assert_eq!(the_watch(app), (Some(cathedral_sim::things::Sighting::Seen), None));
         name
     }
 
@@ -6619,10 +6545,7 @@ mod tests {
         let between = (BEFORE_THE_SHELF + KEEPER_POST) / 2.0;
         app.world_mut()
             .resource_mut::<crate::controller::CollisionWorld>()
-            .add_box(
-                between - Vec3::new(0.1, 2.0, 2.0),
-                between + Vec3::new(0.1, 2.0, 2.0),
-            );
+            .add_box(between - Vec3::new(0.1, 2.0, 2.0), between + Vec3::new(0.1, 2.0, 2.0));
         update_until(&mut app, "the wall reported", |app| {
             sight_sent(app) == Some(Sighting::Walled)
         });
@@ -6676,11 +6599,7 @@ mod tests {
         in_the_sim(&mut app, |sim| {
             let keeper = cathedral_sim::ActorId::from_raw(KEEPER);
             let behind = cathedral_sim::Vec3::new(183.8, 4.06, -456.3);
-            sim.characters
-                .get_mut(&keeper)
-                .expect("the keeper")
-                .state
-                .position_m = behind;
+            sim.characters.get_mut(&keeper).expect("the keeper").state.position_m = behind;
             sim.touch_public_state();
         });
         update_until(&mut app, "the replaced city's watch lost", |app| {
@@ -6726,9 +6645,8 @@ mod tests {
             let ids = ["p008y", "p0091", "p009p"].map(cathedral_sim::ActorId::from_raw);
             let me = &mut sim.characters.get_mut(&player).expect("the player").state;
             me.knows.extend(ids.iter().cloned());
-            let [seller, cheesemonger, reviewer] = ids
-                .each_ref()
-                .map(|id| sim.characters[id].sheet.name.clone());
+            let [seller, cheesemonger, reviewer] =
+                ids.each_ref().map(|id| sim.characters[id].sheet.name.clone());
             let watched = sim
                 .knowledge
                 .key_of(&cathedral_sim::FactId::from_raw("dev.hall.shelf_watched"))
@@ -6742,10 +6660,7 @@ mod tests {
             };
             cathedral_sim::knowledge::learn(sim, &ids[0], watched, telling, Some(now.game_days()));
             // The favour waits for a finding's word; as if it had come.
-            let favour = sim
-                .agreements
-                .iter_mut()
-                .find(|a| a.id == "dev_after_favour");
+            let favour = sim.agreements.iter_mut().find(|a| a.id == "dev_after_favour");
             favour.expect("the aftermath pack's favour").state = Offered;
             (seller, cheesemonger, reviewer, now.day)
         });
@@ -6784,10 +6699,7 @@ mod tests {
             Some(cathedral_sim::CaseExaminationState::UnderWay { when }) => when,
             other => panic!("the watch is not under way: {other:?}"),
         };
-        assert!(
-            since.starts_with("carried from the shelf, watched since "),
-            "{since}"
-        );
+        assert!(since.starts_with("carried from the shelf, watched since "), "{since}");
         tap_overlay_key(&mut app, journal_key());
         click(&mut app, "Journal tab: Case");
         let stopped =
@@ -6805,18 +6717,10 @@ mod tests {
         for line in [&hush, &amends, &favour] {
             assert!(shown.contains(line), "{line} in {shown:?}");
         }
-        assert_eq!(
-            shown.iter().filter(|text| **text == offered).count(),
-            2,
-            "{shown:?}"
-        );
+        assert_eq!(shown.iter().filter(|text| **text == offered).count(), 2, "{shown:?}");
         assert!(shown.contains(&carried), "{shown:?}");
         let sealed = format!("Lodged under seal: only {reviewer} reads it.");
-        assert_eq!(
-            shown.iter().filter(|text| **text == sealed).count(),
-            2,
-            "{shown:?}"
-        );
+        assert_eq!(shown.iter().filter(|text| **text == sealed).count(), 2, "{shown:?}");
         let controls = |app: &mut App| -> Vec<String> {
             let mut buttons = app.world_mut().query::<(&Name, &Children)>();
             let world = app.world();
@@ -6859,16 +6763,8 @@ mod tests {
         assert!(shown.contains(&due), "{shown:?}");
         assert!(shown.contains(&outstanding), "{shown:?}");
         let breaks = format!("Lodging this breaks your agreement with {seller}");
-        assert_eq!(
-            shown.iter().filter(|text| **text == breaks).count(),
-            1,
-            "{shown:?}"
-        );
-        assert_eq!(
-            shown.iter().filter(|text| **text == hush).count(),
-            1,
-            "{shown:?}"
-        );
+        assert_eq!(shown.iter().filter(|text| **text == breaks).count(), 1, "{shown:?}");
+        assert_eq!(shown.iter().filter(|text| **text == hush).count(), 1, "{shown:?}");
         assert_eq!(
             controls(&mut app),
             ["Case agree: dev_after_favour: Call in this favour"]
@@ -6933,9 +6829,7 @@ mod tests {
             toast(app).is_some_and(|text| text.starts_with(&given))
         });
         tap_overlay_key(&mut app, KeyCode::KeyO);
-        update_until(&mut app, "the door open", |app| {
-            mirrored_doors(app)[1] == Open
-        });
+        update_until(&mut app, "the door open", |app| mirrored_doors(app)[1] == Open);
         update_until(&mut app, "the focus line with leave", |app| {
             let line = focus_line(&*app);
             line.contains("O: close the north gallery door") && !line.contains("H: ask leave")
@@ -6999,10 +6893,7 @@ mod tests {
     #[test]
     fn the_shipped_case_opens_with_nine_matters_and_the_carter_held() {
         use cathedral_sim::orders::OrderState::{Committed, Issued};
-        let mut app = ready(fake_plugin_app(
-            test_saves_dir(),
-            &["world/alibi_in_stone.json"],
-        ));
+        let mut app = ready(fake_plugin_app(test_saves_dir(), &["world/alibi_in_stone.json"]));
         update_until(&mut app, "the matters", |app| matters(app).len() == 9);
         let ids: Vec<String> = matters(&app).into_iter().map(|matter| matter.id).collect();
         assert_eq!(
@@ -7023,10 +6914,7 @@ mod tests {
         let [hold] = orders.as_slice() else {
             panic!("one order, the hold: {orders:?}");
         };
-        assert_eq!(
-            (hold.inquiry.as_str(), hold.state),
-            ("alibi.hold", Committed)
-        );
+        assert_eq!((hold.inquiry.as_str(), hold.state), ("alibi.hold", Committed));
         let states: Vec<_> = hold.steps.iter().map(|(state, _)| *state).collect();
         assert_eq!(states, [Issued, Committed]);
         // The fake host opens on day 0, so the Waning after the opening is
@@ -7081,9 +6969,7 @@ mod tests {
         // have lodged it, at her shoulder in the hall.
         let keeper = keeper_at_her_post(&mut app);
         stage_account(&mut app, "p00ao", "dev.findings.slate_count");
-        update_until(&mut app, "her account", |app| {
-            !candles(app).accounts.is_empty()
-        });
+        update_until(&mut app, "her account", |app| !candles(app).accounts.is_empty());
         assert_eq!(candles(&app).warrant, None, "nothing is found yet");
 
         let (key, key_name, until_day) = in_the_sim(&mut app, |sim| {
@@ -7109,24 +6995,17 @@ mod tests {
         let warrant = candles(&app).warrant.expect("the leave");
         assert_eq!(warrant.what, "the desk");
         assert!(warrant.live);
-        assert!(
-            warrant.until.ends_with(&format!(" on day {until_day}")),
-            "{warrant:?}"
-        );
+        assert!(warrant.until.ends_with(&format!(" on day {until_day}")), "{warrant:?}");
         let row = format!("LEAVE ON THE FINDING — the desk, until {}", warrant.until);
         tap_overlay_key(&mut app, journal_key());
         click(&mut app, "Journal tab: Case");
-        update_until(&mut app, "the leave on the Case tab", |app| {
-            texts(app).contains(&row)
-        });
+        update_until(&mut app, "the leave on the Case tab", |app| texts(app).contains(&row));
         save(&mut app, "found");
 
         face(&mut app, Some("p00ao"));
         click(&mut app, &format!("Case ask: {CANDLES}"));
         let took = format!("You take the {key_name} from {keeper}");
-        update_until(&mut app, &took, |app| {
-            toast(app).as_deref() == Some(took.as_str())
-        });
+        update_until(&mut app, &took, |app| toast(app).as_deref() == Some(took.as_str()));
         update_until(&mut app, "the key in hand", |app| player_holds(app, &key));
         let handed = format!(", and hands you the {key_name}");
         update_until(&mut app, "the answer in the request list", |app| {
@@ -7138,10 +7017,7 @@ mod tests {
         // Here the leave runs out: a search of no hours ends as it was found,
         // three days before the leave the save holds.
         in_the_sim(&mut app, |sim| {
-            let matter = sim
-                .inquiries
-                .iter_mut()
-                .find(|inquiry| inquiry.id == CANDLES);
+            let matter = sim.inquiries.iter_mut().find(|inquiry| inquiry.id == CANDLES);
             let search = matter.and_then(|inquiry| inquiry.search.as_mut());
             search.expect("the desk's search").hours = 0.0;
         });
@@ -7150,9 +7026,7 @@ mod tests {
             &format!(" on day {}", until_day - 3),
         );
         let ran_out = format!("LEAVE ON THE FINDING — the desk, ran out at {found_at}");
-        update_until(&mut app, "the leave run out", |app| {
-            texts(app).contains(&ran_out)
-        });
+        update_until(&mut app, "the leave run out", |app| texts(app).contains(&ran_out));
 
         load(&mut app, "found");
         update_until(&mut app, "the saved leave", |app| {
@@ -7242,7 +7116,11 @@ mod tests {
         tap_overlay_key(&mut app, j);
         assert!(app.world().resource::<JournalUiState>().open);
         tap_overlay_key(&mut app, KeyCode::KeyM);
-        assert!(!app.world().resource::<crate::map::MapState>().open);
+        assert!(
+            !app.world()
+                .resource::<crate::map::MapState>()
+                .open
+        );
         tap_overlay_key(&mut app, KeyCode::KeyI);
         assert!(!app.world().resource::<InventoryUiState>().open);
         tap_overlay_key(&mut app, KeyCode::Enter);
@@ -7257,7 +7135,11 @@ mod tests {
             assert!(!cursor.visible);
         }
         tap_overlay_key(&mut app, KeyCode::KeyM);
-        assert!(app.world().resource::<crate::map::MapState>().open);
+        assert!(
+            app.world()
+                .resource::<crate::map::MapState>()
+                .open
+        );
         tap_overlay_key(&mut app, j);
         assert!(!app.world().resource::<JournalUiState>().open);
         tap_overlay_key(&mut app, KeyCode::KeyM);
@@ -7351,21 +7233,15 @@ mod tests {
             ("chat", KeyCode::Enter, KeyCode::Escape, |world: &World| {
                 world.resource::<chat::ChatInputState>().open
             }),
-            (
-                "inventory",
-                KeyCode::KeyI,
-                KeyCode::KeyI,
-                |world: &World| world.resource::<InventoryUiState>().open,
-            ),
+            ("inventory", KeyCode::KeyI, KeyCode::KeyI, |world: &World| {
+                world.resource::<InventoryUiState>().open
+            }),
             ("map", KeyCode::KeyM, KeyCode::KeyM, |world: &World| {
                 world.resource::<crate::map::MapState>().open
             }),
-            (
-                "settings",
-                KeyCode::Escape,
-                KeyCode::Escape,
-                |world: &World| world.resource::<ConfigMenuState>().open,
-            ),
+            ("settings", KeyCode::Escape, KeyCode::Escape, |world: &World| {
+                world.resource::<ConfigMenuState>().open
+            }),
         ];
         for (name, open, close, is_open) in overlays {
             tap_overlay_key(&mut app, open);

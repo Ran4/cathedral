@@ -232,11 +232,7 @@ fn the_weigher_the_sergeants_and_the_scaffold_apprentice_have_their_own_habits()
     for (class, first) in first.iter().filter(|(_, first)| first.len() > 20) {
         for stance in first {
             let alike = first.iter().filter(|other| *other == stance).count();
-            assert!(
-                alike * 2 < first.len(),
-                "{alike} of {} in class {class}: {stance:?}",
-                first.len()
-            );
+            assert!(alike * 2 < first.len(), "{alike} of {} in class {class}: {stance:?}", first.len());
         }
     }
     // Two merchants copy neither stance, cadence nor leading hand.
@@ -351,9 +347,7 @@ fn check_cuffs(w: &World, rig: &BodyRig) {
             .unwrap();
         assert!(w.get::<ActorOutfit>(cuff).is_some());
         let cloth = |e| {
-            let material = w
-                .get::<MeshMaterial3d<figures::ClothesMaterial>>(e)
-                .unwrap();
+            let material = w.get::<MeshMaterial3d<figures::ClothesMaterial>>(e).unwrap();
             (material.0.clone(), w.get::<MeshTag>(e).unwrap().0)
         };
         assert_eq!(cloth(cuff), cloth(rig.body));
@@ -415,13 +409,9 @@ fn seven_distinct_silhouettes_on_the_moving_rigs_and_only_tobin_has_long_cuffs()
         let centre = |hand| point(w, rig.torso, hand, Vec3::NEG_Y * 0.08);
         let [l, r] = [rig.left_palm, rig.right_palm].map(centre);
         // No elbow stands out to the side, as if they held on to an aching belly.
-        let elbows =
-            [rig.left_forearm, rig.right_forearm].map(|arm| point(w, rig.torso, arm, Vec3::ZERO));
+        let elbows = [rig.left_forearm, rig.right_forearm].map(|arm| point(w, rig.torso, arm, Vec3::ZERO));
         if stance != Sleeves {
-            assert!(
-                elbows.iter().all(|elbow| elbow.x.abs() < 0.30),
-                "{id}: {elbows:?}"
-            );
+            assert!(elbows.iter().all(|elbow| elbow.x.abs() < 0.30), "{id}: {elbows:?}");
         }
         let assets = w.resource::<BodyAssets>();
         let shut = [(rig.left_palm, 0), (rig.right_palm, 1)]
@@ -430,10 +420,7 @@ fn seven_distinct_silhouettes_on_the_moving_rigs_and_only_tobin_has_long_cuffs()
         match stance {
             Hook => {
                 let thumb = point(w, rig.pelvis, rig.right_palm, vec3(0.052, -0.065, 0.004));
-                assert!(
-                    (thumb.y - (PELVIS_WAIST_Y - 0.075)).abs() < 0.025,
-                    "{thumb:?}"
-                );
+                assert!((thumb.y - (PELVIS_WAIST_Y - 0.075)).abs() < 0.025, "{thumb:?}");
                 assert!(thumb.z < -0.10 && thumb.x > 0.04, "{thumb:?}");
                 assert!(l.x < -0.18 && l.y < -0.22, "{l:?}");
             }
@@ -461,10 +448,7 @@ fn seven_distinct_silhouettes_on_the_moving_rigs_and_only_tobin_has_long_cuffs()
                 assert!((0.04..0.11).contains(&off), "{off}");
             }
             Loose => {
-                assert!(
-                    l.x < -0.18 && r.x > 0.18 && l.y.max(r.y) < -0.22,
-                    "{l:?} {r:?}"
-                );
+                assert!(l.x < -0.18 && r.x > 0.18 && l.y.max(r.y) < -0.22, "{l:?} {r:?}");
             }
             Sleeves => check_cuffs(w, rig),
             Prayer => unreachable!("nobody's habit"),
@@ -504,14 +488,8 @@ fn those_at_prayer_fold_their_empty_hands_and_let_go_afterwards() {
     for (hand, side) in [(rig.left_palm, -1.), (rig.right_palm, 1.)] {
         let wrist = point(w, rig.torso, hand, Vec3::ZERO);
         let tips = point(w, rig.torso, hand, Vec3::NEG_Y * 0.15);
-        assert!(
-            (0.02..0.05).contains(&(side * wrist.x)) && tips.x.abs() < 0.05,
-            "{wrist} {tips}"
-        );
-        assert!(
-            tips.y > wrist.y + 0.12 && tips.z < wrist.z - 0.03,
-            "{wrist} {tips}"
-        );
+        assert!((0.02..0.05).contains(&(side * wrist.x)) && tips.x.abs() < 0.05, "{wrist} {tips}");
+        assert!(tips.y > wrist.y + 0.12 && tips.z < wrist.z - 0.03, "{wrist} {tips}");
         assert!(wrist.y > 0.08 && wrist.z < -0.17, "{wrist}");
     }
     // The palms face each other: their thumbs are both towards the breast.
@@ -658,10 +636,7 @@ fn men_bare_their_heads_in_the_nave_and_women_do_not() {
         .actors
         .iter_mut()
         .filter(|actor| actor.id.0 != "player")
-        .zip([
-            (Build::Male, Headgear::Brim),
-            (Build::Female, Headgear::Coif),
-        ])
+        .zip([(Build::Male, Headgear::Brim), (Build::Female, Headgear::Coif)])
     {
         actor.appearance.build = build;
         actor.appearance.headgear = headgear;
@@ -676,11 +651,7 @@ fn men_bare_their_heads_in_the_nave_and_women_do_not() {
         frames(&mut app, 2);
         let w = app.world();
         for (id, e) in folk {
-            let look = &w
-                .resource::<WorldMirror>()
-                .actor(&ActorId(id.into()))
-                .unwrap()
-                .appearance;
+            let look = &w.resource::<WorldMirror>().actor(&ActorId(id.into())).unwrap().appearance;
             let bare = praying && look.build == Build::Male;
             let rig = w.get::<BodyRig>(e).unwrap();
             let hat = *w.get::<Visibility>(rig.headgear.unwrap()).unwrap();

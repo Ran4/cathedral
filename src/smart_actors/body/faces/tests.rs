@@ -33,10 +33,7 @@ fn a_talking_mouth_opens_and_shuts_again_and_again() {
             .windows(2)
             .filter(|w| w[0] < 0.12 && w[1] >= 0.12)
             .count();
-        assert!(
-            (15..60).contains(&opened),
-            "{seed:x}: {opened} in ten seconds"
-        );
+        assert!((15..60).contains(&opened), "{seed:x}: {opened} in ten seconds");
     }
 }
 

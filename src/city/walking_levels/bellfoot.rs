@@ -169,8 +169,9 @@ fn worn_oak(mesh: &mut MeshData, [a, b, c, d]: [Vec3; 4], i: usize, grain: f32) 
     });
     // Two interior vertices share all six triangles. The four edges still
     // match the bevels exactly, including where the guard meets the tread.
-    mesh.indices
-        .extend_from_slice(&[a, d, l, d, c, l, l, c, r, c, b, r, b, a, r, r, a, l]);
+    mesh.indices.extend_from_slice(&[
+        a, d, l, d, c, l, l, c, r, c, b, r, b, a, r, r, a, l,
+    ]);
 }
 
 /// Long oak boards run towards the side stair. Stagger the butt joints

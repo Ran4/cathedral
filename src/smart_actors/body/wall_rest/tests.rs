@@ -274,12 +274,9 @@ fn contact(w: &World, e: Entity) {
     let nearest = |points: Vec<Vec3>| points.into_iter().map(gap).fold(f32::INFINITY, f32::min);
     // Whoever wraps herself in linen has it between her back and the wall.
     let linen = rig.headgear.map_or(vec![], |hat| heads::worn(w, hat));
-    let back = part(figures::Piece::Trunk).into_iter().chain(
-        linen
-            .iter()
-            .filter(|(share, _)| *share > 0.98)
-            .map(|&(_, p)| p),
-    );
+    let back = part(figures::Piece::Trunk)
+        .into_iter()
+        .chain(linen.iter().filter(|(share, _)| *share > 0.98).map(|&(_, p)| p));
     let back = nearest(back.collect());
     assert!(back.abs() < 0.001, "the back is {back} m off the wall");
     let linen = nearest(linen.into_iter().map(|(_, p)| p).collect());

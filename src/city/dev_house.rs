@@ -346,8 +346,9 @@ pub(crate) fn sync_door_leaves(
         let passable = state == DoorState::Open
             || (state == DoorState::Closed
                 && (in_doorway
-                    || held_at
-                        .is_some_and(|at| leaf.door.is_near(at, CUSTODY_TETHER_M + HELD_SLACK_M))));
+                    || held_at.is_some_and(|at| {
+                        leaf.door.is_near(at, CUSTODY_TETHER_M + HELD_SLACK_M)
+                    })));
         let hang = if passable || in_doorway {
             leaf.open
         } else {

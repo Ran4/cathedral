@@ -79,10 +79,7 @@ mod tests {
     fn the_wagon_and_its_load_keep_within_the_measures_that_people_go_by() {
         for part in Part::ALL {
             let (points, triangles) = points(part);
-            assert!(
-                triangles.iter().all(|&k| usize::from(k) < points.len()),
-                "{part:?}"
-            );
+            assert!(triangles.iter().all(|&k| usize::from(k) < points.len()), "{part:?}");
             assert!(!triangles.is_empty(), "{part:?}");
             if matches!(part, Part::Wheel | Part::Bar | Part::Shafts) {
                 continue;
@@ -94,10 +91,7 @@ mod tests {
                 let hub = Vec2::new(RADIUS, p.z.signum());
                 let in_wheel = Vec2::new(p.y, p.z).distance(hub) < RADIUS + 0.02;
                 let on_axle = Vec2::new(p.y, p.z).distance(hub) < 0.10;
-                assert!(
-                    !in_wheel || on_axle || p.x.abs() < TRACK - 0.03,
-                    "{part:?} {p}"
-                );
+                assert!(!in_wheel || on_axle || p.x.abs() < TRACK - 0.03, "{part:?} {p}");
             }
         }
     }

@@ -495,9 +495,7 @@ fn ede_under_the_iron_brim_at_her_post_drawer_and_seated_worker() {
         let helmet = rig.headgear.unwrap();
         assert_eq!(
             w.get::<Mesh3d>(helmet).unwrap().0,
-            *w.resource::<BodyAssets>()
-                .heads
-                .hat(heads::Hat::Kettle, false)
+            *w.resource::<BodyAssets>().heads.hat(heads::Hat::Kettle, false)
         );
         let rim = vertices(mesh(w, helmet))
             .map(|v| point(w, rig.head, helmet, v).y)

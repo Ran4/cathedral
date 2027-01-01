@@ -12,10 +12,7 @@ use std::ops::Range;
 /// Hands follow the top arris round the bend. Fade the exposed oak down
 /// the same timber towards the outside flight, leaving its underside dark.
 pub(super) fn rubbed_end(mesh: &mut MeshData, start: usize, p: Strip, top: f32) {
-    for (&[x, y, _], tint) in mesh.positions[start..]
-        .iter()
-        .zip(&mut mesh.colors[start..])
-    {
+    for (&[x, y, _], tint) in mesh.positions[start..].iter().zip(&mut mesh.colors[start..]) {
         let rub = (x - p.x0) / p.length(true) * (1. - (top - y) * 5.);
         tint[0] *= 1. + 1.08 * rub;
         tint[1] *= 1. + 1.34 * rub;

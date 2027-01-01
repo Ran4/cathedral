@@ -430,11 +430,7 @@ impl BodyAssets {
         appearance: &AppearanceSnapshot,
     ) -> Option<(heads::Hat, MeshTag, Handle<figures::ClothesMaterial>)> {
         let hat = heads::Hat::of(appearance)?;
-        Some((
-            hat,
-            figures::hat_dye(hat, appearance),
-            self.figures.hat_material(hat),
-        ))
+        Some((hat, figures::hat_dye(hat, appearance), self.figures.hat_material(hat)))
     }
 }
 
@@ -646,8 +642,8 @@ fn rest_pose(scales: &BuildScales, stature: f32) -> RestPose {
         Transform::from_xyz(sign * SHOULDER_X, SHOULDER_Y, 0.0)
             .with_rotation(Quat::from_rotation_z(sign * ARM_HANG_TILT_RAD))
     };
-    let forearm =
-        Transform::from_xyz(0.0, ELBOW_Y, 0.0).with_rotation(Quat::from_rotation_x(ELBOW_BEND_RAD));
+    let forearm = Transform::from_xyz(0.0, ELBOW_Y, 0.0)
+        .with_rotation(Quat::from_rotation_x(ELBOW_BEND_RAD));
     let thigh = |sign: f32| {
         Transform::from_xyz(sign * HIP_X, HIP_Y, 0.0)
             .with_rotation(Quat::from_rotation_z(sign * THIGH_SPLAY_RAD))
@@ -967,9 +963,7 @@ fn lineup_cast(rank: u32) -> Vec<AppearanceSnapshot> {
                 } else {
                     HEADGEAR[(index * 2 + build_index) % HEADGEAR.len()]
                 },
-                palette_seed: (nth + 14 * k)
-                    .wrapping_mul(0x27D4_EB2D)
-                    .wrapping_add(0x1234_5678),
+                palette_seed: (nth + 14 * k).wrapping_mul(0x27D4_EB2D).wrapping_add(0x1234_5678),
                 ..Default::default()
             });
             let of_this_cut = |look: &AppearanceSnapshot| figures::cut(look) == Some(rank as usize);
@@ -1021,9 +1015,7 @@ fn lineup_wearers(hat: heads::Hat) -> Vec<AppearanceSnapshot> {
                 };
                 if found.len() < 2
                     && heads::Hat::of(&look) == Some(hat)
-                    && found
-                        .iter()
-                        .all(|other| face_index(other) != face_index(&look))
+                    && found.iter().all(|other| face_index(other) != face_index(&look))
                 {
                     found.push(look);
                 }
@@ -1036,26 +1028,17 @@ fn lineup_wearers(hat: heads::Hat) -> Vec<AppearanceSnapshot> {
 /// Each rank: how far north it stands, how close together, and who is in it.
 fn lineup_ranks(clothes: u32) -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
     let bare = |portraits: std::ops::Range<usize>| {
-        portraits
-            .map(|p| lineup_sitter(p, Headgear::None))
-            .collect()
+        portraits.map(|p| lineup_sitter(p, Headgear::None)).collect()
     };
     let half = FACE_COUNT / 2;
     let mut ranks = vec![
         (LINEUP_CENTER.z, LINEUP_SPACING_M, lineup_cast(0)),
         (LINEUP_HEADS_Z[0], LINEUP_HEAD_SPACING_M, bare(0..half)),
-        (
-            LINEUP_HEADS_Z[1],
-            LINEUP_HEAD_SPACING_M,
-            bare(half..FACE_COUNT),
-        ),
+        (LINEUP_HEADS_Z[1], LINEUP_HEAD_SPACING_M, bare(half..FACE_COUNT)),
         (
             LINEUP_HATS_Z,
             LINEUP_HEAD_SPACING_M,
-            heads::Hat::ALL
-                .into_iter()
-                .flat_map(lineup_wearers)
-                .collect(),
+            heads::Hat::ALL.into_iter().flat_map(lineup_wearers).collect(),
         ),
     ];
     ranks.extend((1..clothes).map(|k| {
@@ -1084,11 +1067,7 @@ pub(crate) fn spawn_body_lineup(
         let span = (cast.len() as f32 - 1.0) * spacing;
         // The clothes have always faced the doors. A face wants the sun on it.
         let clothes = spacing == LINEUP_SPACING_M;
-        let (turn, from, yaw) = if clothes {
-            (0.0, -3.4, 180)
-        } else {
-            (PI, 1.8, 0)
-        };
+        let (turn, from, yaw) = if clothes { (0.0, -3.4, 180) } else { (PI, 1.8, 0) };
         for (index, appearance) in cast.iter().enumerate() {
             let x = LINEUP_CENTER.x - span * 0.5 + index as f32 * spacing;
             let actor_id = ActorId(format!("lineup{rank}{index:02}"));
@@ -1741,9 +1720,7 @@ impl BodyPoseState {
     /// How far they have a load on their back and in their hands, from 0 to 1. They reach for it as
     /// it comes up.
     fn has_the_load(&self) -> f32 {
-        let taken = self
-            .stooped
-            .filter(|_| self.carry_target && self.tier == PoseTier::A);
+        let taken = self.stooped.filter(|_| self.carry_target && self.tier == PoseTier::A);
         let up = taken.map_or(1.0, |(since, _)| loads::risen(self.last_eval - since));
         match self.carry_grip {
             CarryGrip::Load(_) => self.carry_blend.min(up),
@@ -1767,9 +1744,7 @@ impl BodyPoseState {
     pub(super) fn idle_right_arm(&self) -> [Quat; 2] {
         let ease = PoseDeltas::at_ease(&self.rest, self.seed);
         [
-            ease.right_upper_arm
-                .over(&self.rest.right_upper_arm)
-                .rotation,
+            ease.right_upper_arm.over(&self.rest.right_upper_arm).rotation,
             ease.right_forearm.over(&self.rest.right_forearm).rotation,
         ]
     }
@@ -1815,8 +1790,7 @@ impl BodyPoseState {
 
     /// Whether neither hand has anything to do or to hold. A nod takes none.
     fn has_empty_hands(&self, now: f64) -> bool {
-        let nods =
-            |g: ActiveGesture| matches!(g.kind, OneShotGesture::Nod | OneShotGesture::ShakeHead);
+        let nods = |g: ActiveGesture| matches!(g.kind, OneShotGesture::Nod | OneShotGesture::ShakeHead);
         self.idle_arms.hands_free
             && !self.carry_target
             && self.carry_blend < 0.01
@@ -1924,8 +1898,8 @@ pub(crate) fn drive_gesture_pose(
     }
     for (actor_id, mut pose) in poses.iter_mut() {
         let actor = mirror.actor(actor_id);
-        let dancing = actor
-            .is_some_and(|actor| actor.active_gesture == Some(cathedral_sim::GestureKind::Dance));
+        let dancing =
+            actor.is_some_and(|actor| actor.active_gesture == Some(cathedral_sim::GestureKind::Dance));
         pose.set_dance(dancing);
         pose.set_carriage(actor.map(|actor| actor.statuses.as_slice()).unwrap_or(&[]));
     }
@@ -2042,9 +2016,7 @@ impl ReflexState {
             .iter()
             .filter(|(_, entry)| entry.until > now)
             .flat_map(|(speaker, entry)| {
-                [Some(speaker.clone()), entry.partner.clone()]
-                    .into_iter()
-                    .flatten()
+                [Some(speaker.clone()), entry.partner.clone()].into_iter().flatten()
             })
             .collect()
     }
@@ -2384,9 +2356,8 @@ fn slow_wander(now: f64, seed: u32, salt: u32) -> f32 {
 fn carriage_torso(carriage: Carriage, now: f64, seed: u32) -> (f32, f32) {
     use std::f64::consts::TAU as TAU64;
     let d = carriage.drunkenness;
-    let sway = d
-        * DRUNK_SWAY_RAD
-        * ((now * DRUNK_SWAY_HZ + f64::from(hash01(seed, 42))) * TAU64).sin() as f32;
+    let sway =
+        d * DRUNK_SWAY_RAD * ((now * DRUNK_SWAY_HZ + f64::from(hash01(seed, 42))) * TAU64).sin() as f32;
     let lean = d * DRUNK_LEAN_RAD * slow_wander(now, seed, 43);
     let roll = (sway + lean).clamp(-DRUNK_ROLL_MAX_RAD, DRUNK_ROLL_MAX_RAD);
     // Both stoops fold the same way (negative X, like the bow) and simply add:
@@ -2440,9 +2411,7 @@ fn apply_locomotion(
         weight,
     );
     pose.right_shin.blend_over(
-        JointDelta::from_rotation(Quat::from_rotation_x(
-            -SHIN_BEND_RAD * shin_gate(cycle + PI),
-        )),
+        JointDelta::from_rotation(Quat::from_rotation_x(-SHIN_BEND_RAD * shin_gate(cycle + PI))),
         weight,
     );
     // Weariness drops the swing toward 0.3× and urgency clenches it further
@@ -2499,11 +2468,7 @@ fn apply_idle(pose: &mut PoseDeltas, weight: f32, now: f64, seed: u32, carriage:
         JointDelta {
             rotation: Quat::from_rotation_x(BREATH_PITCH_RAD * breath),
             translation: Vec3::ZERO,
-            scale: Vec3::new(
-                1.0 + BREATH_SCALE * breath,
-                1.0,
-                1.0 + BREATH_SCALE * breath,
-            ),
+            scale: Vec3::new(1.0 + BREATH_SCALE * breath, 1.0, 1.0 + BREATH_SCALE * breath),
         },
         weight,
     );
@@ -2679,7 +2644,13 @@ fn beckon_curl(u: f32) -> f32 {
 /// normalized time 0..1; `face_yaw` the clamped local yaw toward the optional
 /// target (the aiming kinds swing the shoulder by it). Upper-body only: legs
 /// are left to L0/L1 so a walking wave still walks.
-fn apply_one_shot(pose: &mut PoseDeltas, kind: OneShotGesture, u: f32, weight: f32, face_yaw: f32) {
+fn apply_one_shot(
+    pose: &mut PoseDeltas,
+    kind: OneShotGesture,
+    u: f32,
+    weight: f32,
+    face_yaw: f32,
+) {
     match kind {
         // Two small forward dips — |sin| keeps every beat downward.
         OneShotGesture::Nod => pose.head.blend_over(
@@ -2709,9 +2680,7 @@ fn apply_one_shot(pose: &mut PoseDeltas, kind: OneShotGesture, u: f32, weight: f
             pose.right_forearm.blend_over(
                 JointDelta::from_rotation(
                     Quat::from_rotation_x(-WAVE_FOREARM_BEND_RAD)
-                        * Quat::from_rotation_z(
-                            WAVE_FOREARM_SWING_RAD * (u * TAU * WAVE_CYCLES).sin(),
-                        ),
+                        * Quat::from_rotation_z(WAVE_FOREARM_SWING_RAD * (u * TAU * WAVE_CYCLES).sin()),
                 ),
                 weight,
             );
@@ -2725,10 +2694,8 @@ fn apply_one_shot(pose: &mut PoseDeltas, kind: OneShotGesture, u: f32, weight: f
                 weight,
             );
             let curl = beckon_curl(u);
-            pose.right_forearm.blend_over(
-                JointDelta::from_rotation(Quat::from_rotation_x(-curl)),
-                weight,
-            );
+            pose.right_forearm
+                .blend_over(JointDelta::from_rotation(Quat::from_rotation_x(-curl)), weight);
         }
         // Both shoulders lift and abduct, forearms turning out — a held shrug.
         OneShotGesture::Shrug => {
@@ -2895,16 +2862,8 @@ fn write_pose(
     write(rig.torso, &rest.torso, &pose.torso);
     write(rig.head, &rest.head, &pose.head);
     write(rig.neck, &Transform::IDENTITY, &pose.neck);
-    write(
-        rig.left_upper_arm,
-        &rest.left_upper_arm,
-        &pose.left_upper_arm,
-    );
-    write(
-        rig.right_upper_arm,
-        &rest.right_upper_arm,
-        &pose.right_upper_arm,
-    );
+    write(rig.left_upper_arm, &rest.left_upper_arm, &pose.left_upper_arm);
+    write(rig.right_upper_arm, &rest.right_upper_arm, &pose.right_upper_arm);
     write(rig.left_forearm, &rest.left_forearm, &pose.left_forearm);
     write(rig.right_forearm, &rest.right_forearm, &pose.right_forearm);
     write(rig.left_thigh, &rest.left_thigh, &pose.left_thigh);
@@ -3181,11 +3140,7 @@ pub(crate) fn animate_body_pose(
                 } else {
                     history.cur_phase
                 };
-                history.prev_yaw = if stale {
-                    sample.facing_yaw
-                } else {
-                    history.cur_yaw
-                };
+                history.prev_yaw = if stale { sample.facing_yaw } else { history.cur_yaw };
                 history.cur_phase = sample.gait_phase;
                 history.cur_yaw = sample.facing_yaw;
                 history.speed = sample.speed;
@@ -3203,8 +3158,8 @@ pub(crate) fn animate_body_pose(
                 // is right: nothing was walked between two unrelated samples.
                 phase_rate =
                     (history.cur_phase - history.prev_phase) / MOVEMENT_TICK_SECONDS as f32;
-                target_yaw_rate =
-                    angle_delta(history.prev_yaw, history.cur_yaw) / MOVEMENT_TICK_SECONDS as f32;
+                target_yaw_rate = angle_delta(history.prev_yaw, history.cur_yaw)
+                    / MOVEMENT_TICK_SECONDS as f32;
             }
         }
         // The last metres to a house and the first ones back out belong
@@ -3245,11 +3200,7 @@ pub(crate) fn animate_body_pose(
         }
         state.yaw_rate +=
             (target_yaw_rate - state.yaw_rate) * (dt * YAW_RATE_SMOOTHING_PER_S).min(1.0);
-        state.walk_blend = move_toward(
-            state.walk_blend,
-            walk_factor(speed),
-            dt / WALK_BLEND_SECONDS,
-        );
+        state.walk_blend = move_toward(state.walk_blend, walk_factor(speed), dt / WALK_BLEND_SECONDS);
         state.urgent_phase =
             advance_urgent_phase(state.urgent_phase, phase_rate, dt, state.carriage.urgency);
 
@@ -3443,15 +3394,9 @@ pub(crate) fn animate_body_pose(
                 state.idle_arms.close_hands(rig, &mut palms);
                 if let Some(beat) = scratch {
                     let bare = state.idle_arms.bareheaded();
-                    state.itch.apply(
-                        beat,
-                        bare,
-                        &mut pose,
-                        &state.rest,
-                        rig,
-                        &mut palms,
-                        &mut parts,
-                    );
+                    state
+                        .itch
+                        .apply(beat, bare, &mut pose, &state.rest, rig, &mut palms, &mut parts);
                 }
             }
             if let Some(worker) = &mut worker {
@@ -3549,8 +3494,7 @@ pub(crate) fn animate_body_pose(
                     state.player_glance(now, speed, occupied, transform, camera_position)
                 })
                 .and_then(|at| {
-                    let offset =
-                        transform.rotation * seated.map_or(Vec3::ZERO, seated::Seat::offset);
+                    let offset = transform.rotation * seated.map_or(Vec3::ZERO, seated::Seat::offset);
                     // Whoever bends over their work looks up from there.
                     let bent = transform.with_rotation(transform.rotation * pose.torso.rotation);
                     let upright = if works { &bent } else { transform };
@@ -3568,8 +3512,9 @@ pub(crate) fn animate_body_pose(
                 state.gaze_pitch += (pitch - state.gaze_pitch) * track;
             }
             if state.gaze_blend > 1e-3 {
-                let pitch =
-                    wall.map_or(state.gaze_pitch, |f| state.gaze_pitch.min(f.highest_look()));
+                let pitch = wall.map_or(state.gaze_pitch, |f| {
+                    state.gaze_pitch.min(f.highest_look())
+                });
                 pose.head.blend_over(
                     JointDelta::from_rotation(
                         Quat::from_rotation_y(state.gaze_yaw) * Quat::from_rotation_x(pitch),
@@ -3611,9 +3556,10 @@ pub(crate) fn animate_body_pose(
                     let face_yaw = gesture
                         .face
                         .map(|at| {
-                            offer_aim(facing, at)
-                                .0
-                                .clamp(-GESTURE_FACE_YAW_CLAMP_RAD, GESTURE_FACE_YAW_CLAMP_RAD)
+                            offer_aim(facing, at).0.clamp(
+                                -GESTURE_FACE_YAW_CLAMP_RAD,
+                                GESTURE_FACE_YAW_CLAMP_RAD,
+                            )
                         })
                         .unwrap_or(0.0);
                     apply_one_shot(
@@ -3633,14 +3579,7 @@ pub(crate) fn animate_body_pose(
                 cue.beckon(&mut pose, transform, camera_position);
             }
             palms.pass(
-                &mut pose,
-                state,
-                rig,
-                &mut parts,
-                actor_id,
-                transform,
-                speed,
-                occupied || cradling,
+                &mut pose, state, rig, &mut parts, actor_id, transform, speed, occupied || cradling,
             );
             // A shrug or dance must not lift a pail or lose the shoulder binding.
             if state.carry_blend > 1e-3 && state.carry_grip != CarryGrip::Palm {
@@ -3815,7 +3754,8 @@ pub(super) fn loft(rings: &[Ring], sectors: usize, caps: Caps, tile_m: f32) -> M
         );
         v[index] = v[index - 1] + along.length();
     }
-    let circumference = TAU * rings.iter().map(Ring::mean_radius).sum::<f32>() / rings.len() as f32;
+    let circumference =
+        TAU * rings.iter().map(Ring::mean_radius).sum::<f32>() / rings.len() as f32;
 
     let sample = TAU / sectors as f32 * 0.25;
     for (index, ring) in rings.iter().enumerate() {
@@ -3829,7 +3769,10 @@ pub(super) fn loft(rings: &[Ring], sectors: usize, caps: Caps, tile_m: f32) -> M
             let normal = along.cross(around).normalize_or(Vec3::Y);
             positions.push(position.to_array());
             normals.push(normal.to_array());
-            uvs.push([angle / TAU * circumference / tile_m, v[index] / tile_m]);
+            uvs.push([
+                angle / TAU * circumference / tile_m,
+                v[index] / tile_m,
+            ]);
         }
     }
     for ring in 0..rings.len() as u32 - 1 {
@@ -3933,7 +3876,10 @@ mod tests {
             }
             _ => Vec::new(),
         };
-        (read(Mesh::ATTRIBUTE_POSITION), read(Mesh::ATTRIBUTE_NORMAL))
+        (
+            read(Mesh::ATTRIBUTE_POSITION),
+            read(Mesh::ATTRIBUTE_NORMAL),
+        )
     }
 
     /// The loft's normals must face *out* of the surface, and must do so
@@ -4006,10 +3952,7 @@ mod tests {
                 let crown =
                     head.transform_point3(Vec3::Y * (HEAD_CENTER_ABOVE_NECK + HEAD_HALF_HEIGHT));
                 let height = crown.y - GROUND_Y;
-                assert!(
-                    (height - expected_height).abs() < 0.03,
-                    "{build:?} at {height} m"
-                );
+                assert!((height - expected_height).abs() < 0.03, "{build:?} at {height} m");
                 assert_eq!(rest.head.scale.y > 1.0, stature < 1.0);
                 assert!((height + head_drop(stature) - 1.71).abs() < 0.03);
             }
@@ -4023,10 +3966,7 @@ mod tests {
         let (right, _) = geometry(&figures::hand_mesh(BodySide::Right, false));
         assert_eq!(left.len(), right.len());
         for (l, r) in left.iter().zip(&right) {
-            assert!(
-                l.distance(*r * Vec3::new(-1.0, 1.0, 1.0)) < 1e-4,
-                "{l} against {r}"
-            );
+            assert!(l.distance(*r * Vec3::new(-1.0, 1.0, 1.0)) < 1e-4, "{l} against {r}");
         }
         // Between the knuckles and the ball of the hand the thumb stands off, each
         // to its own side.
@@ -4035,14 +3975,8 @@ mod tests {
                 .filter(|p| (-0.10..-0.06).contains(&p.y))
                 .fold(f32::MIN, |widest, p| widest.max(side * p.x))
         };
-        assert!(
-            reach(&right, 1.0) > reach(&right, -1.0) + 0.01,
-            "thumb inside"
-        );
-        assert!(
-            reach(&left, -1.0) > reach(&left, 1.0) + 0.01,
-            "thumb inside"
-        );
+        assert!(reach(&right, 1.0) > reach(&right, -1.0) + 0.01, "thumb inside");
+        assert!(reach(&left, -1.0) > reach(&left, 1.0) + 0.01, "thumb inside");
         // Both hang from the wrist down past the fingertips, same length.
         let drop = |hand: &[Vec3]| hand.iter().fold(f32::MAX, |low, p| low.min(p.y));
         assert!((drop(&left) - drop(&right)).abs() < 1e-5);
@@ -4061,10 +3995,7 @@ mod tests {
             .collect();
         assert_eq!(faces, (0..FACE_COUNT).collect::<Vec<_>>());
         for hat in heads::Hat::ALL {
-            let wearers = ranks[3]
-                .2
-                .iter()
-                .filter(|look| heads::Hat::of(look) == Some(hat));
+            let wearers = ranks[3].2.iter().filter(|look| heads::Hat::of(look) == Some(hat));
             assert_eq!(wearers.count(), 2, "{hat:?}");
         }
         assert_eq!(ranks[0].2.len(), 14);
@@ -4075,11 +4006,7 @@ mod tests {
             assert_eq!(cast.len(), 14);
             assert!(cast.iter().all(|look| figures::cut(look) == Some(rank)));
         }
-        let seeds: HashSet<_> = clothes
-            .iter()
-            .flat_map(|(_, _, cast)| cast)
-            .map(|l| l.palette_seed)
-            .collect();
+        let seeds: HashSet<_> = clothes.iter().flat_map(|(_, _, cast)| cast).map(|l| l.palette_seed).collect();
         assert_eq!(seeds.len(), 6 * 14);
     }
 
@@ -4120,7 +4047,8 @@ mod tests {
             let rest = rest_pose(&build_scales(build), 1.0);
             let ease = PoseDeltas::at_ease(&rest, seed);
             let wrist = |upper: Transform, fore: Transform| {
-                (upper.compute_affine() * fore.compute_affine()).transform_point3(Vec3::Y * WRIST_Y)
+                (upper.compute_affine() * fore.compute_affine())
+                    .transform_point3(Vec3::Y * WRIST_Y)
             };
             for (side, upper, fore, home) in [
                 (
@@ -4196,10 +4124,7 @@ mod tests {
         apply_locomotion(&mut pose, 1.0, 0.25, 0.0, Carriage::default(), 0.0, 0);
 
         let forwardness = |delta: &JointDelta| (delta.rotation * Vec3::NEG_Y).z;
-        assert!(
-            forwardness(&pose.left_thigh) < -0.3,
-            "left thigh not forward"
-        );
+        assert!(forwardness(&pose.left_thigh) < -0.3, "left thigh not forward");
         assert!(forwardness(&pose.right_thigh) > 0.3, "right thigh not back");
         assert!(
             forwardness(&pose.left_upper_arm) > 0.1,
@@ -4226,7 +4151,10 @@ mod tests {
         let gentle = roll(0.5) - roll(0.0);
         let hard = roll(10.0) - roll(0.0);
         assert!(gentle > 0.01, "no lean into a left turn: {gentle}");
-        assert!(hard <= TURN_LEAN_MAX_RAD + 1e-4, "lean must clamp: {hard}");
+        assert!(
+            hard <= TURN_LEAN_MAX_RAD + 1e-4,
+            "lean must clamp: {hard}"
+        );
         assert!(roll(-0.5) - roll(0.0) < -0.01);
     }
 
@@ -4298,20 +4226,14 @@ mod tests {
         for i in 0..400 {
             let t = i as f64 * 0.05;
             let (roll, pitch) = carriage_torso(drunk, t, 0x1357);
-            assert!(
-                roll.abs() <= DRUNK_ROLL_MAX_RAD + 1e-6,
-                "roll exceeds clamp: {roll}"
-            );
+            assert!(roll.abs() <= DRUNK_ROLL_MAX_RAD + 1e-6, "roll exceeds clamp: {roll}");
             assert_eq!(pitch, 0.0, "no stoop without weariness");
             rolls.push(roll);
             max_wobble = max_wobble.max((0.8 * drunk_phase_wobble(t, 0x1357)).abs());
         }
         let max = rolls.iter().copied().fold(f32::MIN, f32::max);
         let min = rolls.iter().copied().fold(f32::MAX, f32::min);
-        assert!(
-            max > 0.03 && min < -0.03,
-            "drunk torso barely sways: {min}..{max}"
-        );
+        assert!(max > 0.03 && min < -0.03, "drunk torso barely sways: {min}..{max}");
         assert!(
             max_wobble <= 0.8 * (DRUNK_PHASE_NOISE_CYCLES + DRUNK_CADENCE_CYCLES) + 1e-6,
             "phase wobble exceeds its amplitude: {max_wobble}"
@@ -4350,10 +4272,7 @@ mod tests {
         };
         let (roll, pitch) = carriage_torso(weary, 2.0, 0x2468);
         assert_eq!(roll, 0.0, "weariness does not sway");
-        assert!(
-            (pitch + WEARY_STOOP_RAD).abs() < 1e-6,
-            "full weariness folds the torso"
-        );
+        assert!((pitch + WEARY_STOOP_RAD).abs() < 1e-6, "full weariness folds the torso");
         let mut pose = PoseDeltas::default();
         apply_locomotion(&mut pose, 1.0, 0.0, 0.0, weary, 2.0, 0x2468);
         let (_, _, x) = pose.torso.rotation.to_euler(EulerRot::ZYX);
@@ -4381,10 +4300,7 @@ mod tests {
         // A smaller fold than weariness's, and no sway at all.
         let (roll, pitch) = carriage_torso(urgent, 2.0, 0x9BDF);
         assert_eq!(roll, 0.0, "urgency does not sway");
-        assert!(
-            (pitch + URGENT_STOOP_RAD).abs() < 1e-6,
-            "urgency folds the torso: {pitch}"
-        );
+        assert!((pitch + URGENT_STOOP_RAD).abs() < 1e-6, "urgency folds the torso: {pitch}");
         const { assert!(URGENT_STOOP_RAD < WEARY_STOOP_RAD) };
 
         // A second of walking at a brisk 1.2 cycles/s: the pressed body has
@@ -4408,15 +4324,7 @@ mod tests {
         let mut calm = PoseDeltas::default();
         let mut pressed = PoseDeltas::default();
         apply_locomotion(&mut calm, 1.0, 0.3, 0.0, Carriage::default(), 4.0, 0x9BDF);
-        apply_locomotion(
-            &mut pressed,
-            1.0,
-            0.3 + pressed_phase,
-            0.0,
-            urgent,
-            4.0,
-            0x9BDF,
-        );
+        apply_locomotion(&mut pressed, 1.0, 0.3 + pressed_phase, 0.0, urgent, 4.0, 0x9BDF);
         assert!(
             calm.left_thigh
                 .rotation
@@ -4510,11 +4418,9 @@ mod tests {
         let expected = Quat::from_rotation_x(CARRY_UPPER_PITCH_RAD);
         assert!(pose.left_upper_arm.rotation.angle_between(expected) < 1e-5);
         assert!(
-            (pose
-                .left_forearm
-                .rotation
-                .angle_between(Quat::from_rotation_x(CARRY_FOREARM_BEND_RAD)))
-                < 1e-5,
+            (pose.left_forearm.rotation.angle_between(Quat::from_rotation_x(
+                CARRY_FOREARM_BEND_RAD
+            ))) < 1e-5,
             "the basket-carry bends the left elbow"
         );
         assert_eq!(
@@ -4623,10 +4529,7 @@ mod tests {
         // shrug lifts both shoulders.
         let mut bow = PoseDeltas::default();
         apply_one_shot(&mut bow, OneShotGesture::Bow, 0.5, 1.0, 0.0);
-        assert!(
-            (bow.torso.rotation * Vec3::Y).z < -0.1,
-            "the torso folds forward"
-        );
+        assert!((bow.torso.rotation * Vec3::Y).z < -0.1, "the torso folds forward");
         let mut shrug = PoseDeltas::default();
         apply_one_shot(&mut shrug, OneShotGesture::Shrug, 0.5, 1.0, 0.0);
         assert!(shrug.left_upper_arm.rotation.angle_between(Quat::IDENTITY) > 0.1);
@@ -4754,8 +4657,9 @@ mod tests {
         let mut far = ReflexState::default();
         far.note_sound(Vec3::new(0.0, 2.0, -30.0), 600.0, 0.0);
         far.note_speech(other.clone(), None, &"y".repeat(200), 0.0);
-        let far_resolve =
-            |id: &ActorId| (id.0 == "other").then_some(Vec3::new(0.0, 1.57, LISTEN_RADIUS_M + 5.0));
+        let far_resolve = |id: &ActorId| {
+            (id.0 == "other").then_some(Vec3::new(0.0, 1.57, LISTEN_RADIUS_M + 5.0))
+        };
         let offer_gaze = far.gaze_point(&me, &query(true, true), 1.0, &far_resolve);
         assert!(offer_gaze.is_some());
         assert_eq!(offer_gaze.unwrap().x, offer_point.x);
@@ -4766,20 +4670,11 @@ mod tests {
         );
         // … but not from a committed walker, not out of the sound's earshot,
         // and not forever.
-        assert_eq!(
-            far.gaze_point(&me, &query(false, false), 1.0, &far_resolve),
-            None
-        );
+        assert_eq!(far.gaze_point(&me, &query(false, false), 1.0, &far_resolve), None);
         let mut quiet = ReflexState::default();
         quiet.note_sound(Vec3::new(0.0, 2.0, -30.0), 10.0, 0.0);
-        assert_eq!(
-            quiet.gaze_point(&me, &query(false, true), 1.0, &resolve),
-            None
-        );
-        assert_eq!(
-            far.gaze_point(&me, &query(false, true), 30.0, &far_resolve),
-            None
-        );
+        assert_eq!(quiet.gaze_point(&me, &query(false, true), 1.0, &resolve), None);
+        assert_eq!(far.gaze_point(&me, &query(false, true), 30.0, &far_resolve), None);
     }
 
     /// M3's neck limits: yaw clamps at ±70° off the torso facing, pitch stays
@@ -4809,8 +4704,8 @@ mod tests {
 
         // The clamp is measured off the torso facing, not the world axes: a
         // rotated root looking at the same world point aims straight ahead.
-        let turned =
-            Transform::from_xyz(0.0, 0.91, 0.0).with_rotation(Quat::from_rotation_y(FRAC_PI_2));
+        let turned = Transform::from_xyz(0.0, 0.91, 0.0)
+            .with_rotation(Quat::from_rotation_y(FRAC_PI_2));
         let (yaw, _) = gaze_aim(&turned, 1.0, Vec3::new(-4.0, 1.57, 0.0)).unwrap();
         assert!(yaw.abs() < 1e-5, "relative-to-torso yaw, got {yaw}");
     }
@@ -4928,12 +4823,7 @@ mod tests {
             .add_systems(Startup, setup_body_assets)
             .add_systems(
                 Update,
-                (
-                    reconcile_actor_views,
-                    track_reflex_signals,
-                    animate_body_pose,
-                )
-                    .chain(),
+                (reconcile_actor_views, track_reflex_signals, animate_body_pose).chain(),
             );
         // The camera front-right of the talker: the gaze yaw toward it is
         // distinctly nonzero and inside the clamp.
@@ -5063,9 +4953,7 @@ mod tests {
             .insert_resource(MovementInbox::default())
             .init_resource::<ReflexState>()
             .add_message::<PresentGesture>()
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-                100,
-            )))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
             .add_systems(Startup, setup_body_assets)
             .add_systems(
                 Update,
@@ -5213,9 +5101,7 @@ mod tests {
         let world = app.world_mut();
         // Halfway through an adult stride, Pin is three quarters through
         // hers. Preset the blend to skip the idle-to-walk ramp.
-        for (id, mut state) in world
-            .query::<(&ActorId, &mut BodyPoseState)>()
-            .iter_mut(world)
+        for (id, mut state) in world.query::<(&ActorId, &mut BodyPoseState)>().iter_mut(world)
         {
             if id.0 != "idler" {
                 state.walk_blend = 1.0;
@@ -5427,8 +5313,7 @@ mod tests {
             .find(|(id, _)| id.0 == "walker")
             .map(|(_, rig)| rig.left_thigh)
             .unwrap();
-        let forwardness =
-            (world.entity(thigh).get::<Transform>().unwrap().rotation * Vec3::NEG_Y).z;
+        let forwardness = (world.entity(thigh).get::<Transform>().unwrap().rotation * Vec3::NEG_Y).z;
         assert!(
             forwardness < -0.3,
             "the restarted stride must pose at its own phase: {forwardness}"
@@ -5468,8 +5353,12 @@ mod tests {
                     id: ActorId(format!("actor-{index:03}")),
                     name_for_player: format!("actor-{index:03}"),
                     control: ActorControl::Llm,
-                    position_m: Position::new(radius * angle.cos(), 0.91, radius * angle.sin())
-                        .unwrap(),
+                    position_m: Position::new(
+                        radius * angle.cos(),
+                        0.91,
+                        radius * angle.sin(),
+                    )
+                    .unwrap(),
                     facing_yaw: 0.0,
                     appearance: Default::default(),
                     holds: vec![],
@@ -5524,21 +5413,22 @@ mod tests {
 
         // Everyone walks, phases spread, blends warm.
         let world = app.world_mut();
-        let ids: Vec<ActorId> = world.query::<&ActorId>().iter(world).cloned().collect();
+        let ids: Vec<ActorId> = world
+            .query::<&ActorId>()
+            .iter(world)
+            .cloned()
+            .collect();
         {
             let mut inbox = world.resource_mut::<MovementInbox>();
             for (index, id) in ids.iter().enumerate() {
-                inbox.0.insert(
-                    id.clone(),
-                    MotionSample {
-                        position: Vec3::ZERO,
-                        facing_yaw: 0.1,
-                        speed: 1.8,
-                        gait_phase: index as f32 * 0.173,
-                        swaddle_lift: None,
-                        seq: 1,
-                    },
-                );
+                inbox.0.insert(id.clone(), MotionSample {
+                    position: Vec3::ZERO,
+                    facing_yaw: 0.1,
+                    speed: 1.8,
+                    gait_phase: index as f32 * 0.173,
+                    swaddle_lift: None,
+                    seq: 1,
+                });
             }
         }
         let mut states = world.query::<&mut BodyPoseState>();
@@ -5573,11 +5463,14 @@ mod tests {
     #[test]
     fn body_assets_are_a_bounded_shared_set() {
         let mut app = App::new();
-        app.add_plugins((bevy::MinimalPlugins, bevy::asset::AssetPlugin::default()))
-            .init_asset::<Mesh>()
-            .init_asset::<StandardMaterial>()
-            .init_asset::<Image>()
-            .add_systems(Startup, setup_body_assets);
+        app.add_plugins((
+            bevy::MinimalPlugins,
+            bevy::asset::AssetPlugin::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<Image>()
+        .add_systems(Startup, setup_body_assets);
         app.update();
 
         assert!(app.world().get_resource::<BodyAssets>().is_some());
@@ -5593,10 +5486,7 @@ mod tests {
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand, two hands for the thumbnail pinch, two shut round a tool, two
         // flat on a cloth, two loosely round another hand and the fist round a knife.
-        assert_eq!(
-            meshes.len(),
-            6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 40
-        );
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 40);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

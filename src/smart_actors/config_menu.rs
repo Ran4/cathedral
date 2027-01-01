@@ -354,16 +354,16 @@ pub(super) fn refresh_save_slots(
         )
     };
     let Some(slots) = slots else {
-        commands.entity(list).with_child(note(
-            "Saving needs the actor engine, which config.ron disables.",
-        ));
+        commands
+            .entity(list)
+            .with_child(note("Saving needs the actor engine, which config.ron disables."));
         return;
     };
     let found = save::list_slots(&slots.dir);
     if found.is_empty() {
-        commands.entity(list).with_child(note(
-            "No saved cities yet. F6 saves this one; F9 loads it back.",
-        ));
+        commands
+            .entity(list)
+            .with_child(note("No saved cities yet. F6 saves this one; F9 loads it back."));
     }
     let other = save::other_city(&slots.dir);
     let elsewhere = save::list_slots(&other.saves).len();
@@ -560,10 +560,7 @@ pub(super) fn update_config_menu(
     mut pills: Query<(&BackendPill, &Interaction, &mut BackgroundColor, &Children)>,
     mut continue_button: Query<
         (&Interaction, &mut BackgroundColor),
-        (
-            Or<(With<ContinueButton>, With<LoadSlotButton>)>,
-            Without<BackendPill>,
-        ),
+        (Or<(With<ContinueButton>, With<LoadSlotButton>)>, Without<BackendPill>),
     >,
     mut statuses: Query<(&RowStatusText, &mut Text, &mut TextColor)>,
     mut pill_labels: Query<&mut TextColor, Without<RowStatusText>>,

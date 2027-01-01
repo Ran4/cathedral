@@ -2155,9 +2155,7 @@ const BY_THE_GATE_M: f64 = 15.0;
 
 /// At night, for whoever is by one of them.
 fn by_a_shut_gate(world: &World, position: crate::math::Vec3) -> Option<LateGate> {
-    world
-        .current_time
-        .filter(|time| time.office.gates_are_shut())?;
+    world.current_time.filter(|time| time.office.gates_are_shut())?;
     let near = world.area_map.nearest_areas(position, BY_THE_GATE_M, 3);
     near.iter().find_map(|near| {
         let own = LATE_GATES.iter().find(|(id, _)| *id == near.area.id);
@@ -2560,10 +2558,9 @@ same quarter or the same afternoon, you still do not know."#.into(),
     #[test]
     fn whoever_is_by_a_shut_gate_at_night_knows_how_the_late_come_in() {
         let mut world = World::new();
-        world.area_map = crate::areas::AreaMap::from_json_str(include_str!(
-            "../../../../assets/world/areas.json"
-        ))
-        .expect("the areas of the city");
+        world.area_map =
+            crate::areas::AreaMap::from_json_str(include_str!("../../../../assets/world/areas.json"))
+                .expect("the areas of the city");
         let at = |x: f64, z: f64| crate::math::Vec3::new(x, 1.0, z);
         // The guard of the postern, in its passage and before its door; the Harne Gate; and the street.
         let places = [
@@ -2574,18 +2571,10 @@ same quarter or the same afternoon, you still do not know."#.into(),
             (at(-24.5, 352.0), Some(LateGate::Grate)),
             (at(-200.0, 60.0), None),
         ];
-        for (office, night) in [
-            (crate::Office::Watch, true),
-            (crate::Office::HighWick, false),
-        ] {
-            world.current_time =
-                Some(crate::clock::WorldClock::new(3600.0, office, 2, 0.05).at(0.0));
+        for (office, night) in [(crate::Office::Watch, true), (crate::Office::HighWick, false)] {
+            world.current_time = Some(crate::clock::WorldClock::new(3600.0, office, 2, 0.05).at(0.0));
             for (place, gate) in places {
-                assert_eq!(
-                    by_a_shut_gate(&world, place),
-                    gate.filter(|_| night),
-                    "{place:?}"
-                );
+                assert_eq!(by_a_shut_gate(&world, place), gate.filter(|_| night), "{place:?}");
             }
         }
     }

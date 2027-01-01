@@ -378,12 +378,8 @@ fn record_frame(
         return; // first frame
     }
     let elapsed = time.elapsed_secs();
-    recorder
-        .samples
-        .push((elapsed, delta.as_secs_f32() * 1000.0));
-    recorder
-        .pumps
-        .push(std::array::from_fn(|slot| per_probe[slot].0));
+    recorder.samples.push((elapsed, delta.as_secs_f32() * 1000.0));
+    recorder.pumps.push(std::array::from_fn(|slot| per_probe[slot].0));
 
     // Not the delta: Bevy takes that from the renderer, which works on the frame
     // before while this one is under way.
@@ -485,10 +481,7 @@ fn write_summary(recorder: &PerfRecorder, diagnostics: &DiagnosticsStore) {
     // thread so the recorder never distorts the frames it measures.
     let recent: Vec<(f32, f32)> = {
         let now = all.last().map(|&(t, _)| t).unwrap_or(0.0);
-        all.iter()
-            .copied()
-            .filter(|&(t, _)| t >= now - 5.0)
-            .collect()
+        all.iter().copied().filter(|&(t, _)| t >= now - 5.0).collect()
     };
     let recent_stats = stats(&recent);
     session_log::log_line("perf", "INFO", &format!("window {recent_stats}"));
@@ -568,11 +561,7 @@ fn write_summary(recorder: &PerfRecorder, diagnostics: &DiagnosticsStore) {
         // The first minute is allowed to stutter (loading, shader
         // compilation); the steady-state window is what the 60 fps promise
         // is about.
-        let steady: Vec<(f32, f32)> = samples
-            .iter()
-            .copied()
-            .filter(|&(t, _)| t >= 60.0)
-            .collect();
+        let steady: Vec<(f32, f32)> = samples.iter().copied().filter(|&(t, _)| t >= 60.0).collect();
         let mut worst: Vec<(f32, f32)> = samples.clone();
         worst.sort_by(|a, b| f32::total_cmp(&b.1, &a.1));
         worst.truncate(25);
@@ -591,10 +580,9 @@ fn write_summary(recorder: &PerfRecorder, diagnostics: &DiagnosticsStore) {
             "ecs_main_schedule": ecs,
             "probes": Value::Object(probe_map),
         });
-        if let Err(error) = fs::write(
-            &path,
-            serde_json::to_string_pretty(&summary).unwrap_or_default(),
-        ) {
+        if let Err(error) =
+            fs::write(&path, serde_json::to_string_pretty(&summary).unwrap_or_default())
+        {
             eprintln!("perf: could not write {}: {error}", path.display());
         }
     });
@@ -649,10 +637,7 @@ mod tests {
         assert!(span(Probe::Smoke).is_none());
         let before = PROBE_HITS[Probe::Smoke as usize].load(Ordering::Relaxed);
         drop(span(Probe::Smoke));
-        assert_eq!(
-            PROBE_HITS[Probe::Smoke as usize].load(Ordering::Relaxed),
-            before
-        );
+        assert_eq!(PROBE_HITS[Probe::Smoke as usize].load(Ordering::Relaxed), before);
     }
 
     #[test]

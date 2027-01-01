@@ -216,16 +216,8 @@ pub(super) fn has_a_shaft(key: &str) -> bool {
 pub(super) fn too_big_for_a_table(key: &str) -> bool {
     matches!(
         key,
-        "blanket"
-            | "coat"
-            | "bundle"
-            | "wool_bale"
-            | "cloth_bolt"
-            | "hide"
-            | "leather"
-            | "rope_coil"
-            | "tool"
-            | "shoes"
+        "blanket" | "coat" | "bundle" | "wool_bale" | "cloth_bolt" | "hide" | "leather"
+            | "rope_coil" | "tool" | "shoes"
     )
 }
 
@@ -390,20 +382,22 @@ fn spawn_prop_root(
     let root = commands
         .spawn((Name::new(name), transform, Visibility::default()))
         .id();
-    commands.entity(root).with_children(|prop| {
-        // One vertex-coloured mesh per model, including its details.
-        // An unfamiliar good can still travel as a wrapped parcel.
-        let mesh = assets
-            .models
-            .get(visual_key)
-            .unwrap_or_else(|| &assets.models["bundle"]);
-        prop.spawn((
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(assets.painted.clone()),
-            Transform::IDENTITY,
-            fade.clone(),
-        ));
-    });
+    commands
+        .entity(root)
+        .with_children(|prop| {
+            // One vertex-coloured mesh per model, including its details.
+            // An unfamiliar good can still travel as a wrapped parcel.
+            let mesh = assets
+                .models
+                .get(visual_key)
+                .unwrap_or_else(|| &assets.models["bundle"]);
+            prop.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(assets.painted.clone()),
+                Transform::IDENTITY,
+                fade.clone(),
+            ));
+        });
     root
 }
 
@@ -609,25 +603,12 @@ pub(super) mod models {
         painted([
             (SIDE, body.clone()),
             // The same fish a little higher and narrower, so that only its back shows.
-            (
-                BACK,
-                body.scaled_by(vec3(0.985, 0.90, 0.93))
-                    .translated_by(Vec3::Y * 0.0042),
-            ),
+            (BACK, body.scaled_by(vec3(0.985, 0.90, 0.93)).translated_by(Vec3::Y * 0.0042)),
             (FIN, fork(1.0)),
             (FIN, fork(-1.0)),
-            (
-                FIN,
-                oval(vec3(0.017, 0.010, 0.0016), vec3(-0.004, 0.030, 0.0)),
-            ),
-            (
-                FIN,
-                oval(vec3(0.012, 0.007, 0.0016), vec3(0.030, -0.030, 0.0)),
-            ),
-            (
-                IRON,
-                oval(vec3(0.0042, 0.0042, 0.0118), vec3(0.116, 0.004, 0.0)),
-            ),
+            (FIN, oval(vec3(0.017, 0.010, 0.0016), vec3(-0.004, 0.030, 0.0))),
+            (FIN, oval(vec3(0.012, 0.007, 0.0016), vec3(0.030, -0.030, 0.0))),
+            (IRON, oval(vec3(0.0042, 0.0042, 0.0118), vec3(0.116, 0.004, 0.0))),
         ])
         // On its side.
         .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
@@ -690,7 +671,10 @@ pub(super) mod models {
     // wish, even when seen from above.
     fn rehearsal_broom() -> Mesh {
         let mut parts = vec![
-            (PINE, rod(Vec3::NEG_Y * 0.37, Vec3::Y * 1.24, 0.023)),
+            (
+                PINE,
+                rod(Vec3::NEG_Y * 0.37, Vec3::Y * 1.24, 0.023),
+            ),
             (HEARTWOOD, rod(Vec3::Y * 1.24, Vec3::Y * 1.25, 0.023)),
             (
                 BARK,
@@ -1244,10 +1228,7 @@ pub(super) mod models {
             "cap",
             painted([
                 (BLUE, oval(vec3(0.10, 0.059, 0.111), Vec3::Y * 0.070)),
-                (
-                    [48, 74, 90],
-                    hoop(0.108, 0.016).translated_by(Vec3::Y * 0.054),
-                ),
+                ([48, 74, 90], hoop(0.108, 0.016).translated_by(Vec3::Y * 0.054)),
             ]),
         );
         // They stand on the palm.
@@ -1434,8 +1415,7 @@ fn offer_aim_point(
         Some(target) => Some(target.position_m.into()),
         None => {
             let position: Vec3 = actor.position_m.into();
-            let ahead =
-                Quat::from_rotation_y(actor.facing_yaw) * (Vec3::NEG_Z * OPEN_OFFER_AHEAD_M);
+            let ahead = Quat::from_rotation_y(actor.facing_yaw) * (Vec3::NEG_Z * OPEN_OFFER_AHEAD_M);
             Some(position + ahead)
         }
     }
@@ -1773,15 +1753,7 @@ pub(crate) fn apply_handover_feedback(
                 item,
             } => {
                 launch_flight(
-                    &mut commands,
-                    &assets,
-                    &mirror,
-                    &props,
-                    &anchors,
-                    giver,
-                    recipient,
-                    item,
-                    now,
+                    &mut commands, &assets, &mirror, &props, &anchors, giver, recipient, item, now,
                 );
                 let face = chest_point(&mirror, giver);
                 start_gesture_for(&mut poses, recipient, OneShotGesture::Nod, face, now);
@@ -1801,15 +1773,7 @@ pub(crate) fn apply_handover_feedback(
                     pulse_offer_for(&mut poses, vendor, at, now);
                 }
                 launch_flight(
-                    &mut commands,
-                    &assets,
-                    &mirror,
-                    &props,
-                    &anchors,
-                    vendor,
-                    buyer,
-                    item,
-                    now,
+                    &mut commands, &assets, &mirror, &props, &anchors, vendor, buyer, item, now,
                 );
                 let face = chest_point(&mirror, vendor);
                 start_gesture_for(&mut poses, buyer, OneShotGesture::Nod, face, now);
@@ -1853,9 +1817,7 @@ pub(crate) fn hold_the_seized(
     mut poses: Query<(&ActorId, &mut BodyPoseState)>,
     mut holding: Local<bool>,
 ) {
-    let player_id = mirror
-        .as_ref()
-        .and_then(|mirror| mirror.player_id().cloned());
+    let player_id = mirror.as_ref().and_then(|mirror| mirror.player_id().cloned());
     let player_at = player.map(|position| position.current);
     let mut aims: HashMap<ActorId, Vec3> = HashMap::new();
 
@@ -2318,10 +2280,7 @@ mod tests {
             };
             let corners: Vec<_> = mesh.indices().unwrap().iter().collect();
             for t in corners.chunks_exact(3) {
-                assert!(
-                    band(t[0]) == band(t[1]) && band(t[1]) == band(t[2]),
-                    "{key}"
-                );
+                assert!(band(t[0]) == band(t[1]) && band(t[1]) == band(t[2]), "{key}");
             }
             let Some(VertexAttributeValues::Float32x4(colors)) =
                 mesh.attribute(Mesh::ATTRIBUTE_COLOR)
@@ -2331,10 +2290,7 @@ mod tests {
             // The loaf keeps the crust it has on the board.
             for [r, g, b, _] in colors.iter().filter(|_| key != "loaf") {
                 let (low, high) = (r.min(*g).min(*b), r.max(*g).max(*b));
-                assert!(
-                    high < 1.0 && low > 0.0 && high / low < 4.5,
-                    "{key}: {r} {g} {b}"
-                );
+                assert!(high < 1.0 && low > 0.0 && high / low < 4.5, "{key}: {r} {g} {b}");
             }
         }
     }
@@ -2347,11 +2303,7 @@ mod tests {
         for (key, handle) in models::build(&mut meshes) {
             let (at, parts) = body::inside_out::parts_of(meshes.get(&handle).unwrap());
             for part in &parts {
-                assert!(
-                    !body::inside_out::faces_in(&at, part),
-                    "{key}: {:?}",
-                    at[part[0][0]]
-                );
+                assert!(!body::inside_out::faces_in(&at, part), "{key}: {:?}", at[part[0][0]]);
             }
         }
     }
@@ -2702,10 +2654,7 @@ mod tests {
         let (carried, baked) = (crust(mesh), crust(&board));
         assert_eq!(carried.len(), baked.len());
         for (c, b) in carried.iter().zip(&baked) {
-            assert!(
-                (0..3).all(|i| (c[i] * grey - b[i]).abs() < 1e-4),
-                "{c:?} {b:?}"
-            );
+            assert!((0..3).all(|i| (c[i] * grey - b[i]).abs() < 1e-4), "{c:?} {b:?}");
         }
         let bounds = mesh.compute_aabb().unwrap();
         assert!(bounds.center.length() < 1e-5);
@@ -3037,10 +2986,7 @@ mod tests {
         };
         let mirror = mirror_with(
             vec![actor("ilse", &["fish", "loaf"])],
-            vec![
-                item("fish", "herring", "fish"),
-                item("loaf", "loaf", "loaf"),
-            ],
+            vec![item("fish", "herring", "fish"), item("loaf", "loaf", "loaf")],
             vec![offer("loaf", 9), offer("fish", 4)],
         );
         let snapshot = mirror.actor(&ActorId("ilse".into())).unwrap().clone();
@@ -3087,11 +3033,7 @@ mod tests {
             ],
         );
         let index = earliest_offers(&mirror);
-        assert_eq!(
-            index.len(),
-            2,
-            "one standing offer per giver, not per offer"
-        );
+        assert_eq!(index.len(), 2, "one standing offer per giver, not per offer");
         let standing = |giver: &str| {
             index
                 .get(&ActorId(giver.into()))
@@ -3190,7 +3132,9 @@ mod tests {
         let mut held: Vec<(ActorId, BodySide, ItemId, Entity)> = world
             .query::<(Entity, &HeldProp)>()
             .iter(world)
-            .map(|(entity, prop)| (prop.actor.clone(), prop.side, prop.item_id.clone(), entity))
+            .map(|(entity, prop)| {
+                (prop.actor.clone(), prop.side, prop.item_id.clone(), entity)
+            })
             .collect();
         held.sort_by_key(|(_, side, ..)| *side == BodySide::Right);
         assert_eq!(held.len(), 2, "one prop per occupied hand");
@@ -3212,7 +3156,9 @@ mod tests {
         // The pose state received the L2 targets: carrying, offering.
         let mut poses = world.query::<(&ActorId, &BodyPoseState)>();
         assert!(
-            poses.iter(world).any(|(id, _)| id.0 == "ilse"),
+            poses
+                .iter(world)
+                .any(|(id, _)| id.0 == "ilse"),
             "the puppet has a pose state"
         );
 
@@ -3323,11 +3269,7 @@ mod tests {
         // event to renew it.
         app.update();
         assert_eq!(grip_of(&mut app, "ashe"), Some(arm), "and it stays");
-        assert_eq!(
-            grip_of(&mut app, "thief"),
-            None,
-            "the held arm is not theirs"
-        );
+        assert_eq!(grip_of(&mut app, "thief"), None, "the held arm is not theirs");
 
         // An arm cannot follow past its own length: whatever ended this hold
         // without saying so (the dead-man timer, a station's four minutes), the
@@ -3337,11 +3279,7 @@ mod tests {
             .replace_snapshot(standing(2, GRIP_BREAKS_AT_M + 1.0))
             .unwrap();
         app.update();
-        assert_eq!(
-            grip_of(&mut app, "ashe"),
-            None,
-            "out of reach, so out of hand"
-        );
+        assert_eq!(grip_of(&mut app, "ashe"), None, "out of reach, so out of hand");
 
         // And the ordinary path: `release` takes every hand off at once.
         app.world_mut()
@@ -3452,11 +3390,7 @@ mod tests {
             .replace_snapshot(standing(2, GRIP_BREAKS_AT_M + 2.0))
             .unwrap();
         app.update();
-        assert_eq!(
-            grip_of(&mut app, "ashe"),
-            None,
-            "his reach broke, so his hand"
-        );
+        assert_eq!(grip_of(&mut app, "ashe"), None, "his reach broke, so his hand");
         assert_eq!(
             grip_of(&mut app, "odo"),
             Some(arm),

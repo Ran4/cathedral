@@ -61,10 +61,7 @@ impl Plugin for NavDebugPlugin {
 fn toggle_overlay(keyboard: Res<ButtonInput<KeyCode>>, mut overlay: ResMut<NavOverlay>) {
     if keyboard.just_pressed(KeyCode::F7) {
         overlay.enabled = !overlay.enabled;
-        info!(
-            "navigation overlay {}",
-            if overlay.enabled { "on" } else { "off" }
-        );
+        info!("navigation overlay {}", if overlay.enabled { "on" } else { "off" });
     }
 }
 

@@ -24,14 +24,9 @@ fn lids(now: f64, seed: u32, carriage: Carriage) -> f32 {
     let turn = seed ^ (beat.floor() as i64 as u32).wrapping_mul(0x9E37_79B9);
     let into = beat.fract() as f32 * slot - hash01(turn, 73) * (slot - 0.8);
     let shut = |t: f32| {
-        smoothstep(0.0, SHUT_S, t)
-            * (1.0 - smoothstep(SHUT_S + HOLD_S, SHUT_S + HOLD_S + OPEN_S, t))
+        smoothstep(0.0, SHUT_S, t) * (1.0 - smoothstep(SHUT_S + HOLD_S, SHUT_S + HOLD_S + OPEN_S, t))
     };
-    let again = if hash01(turn, 74) < 0.16 {
-        shut(into - 0.36)
-    } else {
-        0.0
-    };
+    let again = if hash01(turn, 74) < 0.16 { shut(into - 0.36) } else { 0.0 };
     let heavy = HEAVY_LIDS * carriage.weariness.max(carriage.drunkenness);
     shut(into).max(again).max(heavy)
 }
