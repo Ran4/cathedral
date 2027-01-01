@@ -68,22 +68,36 @@ def rope():
 
 
 def withy():
-    """Three hoops of split hazel side by side, bark out, lapped and bound with osier."""
+    """Three hoops of split hazel side by side, smooth with the bark out, each with its ends lapped once and bound with osier."""
     u, v = grid("withy")
-    y = v * 3 + 0.05 * np.sin(2 * np.pi * 3 * u)
-    each, rod = np.clip(np.floor(y), 0, 2).astype(int), round_(y)
+    y = v * 3 + 0.03 * np.sin(2 * np.pi * 2 * u) + 0.02 * np.sin(2 * np.pi * 5 * u + 1)
+    each, rod, s = np.clip(np.floor(y), 0, 2).astype(int), round_(y), y % 1
+    f = lambda seed, size, *more: part(field(seed, size, *more), "withy")
     r = np.random.default_rng(305)
-    tone = np.array([0.95, 0.78, 1.08])[each]
-    c = mix((0.42, 0.30, 0.19), (0.66, 0.50, 0.33), part(field(306, 8, 1.0, (1, 0.12)), "withy")) * tone[..., None]
-    c = mix(c, (0.25, 0.165, 0.10), np.clip(part(field(307, 30, 1.0, (1, 0.25)), "withy") * 3 - 1.9, 0, 0.7))
-    c = mix(c, (0.74, 0.62, 0.44), np.clip(part(field(308, 12, 1.0, (1, 0.2)), "withy") * 3 - 2.3, 0, 0.35))  # Where the bark has gone.
-    c = c * (0.25 + 0.75 * np.clip(rod * 1.5, 0, 1))[..., None]
+    tone = np.array([(1.0, 0.97, 0.94), (0.84, 0.82, 0.80), (1.10, 1.06, 0.98)])[each]
+    c = mix((0.40, 0.285, 0.175), (0.50, 0.37, 0.235), f(306, 5, 1.0, (1, 0.5))) * tone
+    c = c * (0.93 + 0.14 * f(307, 60, 1.0, (1, 0.10)))[..., None]
     for k in range(3):
-        at = r.uniform(0.1, 0.9)
-        x = np.abs((u - at + 0.5) % 1 - 0.5)
-        turn = round_(x * 70 + 0.4 * v)
-        on = (each == k) & (x < 0.034)
-        c = np.where(on[..., None], np.array((0.50, 0.37, 0.235)) * (0.45 + 0.55 * turn)[..., None] * np.clip(rod * 1.8, 0, 1)[..., None], c)
+        for _ in range(4):
+            # Where a twig was cut from it, and here and there the bark has split off in a long strip.
+            a, e = r.uniform(), r.uniform(0.3, 0.7)
+            far = np.hypot(((u - a + 0.5) % 1 - 0.5) * 150, (s - e) * 5.0)
+            c = np.where((each == k)[..., None], mix(c, (0.22, 0.145, 0.085), np.clip(1.5 - far, 0, 0.8)), c)
+        for _ in range(2):
+            a, e, long = r.uniform(), r.uniform(0.35, 0.65), r.uniform(0.04, 0.12)
+            x = np.abs((u - a + 0.5) % 1 - 0.5) / long
+            c = np.where((each == k)[..., None], mix(c, (0.62, 0.495, 0.33), np.clip((0.20 * np.sqrt(np.clip(1 - x * x, 0, 1)) - np.abs(s - e)) * 14, 0, 0.75)), c)
+    c = c * (0.16 + 0.84 * np.clip(rod * 1.15, 0, 1) ** 0.8)[..., None]
+    for k in range(3):
+        at = (0.17, 0.60, 0.36)[k]
+        x = (u - at + 0.5) % 1 - 0.5
+        # The lap: one end lies out over the other, cut slantwise, and two turns of osier at each end of it.
+        lap = (each == k) & (np.abs(x) < 0.060)
+        c = np.where((lap & (np.abs(s - 0.5 - 0.0 * x) < 0.035))[..., None], c * 0.35, c)
+        for e in (-0.042, 0.042):
+            on = (each == k) & (np.abs(x - e) < 0.011)
+            turn = round_((x - e) / 0.0073 + 0.35 * s)
+            c = np.where(on[..., None], np.array((0.55, 0.42, 0.27)) * (0.35 + 0.65 * turn)[..., None] * np.clip(0.3 + rod * 1.4, 0, 1)[..., None], c)
     return c
 
 
@@ -163,7 +177,8 @@ def malt():
 
 def sand():
     g = speckle("sand", 380, 9000, ((0.66, 0.58, 0.44), (0.72, 0.64, 0.50), (0.60, 0.52, 0.40), (0.56, 0.50, 0.42), (0.78, 0.73, 0.62)), (0.8, 1.7), (0.52, 0.44, 0.33), 1.2, 0.3)
-    return mix(g, (0.47, 0.39, 0.29), np.clip(part(layers(381, (7, 30)), "sand") * 1.7 - 0.75, 0, 0.40))
+    g = mix(g, (0.60, 0.52, 0.41), 0.55)
+    return mix(g, (0.42, 0.35, 0.265), np.clip(part(layers(381, (7, 30)), "sand") * 1.3 - 0.45, 0, 0.35))
 
 
 def onion():
@@ -246,20 +261,22 @@ def side_of_bacon(n):
     y, x = y * 2 - 1, x - 1
     f = lambda seed, size, *other: field(seed, size, *other)[:n, :2 * n]
     rag = lambda *them: torn(*them)[:n, :2 * n]
-    fat = mix((0.44, 0.315, 0.165), (0.62, 0.485, 0.290), 0.55 * f(780, 7) + 0.45 * f(781, 50))
+    fat = mix((0.52, 0.40, 0.245), (0.74, 0.62, 0.43), 0.55 * f(780, 7) + 0.45 * f(781, 50))
     c = fat
-    for k, (at, wide, much) in enumerate(((-0.45, 0.20, 0.85), (0.22, 0.15, 0.7))):
+    for k, (at, wide, much) in enumerate(((-0.45, 0.24, 1.0), (0.22, 0.19, 0.9))):
         mid = at + 0.45 * (f(782 + k, 3) - 0.5) + 0.12 * (f(786 + k, 12) - 0.5)
-        thick = wide * (0.1 + 1.4 * rag(790 + k, 5, 0.25, 0.85))
+        thick = wide * (0.45 + 1.0 * rag(790 + k, 5, 0.25, 0.85))
         lean = mix((0.185, 0.080, 0.050), (0.330, 0.160, 0.098), 0.5 * f(794 + k, 50, 1.0, (0.3, 1)) + 0.5 * f(797 + k, 10))
         c = mix(c, lean, np.clip((thick - np.abs(y - mid)) * 9, 0, 1) * much * (0.65 + 0.35 * rag(803 + k, 14, 0.3, 0.7)))
     rib = np.abs((x * 3.8 + 0.7 * y + 0.35 * f(806, 5)) % 1 - 0.5)
     on = np.clip((0.15 - y + 0.4 * (f(811, 5) - 0.5)) * 4, 0, 1) * np.clip((0.8 - np.abs(x)) * 6, 0, 1)
     c = c * (1 - 0.34 * np.clip(1 - rib * 6, 0, 1) * on)[..., None]
     c = mix(c, (0.72, 0.68, 0.58), rag(807, 22, 0.62, 0.95) * 0.40)
-    c = mix(c, (0.23, 0.135, 0.070), rag(808, 5, 0.35, 0.95) * 0.65)
+    c = mix(c, (0.23, 0.135, 0.070), rag(808, 5, 0.50, 1.05) * 0.50)
     c = mix(c, (0.46, 0.47, 0.40), rag(810, 9, 0.68, 1.0) * 0.45)
-    return mix(c, (0.165, 0.095, 0.052), np.clip(np.maximum(np.abs(x), np.abs(y)) * 9 - 7.6 + 1.6 * (f(809, 9) - 0.5), 0, 0.9))
+    rim = np.clip(np.maximum(np.abs(x), np.abs(y)) * 9 - 7.4 + 1.6 * (f(809, 9) - 0.5), 0, 1)
+    c = mix(c, (0.84, 0.76, 0.60), np.clip(rim * 1.5, 0, 0.9))
+    return mix(c, (0.27, 0.165, 0.10), np.clip(np.maximum(np.abs(x), np.abs(y)) * 26 - 25, 0, 0.9))
 
 
 def cells():
@@ -280,18 +297,22 @@ def cells():
             if name == "post":
                 # The cleaver has left its cuts, most of them one way.
                 r = np.random.default_rng(456)
-                for _ in range(90):
-                    px, py, s = r.normal(0, 0.38), r.normal(0, 0.38), 0.5 + r.normal(0, 0.35)
+                for _ in range(170):
+                    px, py, s = r.normal(0, 0.36), r.normal(0, 0.36), 0.5 + r.normal(0, 0.22)
                     along, off = (x - px) * np.cos(s) + (y - py) * np.sin(s), (y - py) * np.cos(s) - (x - px) * np.sin(s)
-                    c = mix(c, (0.30, 0.22, 0.15), np.clip(1.2 - np.abs(off) * 75, 0, 0.65) * (np.abs(along) < r.uniform(0.06, 0.24)))
+                    long = r.uniform(0.06, 0.26)
+                    c = mix(c, (0.35, 0.27, 0.19), np.clip(1.1 - np.abs(off) * 95, 0, 0.5) * np.clip((long - np.abs(along)) * 14, 0, 1))
+                    c = mix(c, (0.70, 0.59, 0.45), np.clip(1.0 - np.abs(off - 0.018) * 110, 0, 0.22) * np.clip((long - np.abs(along)) * 14, 0, 1))
             c = mix(c, (0.22, 0.14, 0.08), np.clip(d * 6 - 4.9, 0, 0.9) if name == "log" else 0 * d)
         elif name == "meat":
-            # Skin that has shrunk in the smoke: fine folds along it, pores, and a bloom of salt. It takes its colour from the brush.
-            g = field(460, 26, 1.0, (0.28, 1))[:n, :n]
-            fold = np.abs(g - 0.5) * 2
-            c = mix((0.66, 0.62, 0.57), (0.84, 0.80, 0.75), 0.5 * f(461, 10) + 0.5 * f(462, 60)) * (0.74 + 0.26 * np.clip(fold * 5, 0, 1))[..., None]
-            c = mix(c, (0.93, 0.91, 0.87), np.clip(f(463, 22) * 3 - 2.1, 0, 0.5))
-            c = c * (1 - 0.25 * np.clip(f(464, 90) * 5 - 3.9, 0, 1))[..., None]
+            # Skin that has shrunk in the smoke: a net of fine wrinkles, grease in the hollows, and the bloom of a cellar, white and
+            # blue-green. It takes its colour from the brush.
+            net_ = np.minimum(np.abs(f(460, 52) - 0.5), np.abs(f(465, 80) - 0.5)) * 2
+            c = mix((0.60, 0.57, 0.53), (0.86, 0.82, 0.77), 0.6 * f(461, 26) + 0.4 * f(462, 130)) * (0.84 + 0.16 * np.clip(net_ * 9, 0, 1))[..., None]
+            c = mix(c, (0.30, 0.25, 0.22), np.clip(f(466, 22) * 1.2 - 0.72, 0, 0.32))
+            bloom = np.clip((0.55 * f(463, 30) + 0.45 * f(467, 140)) * 3.4 - 1.85, 0, 1)
+            c = mix(c, (0.97, 0.97, 0.95), bloom * 0.42)
+            c = mix(c, (0.72, 0.84, 0.84), np.clip(f(468, 36) * 1.4 - 1.05, 0, 0.22))
         elif name == "bacon":
             continue  # It is painted below, over two of them.
         elif name == "cheese":
@@ -397,7 +418,7 @@ def deal():
     f = lambda seed, size, *more: part(field(seed, size, *more), "deal")
     warp = 0.030 * (f(550, 3, 1.0, (1, 0.6)) - 0.5) + 0.006 * (f(551, 12, 1.0, (1, 0.5)) - 0.5)
     y = v + warp
-    knots = ((0.13, 0.20, 0.010), (0.36, 0.72, 0.015), (0.82, 0.80, 0.011))
+    knots = ((0.13, 0.20, 0.0060), (0.36, 0.72, 0.0110), (0.82, 0.83, 0.0070), (0.59, 0.34, 0.0045), (0.91, 0.12, 0.0035), (0.67, 0.64, 0.0040))
     for a, b, s in knots:
         # The grain goes round a knot.
         dx, dy = ((u - a + 0.5) % 1 - 0.5) * 2.0, (v - b) * 0.30
@@ -416,9 +437,9 @@ def deal():
     c = mix(c, (0.60, 0.585, 0.55), part(torn(556, 6, 0.45, 1.0, (1, 0.2)), "deal") * 0.5)  # Grey where it has been wet.
     for a, b, s in knots:
         dx, dy = ((u - a + 0.5) % 1 - 0.5) * 2.0, (v - b) * 0.30
-        d = np.hypot(dx / 1.25, dy) / s
-        c = mix(c, mix((0.29, 0.195, 0.125), (0.45, 0.315, 0.20), 0.5 + 0.5 * np.sin(d * 11)), np.clip((1 - d) * 5, 0, 1))
-        c = mix(c, (0.15, 0.09, 0.055), np.clip(1 - np.abs(d - 1) * 5, 0, 0.5))
+        d = np.hypot(dx / 1.7, dy) / s * (1 + 0.35 * (f(558, 40) - 0.5)) + 0.25 * np.sin(np.arctan2(dy, dx) * 2 + a * 40)
+        c = mix(c, mix((0.36, 0.255, 0.165), (0.50, 0.37, 0.25), 0.5 + 0.5 * np.sin(d * 7)), np.clip((1 - d) * 2.5, 0, 0.8))
+        c = mix(c, (0.20, 0.13, 0.08), np.clip(1 - np.abs(d - 0.9) * 4, 0, 0.35))
     r = np.random.default_rng(557)
     for _ in range(20):
         # Checks, hair-fine, and scratches.
@@ -483,20 +504,21 @@ def more():
         if name == "ham":
             # The side where it was cut from the pig, with the shank at the top: a flat face of lean, nearly black, with a collar of old
             # yellow fat that runs out into the skin.
-            c = mix((0.27, 0.155, 0.078), (0.40, 0.250, 0.130), 0.6 * f(600, 7) + 0.4 * f(601, 50))
-            c = c * (0.80 + 0.20 * np.clip(np.abs(f(602, 12, 1.0, (0.4, 1)) - 0.5) * 9, 0, 1))[..., None]
+            c = mix((0.235, 0.145, 0.085), (0.36, 0.235, 0.145), 0.6 * f(600, 7) + 0.4 * f(601, 50))
+            c = c * (0.80 + 0.20 * np.clip(np.minimum(np.abs(f(602, 15) - 0.5), np.abs(f(621, 21) - 0.5)) * 16, 0, 1))[..., None]
+            c = mix(c, (0.50, 0.45, 0.36), rag(622, 13, 0.55, 1.0) * 0.55)
             e = np.hypot(x / 0.90, (y - 0.36) / 0.62) + 0.13 * (f(603, 5) - 0.5) + 0.05 * np.sin(3 * t + 1)
-            fat = mix((0.47, 0.345, 0.165), (0.62, 0.49, 0.275), 0.6 * f(604, 14) + 0.4 * f(640, 60))
+            fat = mix((0.60, 0.485, 0.300), (0.78, 0.675, 0.480), 0.6 * f(604, 14) + 0.4 * f(640, 60))
             c = mix(c, fat, np.clip((1.0 - e) * 9, 0, 1))
-            lean = mix((0.115, 0.055, 0.040), (0.230, 0.105, 0.070), 0.6 * f(605, 7) + 0.4 * f(606, 44))
+            lean = mix((0.285, 0.130, 0.095), (0.440, 0.225, 0.160), 0.6 * f(605, 7) + 0.4 * f(606, 44))
             inner = np.hypot((x + 0.03) / 0.70, (y - 0.38) / 0.47) + 0.13 * (f(607, 6) - 0.5)
             c = mix(c, lean, np.clip((1.0 - inner) * 14, 0, 1))
             for at, lean_, wave, seed_ in ((0.46, 0.20, 0.6, 608), (0.22, -0.28, 2.1, 618)):
                 seam = np.abs(y - at - lean_ * np.sin(x * 2.6 + wave) - 0.09 * (f(seed_, 8) - 0.5))
                 c = mix(c, fat * 0.72, np.clip(1 - seam * 30, 0, 0.75) * np.clip((0.95 - inner) * 7, 0, 1) * rag(seed_ + 1, 7, 0.25, 0.6))
             bone = np.hypot((x + 0.14) / 0.12, (y - 0.20) / 0.095) + 0.12 * (f(619, 9) - 0.5)
-            c = mix(c, (0.060, 0.032, 0.022), np.clip((1.25 - bone) * 4, 0, 1))
-            c = mix(c, (0.44, 0.345, 0.215), np.clip((0.95 - bone) * 5, 0, 1))
+            c = mix(c, (0.135, 0.062, 0.045), np.clip((1.25 - bone) * 4, 0, 1))
+            c = mix(c, (0.66, 0.56, 0.40), np.clip((0.95 - bone) * 5, 0, 1))
             c = mix(c, (0.56, 0.45, 0.28), rag(617, 30, 0.80, 0.96) * 0.35 * np.clip((1 - inner) * 9, 0, 1))  # Where it has sweated.
             c = mix(c, (0.52, 0.52, 0.44), rag(609, 9, 0.50, 1.0) * 0.55 * np.clip((1.05 - e) * 6, 0.35, 1))  # The bloom of the cellar.
             c = mix(c, (0.075, 0.045, 0.030), np.clip(-y - 0.55 + 0.5 * (f(620, 8) - 0.5), 0, 0.45) * 1.6)
@@ -521,13 +543,13 @@ def more():
             c = mix((0.34, 0.26, 0.15), (0.47, 0.38, 0.24), 0.6 * f(630, 5) + 0.4 * f(633, 30))
             far = np.hypot(x * 1.15, (y - 0.30) * np.where(y > 0.30, 1.5, 0.95))
             c = mix(c, (0.80, 0.60, 0.33), np.clip(1.05 - far, 0, 1) ** 1.5 * 0.8)
-            c = mix(c, (1.0, 0.93, 0.74), np.clip(1.5 - np.hypot(x / 0.20, (y - 0.26) / 0.34), 0, 1) ** 1.4)
+            c = mix(c, (1.0, 0.93, 0.74), np.clip(1.25 - np.hypot(x / 0.55, (y - 0.24) / 0.70), 0, 1) ** 1.6 * 0.85)
             c = mix(c, (0.12, 0.08, 0.045), np.clip(-y * 1.5 - 0.95 + 0.6 * f(632, 8), 0, 0.85))
             c = mix(c, (0.24, 0.16, 0.08), np.clip(np.abs(x) * 7 - 5.9, 0, 0.6))
         elif name == "bread":
             # Above its crust, with flour in the cracks. Below the crumb: coarse, grey-brown, with holes and husks.
-            crust = mix((0.24, 0.140, 0.075), (0.44, 0.285, 0.155), 0.55 * f(640, 9) + 0.45 * f(641, 46))
-            crust = mix(crust, (0.66, 0.585, 0.46), rag(642, 9, 0.52, 0.95) * 0.55)
+            crust = mix((0.255, 0.170, 0.105), (0.430, 0.310, 0.200), 0.55 * f(640, 9) + 0.45 * f(641, 46))
+            crust = mix(crust, (0.66, 0.595, 0.48), rag(642, 9, 0.40, 0.90) * 0.75)
             crust = mix(crust, (0.14, 0.080, 0.045), rag(643, 22, 0.80, 0.92) * 0.7)
             crumb = mix((0.43, 0.325, 0.205), (0.58, 0.465, 0.315), 0.5 * f(644, 14) + 0.5 * f(645, 60))
             crumb = mix(crumb, (0.24, 0.165, 0.095), rag(646, 34, 0.70, 0.84) * 0.8)
@@ -553,7 +575,9 @@ def more():
             c = mix((0.52, 0.43, 0.31), (0.70, 0.60, 0.46), 0.5 * f(670, 12) + 0.5 * f(671, 50)) * weave[..., None]
             e, along = np.maximum(np.abs(x), np.abs(y)), np.where(np.abs(x) > np.abs(y), y, x)
             c = c * (1 - 0.35 * np.clip(1 - np.abs(e - 0.80) * 16, 0, 1))[..., None]
-            c = mix(c, (0.30, 0.22, 0.14), (np.abs(along * 7 % 1 - 0.5) < 0.17) * (np.abs(e - 0.80) < 0.10) * 0.9)
+            near = along * 8.5 + 0.9 * (f(672, 9) - 0.5) + 0.35 * (e - 0.80) / 0.1
+            c = mix(c, (0.66, 0.58, 0.44), (np.abs(near % 1 - 0.5) < 0.12) * (np.abs(e - 0.80 - 0.05 * (f(673, 14) - 0.5)) < 0.045 + 0.05 * f(674, 11)) * 0.75)
+            c = mix(c, (0.20, 0.15, 0.10), np.clip((e - 0.90 + 0.10 * (f(675, 40) - 0.5)) * 14, 0, 0.9))
         out[:, k * n:(k + 1) * n] = c
     return out
 
