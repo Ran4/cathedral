@@ -211,9 +211,9 @@ def lime():
     # Here and there a flake has sprung off, and the daub shows with the edge of the lime over it.
     chips = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(chips)
-    for _ in range(5):
-        x, y, s, a = r.uniform(20, M - 20), r.uniform(20, M - 20), r.uniform(0.8, 4.2) * r.uniform(0.6, 1.5), r.uniform(0, pi)
-        q = [(x + s * r.uniform(0.55, 1.35) * (cos(e) * cos(a) * 1.5 - sin(e) * sin(a)), y + s * r.uniform(0.55, 1.35) * (cos(e) * sin(a) * 1.5 + sin(e) * cos(a))) for e in np.linspace(0, 2 * pi, 12)[:-1]]
+    for _ in range(4):
+        x, y, s, a = r.uniform(20, M - 20), r.uniform(20, M - 20), r.uniform(0.8, 2.6), r.uniform(0, pi)
+        q = [(x + s * r.uniform(0.85, 1.15) * (cos(e) * cos(a) * 1.5 - sin(e) * sin(a)), y + s * r.uniform(0.85, 1.15) * (cos(e) * sin(a) * 1.5 + sin(e) * cos(a))) for e in np.linspace(0, 2 * pi, 12)[:-1]]
         draw.polygon(q, fill=255)
     chip = np.asarray(chips.filter(ImageFilter.GaussianBlur(0.7)), float) / 255
     c = paint.mix(c, np.array([0.40, 0.335, 0.26]) * (0.85 + 0.3 * paint.field(808, 120))[..., None], chip * 0.85)
