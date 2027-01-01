@@ -137,14 +137,14 @@ def boards():
         # The paint was laid on with a broad brush along the board, and shows its hairs.
         hair = 0.6 * line(seed + 2, 70, 1, 60)[here] + 0.4 * line(seed + 3, 150, 1, 40)[here]
         green = mix((0.176, 0.262, 0.243), (0.246, 0.335, 0.312), 0.20 + 0.60 * hair + 0.16 * (own(4, 5, 1, 2) - 0.3)) * (0.96 + 0.08 * g)[..., None]
-        much = (0.012, 0.045, 0.13, 0.40)[k]
+        much = (0.006, 0.040, 0.15, 0.44)[k]
         rim = np.minimum(V, 1 - V) * high
         # It goes where the board has its edges, where the grain opens, and where something rubs.
         t = 0.24 * own(5, 34, 1.1, 1.6) + 0.20 * own(6, 90, 1.1, 2.2) + 0.12 * own(9, 200, 1.1, 2) + 0.14 * f + 0.62 * own(7, 5, 1, 1.2) + 0.24 * np.exp(-rim / 6)
         line_ = np.quantile(t, 1 - much)
         over = np.clip((line_ - t) * 60 + 0.5, 0, 1)
         under = np.clip((line_ + 0.030 + 0.07 * own(8, 20) - t) * 60 + 0.5, 0, 1)
-        red = mix((0.275, 0.185, 0.130), (0.345, 0.245, 0.175), hair)
+        red = mix((0.185, 0.165, 0.130), (0.245, 0.215, 0.170), hair)
         b = mix(mix(bare, red, under * 0.85), green, over)
         b = b * np.clip(1 + 1.6 * (np.roll(over, 1, 0) - np.roll(over, -1, 0)) * 0.22 + 0.9 * (np.roll(over, 1, 1) - np.roll(over, -1, 1)) * 0.18, 0.6, 1.5)[..., None]
         for _ in range((0, 0, 1, 2)[k]):
@@ -170,7 +170,7 @@ def limed():
     brush = np.zeros((n, n))
     for _ in range(620):
         # One stroke: a bundle of bristles, a bow, and more lime where it began.
-        cx, cy, a, long, wide, bow = *r.uniform(0, n, 2), r.choice((-0.75, 0.75, 1.45)) + r.normal(0, 0.28), r.uniform(70, 170), r.uniform(20, 34), r.normal(0, 0.0016)
+        cx, cy, a, long, wide, bow = *r.uniform(0, n, 2), r.choice((-0.5, 0.3, 1.2, 1.57)) + r.normal(0, 0.45), r.uniform(60, 260), r.uniform(22, 60), r.normal(0, 0.0016)
         reach = int(hypot(long, wide)) + 4
         dy, dx = np.mgrid[-reach:reach + 1, -reach:reach + 1]
         u, v = dx * cos(a) + dy * sin(a), -dx * sin(a) + dy * cos(a)
@@ -181,8 +181,8 @@ def limed():
         brush[iy, ix] = brush[iy, ix] * (1 - 0.8 * body) + 0.8 * body * (0.55 * bristle + r.normal(0, 0.55) - 0.35 * u / long)
     hump = layers(1710, (7, 18, 60))
     grit = field(1720, 300)
-    t = 0.5 + 0.125 * brush + 0.60 * (layers(1730, (3, 8, 24)) - 0.5) + 0.10 * (grit - 0.5)
-    c = mix((0.500, 0.505, 0.460), (0.700, 0.700, 0.650), t) * lit(hump * 0.48 + 0.009 * brush + 0.03 * grit, 1.1)[..., None]
+    t = 0.5 + 0.070 * brush + 0.66 * (layers(1730, (3, 8, 24)) - 0.5) + 0.10 * (grit - 0.5)
+    c = mix((0.500, 0.505, 0.460), (0.700, 0.700, 0.650), t) * lit(hump * 0.30 + 0.004 * brush + 0.03 * grit, 1.1)[..., None]
     # The coat under it, which is paler and warmer, in scales with an edge.
     off = field(1740, 9) * 0.55 + field(1741, 34) * 0.30 + field(1742, 90) * 0.15
     here = np.clip((off - 0.850) * 42, 0, 1) * 0.85
