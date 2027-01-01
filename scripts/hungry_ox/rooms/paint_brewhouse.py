@@ -151,8 +151,8 @@ def brlime():
     scale = layers(630, (4, 11, 26, 70, 150)) - 0.16 * np.clip(layers(632, (2, 3)) * 4 - 1.7, 0, 1)
     off = np.clip((scale - 0.575) * 60, 0, 1)
     rim = np.clip(1 - np.abs(scale - 0.575) / 0.0045, 0, 1)
-    out = mix(out, out * (0.86, 0.805, 0.72) * (0.92 + 0.18 * field(631, 260))[..., None], off * 0.66)
-    out = out * (1 - 0.34 * rim * (scale > 0.573))[..., None] * (1 + 0.10 * np.clip(1 - np.abs(scale - 0.566) / 0.006, 0, 1))[..., None]
+    out = mix(out, out * (0.86, 0.805, 0.72) * (0.92 + 0.18 * field(631, 260))[..., None], off * 0.42)
+    out = out * (1 - 0.24 * rim * (scale > 0.573))[..., None] * (1 + 0.10 * np.clip(1 - np.abs(scale - 0.566) / 0.006, 0, 1))[..., None]
     # Where the float was lifted it has left a ridge, long and a little bent, bright on one side of it and dark on the other.
     def line(x, y, way, long, turn, tone, wide=1):
         for j in range(int(long)):
