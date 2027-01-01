@@ -562,8 +562,7 @@ class Part:
         self.outs, self.feet = {}, {}
         # The studs, the braces and the rail of each storey that has a frame, for `far.py`.
         self.timbers = {}
-        # How far the roof of its gable goes out over the street.
-        self.boarded, self.roof, self.lip = (), ("none",), 0.42
+        self.boarded, self.roof = (), ("none",)
 
     def over(self, parts):
         """As far out as these."""
@@ -897,13 +896,14 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
     s = h.side
     loft = h.levels == 1
     out = min(p.top + (p.more + r.uniform(*h.street.loft) if loft else r.uniform(*h.street.brow)), h.street.brow_most)
-    if h.id in h.street.flush:
-        out, p.lip = 0.045, 0.035
+    flush = h.id in h.street.flush
+    if flush:
+        out = 0.045
     p.front = out
     rise = h.rise if single else min(p.wide / 2 * 1.12, h.rise - 0.3)
     # Over the heads of the people there is little room for knees under a loft.
     drop = min(0.4, h.eave - 0.45 - h.under["reach"] - CLEAR) if loft else 0.4
-    if h.id not in h.street.flush:
+    if not flush:
         wood.jetty(s.moved(p.top), (p.a, p.b), h.eave - 0.2, out - p.top, 1.0 if loft else 1.2, base=p.oak * 0.9, high=0.2, drop=drop, knees=drop > 0.2, avoid=below)
     face = Side(s.at(p.mid, 0, out), s.along, s.out)
     half = p.wide / 2
@@ -912,7 +912,7 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
     top = rise if single else rise
     share = lambda y: 1 - (y - h.eave) / top
     if loft:
-        lading = h.id in h.street.flush or h.id in h.street.arms and p is min(h.parts, key=lambda q: abs(q.mid - h.street.arms[h.id][0] * h.wide))
+        lading = flush or h.id in h.street.arms and p is min(h.parts, key=lambda q: abs(q.mid - h.street.arms[h.id][0] * h.wide))
         if h.street.smoked.get(h.id) == h.parts.index(p):
             slip.smoke_gable(k, wood, h, p, face, half, top, r)
         else:
@@ -961,17 +961,20 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
     ridge, roofs = 0.06, {}
     p.roof = ("gable", out, peak, slope, [], single)
     for way, end in ((-1, ends[0]), (1, ends[1])):
-        near, far = out + p.lip, (VERGE - 0.12 if single else -1.2)
+        near, far = out + 0.42, (VERGE - 0.12 if single else -1.2)
         # The tiles take over from those of the house where these end. Where a neighbour is near they
         # stay on their own side all the way.
         e0, e1 = way * (half + end), way * ((h.wide / 2 + EAVES) if single and end > 0.41 else half + end)
         low = lambda e: h.eave - (abs(e) - (h.wide / 2 if single else half)) * slope
         c = p.mid
         p.roof[4].append((e0, far, e1))
-        roofs[way] = wood.slope(s.at(c + e0, low(e0) + 0.05, near), s.at(c + e1, low(e1) + 0.05, far), s.at(c, peak + ridge, far), s.at(c, peak + ridge, near), sag=0.02, step=1.4 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l")
-        wood.brace(face.moved(p.lip - 0.09), (e0, low(e0) - 0.05), (0, peak - 0.04), 0.24, 0.06, p.oak * 0.85)
-    wood.seated_ridge(s, p.mid, roofs, (out + p.lip, VERGE - 0.12 if single else -1.2), p.tiles, *(((0.8, 0.95), 3) if h.street.lean else ()))
-    h.tents.append((p.mid - half - ends[0], p.mid + half + ends[1], p.mid, BEHIND, out + p.lip + 0.08, peak + ridge, slope))
+        # The roof of the house goes farther out than boards on the wall.
+        if not flush:
+            roofs[way] = wood.slope(s.at(c + e0, low(e0) + 0.05, near), s.at(c + e1, low(e1) + 0.05, far), s.at(c, peak + ridge, far), s.at(c, peak + ridge, near), sag=0.02, step=1.4 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l")
+        wood.brace(face if flush else face.moved(0.33), (e0, low(e0) - 0.05), (0, peak - 0.04), 0.24, 0.06, p.oak * 0.85)
+    if not flush:
+        wood.seated_ridge(s, p.mid, roofs, (out + 0.42, VERGE - 0.12 if single else -1.2), p.tiles, *(((0.8, 0.95), 3) if h.street.lean else ()))
+    h.tents.append((p.mid - half - ends[0], p.mid + half + ends[1], p.mid, BEHIND, out + 0.50, peak + ridge, slope))
     if h.street.carved:
         chapter.knob(k, s.at(p.mid, peak + 0.10, out + 0.36), p.oak)
     if not single:

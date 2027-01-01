@@ -684,7 +684,7 @@ def wheel(k, h, clear, r, where=0.0):
         dye(k, tone * 0.60).quad(at(big - 0.15, a, -0.075), at(big - 0.15, b, -0.075), at(big - 0.15, b, 0.075), at(big - 0.15, a, 0.075), normal=-way)
     for i in range(8):
         t = pi * i / 4 + 0.2
-        k.beam(at(0.10, t, 0), at(big - 0.13, t, 0), 0.085, 0.075, plain(WELD * 1.05), m=k.dark, chip=0, up=s.out, ends=False, spread=0.04)
+        k.beam(at(0.225, t, 0), at(big - 0.156, t, 0), 0.085, 0.075, plain(WELD * 1.15), m=k.dark, chip=0, up=s.out, ends=False, spread=0.04)
     k.lathe(dye(k, WOAD * 1.1), frame.on(0, 0, -0.10, pitch=90), [(0.0, 0.22), (0.15, 0.21), (0.17, 0.16), (0.17, 0.0), (0.0, 0.0)], n=10)
     # The rope goes over it, and down on both sides: the basket low, and the stone high.
     rope = [at(big + 0.02, t, 0) for t in np.linspace(pi, 0, 9)]
