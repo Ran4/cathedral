@@ -23,6 +23,7 @@ use serde_json::json;
 
 use crate::{
     actions::{apply_action, inventory_action_error, within_hands_reach},
+    arrears::{self, Arrears},
     clock::{Weekday, WorldTime},
     error::{ActionError, ActionErrorCode},
     ids::{ActorId, ItemId},
@@ -33,6 +34,7 @@ use crate::{
     neighbours::Neighbours,
     perception::{cap_first, identify_ids},
     rooms::Threshold,
+    slate::{self, Slate},
     things::Text,
     world::World,
 };
@@ -61,6 +63,8 @@ const PRICE_HOLDS: f64 = 1.0;
 /// Two locks turned on a lodger within so many days, and the keeper wants two
 /// weeks in the hand before he lets the room to them again.
 const HURT_FOR: f64 = 28.0;
+/// He speaks of what is between them to a player who is so near.
+const SPEAKS_M: f64 = 4.0;
 /// The paper keeps so many lines.
 const LINES: usize = 12;
 
@@ -85,6 +89,10 @@ pub struct Tenancy {
     pub candle: Option<f64>,
     /// What those who live along the corridor have noticed of the lodger.
     pub neighbours: Neighbours,
+    /// What people owe the keeper for ale, and what the player has got out of
+    /// them ([`crate::slate`]).
+    #[serde(default)]
+    pub slate: Slate,
     /// The last thing the player is to be told, and how many there have been.
     pub notice: Option<(u32, String)>,
     /// How many dealings there have been: what keeps the ids of what changes
@@ -114,6 +122,9 @@ pub struct Lease {
     /// Since when they are owed past their day, or `None`: the first week may
     /// stand on the slate until its rent day without anybody being late.
     pub late: Option<f64>,
+    /// What has come of that ([`crate::arrears`]).
+    #[serde(default)]
+    pub arrears: Arrears,
 }
 
 /// One thing the player may do about the room, at the keeper's side.
@@ -131,13 +142,44 @@ pub enum LodgingAct {
     PayAhead,
     /// Have a lost key cut again.
     NewKey,
+    /// Have the door opened for an hour, after its lock has been turned.
+    Fetch,
+    /// Ask who owes the keeper for ale, to go and ask them for it.
+    AskSlate,
+    /// Ask somebody for what they owe him, at their side and not at his.
+    Collect,
+    /// Give him what is his of what they paid.
+    HandOver,
 }
+
+/// What the key that asks leave does besides, in words.
+pub type Aside = (LodgingAct, String);
 
 /// What a press does here, or why there is nothing to press.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chance {
     pub act: Option<LodgingAct>,
+    /// Empty where only the other key does something.
     pub line: String,
+    pub aside: Option<Aside>,
+}
+
+impl Chance {
+    pub(crate) fn of(act: LodgingAct, line: String) -> Self {
+        Self {
+            act: Some(act),
+            line,
+            aside: None,
+        }
+    }
+
+    pub(crate) fn idle(line: String) -> Self {
+        Self {
+            act: None,
+            line,
+            aside: None,
+        }
+    }
 }
 
 fn host() -> ActorId {
@@ -156,7 +198,11 @@ pub fn install(world: &mut World) -> bool {
         .as_deref()
         .is_some_and(|nav| nav.rooms().thresholds.iter().any(|door| door.id == DOOR));
     if has_door && world.characters.contains_key(&host()) && world.player_id().is_some() {
-        world.tenancy = Some(Tenancy::default());
+        let slate = Slate::opening(world);
+        world.tenancy = Some(Tenancy {
+            slate,
+            ..Tenancy::default()
+        });
     }
     world.tenancy.is_some()
 }
@@ -177,7 +223,7 @@ pub fn keeps_key(world: &World, walker: &ActorId, door: &Threshold) -> bool {
 }
 
 /// The next rent day for a room taken, or taken again, at `now`.
-fn first_due(now: f64) -> f64 {
+pub(crate) fn first_due(now: f64) -> f64 {
     now.floor() + WEEK + RENT_HOUR
 }
 
@@ -198,6 +244,15 @@ fn wary(tenancy: &Tenancy, now: f64) -> bool {
         >= 2
 }
 
+/// What a lodger whose lock has been turned has to pay ahead for a new key,
+/// over and above what is owed: nothing the first time.
+fn in_the_hand(tenancy: &Tenancy, now: f64) -> u32 {
+    let lease = tenancy.lease.as_ref().filter(|lease| lease.arrears.out);
+    lease
+        .filter(|_| wary(tenancy, now))
+        .map_or(0, |lease| (2 * lease.rent).saturating_sub(lease.ahead))
+}
+
 /// What the lodger pays on taking the room at `rent`.
 fn first_payment(tenancy: &Tenancy, rent: u32, now: f64) -> u32 {
     if wary(tenancy, now) { 2 * rent } else { rent }
@@ -205,7 +260,7 @@ fn first_payment(tenancy: &Tenancy, rent: u32, now: f64) -> u32 {
 
 /// The player and the time, while the player stands at the keeper's side and
 /// both are free to deal.
-fn at_his_side(world: &World) -> Option<(ActorId, WorldTime)> {
+pub(crate) fn at_his_side(world: &World) -> Option<(ActorId, WorldTime)> {
     let host = host();
     let player = player_in_earshot(world, &host)?.clone();
     let time = world.current_time?;
@@ -215,6 +270,17 @@ fn at_his_side(world: &World) -> Option<(ActorId, WorldTime)> {
     );
     let free = !world.custody.holds(&host) && !world.custody.holds(&player);
     (free && within_hands_reach(world, a, b)).then_some((player, time))
+}
+
+/// Whether the player is so near the keeper that he speaks to them of himself.
+pub(crate) fn is_by_him(world: &World) -> bool {
+    at_his_side(world).is_some_and(|(player, _)| {
+        let (a, b) = (
+            world.characters[&host()].position_m(),
+            world.characters[&player].position_m(),
+        );
+        a.distance(b) <= SPEAKS_M
+    })
 }
 
 /// The pattern a key to the room is cut to.
@@ -229,24 +295,70 @@ fn has_key(world: &World, player: &ActorId) -> bool {
     pattern(world).is_some_and(|pattern| world.fitting_keys(player, &pattern).next().is_some())
 }
 
-/// What one press does about the room where the player stands, or `None` away
-/// from the keeper.
+/// What a press does where the player stands: at the keeper's side about the
+/// room and his slate, and at the side of somebody who owes him about that.
 pub fn chance(world: &World) -> Option<Chance> {
+    let Some((player, time)) = at_his_side(world) else {
+        return slate::chance(world);
+    };
+    let aside = if arrears::may_fetch(world) {
+        Some((LodgingAct::Fetch, "ask for your things".to_string()))
+    } else {
+        slate::to_ask(world, time)
+    };
+    let here = slate::to_hand_over(world, &player)
+        .or_else(|| about_the_room(world, &player, time))
+        .or_else(|| slate::short_of(world).map(Chance::idle));
+    match here {
+        Some(chance) => Some(Chance { aside, ..chance }),
+        None => aside.map(|aside| Chance {
+            aside: Some(aside),
+            ..Chance::idle(String::new())
+        }),
+    }
+}
+
+/// What a press does about the room at the keeper's side.
+fn about_the_room(world: &World, player: &ActorId, time: WorldTime) -> Option<Chance> {
     let tenancy = world.tenancy.as_ref()?;
-    let (player, time) = at_his_side(world)?;
-    let purse = world.spendable_sparks(&player);
-    let chance = |act, line: String| Some(Chance { act, line });
+    let purse = world.spendable_sparks(player);
+    let chance = |act: Option<LodgingAct>, line: String| {
+        Some(Chance {
+            act,
+            ..Chance::idle(line)
+        })
+    };
     let owed = tenancy
         .lease
         .as_ref()
         .map_or(tenancy.debt, |lease| lease.owed);
-    if owed > 0 {
+    let in_hand = in_the_hand(tenancy, time.game_days());
+    if owed + in_hand > 0 {
         let sparks = counted(owed as usize, "spark");
+        let out = tenancy
+            .lease
+            .as_ref()
+            .is_some_and(|lease| lease.arrears.out);
         return match purse {
+            _ if in_hand > 0 && purse >= owed + in_hand => chance(
+                Some(LodgingAct::Pay),
+                format!(
+                    "pay {} for a new key, two weeks ahead and all",
+                    counted((owed + in_hand) as usize, "spark")
+                ),
+            ),
+            _ if owed == 0 => chance(
+                None,
+                format!("he wants two weeks in the hand for a new key, {in_hand} sparks"),
+            ),
             0 => chance(None, format!("you owe {sparks} for the room above")),
             _ if purse < owed => chance(
                 Some(LodgingAct::Pay),
                 format!("pay {purse} of the {sparks} you owe for the room"),
+            ),
+            _ if out && in_hand == 0 => chance(
+                Some(LodgingAct::Pay),
+                format!("pay the {sparks} you owe, lock and all, for a new key"),
             ),
             _ => chance(
                 Some(LodgingAct::Pay),
@@ -282,7 +394,7 @@ pub fn chance(world: &World) -> Option<Chance> {
             )
         };
     };
-    if !has_key(world, &player) {
+    if !has_key(world, player) {
         let line = if purse >= KEY {
             format!("have a new key cut for {KEY} sparks")
         } else {
@@ -294,9 +406,9 @@ pub fn chance(world: &World) -> Option<Chance> {
         return None;
     }
     let rent = counted(lease.rent as usize, "spark");
-    (purse >= lease.rent).then(|| Chance {
-        act: Some(LodgingAct::PayAhead),
-        line: format!("pay a week ahead for your room, {rent}"),
+    (purse >= lease.rent).then(|| {
+        let line = format!("pay a week ahead for your room, {rent}");
+        Chance::of(LodgingAct::PayAhead, line)
     })
 }
 
@@ -312,15 +424,29 @@ pub fn act(world: &mut World, act: LodgingAct) -> Result<String, ActionError> {
     if world.tenancy.is_none() {
         return Err(refusal("there is no room to let"));
     }
+    if act == LodgingAct::Collect {
+        return slate::collect(world);
+    }
     let Some((player, time)) = at_his_side(world) else {
         return Err(ActionError::new(
             ActionErrorCode::OutOfRange,
             "Bertran is not here to deal with",
         ));
     };
+    if act == LodgingAct::Fetch {
+        return arrears::fetch(world, &player, time);
+    }
+    if act == LodgingAct::AskSlate {
+        return match slate::to_ask(world, time) {
+            Some(_) => slate::send(world, &player),
+            None => Err(refusal("he will send you to nobody now")),
+        };
+    }
     match chance(world) {
         Some(Chance { act: Some(now), .. }) if now == act => {}
-        Some(Chance { act: None, line }) => return Err(refusal(line)),
+        Some(Chance {
+            act: None, line, ..
+        }) => return Err(refusal(line)),
         _ => return Err(refusal("that is not how it stands between you any more")),
     }
     match act {
@@ -373,8 +499,14 @@ pub fn act(world: &mut World, act: LodgingAct) -> Result<String, ActionError> {
             let_it(world, &player, rent, 0, time)
         }
         LodgingAct::Pay => {
-            let owed = owed(world);
-            let sparks = owed.min(world.spendable_sparks(&player));
+            let (owed, purse) = (owed(world), world.spendable_sparks(&player));
+            let tenancy = world.tenancy.as_ref().expect("checked above");
+            let in_hand = in_the_hand(tenancy, time.game_days());
+            let sparks = if purse >= owed + in_hand {
+                owed + in_hand
+            } else {
+                owed.min(purse)
+            };
             hand_over(world, &player, sparks)?;
             Ok(take_rent(world, &player, sparks, time))
         }
@@ -408,6 +540,10 @@ pub fn act(world: &mut World, act: LodgingAct) -> Result<String, ActionError> {
             );
             rewrite(world, &player);
             Ok("a new key to the room above the Ox".into())
+        }
+        LodgingAct::HandOver => slate::hand_over(world, &player, time),
+        LodgingAct::Fetch | LodgingAct::AskSlate | LodgingAct::Collect => {
+            unreachable!("done above")
         }
     }
 }
@@ -484,11 +620,24 @@ pub fn name_price(world: &mut World, actor: &ActorId, sparks: u32) -> Result<Str
 }
 
 /// Move `sparks` of the player's into the keeper's hands, all or none.
-fn hand_over(world: &mut World, player: &ActorId, sparks: u32) -> Result<(), ActionError> {
-    let host = host();
+pub(crate) fn hand_over(
+    world: &mut World,
+    player: &ActorId,
+    sparks: u32,
+) -> Result<(), ActionError> {
+    move_sparks(world, player, &host(), sparks)
+}
+
+/// Move `sparks` out of one purse into another, all or none.
+pub(crate) fn move_sparks(
+    world: &mut World,
+    from: &ActorId,
+    to: &ActorId,
+    sparks: u32,
+) -> Result<(), ActionError> {
     let mut left = sparks;
     let mut stacks = Vec::new();
-    for stack in world.spark_stacks(player) {
+    for stack in world.spark_stacks(from) {
         let take = left.min(world.uncommitted_quantity(stack));
         if take > 0 {
             stacks.push((stack.clone(), take));
@@ -503,10 +652,10 @@ fn hand_over(world: &mut World, player: &ActorId, sparks: u32) -> Result<(), Act
     }
     let deal = next_dealing(world);
     world
-        .all_or_nothing(&[player, &host], |world| {
+        .all_or_nothing(&[from, to], |world| {
             for (n, (stack, quantity)) in stacks.iter().enumerate() {
                 let operation = format!("lodging:{deal}:{n}");
-                world.transfer_item_quantity(player, &host, stack, *quantity, &operation)?;
+                world.transfer_item_quantity(from, to, stack, *quantity, &operation)?;
             }
             Ok::<_, InventoryError>(())
         })
@@ -525,7 +674,7 @@ fn next_dealing(world: &mut World) -> u32 {
 }
 
 /// Put a key to the room, as its lock is now, in the player's hand.
-fn cut_key(world: &mut World, player: &ActorId) -> Result<ItemId, ActionError> {
+pub(crate) fn cut_key(world: &mut World, player: &ActorId) -> Result<ItemId, ActionError> {
     let pattern = pattern(world).ok_or_else(|| refusal("the room has no lock"))?;
     let deal = next_dealing(world);
     let key = StockSpec {
@@ -569,6 +718,7 @@ fn let_it(
         ahead: paid.saturating_sub(rent),
         owed: rent.saturating_sub(paid),
         late: None,
+        arrears: Arrears::default(),
     });
     tenancy.reckoning.clear();
     tenancy.write(
@@ -638,7 +788,23 @@ fn take_rent(world: &mut World, player: &ActorId, sparks: u32, time: WorldTime) 
         }
     };
     tenancy.write(time, format!("{paid} paid"));
-    let words = if left > 0 {
+    let out = tenancy
+        .lease
+        .as_ref()
+        .is_some_and(|lease| lease.arrears.out);
+    let back = out && left == 0 && in_the_hand(tenancy, now) == 0;
+    if back {
+        arrears::reopen(world, player, time);
+    }
+    let words = if back {
+        "That's the slate clean, and that's the new key. I never slept, the night I had it \
+         turned. Don't make me do that again."
+            .to_string()
+    } else if out {
+        format!(
+            "That's something off it. {left} still on the slate, and then you shall have your key."
+        )
+    } else if left > 0 {
         format!("That's something off it. {left} still on the slate. Next week, next week.")
     } else if before == 0 || ahead > 0 {
         "Paid before it's owed! My mother will want to have a look at you.".to_string()
@@ -657,6 +823,7 @@ fn take_rent(world: &mut World, player: &ActorId, sparks: u32, time: WorldTime) 
     );
     rewrite(world, player);
     match left {
+        0 if back => format!("you pay {paid}, and have a new key to the room above the Ox"),
         0 => format!("you pay {paid} for the room above the Ox"),
         left => format!("you pay {paid}; {left} still on the slate"),
     }
@@ -725,9 +892,13 @@ pub fn tick(world: &mut World) -> Vec<String> {
         .tenancy
         .as_ref()
         .and_then(|tenancy| tenancy.lease.as_ref())
-        .is_some_and(|lease| lease.due <= time.game_days())
+        .is_some_and(|lease| lease.due <= time.game_days() && !lease.arrears.out)
     {
         lines.push(fall_due(world));
+    }
+    if let Some(player) = world.player_id().cloned() {
+        lines.extend(arrears::tick(world, &player, time));
+        lines.extend(slate::tick(world, &player, time));
     }
     lines
 }
@@ -769,7 +940,8 @@ fn take_offers(world: &mut World, player: &ActorId, time: WorldTime) -> Option<S
             (None, Some((_, first))) => quantity >= first,
             (None, None) => false,
         };
-        if !is_key && !takes {
+        let is_share = is_spark && slate::is_his_share(world, quantity);
+        if !is_key && !takes && !is_share {
             continue;
         }
         let args = json!({"item_id": item.as_str()});
@@ -779,6 +951,8 @@ fn take_offers(world: &mut World, player: &ActorId, time: WorldTime) -> Option<S
         return Some(if is_key {
             give_up(world, player, time);
             format!("[lodging] {player} gave back the key")
+        } else if is_share {
+            format!("[lodging] {}", slate::brought(world, player, time))
         } else if let Some((rent, _)) = price {
             match let_it(world, player, rent, quantity, time) {
                 Ok(_) => format!("[lodging] {player} took the room for {quantity} sparks held out"),
@@ -802,14 +976,16 @@ fn fall_due(world: &mut World) -> String {
     lease.due += WEEK;
     let from_ahead = lease.ahead.min(lease.rent);
     lease.ahead -= from_ahead;
-    let short = lease.rent - from_ahead;
+    // Two weeks is as much as he ever writes up.
+    let most = (2 * lease.rent).saturating_sub(lease.owed);
+    let short = (lease.rent - from_ahead).min(most);
     lease.owed += short;
     let owed = lease.owed;
     if owed > 0 {
         lease.late.get_or_insert(day);
     }
     let (rent, next) = (counted(lease.rent as usize, "spark"), rent_day(lease.due));
-    if short == 0 {
+    if from_ahead == lease.rent {
         tenancy.write_on(day, format!("a week's rent, {rent}, paid before"));
         return format!("[lodging] the rent was paid ahead; the next is {next}");
     }
@@ -830,7 +1006,7 @@ fn fall_due(world: &mut World) -> String {
 }
 
 impl Tenancy {
-    fn write(&mut self, time: WorldTime, line: String) {
+    pub(crate) fn write(&mut self, time: WorldTime, line: String) {
         self.write_on(time.game_days(), line);
     }
 
@@ -921,6 +1097,13 @@ fn standing(tenancy: &Tenancy) -> String {
             debt => format!("Owing: {}.", counted(debt as usize, "spark")),
         };
     };
+    if lease.arrears.out {
+        let owed = match lease.owed {
+            0 => "Two weeks ahead is what he wants now.".to_string(),
+            owed => format!("Owing: {}, lock and all.", counted(owed as usize, "spark")),
+        };
+        return format!("The lock has been changed. {owed}");
+    }
     let next = rent_day(lease.due);
     if lease.owed > 0 {
         let owed = counted(lease.owed as usize, "spark");
@@ -939,7 +1122,7 @@ pub fn account(world: &World) -> Vec<String> {
     let Some(tenancy) = &world.tenancy else {
         return Vec::new();
     };
-    match &tenancy.lease {
+    let mut lines = match &tenancy.lease {
         Some(lease) => vec![
             format!(
                 "The room above the Ox, let to you by Bertran of the Ox since day {}, for {} a \
@@ -956,7 +1139,9 @@ pub fn account(world: &World) -> Vec<String> {
             )]
         }
         None => Vec::new(),
-    }
+    };
+    lines.extend(slate::account(world));
+    lines
 }
 
 /// Whether the room has a lodger.
@@ -965,6 +1150,13 @@ pub fn is_let(world: &World) -> bool {
         .tenancy
         .as_ref()
         .is_some_and(|tenancy| tenancy.lease.is_some())
+}
+
+/// Whether it is the lodger's to live in: not once its lock has been turned on
+/// them.
+pub fn is_home(world: &World) -> bool {
+    let lease = world.tenancy.as_ref().and_then(|t| t.lease.as_ref());
+    lease.is_some_and(|lease| !lease.arrears.out)
 }
 
 /// Whether the keeper may name a price for the room now: the verb is on his
@@ -981,10 +1173,22 @@ pub fn may_let(world: &World, actor: &ActorId) -> bool {
 /// The paragraph about the room on the keeper's prompt, while it has a lodger,
 /// and while it is to let and the player is by. Those who live beside it have
 /// their own while it is let, and nobody else has any.
+///
+/// What stands on his slate has lines of its own, for him and for whoever the
+/// player is after about it ([`crate::slate`]).
 pub fn briefing(world: &World, actor: &ActorId) -> Option<String> {
     if actor.as_str() != HOST {
-        return crate::neighbours::briefing(world, actor);
+        return crate::neighbours::briefing(world, actor).or_else(|| slate::briefing(world, actor));
     }
+    let lines = [
+        briefing_of_the_room(world, actor),
+        slate::briefing_of_the_keeper(world),
+    ];
+    let lines: Vec<String> = lines.into_iter().flatten().collect();
+    (!lines.is_empty()).then(|| lines.join(" "))
+}
+
+fn briefing_of_the_room(world: &World, actor: &ActorId) -> Option<String> {
     let tenancy = world.tenancy.as_ref()?;
     let player = world.player_id()?;
     let who = identify_ids(world, actor, player);
@@ -997,10 +1201,12 @@ pub fn briefing(world: &World, actor: &ActorId) -> Option<String> {
                 "{} of it stands on your slate, and is not late.",
                 cap_first(&counted(owed as usize, "spark"))
             ),
-            (owed, Some(_)) => format!(
-                "They owe you {} and are late with it, which wounds you more than it angers you.",
-                counted(owed as usize, "spark")
-            ),
+            (owed, Some(_)) => format!("They owe you {}.", counted(owed as usize, "spark")),
+        };
+        let now = world.current_time.map_or(0.0, |time| time.game_days());
+        let stands = match arrears::briefing(lease, now) {
+            Some(more) => format!("{stands} {more}"),
+            None => stands,
         };
         let late = crate::neighbours::seen_by_the_keeper(tenancy, actor);
         return Some(format!(
@@ -1024,20 +1230,25 @@ pub fn briefing(world: &World, actor: &ActorId) -> Option<String> {
 }
 
 /// The keeper says `words` to the player, in his own voice and aloud.
-fn tell(world: &mut World, player: &ActorId, words: &str) {
+pub(crate) fn tell(world: &mut World, player: &ActorId, words: &str) {
+    say_to(world, &host(), player, words);
+}
+
+/// Somebody says `words` to the player, in their own voice and aloud.
+pub(crate) fn say_to(world: &mut World, who: &ActorId, player: &ActorId, words: &str) {
     let said = json!({"text": words, "target": player.as_str()});
-    let _ = apply_action(world, &host(), "say", &said);
+    let _ = apply_action(world, who, "say", &said);
 }
 
 /// Something the keeper will have in mind when he next thinks.
-fn remember(world: &mut World, percept: String) {
+pub(crate) fn remember(world: &mut World, percept: String) {
     if let Some(host) = world.characters.get_mut(&host()) {
         host.notify_percept(percept);
     }
 }
 
 /// Something the player is to be told that is no answer to a press.
-fn notify_player(world: &mut World, line: String) {
+pub(crate) fn notify_player(world: &mut World, line: String) {
     if let Some(tenancy) = world.tenancy.as_mut() {
         let n = tenancy.notice.as_ref().map_or(0, |(n, _)| *n);
         tenancy.notice = Some((n + 1, line));

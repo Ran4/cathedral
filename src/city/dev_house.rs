@@ -434,7 +434,7 @@ pub(super) fn build_dev_house(
         };
         let plain = || (meshes.cube.clone(), materials.dark_wood.clone());
         let (mesh, paint) = painted.of(&leaf.door.id).unwrap_or_else(plain);
-        let board = painted.board(&leaf.door.id);
+        let (board, chalk) = (painted.board(&leaf.door.id), painted.chalk(&leaf.door.id));
         let mut hung = commands.spawn((
             Name::new(format!("Door leaf {}", leaf.door.id)),
             Mesh3d(mesh),
@@ -444,6 +444,9 @@ pub(super) fn build_dev_house(
         ));
         if let Some(board) = board {
             hung.with_child(board);
+        }
+        if let Some(chalk) = chalk {
+            hung.with_child(chalk);
         }
         commands.spawn((
             Name::new(format!("Doorway barrier {}", doorway.0.0)),

@@ -307,6 +307,7 @@ release {"person": "4bfk4"}                          # Let someone you have in c
 {% if has_raise_word %}raise_word {"topic": "bread", "said": "the Wickmarket had no rye at all by midday"}  # Start a word going about something you have just been told and did not know; topics: bed, blood, law, omen, stranger, coin, bread, craft, talk
 {% endif %}{% if has_recount %}recount {}  # After telling the stranger what you know of the matter they asked about, put it on record as your account
 {% endif %}{% if may_let %}let_room {"sparks": 12}                               # Name the stranger your price for a week in the room above your taproom; they may take it or leave it
+{% endif %}{% if may_pay %}pay_tab {"sparks": 4}                                 # Put so many of your sparks in the hand of whoever collects for Bertran of the Ox
 {% endif %}set_goal {"goal": "Eat fish"}
 set_goal {"goal": null}                              # Clear your goal (achieved or given up)
 remember {"memory": "I like ships"}

@@ -2,7 +2,7 @@
 //! lived through by the shipped cast, in both cities, and told in one piece in the morning.
 use super::*;
 use cathedral_sim::{
-    apply_action,
+    Lodging, apply_action, arrears,
     neighbours::{self, NEIGHBOURS},
     rooms::DoorState,
     sleep::{BED, STEP_SECONDS, Waking},
@@ -33,21 +33,27 @@ impl City {
         let mut city = City::build(config(start), &assets().seed, FAR_CORNER);
         city.step(Vec::new());
         for act in [LodgingAct::Ask, LodgingAct::TakeOnSlate] {
-            let position_m = city.position_of(HOST) + Vec3::new(0.9, 0.0, 0.0);
-            city.spatial_seq += 1;
-            let command = EngineCommand::PlayerLodging {
-                request_id: format!("{act:?}"),
-                act,
-                position_m,
-                spatial_seq: city.spatial_seq,
-            };
-            let said = city.step(vec![command]);
-            assert!(succeeded(&said, &format!("{act:?}")), "{act:?}: {said:?}");
+            city.deal(HOST, act);
         }
         let bed = by_the_bed(&city);
         let command = city.stand_at(bed);
         city.step(vec![command]);
         city
+    }
+
+    /// Press the key that does `act`, a step from `who`.
+    fn deal(&mut self, who: &str, act: LodgingAct) -> Vec<EngineMessage> {
+        let position_m = self.position_of(who) + Vec3::new(0.9, 0.0, 0.0);
+        self.spatial_seq += 1;
+        let command = EngineCommand::PlayerLodging {
+            request_id: format!("{act:?}"),
+            act,
+            position_m,
+            spatial_seq: self.spatial_seq,
+        };
+        let said = self.step(vec![command]);
+        assert!(succeeded(&said, &format!("{act:?}")), "{act:?}: {said:?}");
+        said
     }
 
     fn sleep(&mut self, until: Office, at: Vec3) -> Vec<EngineMessage> {
@@ -174,7 +180,7 @@ pub(super) fn the_neighbours_sleep_over_the_ox_and_come_down_again() {
         let who = neighbours::sleepers(city.engine.world());
         who.map(|(k, _)| k).collect::<Vec<_>>()
     };
-    assert_eq!(abed(&city), []);
+    assert!(abed(&city).is_empty());
     city.sleep(Office::Dayspring, bed);
     city.step_seconds = STEP_SECONDS;
     while city.time().fraction > 0.5 || city.time().fraction < 4.0 / 24.0 {
@@ -184,7 +190,9 @@ pub(super) fn the_neighbours_sleep_over_the_ox_and_come_down_again() {
     for (k, one) in NEIGHBOURS.iter().enumerate() {
         let at = city.position_of(one.id);
         let rooms = city.engine.world().nav.as_deref().unwrap().rooms();
-        let space = rooms.space_of(at).map(|space| rooms.spaces[space].id.as_str());
+        let space = rooms
+            .space_of(at)
+            .map(|space| rooms.spaces[space].id.as_str());
         assert_eq!(space, Some(["ox_mere", "ox_mere", "ox_dunn", "ox_pell"][k]));
         let door = city.engine.world().door_states.get(one.door);
         assert_ne!(door, Some(&DoorState::Open), "{} is left open", one.door);
@@ -192,7 +200,7 @@ pub(super) fn the_neighbours_sleep_over_the_ox_and_come_down_again() {
     while city.time().fraction < 7.5 / 24.0 {
         city.step(Vec::new());
     }
-    assert_eq!(abed(&city), [], "at half past seven");
+    assert!(abed(&city).is_empty(), "at half past seven");
     for one in &NEIGHBOURS {
         let at = city.position_of(one.id);
         assert!(at.y < 1.0, "{} is at {at:?}", one.id);
@@ -306,4 +314,151 @@ fn one_sleeps_only_in_ones_own_bed() {
     assert!(!succeeded(&city.sleep(Office::Dayspring, door), "sleep"));
     city.engine.world_mut().tenancy.as_mut().unwrap().lease = None;
     assert!(!succeeded(&city.sleep(Office::Dayspring, bed), "sleep"));
+}
+
+// ---------------------------------------------------- when the rent does not come
+
+/// The rent came due at Lamplight the day before, and nothing came of it. At noon Bertran leaves
+/// his pot, goes up the stair, knocks at the red door and waits, and is at his pot again an hour
+/// later. When three days have gone the lock is turned, and the house talks of it.
+pub(super) fn bertran_goes_up_about_the_rent_and_has_the_lock_turned() {
+    let mut city = City::lodged(Office::Dayspring);
+    let (pot, door) = (city.position_of(HOST), node(&city, "ox_before_chamber"));
+    let lease = |city: &mut City, days: f64| {
+        let now = city.time().game_days();
+        let tenancy = city.engine.world_mut().tenancy.as_mut().unwrap();
+        let lease = tenancy.lease.as_mut().unwrap();
+        match lease.late {
+            None => lease.due = now - days,
+            Some(_) => lease.late = Some(now - days),
+        }
+    };
+    lease(&mut city, 13.0 / 24.0);
+    city.step_seconds = STEP_SECONDS;
+    let told = |said: &[EngineMessage], words: &str| {
+        said.iter().any(|m| {
+            matches!(m, EngineMessage::Lodging(Lodging { notice: Some((_, line)), .. })
+                if line.contains(words))
+        })
+    };
+    let mut until = |city: &mut City, words: &str, hour: f64| {
+        while city.time().fraction < hour / 24.0 {
+            let said = city.step(Vec::new());
+            if told(&said, words) {
+                return city.time().fraction * 24.0;
+            }
+        }
+        panic!("nothing of {words:?} by {hour}");
+    };
+    until(&mut city, "rent day: you owe 24 sparks", 8.0);
+    let knocked = until(&mut city, "It's only Bertran", 14.0);
+    assert!((12.0..13.0).contains(&knocked), "at {knocked}");
+    let at = city.position_of(HOST);
+    assert!(at.distance(door) < 1.3, "{at:?}");
+    println!("RENT: Bertran knocks at {knocked:.2}");
+    until(&mut city, "I can hear you in there", 14.0);
+    until(&mut city, "Next week, then", 14.0);
+    while city.time().fraction < 15.0 / 24.0 {
+        city.step(Vec::new());
+    }
+    let down = city.position_of(HOST);
+    assert!(
+        down.y < 2.0 && down.distance(pot) < 40.0,
+        "{down:?} {pot:?}"
+    );
+
+    // Somewhere else in the city three days later, which the clock need not live through.
+    let away = city.stand_at(FAR_CORNER);
+    city.step(vec![away]);
+    lease(&mut city, arrears::TURNED);
+    let said = city.step(Vec::new());
+    let chalked = said.iter().any(|m| {
+        matches!(m, EngineMessage::Lodging(Lodging { chalked: Some(words), is_home: false, .. })
+            if words.contains("LOCK CHANGED"))
+    });
+    assert!(chalked, "{said:?}");
+    let world = city.engine.world();
+    let word = world
+        .knowledge
+        .facts()
+        .map(|(_, fact)| fact)
+        .find(|fact| fact.said.contains("had the lock turned on the lodger"));
+    assert!(word.is_some_and(|word| word.claimant().is_some_and(|who| who.as_str() == HOST)));
+}
+
+#[test]
+fn bertran_goes_up_about_the_rent() {
+    bertran_goes_up_about_the_rent_and_has_the_lock_turned();
+}
+
+#[test]
+fn bertran_goes_up_about_the_rent_in_the_level_city() {
+    on_level_ground(bertran_goes_up_about_the_rent_and_has_the_lock_turned);
+}
+
+const ON_THE_SLATE: [&str; 6] = ["g4ewt", "g7tbn", "g8rnn", "g3ans", "p0039", "hrnsk"];
+
+pub(super) fn those_who_owe_bertran_are_where_he_says() {
+    let mut city = City::lodged(Office::Dayspring);
+    city.step_seconds = STEP_SECONDS;
+    let sparks = |city: &City, who: &str| {
+        let world = city.engine.world();
+        world.spendable_sparks(&ActorId::from_raw(who))
+    };
+    let until = |city: &mut City, hour: f64| {
+        while city.time().fraction < hour / 24.0 {
+            city.step(Vec::new());
+        }
+        for who in ON_THE_SLATE {
+            let at = city.position_of(who);
+            let world = city.engine.world();
+            let places = world.places.iter().map(|place| (place.point.distance(at), &place.name));
+            let (far, near) = places.min_by(|a, b| a.0.total_cmp(&b.0)).expect("places");
+            println!("SLATE {hour}: {who} {near} {far:.0} m, {} sparks", sparks(city, who));
+        }
+    };
+    let near = |city: &City, who: &str, place: &str| {
+        let world = city.engine.world();
+        let place = world.places.named(place).expect("a place").point;
+        world.characters[who].position_m().distance(place)
+    };
+    for who in ON_THE_SLATE {
+        assert!(sparks(&city, who) >= 2, "{who} has nothing to pay with");
+    }
+    until(&mut city, 10.0);
+    assert!(near(&city, "hrnsk", "The Harne Gate") < 20.0);
+    for _ in 0..3 {
+        city.deal(HOST, LodgingAct::AskSlate);
+    }
+    let yours = ActorId::from_raw("player");
+    let before = city.engine.world().spendable_sparks(&yours);
+    city.deal("g8rnn", LodgingAct::Collect);
+    assert_eq!(sparks(&city, "player"), before, "tomorrow, he says");
+    until(&mut city, 15.0);
+    city.deal("g8rnn", LodgingAct::Collect);
+    let paid = sparks(&city, "player") - before;
+    assert!(paid > 0, "nobody comes back");
+
+    // Before the Ox at Lamplight, in drink.
+    until(&mut city, 19.5);
+    for (who, stand) in cathedral_sim::round::hungry_ox::REGULARS {
+        assert!(city.position_of(who).distance(stand) < 0.2, "{who}");
+    }
+    city.deal("g4ewt", LodgingAct::Collect);
+    let held = sparks(&city, "player") - before;
+    assert!(held > paid);
+    let his = sparks(&city, HOST);
+    city.deal(HOST, LodgingAct::HandOver);
+    assert_eq!(sparks(&city, "player"), before + held / 3);
+    assert_eq!(sparks(&city, HOST), his + held - held / 3);
+}
+
+#[test]
+fn the_slate_in_the_city() {
+    those_who_owe_bertran_are_where_he_says();
+}
+
+#[test]
+fn the_slate_in_the_level_city() {
+    on_level_ground(those_who_owe_bertran_are_where_he_says);
 }

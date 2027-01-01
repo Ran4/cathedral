@@ -870,6 +870,7 @@ fn render_prompt_with_seated(
     let lodging = crate::tenancy::briefing(world, actor_id);
     let has_lodger = lodging.is_some();
     let may_let = crate::tenancy::may_let(world, actor_id);
+    let may_pay = crate::slate::may_pay(world, actor_id);
     let sheet_md = sheet_markdown(&sheet, &env.strings);
     let emittable_sounds = world.sound_catalog.emittable_sound_ids().join(", ");
 
@@ -900,6 +901,7 @@ fn render_prompt_with_seated(
                 has_lodger,
                 lodging,
                 may_let,
+                may_pay,
             })
         })
         .map(|prompt| (prompt, seated))

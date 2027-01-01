@@ -415,7 +415,7 @@ pub(super) fn install(app: &mut App) {
         Update,
         (
             (light_the_candles, show_the_loft, (shine, chamber::relight)).chain(),
-            take_down_the_board,
+            (take_down_the_board, write_on_the_door),
         ),
     );
 }
@@ -691,6 +691,33 @@ fn take_down_the_board(
     }
 }
 
+/// What Bertran has written on the door of somebody who is behind with the rent, as it stands there.
+#[derive(Component)]
+pub(crate) struct Chalk(Option<String>);
+
+fn write_on_the_door(
+    lodging: Option<Res<crate::smart_actors::lodging::PlayerLodging>>,
+    meshes: Option<ResMut<Assets<Mesh>>>,
+    mut chalk: Query<(&mut Chalk, &mut Mesh3d, &mut Visibility)>,
+) {
+    let (Some(lodging), Some(mut meshes)) = (lodging, meshes) else {
+        return;
+    };
+    for (mut chalk, mut mesh, mut seen) in &mut chalk {
+        if chalk.0 == lodging.chalked {
+            continue;
+        }
+        chalk.0.clone_from(&lodging.chalked);
+        *seen = match &chalk.0 {
+            Some(words) => {
+                mesh.0 = meshes.add(chalked(words, vec3(1.0, 2.10, LEAF_M)).into_mesh());
+                Visibility::Inherited
+            }
+            None => Visibility::Hidden,
+        };
+    }
+}
+
 /// What the doors up here are drawn with. They hang where the light is as in `loft_bake.py`, so they
 /// take none of their own.
 pub(in crate::city) struct Leaves {
@@ -745,6 +772,20 @@ impl Leaves {
                 Mesh3d(self.board.clone()),
                 MeshMaterial3d(self.paint.clone()),
                 Transform::default(),
+            )
+        })
+    }
+
+    /// And what may come to stand on it in chalk.
+    pub(in crate::city) fn chalk(&self, door: &str) -> Option<impl Bundle + use<>> {
+        (door == "ox_chamber_door").then(|| {
+            (
+                Name::new("Chalk on the red door"),
+                Chalk(None),
+                Mesh3d(self.board.clone()),
+                MeshMaterial3d(self.paint.clone()),
+                Transform::default(),
+                Visibility::Hidden,
             )
         })
     }
@@ -809,6 +850,21 @@ fn planks(paint: [f32; 3], size: Vec3) -> MeshData {
             let at = vec3(half.x - size.x * 0.5, y * size.y, z);
             add_oriented_box(&mut mesh, at, half, Vec2::X);
         }
+    }
+    pressed(mesh, size)
+}
+
+/// Lines of chalk on the bare planks, over the ledge in the middle.
+fn chalked(words: &str, size: Vec3) -> MeshData {
+    let mut mesh = MeshData::default();
+    mesh.set_brush([1.9, 1.82, 1.66]);
+    let lines = words.lines().count() as f32;
+    for (nth, line) in words.lines().enumerate() {
+        let high = (size.x * 0.80 / lettering::width(line, 1.0)).min(0.115);
+        let up = 0.42 + ((lines - 1.0) * 0.5 - nth as f32) * 0.19;
+        // Nobody writes straight on a door at night.
+        let way = (Vec3::X + Vec3::Y * 0.025).normalize();
+        lettering::write(&mut mesh, line, vec3(0.0, up, 0.0212), way, Vec3::Z, high);
     }
     pressed(mesh, size)
 }

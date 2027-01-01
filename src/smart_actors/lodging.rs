@@ -27,8 +27,13 @@ pub(crate) struct PlayerLodging {
     pub chance: Option<Chance>,
     /// Whether the player stands by the bed, and may lie down in it (`crate::sleep`).
     pub bed: bool,
-    /// Whether the room is the player's.
+    /// Whether the room is let, so that no board hangs on its door.
     pub is_let: bool,
+    /// Whether it is the player's to live in, and whether they may at least fetch their things.
+    pub is_home: bool,
+    pub is_fetching: bool,
+    /// What stands in chalk on the door, line by line.
+    pub chalked: Option<String>,
     /// What the journal says of it.
     pub account: Vec<String>,
     /// How many notices there have been, once any message has come. The first after a load brings
@@ -43,12 +48,17 @@ impl PlayerLodging {
             chance,
             bed,
             is_let,
+            is_home,
+            is_fetching,
+            chalked,
             account,
             notice,
         } = lodging;
         self.chance = chance;
         self.bed = bed;
         self.is_let = is_let;
+        (self.is_home, self.is_fetching) = (is_home, is_fetching);
+        self.chalked = chalked;
         self.account = account;
         let (count, line) = notice.unwrap_or_default();
         let before = self.heard.replace(count);
@@ -64,17 +74,20 @@ impl PlayerLodging {
         };
     }
 
-    /// The words of P on the focus line, or why it does nothing.
+    /// The words of P on the focus line, or why it does nothing, and those of H.
     pub(super) fn hint(&self) -> Option<String> {
-        match &self.chance {
-            Some(chance) if chance.act.is_some() => Some(format!("P: {}", chance.line)),
-            Some(chance) => Some(chance.line.clone()),
-            None => self.bed.then(|| "P: lie down".into()),
-        }
+        let Some(chance) = &self.chance else {
+            return self.bed.then(|| "P: lie down".into());
+        };
+        let key = if chance.act.is_some() { "P: " } else { "" };
+        let press = (!chance.line.is_empty()).then(|| format!("{key}{}", chance.line));
+        let aside = chance.aside.as_ref().map(|(_, line)| format!("H: {line}"));
+        let lines: Vec<String> = [press, aside].into_iter().flatten().collect();
+        Some(lines.join(" · "))
     }
 }
 
-/// P does what the focus line says that it does. Gated as the door keys are.
+/// P and H do what the focus line says that they do. Gated as the door keys are.
 pub(super) fn collect_lodging_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     cursor: Query<&CursorOptions, With<PrimaryWindow>>,
@@ -87,21 +100,29 @@ pub(super) fn collect_lodging_input(
     mut hud: ResMut<SmartActorHudState>,
     mut intents: MessageWriter<PlayerIntent>,
 ) {
-    if !keyboard.just_pressed(KeyCode::KeyP)
+    let aside = lodging
+        .chance
+        .as_ref()
+        .and_then(|chance| chance.aside.as_ref())
+        .filter(|_| keyboard.just_pressed(KeyCode::KeyH))
+        .map(|(act, _)| *act);
+    if !(keyboard.just_pressed(KeyCode::KeyP) || aside.is_some())
         || !runtime.interactions_enabled()
         || cursor
             .single()
             .map_or(true, |cursor| cursor.grab_mode == CursorGrabMode::None)
         // It lights the candle that one looks at.
-        || keepsakes.is_some_and(|keepsakes| keepsakes.burns().is_some())
+        || aside.is_none() && keepsakes.is_some_and(|keepsakes| keepsakes.burns().is_some())
     {
         return;
     }
     let (Ok(player), Some(chance)) = (players.single(), &lodging.chance) else {
         return;
     };
-    let Some(act) = chance.act else {
-        hud.toast(chance.line.clone());
+    let Some(act) = aside.or(chance.act) else {
+        if !chance.line.is_empty() {
+            hud.toast(chance.line.clone());
+        }
         return;
     };
     let position = player.translation();
@@ -165,8 +186,9 @@ pub(super) fn ask_for_sleep(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use cathedral_sim::tenancy::LodgingAct;
+
+    use super::*;
 
     fn told(count: u32, line: &str) -> Lodging {
         Lodging {
@@ -192,12 +214,24 @@ mod tests {
     fn the_line_names_the_key_only_where_it_does_something() {
         let mut lodging = PlayerLodging::default();
         assert_eq!(lodging.hint(), None);
-        for (act, line) in [(Some(LodgingAct::Ask), "P: ask"), (None, "ask")] {
+        let things = || Some((LodgingAct::Fetch, "ask for your things".to_string()));
+        for (act, line, aside, hint) in [
+            (Some(LodgingAct::Ask), "ask", None, "P: ask"),
+            (None, "ask", None, "ask"),
+            (
+                Some(LodgingAct::Pay),
+                "pay",
+                things(),
+                "P: pay · H: ask for your things",
+            ),
+            (None, "", things(), "H: ask for your things"),
+        ] {
             lodging.chance = Some(Chance {
                 act,
-                line: "ask".into(),
+                line: line.into(),
+                aside,
             });
-            assert_eq!(lodging.hint().as_deref(), Some(line));
+            assert_eq!(lodging.hint().as_deref(), Some(hint));
         }
     }
 }

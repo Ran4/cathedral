@@ -204,6 +204,9 @@ fn turned(key: &str) -> (Quat, Option<Vec3>) {
             Some(vec3(0.113, 0.034, 0.003)),
         ),
         "lamp" => (Quat::IDENTITY, Some(vec3(-0.095, 0.064, 0.0))),
+        // What is long and thin and is held upright lies on its side.
+        "walking_stick" | "rehearsal_broom" | "work_spade" | "work_hammer" | "work_iron"
+        | "work_shears" | "work_cutter" | "work_brush" => (Quat::from_rotation_z(FRAC_PI_2), None),
         _ => (Quat::IDENTITY, None),
     }
 }
@@ -230,6 +233,11 @@ fn shape(key: &str, mesh: &Mesh) -> Option<Shape> {
 }
 
 impl Shapes {
+    /// Cloth, wood and the rest, in the little light of the loft.
+    pub(super) fn stuff(&self) -> Handle<StandardMaterial> {
+        self.stuff.clone()
+    }
+
     fn get(&self, key: &str) -> &(Handle<Mesh>, Shape) {
         // An unfamiliar good is a parcel, as it is in a hand.
         self.of.get(key).unwrap_or_else(|| &self.of["bundle"])
@@ -500,13 +508,17 @@ pub(super) fn look_about(
         eye: level(camera.translation()),
         way: camera.forward().into(),
     };
-    if !lodging.is_let || !runtime.interactions_enabled() || !chamber::is_within(glance.body) {
+    // Whose lock has been turned may take their things up, and set nothing down.
+    let hands = lodging.is_home || lodging.is_fetching;
+    if !hands || !runtime.interactions_enabled() || !chamber::is_within(glance.body) {
         return;
     }
     if keepsakes.held.is_none() {
         keepsakes.aim = aimed(&keepsakes.room, glance, &shapes);
     }
-    if let Some(item) = state.selected_item.as_ref().and_then(|id| mirror.item(id)) {
+    if let Some(item) = state.selected_item.as_ref().and_then(|id| mirror.item(id))
+        && lodging.is_home
+    {
         let breadth = shapes.breadth(&item.visual_key, item.quantity);
         keepsakes.place = placed(&keepsakes.room, glance, breadth);
     }
@@ -568,7 +580,7 @@ pub(super) fn use_the_hand(
     let (true, true, true, Some(shapes)) = (
         free,
         hand.runtime.interactions_enabled(),
-        lodging.is_let,
+        lodging.is_home || lodging.is_fetching,
         shapes,
     ) else {
         keepsakes.bypass_change_detection().held = None;
@@ -852,43 +864,6 @@ mod tests {
         (models, of)
     }
 
-    #[test]
-    fn zz_dump_the_models() {
-        use std::fmt::Write;
-        let (models, shapes) = shapes();
-        let _ = std::fs::create_dir_all("/tmp/props");
-        for (key, mesh) in &models {
-            let shape = shapes[key];
-            println!("PROP {key} {:.3} {:.3}", shape.breadth, shape.high);
-            let Some(VertexAttributeValues::Float32x3(at)) =
-                mesh.attribute(Mesh::ATTRIBUTE_POSITION)
-            else {
-                panic!()
-            };
-            let Some(VertexAttributeValues::Float32x4(colour)) =
-                mesh.attribute(Mesh::ATTRIBUTE_COLOR)
-            else {
-                println!("no colours: {key}");
-                continue;
-            };
-            let mut text = String::new();
-            for (at, c) in at.iter().zip(colour) {
-                let at = shape.lie.transform_point(Vec3::from(*at));
-                writeln!(
-                    text,
-                    "v {} {} {} {} {} {}",
-                    at.x, at.y, at.z, c[0], c[1], c[2]
-                )
-                .unwrap();
-            }
-            let corners: Vec<usize> = mesh.indices().unwrap().iter().collect();
-            for t in corners.chunks_exact(3) {
-                writeln!(text, "f {} {} {}", t[0] + 1, t[1] + 1, t[2] + 1).unwrap();
-            }
-            std::fs::write(format!("/tmp/props/{key}.obj"), text).unwrap();
-        }
-    }
-
     /// Whatever the player can have goes on the floor, whole, and most of it on the table.
     #[test]
     fn everything_has_a_foot_and_goes_somewhere() {
@@ -904,7 +879,7 @@ mod tests {
                 kind.visual_key
             );
             assert!(
-                shape.breadth < 0.45,
+                f64::from(shape.breadth) < BREADTHS.1,
                 "{}: {}",
                 kind.visual_key,
                 shape.breadth

@@ -477,6 +477,18 @@ fn the_doors_are_painted_planks() {
     }
     let board = to_let(vec3(1.0, 2.1, LEAF_M));
     assert!(board.positions.iter().all(|at| at[2] > 0.5));
+    for words in ["28 OWED\nPLEASE\nBERTRAN", "LOCK CHANGED\nASK BERTRAN"] {
+        let chalk = chalked(words, vec3(1.0, 2.1, LEAF_M));
+        assert!(chalk.positions.len() > 200);
+        for at in &chalk.positions {
+            // On the planks, and clear of the ledges.
+            assert!(
+                at[0].abs() < 0.45 && (0.046..0.354).contains(&at[1]),
+                "{at:?}"
+            );
+            assert!((0.34..0.40).contains(&at[2]), "{at:?}");
+        }
+    }
     let rooms = Rooms::parse(ROOMS_JSON).unwrap();
     let door = rooms
         .thresholds

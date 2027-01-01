@@ -11,7 +11,9 @@ use std::sync::{Arc, LazyLock};
 
 use cathedral_sim::{
     ActorId, Character, CharacterSheet, Control, EconomicClass, ItemId, NavData, Office, Presence,
-    Vec3, WALK_Y, World, WorldClock, apply_action,
+    Vec3, WALK_Y, World, WorldClock, apply_action, arrears,
+    custody::Station,
+    ids::PlaceId,
     keepsakes::{self, Room},
     neighbours::{self, NEIGHBOURS, Terms},
     rooms::{DOOR_REACH_M, DoorOp, DoorState, ROOMS_JSON, operate_door},
@@ -96,7 +98,7 @@ impl Ox {
     }
 
     fn chance(&self) -> (Option<LodgingAct>, String) {
-        let Chance { act, line } = tenancy::chance(&self.world).expect("at his side");
+        let Chance { act, line, .. } = tenancy::chance(&self.world).expect("at his side");
         (act, line)
     }
 
@@ -987,4 +989,781 @@ fn the_neighbours_have_the_lodger_on_their_minds_and_nobody_else_has() {
     // With nobody behind the red door there is nothing to say of it.
     ox.world.tenancy.as_mut().unwrap().lease = None;
     assert_eq!(told(&ox, &all[2]), None);
+}
+
+// ---------------------------------------------------- when the rent does not come
+
+/// Somewhere in the street, where the lock may be turned behind one's back.
+const IN_THE_STREET: Vec3 = OFF_DOWN_THE_CUT;
+/// Minutes, in fractions of a day.
+const MINUTE: f64 = 1.0 / 1440.0;
+
+impl Ox {
+    /// The room taken on the slate on day 3, and nothing paid: rent day is the
+    /// tenth, at Lamplight.
+    fn behind() -> (Self, [ActorId; 4]) {
+        let (mut ox, all) = full_house();
+        let tenancy = ox.world.tenancy.as_mut().unwrap();
+        let lease = tenancy.lease.as_mut().unwrap();
+        (lease.owed, lease.ahead) = (lease.rent, 0);
+        let purse = ox.purse();
+        let you = ox.you.clone();
+        let sparks = ox.sparks();
+        ox.world
+            .consume_item_quantity(&you, &purse, sparks)
+            .expect("spent");
+        ox.stand(IN_THE_STREET);
+        (ox, all)
+    }
+
+    fn stage(&self) -> arrears::Stage {
+        let now = self.world.current_time.unwrap().game_days();
+        arrears::stage(self.lease(), now)
+    }
+
+    fn earn(&mut self, sparks: u32) {
+        let you = self.you.clone();
+        let key = format!("test:{sparks}:{}", self.world.items.len());
+        self.world.credit_sparks(&you, sparks, &key).expect("paid");
+    }
+
+    fn told(&self) -> String {
+        let notice = &self.world.tenancy.as_ref().unwrap().notice;
+        notice
+            .as_ref()
+            .map_or(String::new(), |(_, line)| line.clone())
+    }
+
+    fn open(&mut self) -> Result<String, String> {
+        let you = self.you.clone();
+        operate_door(&mut self.world, &you, DOOR, DoorOp::Open).map_err(|no| no.message)
+    }
+
+    /// What Bertran has said since this was last asked.
+    fn bertran(&mut self) -> String {
+        let host = self.host.clone();
+        let said = self.said().into_iter().filter(|(who, _)| *who == host);
+        said.map(|(_, words)| words).collect()
+    }
+}
+
+#[test]
+fn he_says_next_week_then_he_knocks_and_then_it_stands_on_the_door() {
+    use arrears::Stage;
+    let (mut ox, _) = Ox::behind();
+    let host = ox.host.clone();
+    ox.at(10, 0.74);
+    assert_eq!(ox.stage(), Stage::Square);
+    ox.at(10, 0.76);
+    assert_eq!((ox.stage(), ox.lease().owed), (Stage::Owing, 24));
+    assert_eq!(ox.bertran(), "");
+
+    // He says so once, when they meet.
+    ox.stand(BEFORE_IT);
+    ox.at(10, 0.77);
+    assert!(ox.bertran().contains("Next week, next week"));
+    ox.at(10, 0.78);
+    assert_eq!(ox.bertran(), "");
+
+    // At noon he goes up, to whoever is at home.
+    ox.stand(at(17.2, 0.91, 24.4));
+    ox.at(11, 0.49);
+    assert_eq!(ox.stage(), Stage::Owing);
+    let feet = |ox: &Ox| {
+        let mut ways = NAV.rooms().nodes.iter();
+        let door = ways.find(|node| node.id == "ox_before_chamber").unwrap().at;
+        let up = ox.world.tenancy.as_ref().unwrap().lease.as_ref().unwrap();
+        (format!("{:?}", up.arrears).contains("visit: Some"), door)
+    };
+    assert!(!feet(&ox).0);
+    ox.at(11, 0.51);
+    assert!(feet(&ox).0);
+    assert_eq!((ox.stage(), ox.heard("door_knock")), (Stage::Calling, 0));
+    let door = feet(&ox).1;
+    ox.place(&host, door);
+    ox.at(11, 0.515);
+    assert_eq!(ox.heard("door_knock"), 1);
+    assert!(ox.told().contains("It's about the week"), "{}", ox.told());
+    // Whoever sleeps through noon is woken by it.
+    let roused = format!("{:?}", ox.world.rouse);
+    assert!(roused.contains("It's only Bertran"), "{roused}");
+    ox.at(11, 0.515 + 9.0 * MINUTE);
+    assert_eq!(ox.heard("door_knock"), 1);
+    assert!(ox.told().contains("I can hear you in there"));
+    ox.at(11, 0.515 + 21.0 * MINUTE);
+    assert!(ox.told().contains("Next week, then"));
+    assert!(!feet(&ox).0);
+    ox.at(11, 0.6);
+    assert!(!feet(&ox).0, "he comes up once");
+    ox.place(&host, BY_THE_POT);
+
+    // On the second day it is there in chalk.
+    assert_eq!(arrears::chalked(&ox.world), None);
+    ox.at(12, 0.76);
+    assert_eq!(ox.stage(), Stage::Sour);
+    let chalked = arrears::chalked(&ox.world);
+    assert_eq!(chalked.as_deref(), Some("24 OWED\nPLEASE\nBERTRAN"));
+}
+
+#[test]
+fn whoever_opens_to_him_can_pay_him_at_the_door() {
+    let (mut ox, _) = Ox::behind();
+    let host = ox.host.clone();
+    ox.stand(node("ox_chamber_in"));
+    ox.at(11, 0.51);
+    ox.place(&host, node("ox_before_chamber"));
+    ox.at(11, 0.515);
+    assert!(tenancy::chance(&ox.world).is_none(), "the door is shut");
+    ox.open().expect("from within");
+    ox.at(11, 0.516);
+    assert!(ox.bertran().contains("I don't like to ask"));
+    ox.earn(24);
+    ox.press(LodgingAct::Pay);
+    ox.at(11, 0.517);
+    assert_eq!(ox.stage(), arrears::Stage::Square);
+    assert_eq!(ox.lease().arrears, arrears::Arrears::default());
+    assert!(ox.bertran().contains("That's us square"));
+}
+
+#[test]
+fn who_is_out_hears_of_it_from_a_neighbour() {
+    let (mut ox, all) = Ox::behind();
+    ox.at(11, 0.55);
+    for who in &all {
+        let percepts = format!("{:?}", ox.world.characters[who].state);
+        assert!(percepts.contains("late with the rent"), "{who}");
+    }
+    ox.world.drain_events();
+    ox.place(&all[0], node("ox_before_mere"));
+    ox.stand(node("ox_before_pell"));
+    neighbours::tick(&mut ox.world);
+    let said = ox.said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].1.contains("Bertran was up asking for you"));
+    // One of them is enough.
+    ox.place(&all[2], node("ox_before_dunn"));
+    ox.stand(node("ox_before_dunn"));
+    neighbours::tick(&mut ox.world);
+    assert!(
+        !ox.said()
+            .iter()
+            .any(|(_, words)| words.contains("You owe him"))
+    );
+}
+
+#[test]
+fn the_lock_is_turned_on_nobody_who_is_at_home_and_what_is_in_there_stays_theirs() {
+    use arrears::Stage;
+    let (mut ox, _) = Ox::behind();
+    let cup = ox.have("cup", 1);
+    let bread = ox.have("bread", 1);
+    ox.stand(at(17.2, 0.91, 24.4));
+    ox.set(&cup, "ox_floor", at(17.4, 0.0, 24.8), 0.08)
+        .expect("there is room");
+    ox.at(13, 0.76);
+    assert_eq!(ox.stage(), Stage::Sour, "not while one is in there");
+    ox.stand(node("ox_before_chamber"));
+    ox.at(13, 0.77);
+    assert_eq!(
+        ox.stage(),
+        Stage::Sour,
+        "nor behind one's back in the corridor"
+    );
+    let old = ox.keys()[0].clone();
+    ox.stand(IN_THE_STREET);
+    ox.at(13, 0.78);
+    assert_eq!((ox.stage(), ox.lease().owed), (Stage::Out, 28));
+    assert!(ox.keys().is_empty());
+    assert!(!tenancy::is_home(&ox.world) && tenancy::is_let(&ox.world));
+
+    ox.stand(node("ox_before_chamber"));
+    let no = ox.open().unwrap_err();
+    assert!(no.contains("your key does not turn in it"), "{no}");
+    assert_eq!(
+        arrears::chalked(&ox.world).as_deref(),
+        Some("LOCK CHANGED\nASK BERTRAN")
+    );
+    // No rent runs on a room that one may not use.
+    ox.at(18, 0.5);
+    assert_eq!(ox.lease().owed, 28);
+
+    // An hour for one's things.
+    ox.stand(BEFORE_IT);
+    ox.at(18, 0.501);
+    assert!(ox.bertran().contains("I've had the lock turned"));
+    let (act, line) = ox.chance();
+    assert_eq!(
+        (act, line.as_str()),
+        (None, "you owe 28 sparks for the room above")
+    );
+    let aside = tenancy::chance(&ox.world).unwrap().aside;
+    assert_eq!(
+        aside,
+        Some((LodgingAct::Fetch, "ask for your things".into()))
+    );
+    tenancy::act(&mut ox.world, LodgingAct::Fetch).expect("he is no thief");
+    assert!(arrears::is_fetching(&ox.world));
+    assert!(tenancy::act(&mut ox.world, LodgingAct::Fetch).is_err());
+    ox.stand(node("ox_before_chamber"));
+    ox.at(18, 0.51);
+    ox.open().expect("it is open to them");
+    ox.stand(at(17.2, 0.91, 24.4));
+    let you = ox.you.clone();
+    keepsakes::take_up(&mut ox.world, &you, &cup).expect("their own");
+    let no = ox
+        .set(&bread, "ox_floor", at(17.4, 0.0, 24.8), 0.08)
+        .unwrap_err();
+    assert!(no.contains("a room of your own"), "{no}");
+    // The hour is over, and nobody is locked in.
+    ox.at(18, 0.56);
+    assert_ne!(ox.world.door_states[DOOR], DoorState::Locked);
+    ox.stand(node("ox_before_chamber"));
+    ox.at(18, 0.561);
+    assert_eq!(ox.world.door_states[DOOR], DoorState::Locked);
+    assert!(ox.open().is_err());
+
+    // And it is theirs again when the slate is clean, with one key and not two.
+    ox.earn(10);
+    ox.stand(BEFORE_IT);
+    ox.at(18, 0.57);
+    assert_eq!(
+        ox.chance().1,
+        "pay 10 of the 28 sparks you owe for the room"
+    );
+    ox.press(LodgingAct::Pay);
+    assert_eq!(ox.stage(), Stage::Out);
+    ox.earn(20);
+    assert_eq!(
+        ox.chance().1,
+        "pay the 18 sparks you owe, lock and all, for a new key"
+    );
+    ox.press(LodgingAct::Pay);
+    assert_eq!((ox.stage(), ox.lease().due), (Stage::Square, 25.75));
+    assert_eq!((ox.sparks(), ox.keys().len()), (2, 1));
+    assert!(!ox.world.characters[&ox.you].holds().contains(&old));
+    assert!(ox.bertran().contains("Don't make me do that again"));
+    ox.stand(node("ox_before_chamber"));
+    ox.open().expect("the new key turns");
+
+    // The second time within a month he wants two weeks in the hand.
+    ox.at(25, 0.76);
+    ox.stand(IN_THE_STREET);
+    ox.at(28, 0.76);
+    assert_eq!((ox.stage(), ox.lease().owed), (Stage::Out, 16));
+    ox.stand(BEFORE_IT);
+    ox.earn(14);
+    ox.press(LodgingAct::Pay);
+    let (act, line) = ox.chance();
+    assert_eq!(act, None);
+    assert!(
+        line.contains("two weeks in the hand for a new key, 24 sparks"),
+        "{line}"
+    );
+    ox.earn(24);
+    assert_eq!(
+        ox.chance().1,
+        "pay 24 sparks for a new key, two weeks ahead and all"
+    );
+    ox.press(LodgingAct::Pay);
+    assert_eq!((ox.stage(), ox.lease().ahead), (Stage::Square, 24));
+}
+
+#[test]
+fn the_days_stand_still_while_the_law_has_the_lodger() {
+    use arrears::Stage;
+    let (mut ox, _) = Ox::behind();
+    ox.at(11, 0.25);
+    let you = ox.you.clone();
+    let cell = Station {
+        place_id: PlaceId::from_raw("stone_house"),
+        name: "The Stone House".into(),
+        point: IN_THE_STREET,
+        stone_house: true,
+    };
+    ox.world.custody.seed_inmate(you.clone(), cell);
+    ox.at(11, 0.26);
+    ox.at(15, 0.9);
+    assert_eq!(ox.stage(), Stage::Owing);
+    ox.world.custody.release(&you);
+    ox.at(15, 0.91);
+    assert_eq!(ox.stage(), Stage::Owing);
+    // Half a day of the debt had gone, and the rest of it runs from midnight.
+    ox.at(16, 0.24);
+    assert_eq!(ox.stage(), Stage::Owing);
+    ox.at(16, 0.27);
+    assert_eq!(ox.stage(), Stage::Calling);
+}
+
+// ------------------------------------------------------------- Bertran's slate
+
+const MOORINGS: Vec3 = Vec3::new(-150.0, WALK_Y, -345.0);
+
+/// The keeper, the player, and those who owe him, a street away from him and
+/// from each other, with `purse` sparks each.
+fn owing(purse: u32) -> Ox {
+    let mut world = World::new();
+    world.nav = Some(Arc::clone(&NAV));
+    world.door_states = NAV.rooms().initial_states();
+    world.current_time = Some(clock().at(0.0));
+    let host = add(
+        &mut world,
+        HOST,
+        "Bertran of the Ox",
+        BY_THE_POT,
+        Control::Llm,
+    );
+    let you = add(&mut world, "player", "You", BEFORE_IT, Control::Player);
+    for (k, (who, name)) in [
+        ("g4ewt", "Ewart Alder"),
+        ("g7tbn", "Tobin Alder"),
+        ("g8rnn", "Renn of the Slip"),
+        ("g3ans", "Ansel of Harne"),
+        ("p0039", "Jonet Galt"),
+        ("hrnsk", "Renn Skell"),
+        ("gw4ld", "Wyn Alder"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = MOORINGS + Vec3::new(k as f64 * 30.0, 0.0, 0.0);
+        let id = add(&mut world, who, name, at, Control::Llm);
+        world
+            .credit_sparks(&id, purse, &format!("test:{who}"))
+            .expect("sparks in hand");
+    }
+    assert!(tenancy::install(&mut world));
+    Ox { world, you, host }
+}
+
+impl Ox {
+    fn act(&mut self, act: LodgingAct) -> Result<String, String> {
+        tenancy::act(&mut self.world, act).map_err(|no| no.message)
+    }
+
+    fn aside(&self) -> Option<String> {
+        let (act, line) = tenancy::chance(&self.world)?.aside?;
+        assert_eq!(act, LodgingAct::AskSlate);
+        Some(line)
+    }
+
+    /// To the side of `who`.
+    fn go_to(&mut self, who: &str) {
+        let at = self.world.characters[who].position_m();
+        self.stand(at + Vec3::new(0.0, 0.0, 1.5));
+    }
+
+    /// What `who` has said since anybody last listened.
+    fn says(&mut self, who: &str) -> String {
+        let said = self.said().into_iter();
+        let words = said.filter(|(speaker, _)| speaker.as_str() == who);
+        words.map(|(_, words)| words).collect::<Vec<_>>().join("|")
+    }
+
+    fn purse_of(&self, who: &str) -> u32 {
+        self.world.spendable_sparks(&ActorId::from_raw(who))
+    }
+
+    fn journal(&self) -> String {
+        tenancy::account(&self.world).join("\n")
+    }
+
+    /// Bertran sends the player until they are after `who`.
+    fn sent_after(&mut self, name: &str) {
+        self.stand(BEFORE_IT);
+        for _ in 0..8 {
+            if self.journal().contains(&format!("{name} owes Bertran")) {
+                return;
+            }
+            if self.aside().is_none() {
+                // Three at a time. Forget those, as this test does not need them.
+                let tenancy = self.world.tenancy.as_mut().unwrap();
+                let all = serde_json::to_value(&tenancy.slate).unwrap();
+                let mut one = all.clone();
+                let errands = all["errands"].as_array().unwrap();
+                for errand in errands {
+                    one["owing"][errand["who"].as_str().unwrap()] = json!(0);
+                }
+                one["errands"] = json!([]);
+                tenancy.slate = serde_json::from_value(one).unwrap();
+            }
+            self.act(LodgingAct::AskSlate).expect("somebody owes him");
+        }
+        panic!("he never speaks of {name}");
+    }
+}
+
+#[test]
+fn he_sends_the_player_to_three_at_a_time_the_longest_tab_first() {
+    let mut ox = owing(20);
+    assert_eq!(ox.aside().as_deref(), Some("ask who owes him for ale"));
+    let done = ox.act(LodgingAct::AskSlate).unwrap();
+    assert_eq!(done, "Renn of the Slip owes Bertran 11 sparks");
+    let words = ox.says(HOST);
+    assert!(words.contains("a third of it's yours"), "{words}");
+    assert!(words.contains("Renn of the Slip, 11 sparks."), "{words}");
+    assert_eq!(ox.aside().as_deref(), Some("ask who else owes him"));
+    ox.act(LodgingAct::AskSlate).unwrap();
+    ox.act(LodgingAct::AskSlate).unwrap();
+    let words = ox.says(HOST);
+    assert!(words.contains("Renn Skell, 10 sparks. He stands at the Harne Gate."));
+    assert!(words.contains("Ewart Alder, 9 sparks."), "{words}");
+    assert_eq!(ox.aside(), None);
+    assert!(ox.act(LodgingAct::AskSlate).is_err());
+    assert_eq!(ox.journal().lines().count(), 3);
+    assert!(
+        ox.journal()
+            .starts_with("Renn of the Slip owes Bertran 11 sparks: a salvage picker in the Cut;")
+    );
+    // The room is another matter, and P is for that here.
+    assert_eq!(ox.chance().0, Some(LodgingAct::Ask));
+    // Nobody hears of it but those who are asked, and he.
+    let told = |who: &str| tenancy::briefing(&ox.world, &ActorId::from_raw(who));
+    assert_eq!(told("g8rnn"), None, "the player is not by");
+    let words = told(HOST).unwrap();
+    assert!(
+        words.contains("is after Renn of the Slip, 11 sparks; Renn Skell, 10 sparks;"),
+        "{words}"
+    );
+}
+
+#[test]
+fn of_every_three_sparks_that_come_back_one_is_the_players() {
+    let mut ox = owing(20);
+    ox.sent_after("Ansel of Harne");
+    ox.said();
+    ox.go_to("g3ans");
+    let ansel = ActorId::from_raw("g3ans");
+    let words = tenancy::briefing(&ox.world, &ansel).unwrap();
+    assert!(words.starts_with("You owe Bertran of the Ox 6 sparks for ale"));
+    let (act, line) = ox.chance();
+    assert_eq!(act, Some(LodgingAct::Collect));
+    assert_eq!(
+        line,
+        "ask Ansel of Harne for the 6 sparks that Bertran is owed"
+    );
+    let done = ox.act(LodgingAct::Collect).unwrap();
+    assert_eq!(done, "Ansel of Harne pays you 6 sparks for Bertran");
+    assert!(ox.says("g3ans").contains("say my name quieter"));
+    assert_eq!((ox.sparks(), ox.purse_of("g3ans")), (6, 14));
+    assert!(tenancy::chance(&ox.world).is_none(), "it is paid");
+    assert_eq!(tenancy::briefing(&ox.world, &ansel), None);
+    assert!(
+        ox.journal()
+            .ends_with("Of the 6 sparks you have collected for Bertran, 4 are his.")
+    );
+
+    ox.stand(BEFORE_IT);
+    let (act, line) = ox.chance();
+    assert_eq!(act, Some(LodgingAct::HandOver));
+    assert_eq!(line, "give Bertran the 4 sparks you collected, and keep 2");
+    let before = ox.purse_of(HOST);
+    assert_eq!(
+        ox.press(LodgingAct::HandOver),
+        "you give Bertran 4 sparks, and keep 2"
+    );
+    assert!(ox.says(HOST).contains("From Ansel of Harne?"));
+    assert_eq!((ox.sparks(), ox.purse_of(HOST)), (2, before + 4));
+    assert_eq!(ox.chance().0, Some(LodgingAct::Ask));
+}
+
+/// What is his may be held out to him in the hand as well.
+#[test]
+fn his_share_held_out_is_his_share() {
+    let mut ox = owing(20);
+    ox.sent_after("Ansel of Harne");
+    ox.go_to("g3ans");
+    ox.act(LodgingAct::Collect).unwrap();
+    ox.stand(BEFORE_IT);
+    let purse = ox.purse();
+    assert!(ox.hold_out(&purse, 3).is_empty(), "that is not it");
+    apply_action(
+        &mut ox.world,
+        &ox.you.clone(),
+        "retract_offer",
+        &json!({"item_id": purse.as_str()}),
+    )
+    .expect("taken back");
+    let log = ox.hold_out(&purse, 4);
+    assert_eq!(log, ["[lodging] you give Bertran 4 sparks, and keep 2"]);
+    assert_eq!(ox.sparks(), 2);
+}
+
+#[test]
+fn ewart_pays_in_drink_and_looks_at_whoever_asks_him_sober() {
+    let mut ox = owing(20);
+    ox.sent_after("Ewart Alder");
+    ox.said();
+    ox.go_to("g4ewt");
+    ox.act(LodgingAct::Collect).unwrap();
+    assert_eq!(ox.says("g4ewt"), "Not now.");
+    assert_eq!(
+        ox.chance(),
+        (None, "Ewart Alder will not hear of it sober".into())
+    );
+    assert!(ox.act(LodgingAct::Collect).is_err());
+    ox.clock_at(3, 18.5);
+    ox.act(LodgingAct::Collect).unwrap();
+    assert!(ox.says("g4ewt").contains("Take the yard"));
+    assert_eq!(ox.sparks(), 9);
+}
+
+#[test]
+fn tobin_pays_where_his_mother_does_not_hear_it() {
+    let mut ox = owing(20);
+    ox.sent_after("Tobin Alder");
+    ox.said();
+    let (wyn, tobin) = (ActorId::from_raw("gw4ld"), ActorId::from_raw("g7tbn"));
+    let at = ox.world.characters[&tobin].position_m();
+    let home = ox.world.characters[&wyn].position_m();
+    ox.place(&wyn, at + Vec3::new(8.0, 0.0, 0.0));
+    ox.go_to("g7tbn");
+    ox.act(LodgingAct::Collect).unwrap();
+    assert_eq!(
+        (ox.says("g7tbn").as_str(), ox.sparks()),
+        ("Not here. Please.", 0)
+    );
+    ox.place(&wyn, home);
+    ox.act(LodgingAct::Collect).unwrap();
+    assert!(ox.says("g7tbn").contains("not say it to my mother"));
+    assert_eq!(ox.sparks(), 4);
+}
+
+#[test]
+fn renn_says_tomorrow_and_pays_whoever_comes_back() {
+    let mut ox = owing(20);
+    ox.sent_after("Renn of the Slip");
+    ox.said();
+    ox.go_to("g8rnn");
+    ox.act(LodgingAct::Collect).unwrap();
+    assert!(ox.says("g8rnn").contains("Friend, tomorrow"));
+    assert_eq!(
+        ox.chance(),
+        (None, "Renn of the Slip has asked for time".into())
+    );
+    ox.at(3, 0.5);
+    ox.act(LodgingAct::Collect).unwrap();
+    assert!(ox.says("g8rnn").starts_with("You came back."));
+    assert_eq!(ox.sparks(), 11);
+}
+
+#[test]
+fn jonet_pays_whoever_stays_to_the_end_of_her_story() {
+    let mut ox = owing(20);
+    ox.sent_after("Jonet Galt");
+    ox.said();
+    ox.go_to("p0039");
+    let start = 0.4;
+    let line = 7.01 / 3600.0;
+    ox.at(3, start);
+    assert_eq!(ox.act(LodgingAct::Collect).unwrap(), "hear Jonet Galt out");
+    assert_eq!(ox.chance(), (None, "hear Jonet Galt out".into()));
+    assert!(ox.says("p0039").contains("home round by the bridge"));
+    ox.at(3, start + line);
+    assert!(ox.says("p0039").contains("four pairs of shoes"));
+    // They walk off before the end.
+    ox.stand(BEFORE_IT);
+    let log = ox.at(3, start + 1.5 * line);
+    assert!(log.is_empty(), "she has not come to the next line: {log:?}");
+    let log = ox.at(3, start + 2.0 * line);
+    assert_eq!(log, ["[lodging] Jonet Galt was not heard out"]);
+    assert_eq!(ox.sparks(), 0);
+    ox.go_to("p0039");
+    assert_eq!(ox.chance().1, "Jonet Galt has asked for time");
+
+    // The second time it is another one, and it is paid for.
+    let start = 0.5;
+    ox.at(3, start);
+    ox.act(LodgingAct::Collect).unwrap();
+    assert!(ox.says("p0039").contains("lent a neighbour a kettle"));
+    ox.at(3, start + line);
+    let log = ox.at(3, start + 2.0 * line);
+    assert_eq!(log, ["[lodging] Jonet Galt pays you 8 sparks for Bertran"]);
+    assert!(
+        ox.says("p0039")
+            .ends_with("Bertran can't live on broth, can he? Here.")
+    );
+    assert_eq!(
+        (ox.sparks(), ox.told().as_str()),
+        (8, "Jonet Galt pays you 8 sparks for Bertran")
+    );
+}
+
+#[test]
+fn young_skell_tosses_for_it_once_a_day_and_pays_by_the_third() {
+    let mut ox = owing(20);
+    ox.sent_after("Renn Skell");
+    ox.said();
+    ox.go_to("hrnsk");
+    let mut days = 0;
+    while ox.sparks() == 0 {
+        days += 1;
+        assert!(days <= 3, "nobody has such bad luck");
+        ox.at(2 + days, 0.5);
+        ox.act(LodgingAct::Collect).unwrap();
+        let words = ox.says("hrnsk");
+        assert!(words.starts_with("Heads it's yours"), "{words}");
+        assert_eq!(words.contains("Tails!"), ox.sparks() == 0, "{words}");
+    }
+    assert!(ox.sparks() >= 10);
+}
+
+/// Nobody gives more than they have, and the last spark is theirs.
+#[test]
+fn a_thin_purse_pays_in_parts() {
+    let mut ox = owing(5);
+    ox.sent_after("Ansel of Harne");
+    ox.said();
+    ox.go_to("g3ans");
+    let done = ox.act(LodgingAct::Collect).unwrap();
+    assert_eq!(
+        done,
+        "Ansel of Harne pays you 4 sparks for Bertran; 2 still to come"
+    );
+    assert!(
+        ox.says("g3ans")
+            .ends_with("The rest when I've walked some more.")
+    );
+    assert_eq!(
+        ox.chance(),
+        (None, "Ansel of Harne has asked for time".into())
+    );
+    ox.at(4, 0.26);
+    let words = ox.act(LodgingAct::Collect).unwrap();
+    assert_eq!(words, "Ansel of Harne has nothing to pay with today");
+    assert!(ox.says("g3ans").contains("There's nothing in it"));
+    assert_eq!(ox.sparks(), 4);
+}
+
+#[test]
+fn whoever_the_law_holds_pays_nothing() {
+    let mut ox = owing(20);
+    ox.sent_after("Ansel of Harne");
+    ox.said();
+    ox.go_to("g3ans");
+    let ansel = ActorId::from_raw("g3ans");
+    let cell = Station {
+        place_id: PlaceId::from_raw("stone_house"),
+        name: "The Stone House".into(),
+        point: ox.world.characters[&ansel].position_m(),
+        stone_house: true,
+    };
+    ox.world.custody.seed_inmate(ansel.clone(), cell);
+    ox.act(LodgingAct::Collect).unwrap();
+    assert!(ox.says("g3ans").starts_with("Look where I am"));
+    assert_eq!(ox.sparks(), 0);
+}
+
+/// With a model they decide for themselves, and the verb moves the sparks.
+#[test]
+fn whoever_is_asked_may_pay_of_themselves() {
+    let mut ox = owing(20);
+    let ansel = ActorId::from_raw("g3ans");
+    let pay = |ox: &mut Ox, who: &ActorId, n: u32| {
+        apply_action(&mut ox.world, who, "pay_tab", &json!({"sparks": n})).map_err(|no| no.message)
+    };
+    ox.go_to("g3ans");
+    assert!(pay(&mut ox, &ansel, 2).is_err(), "nobody has been sent");
+    ox.sent_after("Ansel of Harne");
+    let no = pay(&mut ox, &ansel, 2).unwrap_err();
+    assert!(no.contains("out of your reach"), "{no}");
+    ox.go_to("g3ans");
+    assert!(cathedral_sim::slate::may_pay(&ox.world, &ansel));
+    let no = pay(&mut ox, &ansel, 7).unwrap_err();
+    assert!(no.contains("at most 6 sparks"), "{no}");
+    assert!(pay(&mut ox, &ansel, 0).is_err());
+    pay(&mut ox, &ansel, 2).expect("it is theirs to pay");
+    assert_eq!(ox.sparks(), 2);
+    assert_eq!(
+        ox.told(),
+        "Ansel of Harne pays you 2 sparks for Bertran; 4 still to come"
+    );
+    let host = ox.host.clone();
+    assert!(pay(&mut ox, &host, 1).is_err());
+}
+
+#[test]
+fn what_is_kept_from_him_is_missed_and_then_known() {
+    let mut ox = owing(20);
+    ox.sent_after("Ansel of Harne");
+    ox.go_to("g3ans");
+    ox.act(LodgingAct::Collect).unwrap();
+    ox.said();
+    ox.stand(BEFORE_IT);
+    ox.at(4, 0.5);
+    assert_eq!(ox.says(HOST), "");
+    ox.at(5, 0.5);
+    let words = ox.says(HOST);
+    assert!(
+        words.starts_with("Ansel of Harne says you've had it off them"),
+        "{words}"
+    );
+    ox.at(6, 0.1);
+    assert_eq!(ox.says(HOST), "", "he says it once");
+    ox.at(7, 0.5);
+    assert!(ox.told().contains("you kept what you collected"));
+    ox.at(7, 0.51);
+    assert!(ox.says(HOST).contains("I'd have given you half"));
+    let gossip: Vec<_> = ox.world.knowledge.facts().collect();
+    assert!(
+        gossip
+            .iter()
+            .any(|(_, fact)| fact.said.contains("has kept the lot"))
+    );
+    // He sends them to nobody, and there is no third in it any more.
+    assert_eq!(ox.aside(), None);
+    assert_eq!(ox.chance().1, "give Bertran the 6 sparks you collected");
+    ox.press(LodgingAct::HandOver);
+    assert!(ox.says(HOST).contains("leave the slate to me a while"));
+    assert_eq!((ox.sparks(), ox.aside()), (0, None));
+    ox.at(14, 0.6);
+    assert!(ox.aside().is_some());
+}
+
+/// Whoever has spent it has to earn it again.
+#[test]
+fn sparks_that_are_gone_cannot_be_given() {
+    let mut ox = owing(20);
+    ox.sent_after("Ansel of Harne");
+    ox.go_to("g3ans");
+    ox.act(LodgingAct::Collect).unwrap();
+    let (purse, you) = (ox.purse(), ox.you.clone());
+    ox.world.consume_item_quantity(&you, &purse, 3).unwrap();
+    ox.stand(BEFORE_IT);
+    assert_eq!(ox.chance().0, Some(LodgingAct::Ask), "there is the room");
+    assert!(ox.act(LodgingAct::HandOver).is_err());
+    ox.take();
+    assert_eq!(ox.chance().1, "pay 3 of the 12 sparks you owe for the room");
+}
+
+/// Four tabs in a week are to come to the rent, and the slate never runs dry
+/// for good, or over.
+#[test]
+fn the_slate_fills_up_again_of_an_evening() {
+    let mut ox = owing(40);
+    let sum = |ox: &Ox| {
+        let slate = serde_json::to_value(&ox.world.tenancy.as_ref().unwrap().slate).unwrap();
+        let owing = slate["owing"].as_object().unwrap().clone();
+        let all: Vec<u64> = owing.values().map(|n| n.as_u64().unwrap()).collect();
+        assert!(all.iter().all(|n| *n <= 12));
+        all.iter().sum::<u64>()
+    };
+    ox.at(3, 0.5);
+    assert_eq!(sum(&ox), 48);
+    let mut weeks = Vec::new();
+    for week in 0..8 {
+        // All of it is collected at the beginning of the week.
+        let tenancy = ox.world.tenancy.as_mut().unwrap();
+        let mut slate = serde_json::to_value(&tenancy.slate).unwrap();
+        for (_, n) in slate["owing"].as_object_mut().unwrap() {
+            *n = json!(0);
+        }
+        tenancy.slate = serde_json::from_value(slate).unwrap();
+        for day in 0..7 {
+            ox.at(4 + week * 7 + day, 0.9);
+        }
+        weeks.push(sum(&ox));
+    }
+    let mean = weeks.iter().sum::<u64>() as f64 / 8.0;
+    println!("chalked up in a week: {weeks:?}, {mean}");
+    assert!((30.0..54.0).contains(&mean), "{weeks:?}");
 }

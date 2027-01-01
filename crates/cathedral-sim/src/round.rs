@@ -9067,6 +9067,16 @@ fn decide_with_clock(
         };
     }
 
+    // Rung 8⅙ — the keeper of the Ox goes up about the rent, and waits at the
+    // door (`arrears.rs`). Below the needs and above the pot, as an order is.
+    if let Some(door) = crate::arrears::called_up(world, id) {
+        return if position.distance(door) <= ROUND_ARRIVE_RADIUS_M.min(0.6) {
+            (Decision::Stay, None)
+        } else {
+            (Decision::ErrandWalk(door), None)
+        };
+    }
+
     // Rung 8¼ — a dated errand (M6): at its office, fetch the item from the
     // furniture it lies in and put it where it goes. Below the needs (whose
     // walks wait while its thing is in hand, `carrying`), the flinch and a

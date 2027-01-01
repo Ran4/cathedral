@@ -1110,6 +1110,7 @@ impl Plugin for SmartActorsPlugin {
         body::pillory::install(app);
         body::seated::install(app);
         body::wall_rest::install(app);
+        body::abed::install(app);
         body::idle_arms::install(app);
         body::at_work::install(app);
         body::fists::install(app);

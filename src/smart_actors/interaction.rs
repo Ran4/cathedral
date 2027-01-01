@@ -9,6 +9,7 @@ use bevy::{
 };
 use cathedral_sim::{
     FurnitureHere,
+    neighbours::knocks,
     rooms::{DOOR_REACH_M, DoorOp, DoorState, ROOMS_JSON, Rooms, Threshold},
     things::FurnitureOp,
 };
@@ -668,7 +669,14 @@ pub fn reconcile_interaction_state(
         };
         let door = door_in_reach(land.level(player_position))
             .filter(|_| hint.is_empty())
-            .map(|door| door_hint(door, mirror.door(&door.id), ask_leave(door)));
+            .map(|door| {
+                let state = mirror.door(&door.id);
+                let here = land.level(player_position).as_dvec3();
+                if state != DoorState::Open && knocks(&ROOMS, &door.id, here) {
+                    return format!("O: knock on {}", door.name);
+                }
+                door_hint(door, state, ask_leave(door))
+            });
         let hint = merge_mark_hint(hint, mark_focus.as_deref(), chalk_prompt.as_deref());
         // A person under the crosshair wins the slot, as over chalk. The keys
         // of a door in reach and of chalk are different keys, so the two

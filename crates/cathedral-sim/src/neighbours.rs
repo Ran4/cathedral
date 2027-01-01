@@ -194,7 +194,7 @@ fn spoken(at: f64) -> String {
     }
 }
 
-fn space_of(world: &World, who: &ActorId) -> Option<String> {
+pub(crate) fn space_of(world: &World, who: &ActorId) -> Option<String> {
     let nav = world.nav.as_deref()?;
     let space = nav
         .rooms()
@@ -225,6 +225,11 @@ pub fn is_abed(world: &World, who: &ActorId) -> bool {
     bed.zip(body).is_some_and(|(bed, body)| {
         !body.is_walking() && body.position_m().distance(bed) < AT_BED_M && free()
     })
+}
+
+/// Everybody who lives there.
+pub(crate) fn all() -> impl Iterator<Item = ActorId> {
+    NEIGHBOURS.iter().map(|one| ActorId::from_raw(one.id))
 }
 
 /// Who lies in their bed now, and who of [`NEIGHBOURS`] it is.
@@ -300,7 +305,7 @@ fn creak(world: &mut World, at: Vec3, player: &ActorId) {
 }
 
 /// A sound of the house, for those of `who` that are near enough.
-fn sounds(world: &mut World, sound: &str, at: Vec3, who: &[&ActorId]) {
+pub(crate) fn sounds(world: &mut World, sound: &str, at: Vec3, who: &[&ActorId]) {
     let Some(sound) = world.sound_catalog.get(sound).cloned() else {
         return;
     };
@@ -325,7 +330,7 @@ fn sounds(world: &mut World, sound: &str, at: Vec3, who: &[&ActorId]) {
 /// night that is remembered by whoever it wakes, and by those who are still
 /// about and see them.
 fn comes_home(world: &mut World, player: &ActorId, house: &[ActorId], then: f64) {
-    if !is_night(then) || !tenancy::is_let(world) {
+    if !is_night(then) || !tenancy::is_home(world) {
         return;
     }
     let night = night_of(then);
@@ -402,10 +407,12 @@ fn meets(world: &mut World, k: usize, who: &ActorId, player: &ActorId, time: Wor
     if known.days == 0 || known.day != time.day {
         (known.days, known.day) = (known.days + 1, time.day);
     }
-    let late = late_night(tenancy, who, time);
+    let asked = crate::arrears::passed_on(tenancy);
+    let late = (!asked).then(|| late_night(tenancy, who, time)).flatten();
     let nod = json!({"kind": "nod", "to": player.as_str()});
     let _ = apply_action(world, who, "gesture", &nod);
     let words = match (late, terms) {
+        _ if asked => ASKED[k].to_string(),
         (Some(hour), _) => LATE[k].replace("{hour}", &hour),
         (None, Terms::Stranger) => return,
         (None, terms) => {
@@ -486,6 +493,15 @@ const LATE: [&str; 4] = [
     "You came in at {hour}. I have not told anyone.",
     "{hour}. Are you in trouble, or in love?",
     "The step groaned at {hour}. It was not Gude, she was snoring. So. Where does one go, at {hour}?",
+];
+
+/// Bertran has been up and asked for the lodger, who owes him.
+const ASKED: [&str; 4] = [
+    "Bertran was up asking for you. He stood there and folded his apron, twice. It is the rent, I \
+     think. Is it the rent?",
+    "Bertran asked for you. He did not like asking.",
+    "You owe him. Pay him. He will not ask three times, and then he will cry.",
+    "So. Bertran says it has been a week. I said, perhaps they are ill. Are you ill?",
 ];
 
 /// One who lives behind `door` there.

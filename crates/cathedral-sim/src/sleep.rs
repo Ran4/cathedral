@@ -98,7 +98,7 @@ pub fn may_sleep(world: &World, player: &ActorId) -> Result<(), ActionError> {
     if !by_the_bed(world, player) {
         return no(ActionErrorCode::OutOfRange, "you are not by a bed");
     }
-    if !tenancy::is_let(world) {
+    if !tenancy::is_home(world) {
         return no(ActionErrorCode::InvalidAction, "this is not your bed");
     }
     if world.custody.holds(player) {
