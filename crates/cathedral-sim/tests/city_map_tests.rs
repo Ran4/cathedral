@@ -20,6 +20,7 @@ use streets::streets;
 const PLAYER_SPAWN: Vec3 = Vec3::new(0.0, 0.91, 111.0);
 const ILSE: &str = "k0fb1";
 const STEP: f64 = 0.25;
+const SEEN_AFTER_SECONDS: f64 = cathedral_sim::city_map::SEEN_AFTER_SECONDS;
 
 #[derive(Clone, Default)]
 struct SharedCognition(Rc<RefCell<FakeCognition>>);
@@ -199,6 +200,35 @@ fn the_finger_is_named_and_lifted_and_the_map_is_put_away() {
     harness.point_at("The Tallage");
     harness.send(vec![EngineCommand::PlayerMap { held: false }]);
     assert_eq!(harness.map, CityMapView::default());
+}
+
+/// The name of what the finger is over is for the player alone, and a place that it lay on for a
+/// moment is known to whoever saw it, also when the player's words come after.
+#[test]
+fn a_finger_that_is_lifted_has_been_seen() {
+    let mut harness = Harness::with_the_map_up();
+    let bellstand = harness.place("The Bellstand");
+    let heard = |h: &Harness| {
+        let ilse = &h.engine.world().characters[&ActorId::from_raw(ILSE)];
+        let lines = ilse.state.inbox.iter();
+        lines.filter(|line| line.contains("lays a finger")).count()
+    };
+    let over = Some((bellstand.x, bellstand.z));
+    harness.send(vec![EngineCommand::PlayerMapOver(over)]);
+    assert_eq!(harness.map.over, "The Bellstand");
+    let past = Some((bellstand.x + 40.0, bellstand.z + 4_000.0));
+    harness.send(vec![EngineCommand::PlayerMapOver(past)]);
+    assert_eq!(harness.map.over, "");
+    assert_eq!(heard(&harness), 0);
+
+    harness.point_at("The Bellstand");
+    harness.send(vec![EngineCommand::PlayerMapFinger(None)]);
+    assert_eq!(heard(&harness), 0, "it only passed by");
+    harness.point_at("The Bellstand");
+    let seen = harness.now + SEEN_AFTER_SECONDS;
+    harness.until("a moment", 2.0, |h| h.now > seen);
+    harness.send(vec![EngineCommand::PlayerMapFinger(None)]);
+    assert_eq!(heard(&harness), 1);
 }
 
 /// "Where is the Bellstand?" and a finger comes down on it.

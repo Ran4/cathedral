@@ -62,7 +62,7 @@ fn bellstand(world: &World) -> (PlaceId, Vec3) {
 }
 
 fn point_at(world: &mut World, now: f64, at: Vec3) {
-    city_map::hold(world, true);
+    city_map::hold(world, now, true);
     city_map::lay_finger(world, now, at.x, at.z);
 }
 
@@ -157,10 +157,10 @@ fn the_sheet_has_the_map_only_while_it_is_held_out() {
         assert!(with.contains(word), "{word}");
         assert!(!before.contains(word), "{word}");
     }
-    city_map::lift_finger(&mut world);
+    city_map::lift_finger(&mut world, 0.25);
     assert!(sheet(&world).contains("Their finger rests on nothing just now."));
     // Put away, it can still be talked of for an hour, and no longer pointed at.
-    city_map::hold(&mut world, false);
+    city_map::hold(&mut world, 0.25, false);
     let after = sheet(&world);
     assert!(!after.contains("point_on_map {"));
     assert!(after.contains("agree_to_meet {"));
@@ -183,7 +183,7 @@ fn a_finger_beside_a_place_is_near_it_and_no_door_is_told_of() {
     world
         .places
         .add_home(&home, "Other", at + Vec3::new(40.0, 0.0, 0.0));
-    city_map::hold(&mut world, true);
+    city_map::hold(&mut world, 0.5, true);
     city_map::lay_finger(&mut world, 0.0, at.x + 40.0, at.z);
     let finger = world.city_map.finger().expect("a finger").clone();
     let (_, name) = finger.place.expect("a place");
@@ -200,7 +200,7 @@ fn whoever_knows_the_place_points_back_and_whoever_does_not_cannot() {
     let args = json!({"place_id": id.as_str()});
     let refused = act(&mut world, "point_on_map", args.clone()).expect_err("no map");
     assert_eq!(refused.code, ActionErrorCode::OutOfRange);
-    city_map::hold(&mut world, true);
+    city_map::hold(&mut world, 0.5, true);
     look(&mut world, &clock, 0.0);
     let refused = act(&mut world, "point_on_map", args.clone()).expect_err("not known");
     assert_eq!(refused.code, ActionErrorCode::UnknownPlace);

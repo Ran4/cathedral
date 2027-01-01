@@ -3411,14 +3411,16 @@ impl Engine {
 
             EngineCommand::PlayerShadow(shadow) => self.round.observe_shadow(now, shadow),
 
-            EngineCommand::PlayerMap { held } => crate::city_map::hold(&mut self.world, held),
+            EngineCommand::PlayerMap { held } => {
+                crate::city_map::hold(&mut self.world, now, held);
+            }
 
             EngineCommand::PlayerMapFinger(Some((x, z))) => {
                 crate::city_map::lay_finger(&mut self.world, now, x, z);
             }
 
             EngineCommand::PlayerMapFinger(None) => {
-                crate::city_map::lift_finger(&mut self.world);
+                crate::city_map::lift_finger(&mut self.world, now);
             }
 
             EngineCommand::PlayerMapOver(at) => crate::city_map::finger_over(&mut self.world, at),
