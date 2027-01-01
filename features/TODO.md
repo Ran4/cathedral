@@ -37,6 +37,7 @@ features/fysisk_karta.md [i develop sedan 2027-01-01, ska ses i spelet: kartan b
 features/alltid_ett_tecken.md ⟨solo⟩ [den man tydligt talar till svarar alltid med ord eller en gest. Tidigast efter 53, prompten delas av alla]
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/snabbare_simulering.md [färdig: 2027-01-01 18:30. En tredjedel av tiden med 1 000 extra invånare, och samma stad. Väntar på att mätas i spelet]
 features/implemented/roster_strommat_svar.md [färdig: 2027-01-01 09:55, går in efter 58. Svaren kommer på 0,9 s i stället för 1,9. Väntar på att någon lyssnar i spelet]
 features/implemented/forsamlingen_i_katedralen.md [färdig: 2026-12-31 14:10]
 features/implemented/vertikalitet/M12_gator_och_puts.md [färdig: 2026-12-31 14:10]

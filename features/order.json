@@ -132,6 +132,10 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/snabbare_simulering.md",
+            "when": "2027-01-01T1830"
+        },
+        {
             "path": "features/implemented/roster_strommat_svar.md",
             "when": "2027-01-01T0955"
         },

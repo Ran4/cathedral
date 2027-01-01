@@ -892,6 +892,14 @@ strings baked into Rust. The host reads them and passes strings to this crate:
 
 The loaders take `&str`, never a path: the host reads the file, or the crate embeds it.
 
+## Where the time goes
+
+Most of a tick goes to some 1 500 people, twenty times a second. `World::characters` is a `ById` and not a
+`BTreeMap` (`by_id.rs`): gone through in the same order, looked up in without a search, and slow only to put somebody new
+into. Use it as a `BTreeMap`; it has no `entry`. Most residents only stand there, and `round/residents.rs` passes over them:
+what is new in its `tick` has to be asked for in `is_at_rest` too. What was measured is in
+`features/implemented/snabbare_simulering.md`, and `cathedral-headless --frame-rate 116` measures it again.
+
 ## Tests
 
 `cargo test -p cathedral-sim`. All offline, all deterministic — `FakeCognition`
