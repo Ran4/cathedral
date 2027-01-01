@@ -91,7 +91,7 @@ def clopot():
     cloud = layers(804, (2, 5, 11))
     run = layers(808, (16, 40), stretch=(1, 7)) - 0.5
     c = mix((0.69, 0.63, 0.545), (0.81, 0.76, 0.67), np.clip(cloud * 1.5 - 0.25, 0, 1))
-    c = c * (1 + 0.045 * rings + 0.08 * run)[..., None]
+    c = c * (1 + 0.050 * rings + 0.030 * run)[..., None]
     # Where it was thick it has parted in a net as fine as the veins of a leaf.
     spots = np.random.default_rng(820).uniform(0, 1, (800, 2)).astype(np.float32)
     wx, wy = (X + 0.012 * (field(822, 14) - 0.5)).astype(np.float32), (Y + 0.012 * (field(823, 14) - 0.5)).astype(np.float32)
@@ -109,14 +109,14 @@ def clopot():
     pale = np.clip(field(816, 60, 1.4) * 10 - 9.2, 0, 1)
     c = mix(c, (0.90, 0.86, 0.78), pale * 0.22)
     # A strip at the side is tallow: what ran down and set, clouded, with a pit here and there and the ash of the fire in it.
-    runs, dull = layers(830, (26, 60), stretch=(1, 5)), layers(834, (9, 24, 60), stretch=(1, 2.2))
-    fat = mix((0.815, 0.775, 0.685), (0.725, 0.650, 0.520), np.clip(dull * 1.9 - 0.5, 0, 1)) * np.clip(lit(runs * 0.16, 0.8), 0.84, 1.10)[..., None]
+    runs, dull = layers(830, (18, 40), stretch=(1, 2)), layers(834, (7, 16, 34), stretch=(1, 1.4))
+    fat = mix((0.815, 0.780, 0.695), (0.760, 0.700, 0.585), np.clip(dull * 1.7 - 0.4, 0, 1)) * np.clip(lit(runs * 0.10, 0.8), 0.90, 1.07)[..., None]
     fat = fat * (1 - 0.30 * np.clip(field(842, 110, 1.5) * 14 - 13.55, 0, 1))[..., None]
     return np.clip(np.where((X < 0.225)[..., None], fat, c), 0, 1)
 
 
 def clolim():
-    """Lime on daub, washed every other spring with a brush of bristle: coat on coat, sand, pits, hair-cracks, and what has rubbed off."""
+    """Lime on daub, washed every other spring with a brush of bristle: coat on coat, sand, pits, and what has rubbed off."""
     r = np.random.default_rng(700)
     # The daub under it is uneven the width of a hand, and the lime has the sand in it.
     swell = layers(701, (3, 7, 15))
@@ -140,14 +140,6 @@ def clolim():
     # Where the last wash has rubbed off one sees the one before it, which smoke and hands have made yellow.
     old = np.clip(layers(721, (3, 7, 24), sharp=1.1) * 3.4 - 2.05 + 0.25 * grit, 0, 1)
     c = mix(c, c * (0.955, 0.925, 0.865), old * 0.42)
-    # Cracks as thin as a hair, where it dried too fast.
-    w = 0.02 * (layers(730, (9, 27)) - 0.5) * 2
-    for _ in range(5):
-        cx, cy, a, bend = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0, np.pi), r.uniform(-3, 3)
-        dx, dy = (X - cx + 0.5) % 1 - 0.5, (Y - cy + 0.5) % 1 - 0.5
-        u, v = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a)
-        line = np.clip(1 - np.abs(v + w - bend * u * u) * N / 0.9, 0, 1) * np.clip((r.uniform(0.05, 0.13) - np.abs(u)) / 0.04, 0, 1)
-        c = c * (1 - 0.20 * line)[..., None]
     return np.clip(c, 0, 1)
 
 
