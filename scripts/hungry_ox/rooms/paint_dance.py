@@ -77,9 +77,9 @@ def boards():
     out = np.zeros((M, M, 3))
     high = np.zeros((M, M))
     fibre, streak, pores = (np.zeros((M, M)) for _ in range(3))
-    fleck = paint.field(303, 260, 1.2, (0.8, 40.0))
+    fleck = 0.65 * paint.field(303, 210, 1.5, (0.8, 10.0)) + 0.35 * paint.field(306, 120, 1.3, (0.8, 4.0))
     cloud = paint.layers(304, (3, 9, 30), stretch=(1.0, 2.0))
-    rub = paint.layers(305, (5, 16, 50), stretch=(1.0, 6.0))
+    rub = paint.layers(305, (5, 16, 50), stretch=(1.0, 3.0))
     r = np.random.default_rng(17)
     for j in range(BOARDS):
         x0, x1 = round(j * across), round((j + 1) * across)
@@ -158,7 +158,7 @@ def beam():
         t = (Y * pitch + at + 0.16 * d * r.choice((-1, 1)) + 0.55 * (paint.field(710 + k, 7) - 0.5)) % 1
         scoop = 1 - (2 * t - 1) ** 2
         high = high * (1 - inside) + inside * (scoop * (0.35 + 0.9 * paint.field(730 + k, 9)) + r.uniform(0, 0.25))
-    fibre = paint.field(740, 300, 1.0, (0.7, 60))
+    fibre = 0.6 * paint.field(740, 190, 1.0, (0.6, 20)) + 0.4 * paint.field(744, 260, 1.2, (0.8, 9))
     grain = paint.field(741, 46, 1.1, (0.7, 22))
     c = mixed((0.235, 0.205, 0.172), (0.320, 0.285, 0.240), paint.layers(742, (3, 8))[..., None])
     c = c * (0.80 + 0.24 * grain + 0.27 * fibre)[..., None]
@@ -230,8 +230,8 @@ def lime():
     c = np.full((M, M, 3), (0.60, 0.575, 0.53))
     c *= (1 + 0.34 * strokes + 0.13 * hair)[..., None]
     c *= (1 + 0.20 * (ridge - np.roll(ridge, (3, 1), (0, 1))))[..., None]
-    c *= paint.lit(wave, 0.40)[..., None]
-    c *= (0.955 + 0.09 * paint.layers(804, (3, 8, 22)))[..., None]
+    c *= paint.lit(wave, 0.60)[..., None]
+    c *= (0.965 + 0.07 * paint.layers(804, (3, 8, 22)))[..., None]
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
     worn = paint.layers(805, (5, 17, 52, 130))
     gone = np.clip((worn - 0.66) * 7, 0, 1)
@@ -473,10 +473,10 @@ def cloth():
     """The ox in the ring, on linen: a ground of red earth strewn with flowers, and they who dance as tall as the cloth."""
     b = Brush(61)
     r, d = b.r, b.draw
-    d.rectangle((0, 0, WIDE * S, HIGH * S), fill=(188, 166, 126))
+    d.rectangle((0, 0, WIDE * S, HIGH * S), fill=(160, 104, 78))
     for _ in range(60):  # The brush went to and fro, and the earth was not evenly ground.
         x, y, much = r.uniform(0, WIDE), r.uniform(30, 430), r.uniform(0.92, 1.08)
-        c = tuple(int(v * q) for v in (188, 166, 126) for q in (much,))
+        c = tuple(int(v * q) for v in (160, 104, 78) for q in (much,))
         b.shape([(x - r.uniform(30, 90), y), (x, y - r.uniform(6, 16)), (x + r.uniform(30, 90), y + 3), (x, y + r.uniform(6, 16))], c, None)
     rows = [(j, k) for j in range(4) for k in range(9)]
     for j, k in rows:
