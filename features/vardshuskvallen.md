@@ -11,13 +11,13 @@ Rasmus 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något ord):
 
 ## Det här har Rasmus sagt
 
-1. Man går till värdshuset och pratar med folk, kanske i flera timmar.
+1. Man går till värdshuset och pratar med folk, kanske i flera timmar (spelets tid).
 2. Man köper öl, och det andra som man drack på den tiden.
 3. Man dansar lite, kanske.
 4. Man spelar spel med folk. Avskriften säger "prata spel med", och jag läser det som "spela spel med".
 5. Man pratar med bartendern.
 6. **Rykten väntar.** De är inte en del av det här.
-7. **Klockan går som vanligt.** En blöt utekväll får ta omkring 25 minuter på riktigt (sagt 2027-01-01 20:47). "Flera timmar" är alltså tid i spelet.
+7. **Klockan går som vanligt.** En blöt utekväll får ta omkring 25 minuter på riktigt (sagt 2027-01-01 20:47).
 
 Allt under rubriken "Mina förslag" är Claudes och kan strykas rad för rad.
 
