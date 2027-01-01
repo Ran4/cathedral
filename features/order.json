@@ -113,12 +113,13 @@
         },
         {
             "path": "features/roster_regi.md"
-        },
-        {
-            "path": "features/roster_strommat_svar.md"
         }
     ],
     "finished": [
+        {
+            "path": "features/implemented/roster_strommat_svar.md",
+            "when": "2027-01-01T0955"
+        },
         {
             "path": "features/implemented/forsamlingen_i_katedralen.md",
             "when": "2026-12-31T1410"

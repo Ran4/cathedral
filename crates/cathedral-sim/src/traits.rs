@@ -137,6 +137,18 @@ pub trait Cognition {
         self.request(prompt)
     }
 
+    /// Submit a turn that the player waits for: somebody they spoke to will
+    /// answer. It takes the same slot as any other turn. A backend whose model
+    /// thinks before it writes may cut the thought short here, and here alone.
+    /// A wrapper has to forward it: the default only loses the haste, silently.
+    fn request_answer(
+        &mut self,
+        prompt: String,
+        max_output_tokens: Option<u32>,
+    ) -> Result<RequestId, CognitionBusy> {
+        self.request_with_budget(prompt, max_output_tokens)
+    }
+
     /// Submit on the **second lane** — the Night Office
     /// (`features/implemented/movement/05_the_llm_seam.md` §4).
     ///

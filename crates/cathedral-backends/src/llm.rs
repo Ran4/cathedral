@@ -12,7 +12,9 @@
 //! * moonshot sends `temperature: 0.6` **and a top-level** `"thinking":
 //!   {"type": "disabled"}` — the Python SDK's `extra_body` merges into the body
 //!   root, it is not nested (llm-headless.md §1.2, risk 2);
-//! * openai sends neither;
+//! * openai sends neither, but `"reasoning_effort": "none"` when somebody
+//!   answers the player, who would otherwise wait for a thought that is never
+//!   shown ([`LlmSettings::answer_effort`]);
 //! * `content` is a **parts array** (`[{"type":"text","text":…}]`) so an image
 //!   part can be added later without changing the wire type; a config flag falls
 //!   back to a plain string if a provider ever rejects it (risk 1).
@@ -290,6 +292,9 @@ struct ChatRequest<'a> {
     /// Top level, not nested: this is what turns moonshot's reasoning pass off.
     #[serde(skip_serializing_if = "Option::is_none")]
     thinking: Option<Thinking>,
+    /// openai's spelling of it, by level.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_completion_tokens: Option<u32>,
 }
@@ -451,10 +456,25 @@ impl LlmClient {
         prompt: String,
         max_output_tokens: Option<u32>,
     ) -> Result<String, LlmError> {
+        self.complete_with_effort(prompt, max_output_tokens, None)
+            .await
+    }
+
+    /// `reasoning_effort` is how long the model may think before it writes, and
+    /// `None` leaves that to the model.
+    async fn complete_with_effort(
+        &self,
+        prompt: String,
+        max_output_tokens: Option<u32>,
+        reasoning_effort: Option<&str>,
+    ) -> Result<String, LlmError> {
         let mut attempt = 0;
         loop {
             attempt += 1;
-            match self.attempt(&prompt, max_output_tokens).await {
+            match self
+                .attempt(&prompt, max_output_tokens, reasoning_effort)
+                .await
+            {
                 Ok(text) => return Ok(text),
                 Err(failure) => {
                     if attempt >= MAX_ATTEMPTS || !failure.retryable {
@@ -470,6 +490,7 @@ impl LlmClient {
         &self,
         prompt: &str,
         max_output_tokens: Option<u32>,
+        reasoning_effort: Option<&str>,
     ) -> Result<String, Attempt> {
         let spec = self.settings.provider.spec();
         let body = ChatRequest {
@@ -488,6 +509,7 @@ impl LlmClient {
             thinking: spec
                 .thinking_disabled
                 .then_some(Thinking { mode: "disabled" }),
+            reasoning_effort,
             max_completion_tokens: max_output_tokens,
         };
 
@@ -701,9 +723,10 @@ impl HttpCognition {
         &mut self,
         prompt: String,
         max_output_tokens: Option<u32>,
+        reasoning_effort: Option<String>,
     ) -> Result<RequestId, CognitionBusy> {
         let busy = Arc::clone(&self.busy);
-        self.submit_on(busy, prompt, max_output_tokens)
+        self.submit_on(busy, prompt, max_output_tokens, reasoning_effort)
     }
 
     /// One lane's submit. `lane` is the capacity-of-one flag that lane owns —
@@ -714,6 +737,7 @@ impl HttpCognition {
         lane: Arc<AtomicBool>,
         prompt: String,
         max_output_tokens: Option<u32>,
+        reasoning_effort: Option<String>,
     ) -> Result<RequestId, CognitionBusy> {
         if lane.swap(true, Ordering::SeqCst) {
             return Err(CognitionBusy);
@@ -737,7 +761,9 @@ impl HttpCognition {
         self.runtime.spawn(async move {
             let guard = LaneGuard::new(lane, events, request_id);
             let started = Instant::now();
-            let result = client.complete_with_budget(prompt, max_output_tokens).await;
+            let result = client
+                .complete_with_effort(prompt, max_output_tokens, reasoning_effort.as_deref())
+                .await;
             guard.finish(result, started.elapsed().as_secs_f64());
         });
         Ok(request_id)
@@ -815,7 +841,7 @@ impl Drop for LaneGuard {
 
 impl Cognition for HttpCognition {
     fn request(&mut self, prompt: String) -> Result<RequestId, CognitionBusy> {
-        self.submit(prompt, None)
+        self.submit(prompt, None, None)
     }
 
     fn request_with_budget(
@@ -823,7 +849,17 @@ impl Cognition for HttpCognition {
         prompt: String,
         max_output_tokens: Option<u32>,
     ) -> Result<RequestId, CognitionBusy> {
-        self.submit(prompt, max_output_tokens)
+        self.submit(prompt, max_output_tokens, None)
+    }
+
+    fn request_answer(
+        &mut self,
+        prompt: String,
+        max_output_tokens: Option<u32>,
+    ) -> Result<RequestId, CognitionBusy> {
+        let client = self.client.as_ref().ok();
+        let effort = client.and_then(|client| client.settings.answer_effort.clone());
+        self.submit(prompt, max_output_tokens, effort)
     }
 
     fn request_night(
@@ -832,7 +868,7 @@ impl Cognition for HttpCognition {
         max_output_tokens: Option<u32>,
     ) -> Result<RequestId, CognitionBusy> {
         let lane = Arc::clone(&self.night_busy);
-        self.submit_on(lane, prompt, max_output_tokens)
+        self.submit_on(lane, prompt, max_output_tokens, None)
     }
 }
 
@@ -855,6 +891,7 @@ mod tests {
             api_key: "sk-test".to_string(),
             timeout_seconds: 5.0,
             content_parts: true,
+            answer_effort: None,
         }
     }
 
@@ -928,7 +965,7 @@ mod tests {
         assert_eq!(completion.result, Ok("hi".to_string()));
 
         let body: Value = server.request(0).json();
-        assert_eq!(body["model"], "gpt-5.6-luna");
+        assert_eq!(body["model"], "gpt-6-luna");
         assert!(body.get("temperature").is_none(), "{body}");
         assert!(body.get("thinking").is_none(), "{body}");
         assert_eq!(
@@ -936,6 +973,39 @@ mod tests {
             2,
             "only model and messages: {body}"
         );
+    }
+
+    /// The player waits for an answer and for nothing else, so only an answer
+    /// goes without the thought.
+    #[test]
+    fn only_an_answer_to_the_player_is_told_how_long_to_think() {
+        let reply = r#"{"choices": [{"message": {"content": "wait {}"}}]}"#;
+        let server = MockServer::start(vec![MockServer::ok(reply); 3]);
+        let mut settings = settings(Provider::Openai, &server.base_url());
+        settings.answer_effort = Some("none".to_string());
+        let (sender, receiver) = backend_channel();
+        let runtime = BackendRuntime::new().expect("runtime");
+        let mut cognition = HttpCognition::new(runtime, Ok(settings), sender);
+        let body = |number| {
+            let wait = Duration::from_secs(10);
+            receiver.recv_timeout(wait).expect("a completion arrives");
+            let body: Value = server.request(number).json();
+            body
+        };
+
+        let prompt = || "the prompt".to_string();
+        cognition
+            .request_answer(prompt(), Some(700))
+            .expect("accepted");
+        let answer = body(0);
+        assert_eq!(answer["reasoning_effort"], "none");
+        assert_eq!(answer["max_completion_tokens"], 700);
+        cognition
+            .request_with_budget(prompt(), None)
+            .expect("accepted");
+        assert!(body(1).get("reasoning_effort").is_none());
+        cognition.request_night(prompt(), None).expect("accepted");
+        assert!(body(2).get("reasoning_effort").is_none());
     }
 
     #[test]
@@ -1445,7 +1515,7 @@ mod tests {
 
         let openai = Provider::Openai.spec();
         assert_eq!(openai.key_env, "OPENAI_API_KEY");
-        assert_eq!(openai.default_model, "gpt-5.6-luna");
+        assert_eq!(openai.default_model, "gpt-6-luna");
         assert_eq!(openai.temperature, None);
         assert!(!openai.thinking_disabled);
 

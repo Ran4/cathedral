@@ -28,7 +28,9 @@ line per cloud utterance with the voice and the time to the first sound.
 
 LLM turns are spent only on NPCs the player can see, hear or talk to: the idle rotation is gated on the
 player's neighborhood (`crates/cathedral-sim/src/attention.rs`), while speech and sounds still reach anyone,
-anywhere. `config.ron: smart_actors.idle_cognition.mode` switches between `"stage"` and the old city-wide
+anywhere. Whoever answers the player does so without the model thinking first, which halves the
+wait; every other turn thinks as it likes (`LLM_ANSWER_EFFORT` in `.env`, `Cognition::request_answer`).
+`config.ron: smart_actors.idle_cognition.mode` switches between `"stage"` and the old city-wide
 clock (`"all"`) without a rebuild.
 
 Once a game day the cast also **sleeps on it** — the Night Office

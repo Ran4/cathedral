@@ -2070,6 +2070,16 @@ impl<T: Cognition> Cognition for Shared<T> {
             .request_with_budget(prompt, max_output_tokens)
     }
 
+    /// Forwarded, not defaulted: the default would have `--say` answered at the
+    /// pace of any other turn.
+    fn request_answer(
+        &mut self,
+        prompt: String,
+        max_output_tokens: Option<u32>,
+    ) -> Result<RequestId, CognitionBusy> {
+        self.0.borrow_mut().request_answer(prompt, max_output_tokens)
+    }
+
     /// Forwarded, not defaulted: the default refuses, and a wrapper that
     /// silently swallowed the second lane would make `--night-office` a no-op.
     fn request_night(
@@ -2388,6 +2398,7 @@ mod tests {
             api_key: "sk-test".to_string(),
             timeout_seconds: 5.0,
             content_parts: true,
+            answer_effort: None,
         });
 
         let assets = Assets::load(

@@ -133,10 +133,21 @@ pub const OPENAI: ProviderSpec = ProviderSpec {
     name: "openai",
     base_url: "https://api.openai.com/v1",
     key_env: "OPENAI_API_KEY",
-    default_model: "gpt-5.6-luna",
+    default_model: "gpt-6-luna",
     temperature: None,
     thinking_disabled: false,
 };
+
+/// What `LLM_ANSWER_EFFORT` is for a model when nobody has set it.
+///
+/// Left to themselves both think some eighty tokens before they write their
+/// first word, and the player waits for them. Without, `gpt-6-luna` is done after
+/// 0.9 s and not 1.9, and whoever was spoken to answered every time
+/// (`features/implemented/roster_strommat_svar.md`, measured 2027-01-01). A model
+/// that is not here is not asked, for it may refuse the field.
+fn default_answer_effort(model: &str) -> Option<&'static str> {
+    matches!(model, "gpt-6-luna" | "gpt-5.6-luna").then_some("none")
+}
 
 /// Declaration order is the order Python's error message lists them in.
 pub const PROVIDERS: [ProviderSpec; 2] = [MOONSHOT, OPENAI];
@@ -343,6 +354,13 @@ pub struct LlmSettings {
     /// `LLM_CONTENT_PARTS=0` — to fall back to a plain string if a provider
     /// rejects the array (llm-headless.md §1.10, risk 1).
     pub content_parts: bool,
+    /// `reasoning_effort` when somebody answers the player
+    /// ([`Cognition::request_answer`](cathedral_sim::Cognition::request_answer)).
+    /// `None` sends no such field, and the model then thinks for as long as it
+    /// likes, as it does on every other turn: without the thought a bystander
+    /// answers for whoever was asked, and the cast talks less with each other.
+    /// Env `LLM_ANSWER_EFFORT`, where `default` is `None`.
+    pub answer_effort: Option<String>,
 }
 
 impl LlmSettings {
@@ -743,6 +761,11 @@ fn resolve_llm(
         .trimmed("LLM_MODEL")
         .unwrap_or(spec.default_model)
         .to_string();
+    let answer_effort = environment
+        .trimmed("LLM_ANSWER_EFFORT")
+        .map(str::to_lowercase)
+        .or_else(|| default_answer_effort(&model).map(str::to_string))
+        .filter(|effort| effort != "default");
 
     let mut api_key = environment
         .trimmed(spec.key_env)
@@ -775,6 +798,7 @@ fn resolve_llm(
         api_key,
         timeout_seconds: environment.float("LLM_TIMEOUT_SECONDS", DEFAULT_LLM_TIMEOUT_SECONDS),
         content_parts: environment.bool("LLM_CONTENT_PARTS", true),
+        answer_effort,
     })
 }
 
@@ -824,8 +848,31 @@ mod tests {
         );
         let settings = config.llm.expect("configured");
         assert_eq!(settings.provider, Provider::Openai);
-        assert_eq!(settings.model, "gpt-5.6-luna");
+        assert_eq!(settings.model, "gpt-6-luna");
         assert_eq!(settings.base_url, "https://api.openai.com/v1");
+    }
+
+    /// Only the models it was measured on go without the thought, and one line in
+    /// `.env` gives it back.
+    #[test]
+    fn an_answer_is_not_thought_over_unless_the_env_asks() {
+        let effort = |pairs: &[(&str, &str)]| {
+            let keys = [("OPENAI_API_KEY", "sk-o"), ("MOONSHOT_API_KEY", "sk-m")];
+            let config = BackendsConfig::resolve(&env(&[&keys, pairs].concat()), &options());
+            config.llm.expect("configured").answer_effort
+        };
+        let openai = ("LLM_PROVIDER", "openai");
+        let none = Some("none".to_string());
+        assert_eq!(effort(&[openai]), none);
+        assert_eq!(effort(&[openai, ("LLM_MODEL", "gpt-5.6-luna")]), none);
+        assert_eq!(effort(&[openai, ("LLM_ANSWER_EFFORT", "  ")]), none);
+        assert_eq!(effort(&[openai, ("LLM_ANSWER_EFFORT", "default")]), None);
+        assert_eq!(
+            effort(&[openai, ("LLM_ANSWER_EFFORT", " Low ")]),
+            Some("low".to_string())
+        );
+        assert_eq!(effort(&[openai, ("LLM_MODEL", "gpt-7")]), None);
+        assert_eq!(effort(&[]), None, "moonshot has a switch of its own");
     }
 
     #[test]

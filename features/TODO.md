@@ -26,9 +26,9 @@ features/folk_i_de_stangda_bladen.md [rättat i bygge 56 med en ny bakning: inge
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 features/alltid_ett_tecken.md ⟨solo⟩ [den man tydligt talar till svarar alltid med ord eller en gest. Tidigast efter 53, prompten delas av alla]
 features/roster_regi.md ⟨solo⟩ [viskande, trött eller ropande röster. Prova först om det låter bättre]
-features/roster_strommat_svar.md ⟨solo⟩ [rösten börjar medan språkmodellen skriver. Mät först vad modellen väntar på]
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/roster_strommat_svar.md [färdig: 2027-01-01 09:55, går in efter 58. Svaren kommer på 0,9 s i stället för 1,9. Väntar på att någon lyssnar i spelet]
 features/implemented/forsamlingen_i_katedralen.md [färdig: 2026-12-31 14:10]
 features/implemented/vertikalitet/M12_gator_och_puts.md [färdig: 2026-12-31 14:10]
 features/implemented/promenaden.md [färdig: 2026-12-31 14:10]
