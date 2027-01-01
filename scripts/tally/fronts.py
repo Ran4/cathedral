@@ -37,6 +37,7 @@ import northside  # noqa: E402
 import opposite  # noqa: E402
 import parish  # noqa: E402
 import portway  # noqa: E402
+import precinct  # noqa: E402,F401
 import sides  # noqa: E402
 import slip  # noqa: E402
 import stock  # noqa: E402
