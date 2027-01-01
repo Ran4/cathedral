@@ -1,4 +1,5 @@
-Status: 2027-01-01 · **Beslutad, byggs nu** på grenen `claude/project-thread-6npgb0` ovanpå bygge 59 (`037416e1`), till bygge 60. Inget är klart än.
+Status: 2027-01-01 · **Byggd i molnet** på grenen `claude/project-thread-6npgb0` ovanpå bygge 59 (`037416e1`) och kartans gren (`7d0406f0`), till bygge 60. Proven är gröna och ljuset är
+ritat med spelets egna hus och folk, men lyktan är inte sedd i spelet än.
 
 # En egen lykta
 
@@ -86,10 +87,10 @@ Sparningar från 59 går inte att ladda i 60. Kartan, rummet och kvarnspelet än
 
 | Steg | Vad | Klart när |
 |---|---|---|
-| L1 | Ljuset i en provscen: gränd, folk, pelare, regn, dimma, nerställd | Bilder som håller, i alla tre stilar |
-| L2 | I spelet: Q, handen, pendeln, ställa ner och ta upp, slockna, tända vid eldar | Proven gröna, båda städerna |
-| L3 | Folk ser den och ger eld, sparningen | Ett samtal i den låtsade språkmodellen tänder lyktan |
-| L4 | Hela sviten, och raden till natten på datorn: bilder och mätning med och utan skuggor | Grönt i molnet |
+| L1 ✓ | Ljuset i en provscen: gränd, folk, pelare, regn, dimma, nerställd | Bilder som håller. Klart: `/mnt/project-files/egen-lykta/`. De målade stilarna ska ses i spelet |
+| L2 ✓ | I spelet: Q, handen, pendeln, ställa ner och ta upp, slockna, tända vid eldar | Proven gröna, båda städerna |
+| L3 ✓ | Folk ser den och ger eld, sparningen | Ett samtal i den låtsade språkmodellen tänder lyktan |
+| L4 ✓ | Hela sviten, och raden till natten på datorn: bilder och mätning med och utan skuggor | Grönt i molnet |
 
 ## Att se och mäta på datorn
 
