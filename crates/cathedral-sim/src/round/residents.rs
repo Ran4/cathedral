@@ -921,11 +921,17 @@ fn optional_capacity(
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// For the test that lets [`tick`] take out everybody, and looks whether that changes anything.
+    static PASS_OVER_NOBODY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Whether they only stand at their place, and this tick would leave them, their place and
 /// everything else as it is. Most do so in most ticks, and then [`tick`] need not take them out.
 ///
 /// Everything that [`tick`] does for somebody is asked for here. What is new there has to be asked
-/// for here as well.
+/// for here as well: `whoever_is_passed_over_would_have_done_nothing` sees some of what is missing.
 #[allow(clippy::too_many_arguments)]
 fn is_at_rest(
     round: &Round,
@@ -938,6 +944,10 @@ fn is_at_rest(
     cap: usize,
     held: &BTreeSet<ActorId>,
 ) -> bool {
+    #[cfg(test)]
+    if PASS_OVER_NOBODY.get() {
+        return false;
+    }
     let (Some(r), Some(actor), Some(person)) = (
         residents.people.get(id),
         world.characters.get(id),

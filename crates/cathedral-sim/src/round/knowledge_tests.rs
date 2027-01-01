@@ -28,11 +28,10 @@ fn coin_word(world: &mut World, vendor: &ActorId, buyer: &ActorId) -> crate::Fac
 
 fn queue(round: &mut Round, buyer: &ActorId, now: f64) {
     let pitch = round.stalls[0].pitch;
-    round
-        .people
-        .entry(buyer.clone())
-        .or_insert_with(|| weather_person(pitch))
-        .food = Some(FoodErrand {
+    if !round.people.contains_key(buyer) {
+        round.people.insert(buyer.clone(), weather_person(pitch));
+    }
+    round.people.get_mut(buyer).unwrap().food = Some(FoodErrand {
         stall: 0,
         phase: FoodPhase::Queued,
     });
