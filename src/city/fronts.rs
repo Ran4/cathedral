@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 62] = [
+static STREETS: [Street; 67] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -425,6 +425,38 @@ static STREETS: [Street; 62] = [
         name: "the lower end of that road",
         file: "east_wall_lower",
         pack: include_bytes!("../../assets/places/east_wall_lower.bin"),
+        told: "",
+    },
+    Street {
+    // The last smooth walls between the quarters (`features/vertikalitet/M17_sex_grander.md`).
+    Street {
+        name: "the lane from Maren's Slip past the sexton to the northern wall",
+        file: "maren_north_lane",
+        pack: include_bytes!("../../assets/places/maren_north_lane.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from the western wall past the Seven Lofts",
+        file: "loft_lane",
+        pack: include_bytes!("../../assets/places/loft_lane.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way up from Fabric Way to the Seven Lofts",
+        file: "stone_west_spur",
+        pack: include_bytes!("../../assets/places/stone_west_spur.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lane from the Old Sluice down to the wall",
+        file: "sluice_lane",
+        pack: include_bytes!("../../assets/places/sluice_lane.bin"),
+        told: "",
+    },
+    Street {
+        name: "the lane behind the Shambles",
+        file: "shambles_lane",
+        pack: include_bytes!("../../assets/places/shambles_lane.bin"),
         told: "",
     },
 ];

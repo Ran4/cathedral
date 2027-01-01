@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 62] = [
+const RULES: [Rules; 67] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -806,15 +806,15 @@ const RULES: [Rules; 62] = [
         carts: 1.3,
         banks: 2.2,
         loads: 1.6,
-        houses: [6, 4],
+        houses: [9, 5],
         broad: 3,
         over: [OVER_CARTS_M, OVER_BANKS_M],
-        panes: 65,
-        joists: 14,
-        near: 8,
-        tiles: 2_200,
-        least: 18_000,
-        most: [23_000, 1_400],
+        panes: 75,
+        joists: 17,
+        near: 15,
+        tiles: 2_700,
+        least: 22_000,
+        most: [27_000, 1_600],
     },
     // The way that goes round from Fabric Way to the Bellstand, in two files.
     Rules {
@@ -1080,6 +1080,90 @@ const RULES: [Rules; 62] = [
         least: 30_000,
         most: [42_000, 2_400],
     },
+    // The lane where the sexton lives, from Maren's Slip to the wall in the north.
+    Rules {
+        file: "maren_north_lane",
+        walls: 3.7,
+        carts: 1.3,
+        banks: 2.3,
+        loads: 1.5,
+        houses: [6, 4],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 85,
+        joists: 22,
+        near: 8,
+        tiles: 2_500,
+        least: 24_000,
+        most: [30_000, 1_700],
+    },
+    // Past the Seven Lofts, which have a front of their own on other walls.
+    Rules {
+        file: "loft_lane",
+        walls: 4.2,
+        carts: 1.3,
+        banks: 2.5,
+        loads: 1.7,
+        houses: [6, 7],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 65,
+        joists: 18,
+        near: 12,
+        tiles: 2_700,
+        least: 20_000,
+        most: [25_000, 1_700],
+    },
+    // Four houses on one side, and most of the triangles are in the goods on an open gallery.
+    Rules {
+        file: "stone_west_spur",
+        walls: 3.9,
+        carts: 1.3,
+        banks: 2.3,
+        loads: 1.6,
+        houses: [4, 0],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 8,
+        joists: 5,
+        near: 3,
+        tiles: 1_100,
+        least: 14_000,
+        most: [18_000, 600],
+    },
+    // Three in a row, and the tavern of the sluice is the last.
+    Rules {
+        file: "sluice_lane",
+        walls: 3.7,
+        carts: 1.3,
+        banks: 2.3,
+        loads: 1.5,
+        houses: [3, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 22,
+        joists: 4,
+        near: 3,
+        tiles: 600,
+        least: 6_000,
+        most: [8_000, 500],
+    },
+    Rules {
+        file: "shambles_lane",
+        walls: 4.2,
+        carts: 1.3,
+        banks: 2.5,
+        loads: 1.7,
+        houses: [2, 2],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 18,
+        joists: 5,
+        near: 2,
+        tiles: 1_200,
+        least: 6_500,
+        most: [9_000, 600],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
@@ -1091,6 +1175,10 @@ const BETWEEN: [&str; 5] = [
     "omb_f0363",
     "omb_f0328",
 ];
+
+/// The street lies so high before these low houses that nobody would get in under a gable: theirs is only
+/// boarded (`flush` in `scripts/tally/streets.py`).
+const FLUSH: [&str; 3] = ["omb_f0236", "omb_f0338", "omb_f0343"];
 
 /// These stand across the ring street from the places by the wall of the city, with a front on two walls.
 const ACROSS: [&str; 13] = [
@@ -1222,16 +1310,18 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             // Some houses stand between two of the streets, and some have a front to the Gradine as
             // well, or two.
             let count = match front.house {
-                "omb_f0059" | "omb_f0421" | "omb_f0423" => 3,
+                "omb_f0059" | "omb_f0244" | "omb_f0421" | "omb_f0423" => 3,
                 "omb_f0060" | "omb_f0416" | "omb_f0422" | "omb_f0424" | "omb_f0435"
                 | "omb_i0499" => 2,
-                "omb_f0244" | "omb_f0252" => 2,
+                "omb_f0252" => 2,
                 // At corners in the west.
                 "omb_f0222" | "omb_f0224" | "omb_f0241" | "omb_i0459" | "omb_i0553" => 2,
                 // And in the south.
                 "omb_f0336" | "omb_f0442" => 2,
                 // And by the cathedral.
                 "omb_f0172" | "omb_i0412" => 2,
+                // And between the lanes from one quarter to the next.
+                "omb_f0233" | "omb_f0235" | "omb_f0242" | "omb_f0243" | "omb_f0349" => 2,
                 across if ACROSS.contains(&across) => 2,
                 between if BETWEEN.contains(&between) => 2,
                 _ => 1,
@@ -1392,7 +1482,8 @@ fn it_is_brown_between_the_joists() {
             }
             // A house of one storey has joists under its gable alone. A roof with its eaves to the
             // street has none, and does not slope along it.
-            if front.kind == Kind::House && front.storeys.is_empty() {
+            let low = front.kind == Kind::House && front.storeys.is_empty();
+            if low && !FLUSH.contains(&front.house) {
                 let (_, eave) = building_verticals(house(&plan, &front));
                 let gables = front.tents.iter().filter(|tent| tent[6] > 0.0);
                 places.extend(gables.map(|tent| [tent[2], eave - 0.1, 0.02]));
@@ -1959,16 +2050,20 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    // Washing hangs in six of them, written leaves in one, the beds of the lodgers in two, goods
-    // in two, the glass of the guild in one, the wood for the kiln in one and wicks in one.
+    // Washing hangs in seven of them, written leaves in one, the beds of the lodgers in two, goods
+    // in three, the glass of the guild in one, the wood for the kiln in one and wicks in one. In the last
+    // one the sun is kept out with four blinds.
     let wanted = [
         "omb_f0085",
         "omb_f0222",
+        "omb_f0249",
         "omb_f0361",
         "omb_f0362",
         "omb_f0368",
         "omb_f0412",
         "omb_f0448",
+        "omb_f0458",
+        "omb_f0466",
         "omb_i0181",
         "omb_i0186",
         "omb_i0187",
@@ -2002,7 +2097,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 16);
+    assert_eq!(under, 17);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
@@ -2388,6 +2483,11 @@ fn a_street_can_be_left_out() {
         "east_residential_2",
         "east_wall_upper",
         "east_wall_lower",
+        "maren_north_lane",
+        "loft_lane",
+        "stone_west_spur",
+        "sluice_lane",
+        "shambles_lane",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -2454,6 +2554,9 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0218",
         "omb_f0225",
         "omb_f0233",
+        "omb_f0234",
+        "omb_f0236",
+        "omb_f0248",
         "omb_f0257",
         "omb_f0283",
         "omb_f0291",
@@ -2469,6 +2572,8 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0329",
         "omb_f0330",
         "omb_f0335",
+        "omb_f0338",
+        "omb_f0343",
         "omb_f0344",
         "omb_f0356",
         "omb_f0363",
@@ -2480,6 +2585,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0450",
         "omb_f0451",
         "omb_f0452",
+        "omb_f0460",
         "omb_i0084",
         "omb_i0099",
         "omb_i0126",
@@ -2494,6 +2600,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_i0448",
         "omb_i0458",
         "omb_i0469",
+        "omb_i0552",
         "omb_i0562",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
@@ -2512,14 +2619,19 @@ fn a_low_house_carries_out_its_gable_alone() {
             gables += 1;
             let at = |out: f32| front.place((from + to) * 0.5, out);
             let out = far - BROW_M;
-            assert!((0.6..1.7).contains(&out), "{}: {out}", house.id);
+            let wanted = if FLUSH.contains(&house.id.as_str()) {
+                0.04..0.05
+            } else {
+                0.6..1.7
+            };
+            assert!(wanted.contains(&out), "{}: {out}", house.id);
             assert_eq!(depth(&house.id, at(-0.8), [eave + 0.2, eave + 0.4]), out);
             // Control: under the gable there is only the wall, and so there is on the other side.
             assert_eq!(depth(&house.id, at(-0.8), [1.5, 2.8]), 0.0);
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 58);
+    assert_eq!(gables, 65);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
@@ -3635,6 +3747,11 @@ fn a_front_has_the_colour_of_its_house() {
         "east_residential_2",
         "east_wall_upper",
         "east_wall_lower",
+        "maren_north_lane",
+        "loft_lane",
+        "stone_west_spur",
+        "sluice_lane",
+        "shambles_lane",
     ];
     // The dust of the bark has dyed the front across from the mill.
     assert!(off_colour(&plan, "across_bark") > 0.2);

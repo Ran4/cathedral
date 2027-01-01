@@ -1004,14 +1004,17 @@ BACK = (
     # with, a chandler, a lamplighter, a miller, and past the church one who grinds lenses.
     back(
         "west_cut_link", (-130.0, 290.0),
-        {"omb_f0336": 2, "omb_f0337": 2, "omb_f0339": 2, "omb_f0344": 2, "omb_f0345": 2, "omb_f0340": 0, "omb_f0341": 0, "omb_f0342": 0, "omb_f0346": 0, "omb_f0347": 2}, 26760, width=7.8,
+        {"omb_f0336": 2, "omb_f0337": 2, "omb_f0339": 2, "omb_f0344": 2, "omb_f0345": 2, "omb_f0340": 0, "omb_f0341": 0, "omb_f0342": 0, "omb_f0346": 0, "omb_f0347": 2,
+         "omb_f0338": 2, "omb_f0343": 2, "omb_i0281": 1, "omb_i0504": 3}, 26760, width=7.8,
         kept={
             "omb_f0339": [(-1.1, 1.1, 2.3, 3.86), (-1.40, -1.16, 4.2, 4.8)],
             "omb_f0340": [(-2.57, -2.33, 4.0, 4.6)], "omb_f0337": [(0.10, 0.34, 3.8, 4.4)], "omb_f0342": [(-1.97, -1.73, 4.2, 4.8)],
         },
-        taken={"omb_f0337": (1.65, 2.9), "omb_f0339": (1.05, 2.25)},
+        taken={"omb_f0337": (1.65, 2.9), "omb_f0339": (1.05, 2.25), "omb_f0343": (-1.3, 9.0)},
         across={"omb_f0337": ("flue", -0.36), "omb_f0339": ("vat",), "omb_f0347": ("plates",)}, slates={"omb_f0337": 1.55},
         arms={"omb_f0340": (0.25, "cask"), "omb_f0345": (0.0, "bale")}, bays={"omb_f0336", "omb_f0346"}, pents={"omb_f0342"}, trades={"omb_f0341": "lamps"},
+        # The street lies a metre over the floors of these two.
+        flush={"omb_f0338", "omb_f0343"}, hatches={"omb_i0504"},
     ),
 )
 
@@ -1124,7 +1127,7 @@ PRECINCT = (
         # Where the own thing of a house is, and nothing else may come.
         kept={"omb_i0497": [(0.62, 4.02, 6.2, 9.5)], "omb_i0275": [(-3.2, 3.2, 6.3, 9.2), (0.5, 2.9, 2.9, 5.5)], "omb_i0447": [(0.02, 3.20, 3.8, 6.6)], "omb_i0193": [(-0.55, 0.60, 3.7, 12.9)]},
         across={
-            "omb_i0497": ("wheel", 2.32), "omb_i0224": ("ropes", (-2.78, 4, 0.46), (3.32, 3, 0.48)), "omb_i0275": ("candles", 0.0, 2.75), "omb_i0330": ("mint",),
+            "omb_i0497": ("bell_wheel", 2.32), "omb_i0224": ("ropes", (-2.78, 4, 0.46), (3.32, 3, 0.48)), "omb_i0275": ("candles", 0.0, 2.75), "omb_i0330": ("mint",),
             "omb_i0068": ("altar", -0.04, 1.16), "omb_i0447": ("crate", 1.60), "omb_i0193": ("sewn", 0.0),
         },
         arms={"omb_f0148": (0.0, "bale")}, shops={"omb_i0279"}, signs={"omb_i0279": [(0.0, 0.9, (1, 2))]},
@@ -1235,4 +1238,41 @@ WALL_ROAD_LOW = Street(
 )
 EASTSIDE = (PARISH_ROAD, WALL_ROAD, WALL_ROAD_LOW)
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS, WICK, RESERVE, LOFTS, *BACK, *NORTHSIDE, *PRECINCT, *EASTSIDE)}
+# The last six lanes between the quarters that had bare walls (`sixlanes.py`). `west_cut_link` is among those above, and has its last four houses there.
+SIXLANES = (
+    # From Maren's Slip past the church, where the sexton lives, to the houses by the northern wall: one who came here not long ago, one who works by the
+    # season, and a porter whose house one sees from far down the lane.
+    back(
+        "maren_north_lane", (-123.0, -262.0),
+        {"omb_f0457": 2, "omb_f0458": 2, "omb_f0460": 2, "omb_f0461": 2, "omb_f0462": 2, "omb_i0475": 3, "omb_f0459": 0, "omb_f0463": 0, "omb_f0464": 0, "omb_f0465": 0}, 27760,
+        across={"omb_f0460": ("graves",), "omb_f0461": ("dial", (9, 10, 11, 12)), "omb_f0462": ("hands", 0.30, -0.30), "omb_i0475": ("basket", 0.0)},
+        whole={"omb_f0461", "omb_f0462", "omb_i0475"}, taken={"omb_f0460": (-9.0, 9.0), "omb_f0461": (-9.0, 9.0), "omb_f0458": (-9.0, 2.6), "omb_f0462": (-9.0, 9.0), "omb_f0463": (-9.0, 0.6), "omb_f0465": (-9.0, 3.2)},
+        kept={"omb_i0475": [(-1.75, 1.75, 3.0, 6.6)]},
+        arms={"omb_f0457": (0.22, "bale"), "omb_f0464": (-0.2, "cask")}, bays={"omb_f0459"}, airy={"omb_f0458": (3, "linen")}, hatches={"omb_f0465"}, shops={"omb_f0457", "omb_f0464"},
+    ),
+    # From the yards by the Wool Gate to the eastern wall, below the Seven Lofts.
+    back(
+        "loft_lane", (165.0, 265.0), {"omb_f0232": 2, "omb_f0234": 2, "omb_f0238": 2, "omb_f0239": 2, "omb_f0240": 2, "omb_f0236": 0, "omb_f0237": 0, "omb_f0245": 0,
+                                            "omb_f0235": 0, "omb_f0242": 0, "omb_f0243": 0, "omb_f0244": 0, "omb_f0233": 2}, 28760, width=8.4,
+        across={"omb_f0236": ("wheel", 0.0), "omb_f0239": ("shades",)}, flush={"omb_f0236"},
+        arms={"omb_f0234": (0.0, "sacks"), "omb_f0238": (0.2, "bale"), "omb_f0240": (-0.2, "sacks")}, hatches={"omb_f0238", "omb_f0245"}, bays={"omb_f0237"}, pents={"omb_f0232"}, whole={"omb_f0245"},
+        shops={"omb_f0239", "omb_f0232"},
+    ),
+    # Up from Fabric Way to the Seven Lofts.
+    back(
+        "stone_west_spur", (288.0, 156.0), {"omb_f0247": 0, "omb_f0248": 0, "omb_f0249": 0, "omb_i0552": 0}, 29760, width=7.8,
+        across={"omb_f0247": ("ell", 0.16), "omb_i0552": ("hide", 0.0)}, arms={"omb_f0248": (0.2, "planks")}, airy={"omb_f0249": (1, "goods")}, kept={"omb_f0247": [(0.55, 2.5, 3.0, 9.9)]}, taken={"omb_f0249": (-9.0, 3.7)},
+    ),
+    # From the Old Sluice down to the wall.
+    back(
+        "sluice_lane", (-188.0, -380.0), {"omb_f0466": 0, "omb_f0467": 0, "omb_f0468": 0}, 30760,
+        across={"omb_f0466": ("blinds",), "omb_f0468": ("pike",)}, airy={"omb_f0466": (2, "blinds")}, whole={"omb_f0468"}, arms={"omb_f0467": (0.0, "basket")}, bays={"omb_f0467"},
+    ),
+    # From the crossing behind Cinder Row to the Cut.
+    back(
+        "shambles_lane", (-165.0, 229.0), {"omb_f0350": 0, "omb_i0569": 2, "omb_f0348": 2, "omb_f0349": 0}, 31768, width=8.4,
+        across={"omb_i0569": ("toothache",)}, whole={"omb_i0569"}, taken={"omb_i0569": (-1.9, 1.9)}, bays={"omb_i0569"}, arms={"omb_f0350": (0.2, "wheel")}, hatches={"omb_f0350"}, pents={"omb_f0348"}, shops={"omb_f0348"},
+    ),
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS, WICK, RESERVE, LOFTS, *BACK, *NORTHSIDE, *PRECINCT, *EASTSIDE, *SIXLANES)}

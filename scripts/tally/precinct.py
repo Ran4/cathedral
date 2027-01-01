@@ -1003,7 +1003,7 @@ def stuck(k, h, clear, r, u, y, far):
 
 
 MADE = dict(
-    wheel=wheel, ropes=ropes, candles=candles, mint=mint, altar=altar, crate=crate, sewn=sewn, sunburst=sunburst, badge=badge, boots=boots,
+    bell_wheel=wheel, ropes=ropes, candles=candles, mint=mint, altar=altar, crate=crate, sewn=sewn, sunburst=sunburst, badge=badge, boots=boots,
     coat=coat, petitions=petitions, arrows=arrows, hammers=hammers, fire_hooks=fire_hooks, stuck=stuck,
 )
 opposite.HUNG.update(MADE)

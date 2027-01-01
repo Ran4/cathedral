@@ -243,7 +243,7 @@ def top(k, h, p, wood):
     for t in (0.0, -0.4, 0.4):
         flat(k.oak, s, (p.mid + half * t - 0.08, p.mid + half * t + 0.08), (h.eave + 0.2, h.eave + (peak - h.eave) * (1 - abs(t))), out - 0.01, wood)
     near = out + 0.42
-    for way, (e, far, end) in zip((-1, 1), ends):
+    for way, (e, far, end) in zip((-1, 1), ends if h.id not in h.street.flush else ()):
         low = lambda x: h.eave - (abs(x) - (h.wide / 2 if single else half)) * slope
         q = [s.at(p.mid + e, low(e) + 0.1, near), s.at(p.mid + end, low(end) + 0.1, far), s.at(p.mid, peak + 0.1, far), s.at(p.mid, peak + 0.1, near)]
         tiles(k.tile, *q, tone)

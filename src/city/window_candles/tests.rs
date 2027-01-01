@@ -596,7 +596,9 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     // on the way from Fabric Way. Along the way that goes round from Fabric Way to the Bellstand there
     // are five and six, and along the ring street eight in the east and nine in the north. Round the cathedral and
     // from there to the Tallage there are ten. In the streets between the small church and the eastern wall there
-    // are six, and three and six along the road within it.
+    // are six, and three and six along the road within it. In the lanes between the quarters there are three by the
+    // sexton, five past the Seven Lofts, two on the way up to them, one below the Old Sluice and one behind the
+    // Shambles, and three more on the way from Fabric Way.
     let first = 11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 3 + 2;
     let then = 5 + 1 + 2 + 4 + 1 + 4 + 2 + 2 + 5 + 1;
     let across = 2 + 2 + 1 + 1 + 1;
@@ -605,10 +607,9 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     let north = 3 + 2 + 3 + 3 + 4 + 2 + 2 + 2 + 2 + 4 + 1;
     let church = 3 + 1 + 2 + 1 + 1 + 1 + 1;
     let east = 6 + 3 + 6;
-    assert_eq!(
-        nobody,
-        first + then + 1 + 1 + 1 + 4 + 3 + 4 + 3 + across + west + back + north + church + east
-    );
+    let lanes = 3 + 5 + 2 + 1 + 1 + 3;
+    let base = first + then + 1 + 1 + 1 + 4 + 3 + 4 + 3 + across + west + back + north;
+    assert_eq!(nobody, base + church + east + lanes);
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()

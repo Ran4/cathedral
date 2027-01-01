@@ -42,10 +42,10 @@ Bilderna och mätningen ligger i `scripts/bild/natten-57/KORPLAN.md`.
 **Till bygge 59, ovanpå 58 (2027-01-01),** byggt i molnet, inte sett i spelet och inte mätt:
 
 * de sju gatorna runt katedralen och bort mot Tallage, `south_service` med flera, 37 fronter ([M1E](vertikalitet/M1E_runt_katedralen.md)),
-* `east_residential_2`, `east_wall_upper` och `east_wall_lower`, gatorna i öster in mot muren, 48 fronter ([M5D](vertikalitet/M5D_ostra_muren.md)).
+* `east_residential_2`, `east_wall_upper` och `east_wall_lower`, gatorna i öster in mot muren, 48 fronter ([M5D](vertikalitet/M5D_ostra_muren.md)),
+* `maren_north_lane`, `loft_lane`, `stone_west_spur`, `sluice_lane`, `shambles_lane` och de fyra sista husen i `west_cut_link`, 38 fronter ([M17](vertikalitet/M17_sex_grander.md)).
 
-**Störst behov därefter:** `loft_lane` och `maren_north_lane`, med 13 och 12 hus utan front, räknat på bygge 54. Varje gata är ett
-eget stycke arbete av samma slag som de som finns: egen rad i `scripts/tally/streets.py`, egen pack, inga nya hinder.
+Varje gata till är ett eget stycke arbete av samma slag som de som finns: egen rad i `scripts/tally/streets.py`, egen pack, inga nya hinder.
 
 ## Klart när
 

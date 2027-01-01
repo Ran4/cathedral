@@ -1,6 +1,7 @@
 """The houses of the plan with their roofs: who lives in each, which side has the door, and who stands too close."""
 import json
 import os
+import re
 import sys
 import types
 from functools import lru_cache
@@ -60,7 +61,9 @@ for f in (ROOT / "assets/places").glob("*.bin"):
     if data.startswith(b"version https://git-lfs"):
         # The cloth halls are told of in drapers.bin alone, and without it they got roofs of the city.
         raise SystemExit(f"{f} is only a pointer: git lfs pull --include 'assets/places/*.bin'")
-    OWN |= {i for i in HOUSES if i.encode() in data and i not in FRONTS}
+    # What can be a name of a house, for to look for each of them in a whole pack took two minutes.
+    names = b" ".join(re.findall(rb"(?:omb|named)_\w+", data))
+    OWN |= {i for i in HOUSES if i.encode() in names and i not in FRONTS}
 MIDDLE = {i: np.mean(b["polygon"], 0) for i, b in HOUSES.items()}
 OWN -= {"omb_f0290", "omb_f0293", "omb_i0165"}  # Those of TOLD.
 

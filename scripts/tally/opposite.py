@@ -646,11 +646,26 @@ def tavern(k, h, clear, r, where=None, end=1):
     return where is None or bush(k, h, clear, r, where)
 
 
-HUNG = dict(ledge=lambda k, h, clear, r: ledge(k, h), coats=coats, sheets=sheets, tavern=tavern, drawings=drawings, trap=trap)
+class Once(dict):
+    """What is called by a name, where no name comes twice. Two streets that are made at the same time may each have a wheel, and the last of them
+    would then hang on the houses of both, without a word."""
+
+    def update(self, *things, **more):
+        for name, thing in dict(*things, **more).items():
+            if self.get(name, thing) is not thing:
+                raise ValueError(f"{name} is the name of something else already, in {self[name].__module__}")
+            self[name] = thing
+
+    def __ior__(self, more):
+        self.update(more)
+        return self
+
+
+HUNG = Once(ledge=lambda k, h, clear, r: ledge(k, h), coats=coats, sheets=sheets, tavern=tavern, drawings=drawings, trap=trap)
 # A storey that another module has a way of its own to make. What hangs out goes into `HUNG`, and what draws it from far away into `h.own_far`.
-OWN_STOREYS = {}
+OWN_STOREYS = Once()
 # And what goes over the street from one house to another (`Street.spanned`).
-SPANS = {}
+SPANS = Once()
 
 
 def afar(k, h):
