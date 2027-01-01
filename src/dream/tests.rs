@@ -8,6 +8,7 @@ use crate::{
     weather::PrecipitationOcclusionMap,
 };
 use bevy::{
+    audio::{AudioSink, AudioSinkPlayback},
     ecs::system::RunSystemOnce,
     input::{ButtonState, InputPlugin, keyboard::Key},
     time::TimeUpdateStrategy,
@@ -374,6 +375,90 @@ fn a_sleeper_dreams_in_the_dark_before_the_night() {
     app.update();
     app.update();
     assert!(!dreams(&app) && !sleep(&app).is_held() && sleep(&app).is_dark());
+}
+
+/// The ears shut with the eyes, and the dream has a silence of its own. The town is not heard in
+/// between, nor behind the dream.
+#[test]
+fn the_town_is_silent_from_the_lids_till_the_morning() {
+    // In the game the ears are there before the dream is, and so they are here.
+    let mut app = town_with(true, |app| {
+        PrecipitationOcclusionMap::install(app);
+        app.insert_resource(SmoothedWeather::default())
+            .init_resource::<Sleep>()
+            .add_systems(Last, crate::sleep::shut_the_ears);
+    });
+    let (mixer, _out) = rodio::mixer::mixer(
+        rodio::ChannelCount::new(2).unwrap(),
+        rodio::SampleRate::new(44_100).unwrap(),
+    );
+    let player = rodio::Player::connect_new(&mixer);
+    let crowd = app.world_mut().spawn(AudioSink::new(player)).id();
+    let is_silent = |app: &App| app.world().get::<AudioSink>(crowd).unwrap().is_muted();
+    let dreams = |app: &App| app.world().resource::<Dream>().night.is_some();
+    let at = |hour: f64| WorldClockState {
+        present: true,
+        day: 3,
+        fraction: hour / 24.0,
+        ..default()
+    };
+    // The eyes are shut, and a night with a dream comes.
+    app.insert_resource(at(13.0))
+        .insert_resource(Sleep::in_the_dark());
+    app.update();
+    assert!(is_silent(&app) && !dreams(&app));
+    app.insert_resource(at(23.0));
+    let heard = |app: &mut App, frames: u32| {
+        let heard = (0..frames).filter(|_| {
+            app.update();
+            !is_silent(app)
+        });
+        heard.collect::<Vec<_>>()
+    };
+    assert_eq!(heard(&mut app, 30), [0; 0]);
+    assert!(dreams(&app));
+    // The bell strikes in the dream, and the night goes by.
+    let mut dream = app.world_mut().resource_mut::<Dream>();
+    dream.night.as_deref_mut().unwrap().stage = Stage::Ends(Woke::Morning, BELL_S);
+    assert_eq!(heard(&mut app, 3), [0; 0]);
+    assert!(!dreams(&app) && app.world().resource::<Sleep>().is_dark());
+    app.insert_resource(Sleep::in_bed());
+    app.update();
+    assert!(!is_silent(&app));
+}
+
+/// When the bell has struck it is over, and nothing that the raven flies into wakes the sleeper in
+/// the middle of the night.
+#[test]
+fn no_raven_dies_after_the_bell() {
+    let mut app = town(true);
+    app.world_mut().write_message(FallAsleep);
+    let stage = |app: &App| {
+        let dream = app.world().resource::<Dream>();
+        dream.night.as_deref().map(|night| night.stage)
+    };
+    while stage(&app) != Some(Stage::Aloft) {
+        app.update();
+    }
+    let mut dream = app.world_mut().resource_mut::<Dream>();
+    let night = dream.night.as_deref_mut().unwrap();
+    night.stage = Stage::Ends(Woke::Morning, 0.0);
+    let before = air::ROSE + Vec3::Y * (night.church + 0.5) + Vec3::Z * 4.0;
+    app.world_mut().write_message(DreamPoke::Put {
+        at: before,
+        yaw: 0.0,
+        pitch: 0.0,
+    });
+    let mut why = None;
+    for _ in 0..300 {
+        app.update();
+        let woke = app.world().resource::<Messages<Woke>>();
+        why = woke.iter_current_update_messages().last().copied();
+        if why.is_some() {
+            break;
+        }
+    }
+    assert_eq!(why, Some(Woke::Morning));
 }
 
 /// The one who sleeps had the map before them and a lantern that burns.

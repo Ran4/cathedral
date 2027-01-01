@@ -277,7 +277,7 @@ impl Plugin for DreamPlugin {
             )
             // After the lids have been drawn for this frame, so that they cover the room until the
             // dark of the dream does.
-            .add_systems(Last, take_the_dark)
+            .add_systems(Last, take_the_dark.before(crate::sleep::shut_the_ears))
             .add_systems(
                 PostUpdate,
                 see.run_if(is_on).before(TransformSystems::Propagate),
@@ -898,20 +898,22 @@ impl Night {
             _ => {}
         }
         let at_the_window = self.raven.feet().distance(self.window.feet) < 0.3;
-        if self.raven.sits && at_the_window && !matches!(self.stage, Stage::Ends(..)) {
+        let is_over = matches!(self.stage, Stage::Ends(..));
+        if self.raven.sits && at_the_window && !is_over {
             self.stage = Stage::Ends(Woke::Window, 0.0);
             return;
         }
         if !held && !at_the_window {
             self.raven.drop_off();
         }
-        if into_the_rose(from, at, up.y) {
+        // After the bell nothing kills it.
+        if !is_over && into_the_rose(from, at, up.y) {
             sounds.play(Sound::Glass, at);
             let way = self.raven.velocity();
             self.die(out_of_the_rose(at - up, way));
             return;
         }
-        if self.tower.strikes(at - up) {
+        if !is_over && self.tower.strikes(at - up) {
             sounds.play(Sound::Bump, at);
             let way = self.raven.velocity();
             self.die(way * 0.35 - Vec3::Y * 2.0);

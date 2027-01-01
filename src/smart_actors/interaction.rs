@@ -16,7 +16,9 @@ use cathedral_sim::{
 
 use crate::{
     controller::PlayerController,
+    dream::Dream,
     ground::{Ground, Land},
+    sleep::Sleep,
 };
 
 use super::{
@@ -1230,6 +1232,7 @@ pub fn update_microphone_toggle(
     config: Res<SmartActorsConfig>,
     runtime: Res<SmartActorRuntime>,
     microphone: Option<Res<MicrophoneService>>,
+    (sleep, dream): (Option<Res<Sleep>>, Option<Res<Dream>>),
     mut state: ResMut<MicrophoneInputState>,
     mut hud: ResMut<SmartActorHudState>,
 ) {
@@ -1268,7 +1271,14 @@ pub fn update_microphone_toggle(
     }
     hud.microphone_enabled = state.enabled;
 
-    let should_enable = state.enabled && runtime.interactions_enabled() && runtime.stt_available;
+    // Nobody hears what a sleeper says, in a dream or without one, and it is not paid for. What is
+    // being said when the eyes have shut is dropped.
+    let sleeps = sleep.is_some_and(|sleep| sleep.is_dark() || sleep.is_night())
+        || crate::dream::is_on(dream);
+    let should_enable = state.enabled
+        && !sleeps
+        && runtime.interactions_enabled()
+        && runtime.stt_available;
     let Some(microphone) = microphone else {
         state.worker_enabled = false;
         state.streaming_sync = None;

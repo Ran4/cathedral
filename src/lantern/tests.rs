@@ -271,6 +271,28 @@ fn only_what_burns_within_reach_is_a_fire() {
     }
 }
 
+/// The hearth of the Hungry Ox is a fire to all in the room, but not to the lodger over their heads, who
+/// has to have a candle that burns.
+#[test]
+fn nobody_lights_it_through_the_floor_of_the_loft() {
+    let candle = Color::srgb(1.0, 0.72, 0.42);
+    for (high, has_candle, lights) in [
+        (0.91, false, true),
+        (4.81, false, false),
+        (4.81, true, true),
+    ] {
+        let mut street = Street::new();
+        street.player().1.translation = Vec3::new(-230.54, high, -331.28);
+        street.tap();
+        if has_candle {
+            street.lamp(Vec3::new(-230.0, high, -331.0), candle, 1.0e6);
+        }
+        street.seconds(FRAME);
+        street.tap();
+        assert_eq!(street.lantern().is_lit(), lights, "{high} {has_candle}");
+    }
+}
+
 /// The player's own flame, and those that people carry, are not for taking.
 #[test]
 fn a_lantern_in_a_hand_is_no_fire() {
@@ -334,6 +356,34 @@ fn the_map_has_the_hands_and_gives_them_back() {
     street.hold(KeyCode::KeyM, FRAME);
     street.seconds(1.0);
     assert!(matches!(street.lantern().place, Place::Standing { .. }));
+}
+
+/// Where there is room for nothing else it stands between one's own feet, and the engine knows of it: a
+/// save has it there, and so has whoever asks where it is.
+#[test]
+fn the_engine_is_told_also_where_there_is_hardly_room() {
+    let mut street = Street::with_the_lantern_lit();
+    let mut walls = street.app.world_mut().resource_mut::<CollisionWorld>();
+    for (low, high) in [
+        ([-0.4, -0.4], [-0.25, 0.4]),
+        ([0.25, -0.4], [0.4, 0.4]),
+        ([-0.4, -0.4], [0.4, -0.25]),
+        ([-0.4, 0.25], [0.4, 0.4]),
+    ] {
+        let [low, high] = [(low, 0.0), (high, 3.0)].map(|([x, z], y)| Vec3::new(x, y, z));
+        walls.add_box(low, high);
+    }
+    street.hold(KeyCode::KeyM, FRAME);
+    street.seconds(1.0);
+    let Place::Standing { at, .. } = street.lantern().place else {
+        panic!("{:?}", street.lantern().place);
+    };
+    assert!(at.xz().length() < 0.1, "{at}");
+    let told = street.told();
+    let [LanternAct::SetDown { at, .. }] = told[..] else {
+        panic!("{told:?}");
+    };
+    assert!(at.x.abs() < 0.1 && at.z.abs() < 0.1, "{at:?}");
 }
 
 /// Whoever lies down sets the lantern beside the bed, where it burns on, and has it in the hand again

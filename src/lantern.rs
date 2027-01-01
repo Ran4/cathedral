@@ -409,7 +409,7 @@ impl Around<'_, '_> {
     /// Something burns near enough to light the lantern at: a fire, or a lantern in the street, and not one
     /// that somebody carries, for that one has to ask about.
     fn has_fire(&self, eye: Vec3) -> bool {
-        hungry_ox::within(self.land.level(eye))
+        hungry_ox::below(self.land.level(eye))
             || self.lights.iter().any(|(light, at, seen)| {
                 seen.get() && is_fire(light) && at.translation().distance(eye) < FIRE_M
             })
@@ -615,6 +615,8 @@ fn use_it(
                 // There is always room between one's own feet.
                 let at = feet;
                 lantern.go(Place::Standing { at, yaw });
+                let (at, yaw) = (on_the_plan(&around.land, at), yaw.into());
+                tell(&mut lantern, LanternAct::SetDown { at, yaw });
             }
             lantern.for_the_map = true;
         }
