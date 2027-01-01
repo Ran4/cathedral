@@ -919,6 +919,10 @@ fn they_greet_the_lodger_a_little_warmer_every_day() {
     assert!(late[0].1.contains("at two in the morning"), "{late:?}");
     let noon = meet(&mut ox, 7, 12.5);
     assert!(!noon[0].1.contains("in the morning"), "said once: {noon:?}");
+    // The Snuffing goes on over midnight, and it is the same bell.
+    assert_eq!(meet(&mut ox, 7, 23.5).len(), 1);
+    assert_eq!(meet(&mut ox, 8, 0.5), [], "greeted half an hour ago");
+    assert_eq!(meet(&mut ox, 8, 2.5).len(), 1, "the Watch has rung");
     // Through the wall nobody greets anybody, nor in their sleep.
     ox.place(jonet, node("ox_jonet_bed"));
     assert_eq!(meet(&mut ox, 8, 8.0), []);

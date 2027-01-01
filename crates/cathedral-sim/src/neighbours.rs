@@ -24,7 +24,7 @@ use serde_json::json;
 
 use crate::{
     actions::apply_action,
-    clock::WorldTime,
+    clock::{Office, WorldTime},
     error::{ActionError, ActionErrorCode},
     event::DomainEvent,
     ids::ActorId,
@@ -174,9 +174,10 @@ fn night_of(at: f64) -> i64 {
     (at - 0.5).floor() as i64
 }
 
-/// In how many bells from the first day on.
+/// In how many bells from the first day on. The Snuffing goes on over midnight.
 fn bell(time: WorldTime) -> i64 {
-    time.day * 7 + time.office as i64
+    let past_midnight = time.office == Office::Snuffing && time.fraction < 0.5;
+    (time.day - i64::from(past_midnight)) * 7 + time.office as i64
 }
 
 /// The hour as one says it: "two in the morning".
