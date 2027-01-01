@@ -610,3 +610,18 @@ fn a_place_in_the_loft_is_the_same_in_the_sim_and_in_the_drawn_city() {
     assert!((below.y - 0.91 - f64::from(lift + RISE)).abs() < 0.005);
     assert!((ground.lower(below).y - 0.91).abs() < 1e-4);
 }
+
+/// The door at the head of the stair, on the right, is in the plan, and whoever stands before it in the corridor reads that it is
+/// nailed up, and nobody else does: not whoever is on the stair, in the room behind the next door, or under the floor.
+#[test]
+fn whoever_stands_before_the_nailed_door_reads_so() {
+    let told = |u: f32, v: f32, y: f32| {
+        let plan = from_own(vec2(u, v));
+        is_before_the_nailed_door(Vec3::new(plan.x, y, plan.y))
+    };
+    let up = FLOOR + 0.91;
+    assert!(told(11.7, 9.85, up) && told(12.2, 10.2, up));
+    for (u, v, y) in [(11.7, 8.9, up), (11.7, 11.2, up), (10.9, 9.85, up), (13.0, 9.85, up), (11.7, 9.85, 0.91)] {
+        assert!(!told(u, v, y), "{u} {v} {y}");
+    }
+}

@@ -48,6 +48,13 @@ pub(crate) const FLOOR: f32 = 3.90;
 pub(super) const HIGH: f32 = FLOOR + 2.40;
 /// Whoever is over this in the house is in the loft, and not in the room under it.
 pub(crate) const UP: f32 = 3.5;
+/// What one reads before the door at the head of the stair, which was nailed up for good (`plan.SHUT`).
+pub(crate) const NAILED_UP: &str = "This door is nailed up";
+/// Where whoever stands before it is, and no wall is between.
+const BEFORE_IT: Rect = Rect {
+    min: vec2(11.25, 9.15),
+    max: vec2(12.45, 10.55),
+};
 /// The first step, just inside the stair door. From there on the stair is hollow.
 const FIRST_STEP: f32 = 0.195;
 /// Where the stair door is in the wall of the passage, and how high it is.
@@ -109,6 +116,11 @@ fn told(what: &str) -> impl Iterator<Item = Vec<f32>> + '_ {
     let lines = TOLD.lines().map(|line| line.split('\t'));
     let lines = lines.filter_map(move |mut line| (line.next() == Some(what)).then_some(line));
     lines.map(|line| line.map(|n| n.parse().unwrap()).collect())
+}
+
+/// Whether somebody stands before the door that is nailed up. The height is over the floor of the house.
+pub(crate) fn is_before_the_nailed_door(at: Vec3) -> bool {
+    at.y > UP && BEFORE_IT.contains(own(at.xz()))
 }
 
 /// Which part of the loft somebody is in, over the floor of the house. The doorways go to one of

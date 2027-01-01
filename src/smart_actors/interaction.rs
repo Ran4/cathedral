@@ -15,6 +15,7 @@ use cathedral_sim::{
 };
 
 use crate::{
+    city::hungry_ox::loft,
     controller::PlayerController,
     dream::Dream,
     ground::{Ground, Land},
@@ -691,6 +692,11 @@ pub fn reconcile_interaction_state(
                     return format!("O: knock on {}", door.name);
                 }
                 door_hint(door, state, ask_leave(door))
+            })
+            .or_else(|| {
+                let here = land.level(player_position);
+                let nailed = hint.is_empty() && loft::is_before_the_nailed_door(here);
+                nailed.then(|| loft::NAILED_UP.to_owned())
             });
         let hint = merge_mark_hint(hint, mark_focus.as_deref(), chalk_prompt.as_deref());
         // A person under the crosshair wins the slot, as over chalk. The keys
