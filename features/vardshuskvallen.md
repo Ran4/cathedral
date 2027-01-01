@@ -19,6 +19,8 @@ Utvecklaren 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något or
 6. **Rykten väntar.** De är inte en del av det här.
 7. **Klockan går som vanligt.** En blöt utekväll får ta omkring 25 minuter på riktigt (sagt 2027-01-01 20:47).
 8. **Vissa gäster sitter kvar till sent,** också efter klockan 21 (sagt 2027-01-01 20:51).
+9. **Fler rum på bottenvåningen och på loftet.** Köket ska finnas på riktigt. Norr om det ligger ett eget förråd, till höger om trappan. Man når det både
+   från köket och från gången, genom en ingång strax norr om trappan. Först en skiss (sagt 2027-01-01 21:01).
 
 Allt under rubriken "Mina förslag" är Claudes och kan strykas rad för rad.
 
@@ -128,6 +130,28 @@ senare.
 * Klockan 02 stänger Bertran. Den sista rundan, bandet packar ihop, och de du satt med säger god natt.
 * Har man hyrt rummet går man uppför trappan, med grannarna som också har arbetat klart.
 
+### 9. Fler rum i huset
+
+Bara en skiss, och inget är bestämt. Huset blir inte större: rummen ligger i det som är massivt i dag. Måtten räknas som i `src/city/hungry_ox.rs`, `u` längs
+framsidan och `v` in i huset.
+
+| Rum | Från | `u` | `v` | Ingång |
+|---|---|---|---|---|
+| Köket | utvecklaren | 11,12–19,55 | 11,10–17,80 | dörr till krogrummet bredvid luckan som finns, och till förrådet |
+| Förrådet | utvecklaren | 12,65–19,55, och 11,12–12,65 norr om trappan | 0,45–10,90 | från gången vid `v` 1,3–2,35, och från köket med fyra steg emellan |
+| Danssalen | förslag | 0,45–8,45 | 17,00–27,55 | två breda öppningar mot krogrummet |
+| Spelrummet, för Ede Rook | förslag | 0,45–8,86 | 10,00–16,80 | den stängda dörr som redan är målad i gångens vägg |
+| Brygghuset, för de fyra bryggarna | förslag | 0,45–8,86 | 0,45–9,80 | från gången |
+| Ny korridor på loftet | förslag | 0,45–11,25 | 16,00–17,20 | från korridoren som finns |
+| Lila och orange gästrum | förslag | 5,00–8,90 och 0,45–4,80 | 10,50–15,80 | den nya korridoren |
+| Vit, sovsalen med nio sängar | förslag | 0,45–8,90 | 17,40–27,55 | den nya korridoren |
+| Brunt gästrum | förslag | 9,10–14,80 | 21,20–27,55 | korridoren som finns |
+
+* Kockarna, diskarna och bryggarna flyttar från krogrummet till köket och brygghuset. Då blir det plats för fler gäster.
+* Sovsalen är för gäster som sitter länge och inte hinner hem före utegångsförbudet.
+* Att prova först: staden har 4 714 meshar av preliminärt 5 000, och loftet ensamt är 48. Rummen ska ritas bara när man ser dem. Gångnäten ska inte behöva
+  bakas om, för folk når rum genom `rooms.json`, men det är inte prövat för så här många.
+
 ## Gränser
 
 * **Inga nya personer i rollistan.**
@@ -155,7 +179,7 @@ V1 är den största biten. Att sitta är nytt för spelaren, och med den är det
 Två saker är osäkra och ska prövas först:
 
 * **Kostnaden.** En lång kväll med flera som pratar ger många anrop till språkmodellen. Jag har inte räknat på det.
-* **Trängseln.** Att flytta bord och dansa i ring i ett rum på 10,7 gånger 9,3 meter kan vara för trångt. Då dansar man ute i gränden.
+* **Trängseln.** Att flytta bord och dansa i ring i ett rum på 10,7 gånger 9,3 meter kan vara för trångt. Danssalen i del 9 löser det, annars dansar man ute i gränden.
 
 ## Frågor till utvecklaren, när det blir dags
 
