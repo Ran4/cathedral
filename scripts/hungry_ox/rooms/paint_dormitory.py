@@ -58,11 +58,11 @@ def twill(ribs, much, seed):
 
 
 def linen():
-    return weave(64, 0.30, 0.026, 10) * (1 + 0.05 * spots(18, 5))
+    return weave(64, 0.30, 0.026, 10) * (1 + 0.012 * spots(18, 5))
 
 
 def hemp():
-    return weave(44, 0.45, 0.045, 20) * (1 + 0.07 * spots(28, 6))
+    return weave(44, 0.45, 0.045, 20) * (1 + 0.025 * spots(28, 6))
 
 
 def blanket():
@@ -110,7 +110,7 @@ def sail():
     seam = np.abs(X - 0.5)
     line = np.where(seam < 0.030, 1.12, 1.0) * np.where(np.abs(seam - 0.032) < 0.005, 0.55, 1.0)
     mould = np.clip(deep(85, (2, 4)) - 0.9, 0, 1) * 0.10
-    return w * line * (1 - mould) * (1 + 0.09 * spots(88, 4))
+    return w * line * (1 - 0.3 * mould) * (1 + 0.02 * spots(88, 4))
 
 
 def strands(seed, count, wide, long, spread, hues):
