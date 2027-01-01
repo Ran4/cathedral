@@ -37,6 +37,41 @@ def size(n):
 BOARDS = 7
 
 
+def lines(seed, wide, long):
+    """The grain of a board that was sawn along: lines from end to end that sway together and never cross. Fine, broad, and dark ones."""
+    r = np.random.default_rng(seed)
+    y, x = np.mgrid[0:long, 0:wide]
+    t = y / long
+    sway = sum(r.uniform(1.5, 5.0) / k * np.sin(2 * pi * (k * t + r.uniform())) for k in range(1, 5))
+    lean = sum(r.uniform(0.02, 0.06) / k * np.sin(2 * pi * (k * t + r.uniform())) for k in range(1, 4))
+    at, knots = x + sway + (x - wide / 2) * lean, np.zeros((long, wide))
+    for _ in range(int(r.integers(0, 3))):  # The grain parts before a knot and closes behind it.
+        kx, ky, kr = r.uniform(0.2, 0.8) * wide, r.uniform(0, 1) * long, r.uniform(4.0, 8.5)
+        dx, dy = at - kx, (y - ky + long / 2) % long - long / 2
+        push = kr * 1.5 * np.exp(-((dy / (kr * 3.2)) ** 2))
+        at = kx + np.sign(dx) * np.maximum(0, np.abs(dx) - push * np.exp(-((np.abs(dx) - push).clip(0) / (kr * 4)) ** 2))
+        q = np.hypot((x - kx) / kr, dy / (kr * 1.3)) + 0.07 * np.sin(2 * np.arctan2(dy, x - kx) + kx) + 0.05 * np.sin(3 * np.arctan2(dy, x - kx) + ky)
+        knots = np.maximum(knots, np.clip((1.12 - q) * 5, 0, 1) * (0.62 + 0.20 * np.cos(q * 13) + 0.25 * np.exp(-((q - 1) / 0.14) ** 2)))
+    at = at + 40
+
+    def row(step):
+        n = int((wide + 90) / step) + 4
+        v = r.uniform(0, 1, n)
+        e = at / step
+        i = np.floor(e).astype(int)
+        f = e - i
+        f = f * f * (3 - 2 * f)
+        return v[i] * (1 - f) + v[i + 1] * f
+
+    strong = lambda k: 0.65 + 0.35 * np.sin(2 * pi * (k * t + r.uniform()) + x * r.uniform(-0.05, 0.05))
+    fine = 0.5 + (0.6 * row(1.6) + 0.4 * row(3.1) - 0.5) * strong(2)
+    broad = 0.5 + (0.5 * row(7.0) + 0.5 * row(19.0) - 0.5) * strong(1) * 1.4
+    # Where the saw came near the heart the lines close in long arches.
+    arch = np.hypot((x - wide * (0.5 + 0.25 * r.uniform(-1, 1)) - sway * 2) / wide, 0.38 * ((t + r.uniform()) % 1 - 0.5)) * r.uniform(30, 44)
+    arch = (0.5 + 0.5 * np.cos(2 * pi * (arch % 1) ** 1.6)) * r.choice((0.0, 0.35, 0.6))
+    return fine, np.clip(broad, 0, 1), np.clip(row(2.4) ** 3 * strong(3) * 1.2, 0, 1), arch, knots
+
+
 def boards():
     # The grain is that of the oak of the house (`paint_oak.py`), a piece of it for each board.
     paint_oak.sized(2 * M)
@@ -46,7 +81,17 @@ def boards():
     across = M / BOARDS
     out = np.zeros((M, M, 3))
     high = np.zeros((M, M))
-    streak = paint.field(303, 40, 1.2, (0.8, 12.0))
+    streak = np.zeros((M, M))
+
+    def wide_(a, by=26):
+        for axis in (0, 1):
+            c = np.cumsum(np.concatenate([np.take(a, range(-by - 1, 0), axis), a, np.take(a, range(by), axis)], axis), axis)
+            a = (np.take(c, range(2 * by + 1, M + 2 * by + 1), axis) - np.take(c, range(M), axis)) / (2 * by + 1)
+        return a
+
+    even = oak.mean(2)
+    oak = np.clip(even / wide_(even), 0.35, 1.5)
+    fleck = paint.field(303, 210, 1.5, (0.8, 9.0))
     cloud = paint.layers(304, (3, 9, 30), stretch=(1.0, 2.0))
     rub = paint.layers(305, (5, 16, 50), stretch=(1.0, 3.0))
     r = np.random.default_rng(17)
@@ -54,11 +99,17 @@ def boards():
         x0, x1 = round(j * across), round((j + 1) * across)
         part = (slice(None), slice(x0, x1))
         own = np.roll(oak, int(r.integers(M)), 0)[:, (np.arange(x0, x1) * (1 if r.random() < 0.5 else -1) + int(r.integers(M))) % M]
-        grey = own.mean(2, keepdims=True)
-        own = grey + (own - grey) * 0.55
-        base = mixed((0.252, 0.186, 0.124), (0.260, 0.198, 0.136), r.uniform(0, 1)) * r.uniform(0.95, 1.05)
-        out[part] = base * own ** 1.15
-        high[part] = np.clip(own.mean(2) * 0.55, 0, 1.2)
+        fibre, streak[part], pores, grain, knots = lines(500 + j, x1 - x0, M)
+        warm = r.uniform(0, 1)
+        soft = mixed((0.330, 0.250, 0.172), (0.340, 0.268, 0.192), warm)
+        hard = mixed((0.195, 0.137, 0.088), (0.212, 0.156, 0.106), warm)
+        t = np.clip(0.30 + 0.55 * grain * (0.5 + 0.5 * streak[part]) + 0.62 * (fibre - 0.5) + 0.62 * (streak[part] - 0.5), 0, 1)
+        c = paint.mix(soft, hard, t) * r.uniform(0.95, 1.05)
+        c = paint.mix(c, (0.105, 0.060, 0.034), knots * 0.80)
+        c *= (1 - 0.34 * np.clip(pores * 2.6 - 1.75, 0, 1))[..., None]
+        c *= (0.90 + 0.20 * fleck[part])[..., None]
+        out[part] = c * (own ** 1.25)[..., None]
+        high[part] = 0.5 * (1 - t) + 0.35 * fibre - 0.3 * knots + 0.25 * own
         # Its edges are rounded by feet, and dirt lies along them.
         a = np.minimum(np.arange(x1 - x0) + 0.5, x1 - x0 - np.arange(x1 - x0) - 0.5)[None, :] + (streak[part] - 0.5) * 3
         much = 0.45 + 0.75 * paint.field(320 + j, 5, 1.2)[:, :1]  # Dirt fills a seam here, and there the feet have rounded it.
@@ -80,7 +131,7 @@ def boards():
     out *= paint.lit(high, 0.30)[..., None]
     pale = np.clip(rub * 1.9 - 0.62, 0, 1) * (0.55 + 0.45 * high / high.max())
     out = paint.mix(out, out.mean(2, keepdims=True) * np.array([1.20, 1.02, 0.82]) * 1.30, pale * 0.40)
-    out *= (0.88 + 0.24 * cloud)[..., None]
+    out *= (0.95 + 0.10 * cloud)[..., None]
     # Scrapes of heels and bench legs, dents, and rings of ale.
     mark = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(mark)
@@ -148,12 +199,12 @@ def lime():
     c = np.full((M, M, 3), (0.60, 0.575, 0.53))
     c *= (1 + 0.34 * strokes + 0.13 * hair)[..., None]
     c *= (1 + 0.12 * (ridge - np.roll(ridge, (3, 1), (0, 1))))[..., None]
-    c *= paint.lit(wave, 0.40)[..., None]
-    c *= (0.975 + 0.05 * paint.layers(804, (3, 8, 22)))[..., None]
+    c *= paint.lit(wave, 0.70)[..., None]
+    c *= (0.95 + 0.10 * paint.layers(804, (3, 8, 22)))[..., None]
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
     worn = paint.layers(805, (5, 17, 52, 130))
     gone = np.clip((worn - 0.66) * 7, 0, 1)
-    c = paint.mix(c, c * np.array([0.93, 0.90, 0.86]), gone * 0.38)
+    c = paint.mix(c, c * np.array([0.93, 0.90, 0.86]), gone * 0.60)
     # Here and there a flake has sprung off, and the daub shows with the edge of the lime over it.
     chips = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(chips)
@@ -181,7 +232,7 @@ def lime():
                 for oy in (-M, 0, M):
                     draw.line([(a0 + ox, b0 + oy), (a1 + ox, b1 + oy)], fill=int(r.uniform(70, 175)), width=wide)
 
-    for _ in range(3):
+    for _ in range(0):
         crack(r.uniform(0, M), r.uniform(0, M), r.normal(pi / 2, 0.5), r.uniform(160, 420), int(r.integers(1, 3)))
     c *= (1 - 0.72 * np.asarray(shade, float) / 255)[..., None]
     pits = Image.new("L", (M, M), 0)
@@ -520,7 +571,7 @@ def flax():
 def glaze():
     """Thrown clay: rings of the fingers, a glaze that ran, and where it has gone."""
     ring = np.sin(2 * pi * (paint.Y * 15 + (paint.field(620, 3) - 0.5) * 0.4)) * 0.5 + 0.5
-    c = 0.66 + 0.14 * ring + 0.22 * (paint.layers(621, (5, 18, 60)) - 0.5)
+    c = 0.69 + 0.045 * ring + 0.34 * (paint.layers(621, (5, 18, 60)) - 0.5)
     spots = np.clip(paint.field(623, 42, 1.3) * 5 - 4.1, 0, 1)
     run = np.clip(paint.field(624, 10, 1.4, (1, 0.35)) * 3 - 1.9, 0, 1)
     return c * (1 - 0.55 * spots) * (1 - 0.30 * run)
