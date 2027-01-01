@@ -59,7 +59,11 @@ impl Ring {
 
     fn out(&self, angle: f32) -> Vec3 {
         let (sin, cos) = angle.sin_cos();
-        let rise = if cos > 0.0 { self.reach.x } else { self.reach.y };
+        let rise = if cos > 0.0 {
+            self.reach.x
+        } else {
+            self.reach.y
+        };
         let side = self.reach.z * (1.0 - self.ridge * cos.max(0.0));
         self.turn * vec3(0.0, cos * rise, sin * side)
     }
@@ -128,10 +132,15 @@ impl Cut {
     fn wide(self, t: f32) -> f32 {
         let root = (t * 7.0 + 0.22).min(1.0);
         match self {
-            Self::Round | Self::Tile => root * (1.0 - ((t - 0.58).max(0.0) / 0.42).powi(3)).max(0.0).sqrt(),
+            Self::Round | Self::Tile => {
+                root * (1.0 - ((t - 0.58).max(0.0) / 0.42).powi(3)).max(0.0).sqrt()
+            }
             Self::Finger => {
                 let notch = 1.0 - 0.44 * smooth((t - 0.36) / 0.20);
-                root * notch * (1.0 - ((t - 0.55).max(0.0) / 0.45).powf(2.6)).max(0.0).powf(0.8)
+                root * notch
+                    * (1.0 - ((t - 0.55).max(0.0) / 0.45).powf(2.6))
+                        .max(0.0)
+                        .powf(0.8)
             }
             Self::Lance => root * (1.0 - t.powi(3)).max(0.0) * 0.95 + 0.02,
         }
@@ -218,7 +227,9 @@ impl Plumage<'_> {
         let sees = (self.eye - at).normalize_or(Vec3::Y);
         let aside = 1.0 - sees.dot(normal).abs();
         // Blue from the front, then green for a moment, and violet from the side.
-        let hue = STEEL.lerp(GREEN, smooth(aside * 2.4)).lerp(VIOLET, smooth(aside * 2.0 - 0.8));
+        let hue = STEEL
+            .lerp(GREEN, smooth(aside * 2.4))
+            .lerp(VIOLET, smooth(aside * 2.0 - 0.8));
         hue * (0.35 + 0.70 * aside)
     }
 
@@ -236,7 +247,9 @@ impl Plumage<'_> {
             let curve = |p: Vec3, q: Vec3, r: Vec3, s: Vec3| {
                 let (one, two) = ((r - p) * 0.5, (s - q) * 0.5);
                 let t = share;
-                q + t * (one + t * ((r - q) * 3.0 - one * 2.0 - two + t * (one + two - (r - q) * 2.0)))
+                q + t
+                    * (one
+                        + t * ((r - q) * 3.0 - one * 2.0 - two + t * (one + two - (r - q) * 2.0)))
             };
             let ring = Ring {
                 at: curve(before.at, a.at, b.at, after.at),
@@ -246,7 +259,11 @@ impl Plumage<'_> {
                 ridge: a.ridge.lerp(b.ridge, share),
             };
             // In the dream the skin is dark under the panes, and the bill and the legs are smoke.
-            tints.push(if self.glass { ring.tint.min(Vec3::splat(0.5)) * 0.15 } else { ring.tint });
+            tints.push(if self.glass {
+                ring.tint.min(Vec3::splat(0.5)) * 0.15
+            } else {
+                ring.tint
+            });
             crests.push(if self.glass { ring.ridge } else { 0.0 });
             places.extend((0..around).map(|n| {
                 let angle = n as f32 / around as f32 * TAU;
@@ -288,7 +305,10 @@ impl Plumage<'_> {
                 self.batch.indices.extend([a, b, c, b, d, c]);
             }
         }
-        Skin { places: out, around }
+        Skin {
+            places: out,
+            around,
+        }
     }
 
     pub fn feather(&mut self, own: Feather) {
@@ -335,7 +355,11 @@ impl Plumage<'_> {
             let up = (face - ahead * slope).normalize();
             let wide = own.width * own.cut.wide(t);
             for &c in across {
-                let reach = if c < 0.0 { 1.0 - own.before } else { own.before };
+                let reach = if c < 0.0 {
+                    1.0 - own.before
+                } else {
+                    own.before
+                };
                 // A little hollow on the lower side, as every vane is.
                 let at = middle + side * c * reach * wide - up * wide * own.arch * c * c;
                 let normal = (up + side * c * hollow).normalize();
@@ -375,7 +399,11 @@ impl Plumage<'_> {
                 } else {
                     0.45 * c.abs().powi(3)
                 };
-                let rim = if self.detail >= Detail::Near { RIM * rim } else { Vec3::ZERO };
+                let rim = if self.detail >= Detail::Near {
+                    RIM * rim
+                } else {
+                    Vec3::ZERO
+                };
                 self.vertex(at, normal, own.tint * shade + gloss + rim);
             }
         }
@@ -383,7 +411,9 @@ impl Plumage<'_> {
         for row in 0..rows as u32 {
             for n in 0..wide - 1 {
                 let a = first + row * wide + n;
-                self.batch.indices.extend([a, a + 1, a + wide, a + 1, a + wide + 1, a + wide]);
+                self.batch
+                    .indices
+                    .extend([a, a + 1, a + wide, a + 1, a + wide + 1, a + wide]);
             }
         }
     }

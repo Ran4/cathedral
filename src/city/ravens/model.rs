@@ -84,14 +84,20 @@ const TRUNK: [[f32; 5]; 7] = [
 
 /// The trunk at this place along it: its middle, and its reach up, down and out.
 fn girth(x: f32) -> [f32; 4] {
-    let n = TRUNK.partition_point(|row| row[0] <= x).clamp(1, TRUNK.len() - 1);
+    let n = TRUNK
+        .partition_point(|row| row[0] <= x)
+        .clamp(1, TRUNK.len() - 1);
     let (a, b) = (TRUNK[n - 1], TRUNK[n]);
     let share = ((x - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0);
     // Rounder than a straight line, as the skin is.
     let more = share * (1.0 - share) * 0.16;
     std::array::from_fn(|k| {
         let own = a[k + 1] + (b[k + 1] - a[k + 1]) * share;
-        if k == 0 { own } else { (own + (b[k + 1] - a[k + 1]).abs() * more).max(0.012) }
+        if k == 0 {
+            own
+        } else {
+            (own + (b[k + 1] - a[k + 1]).abs() * more).max(0.012)
+        }
     })
 }
 
@@ -99,7 +105,11 @@ fn girth(x: f32) -> [f32; 4] {
 fn on_it(x: f32, round: f32, side: f32, by: f32) -> Vec3 {
     let [middle, up, down, wide] = girth(x);
     let rise = if round.cos() > 0.0 { up } else { down };
-    vec3(x, middle + round.cos() * rise * by, side * round.sin() * wide * by)
+    vec3(
+        x,
+        middle + round.cos() * rise * by,
+        side * round.sin() * wide * by,
+    )
 }
 
 /// The way out of the body there.
@@ -154,9 +164,7 @@ impl Plumage<'_> {
         // The front edge goes down with the stroke, and up when it is lifted.
         let twist = (-0.24 * presses + 0.26 * lifts) * open;
         let ahead = vec3(1.0, twist * beat.cos(), 0.0).normalize();
-        let ahead = ahead
-            .lerp(vec3(1.0, -0.125, side * 0.10), shut)
-            .normalize();
+        let ahead = ahead.lerp(vec3(1.0, -0.125, side * 0.10), shut).normalize();
         // How a place in the wing lies in the body: so far ahead and so far out, at this rise.
         let out = |rise: f32| vec3(0.0, rise.sin(), side * rise.cos());
         let way = |sweep: f32, rise: f32| ahead * sweep.sin() + out(rise) * sweep.cos();
@@ -208,7 +216,9 @@ impl Plumage<'_> {
             let from = wrist.lerp(end, 0.06 + 0.94 * u) - up * (0.0012 * n as f32) * open
                 + vec3(0.0, 0.040 - 0.0044 * n as f32, side * -0.0010 * n as f32) * shut;
             // Shut, the long ones cross over the rump and lie along the tail, one tip before the next.
-            let beyond = [0.0, 0.016, 0.036, 0.062, 0.094, 0.130, 0.160, 0.176, 0.166, 0.110][n];
+            let beyond = [
+                0.0, 0.016, 0.036, 0.062, 0.094, 0.130, 0.160, 0.176, 0.166, 0.110,
+            ][n];
             let folded = vec3(
                 -0.205 - beyond,
                 0.044 - 0.0046 * n as f32 - 0.07 * beyond + 0.003 * side,
@@ -226,9 +236,19 @@ impl Plumage<'_> {
                 Feather {
                     bend: bend - 0.02 * shut,
                     bulge: 0.02 + 0.05 * shut,
-                    width: if n == 9 { 0.030 } else if finger { 0.043 } else { 0.046 },
+                    width: if n == 9 {
+                        0.030
+                    } else if finger {
+                        0.043
+                    } else {
+                        0.046
+                    },
                     before: narrow(0.30),
-                    cut: if finger && open > 0.5 { Cut::Finger } else { Cut::Round },
+                    cut: if finger && open > 0.5 {
+                        Cut::Finger
+                    } else {
+                        Cut::Round
+                    },
                     tint: INK.lerp(MANTLE, 0.35 + 0.4 * (1.0 - u)),
                     soft: 0.30,
                     arch: ARCH * (1.0 - 0.85 * shut),
@@ -251,7 +271,12 @@ impl Plumage<'_> {
             let from = from + over * 0.0010 * n as f32;
             // Shut, they end one after the other before the tail, and the hand reaches on past them.
             let last = smooth((u - 0.55) / 0.45);
-            let folded = on_it(-0.172 + 0.062 * last - 0.006 * (n % 2) as f32, 1.80 - 1.25 * u, side, 1.12 + 0.08 * u);
+            let folded = on_it(
+                -0.172 + 0.062 * last - 0.006 * (n % 2) as f32,
+                1.80 - 1.25 * u,
+                side,
+                1.12 + 0.08 * u,
+            );
             // There they lie on those of the hand.
             let least = 0.064 - 0.028 * smooth((u - 0.5) / 0.5);
             let folded = folded.with_z(side * folded.z.abs().max(least));
@@ -312,7 +337,8 @@ impl Plumage<'_> {
                     continue;
                 }
                 let up = face(rise);
-                let back = [0.053, 0.030, 0.008, -0.9 * arm_at(u) * open][row] * (0.35 + 0.65 * hand.max([0.0, 0.0, 0.0, open][row]));
+                let back = [0.053, 0.030, 0.008, -0.9 * arm_at(u) * open][row]
+                    * (0.35 + 0.65 * hand.max([0.0, 0.0, 0.0, open][row]));
                 // The smallest ones come out from under the edge itself and bend over it.
                 let from = edge(u) - ahead * back + up * [0.004, 0.006, 0.006, -0.002][row];
                 let held = (sweeps[2] - 0.22) * (1.0 - hand) - 1.54 * hand;
@@ -349,9 +375,13 @@ impl Plumage<'_> {
                     }
                     let down = -face(rise);
                     let thick = arm_at(u);
-                    let from = edge(u) + ahead * [-0.012, 0.9 * thick][row] + down * [thick * 0.9, 0.001][row];
+                    let from = edge(u)
+                        + ahead * [-0.012, 0.9 * thick][row]
+                        + down * [thick * 0.9, 0.001][row];
                     let sweep = (sweeps[2] - 0.22) * (1.0 - hand) - 1.54 * hand;
-                    let to = from + way(sweep, rise) * long * (0.75 + 0.25 * hand) + down * [0.001, thick * 1.1][row];
+                    let to = from
+                        + way(sweep, rise) * long * (0.75 + 0.25 * hand)
+                        + down * [0.001, thick * 1.1][row];
                     let own = Feather {
                         bulge: [0.05, 0.16][row],
                         width: [0.046, 0.034][row] * (0.62 + 0.38 * hand),
@@ -369,7 +399,8 @@ impl Plumage<'_> {
             let u = n as f32 / 2.0;
             let up = face(rises[2]);
             let from = wrist + ahead * (0.006 - 0.004 * u) + up * (0.003 + 0.002 * u);
-            let to = from + way(blend(-1.50, sweeps[2] - 0.06 - 0.16 * u), rises[2]) * (0.070 - 0.014 * u);
+            let to = from
+                + way(blend(-1.50, sweeps[2] - 0.06 - 0.16 * u), rises[2]) * (0.070 - 0.014 * u);
             let lance = Feather {
                 bulge: 0.05,
                 width: 0.021,
@@ -410,7 +441,8 @@ impl Plumage<'_> {
                 from: body * from,
                 to: body * to,
                 face: body.rotation
-                    * (outwards(from.lerp(to, 0.5)) + (to - from).normalize().cross(outwards(from)) * SHINGLED),
+                    * (outwards(from.lerp(to, 0.5))
+                        + (to - from).normalize().cross(outwards(from)) * SHINGLED),
                 bulge,
                 bend: -0.02,
                 width,
@@ -426,7 +458,8 @@ impl Plumage<'_> {
             // Before that the back of a bird that sits is already its neck.
             let x = 0.108 - 0.034 * shut - (0.038 - 0.006 * shut) * row as f32;
             for n in (0..count).rev() {
-                let round = (0.14 + 0.27 * n as f32 + 0.13 * (row % 2) as f32) * (1.0 - 0.42 * open);
+                let round =
+                    (0.14 + 0.27 * n as f32 + 0.13 * (row % 2) as f32) * (1.0 - 0.42 * open);
                 let long = 0.078 + 0.006 * row as f32;
                 // The outer ones lie on the wing, which is over the skin.
                 let over = smooth((round - 0.45) / 0.5) * 0.16 * shut;
@@ -492,10 +525,19 @@ impl Plumage<'_> {
                 let x = -0.172 + 0.040 * row as f32;
                 let [middle, up, down, wide] = girth(x);
                 let rise = if over > 0.0 { up } else { down };
-                let from = vec3(x, middle + over * rise * (0.90 - 0.22 * u * u), u * wide * 0.72);
+                let from = vec3(
+                    x,
+                    middle + over * rise * (0.90 - 0.22 * u * u),
+                    u * wide * 0.72,
+                );
                 let fan = u * (0.10 + 0.34 * spread);
                 let long = 0.104 - 0.018 * u.abs();
-                let to = root + vec3(x + 0.170 - long * fan.cos(), over * 0.007, u * 0.030 + long * fan.sin());
+                let to = root
+                    + vec3(
+                        x + 0.170 - long * fan.cos(),
+                        over * 0.007,
+                        u * 0.030 + long * fan.sin(),
+                    );
                 let out = vec3(0.0, over, 0.5 * u);
                 self.feather(Feather {
                     from: body * from,
@@ -519,7 +561,11 @@ impl Plumage<'_> {
     /// The bill, with its bent ridge, and the bristles that lie over its root. `own` looks along it.
     fn bill(&mut self, own: Transform, gape: f32) {
         // Seen from the eyes it would be as blunt as a thumb, so there it is longer.
-        let longer = if self.detail == Detail::Own { OWN_BILL } else { 1.0 };
+        let longer = if self.detail == Detail::Own {
+            OWN_BILL
+        } else {
+            1.0
+        };
         let row = |x: f32, y: f32, up: f32, down: f32, side: f32| {
             let ridge = 0.34 * smooth((x - 0.030) / 0.03);
             let x = x + (x - 0.06).max(0.0) * (longer - 1.0);
@@ -562,7 +608,12 @@ impl Plumage<'_> {
         }
         if gape > 0.05 {
             let tongue = |x: f32, up: f32, side: f32| {
-                Ring::new(jaw, vec3(x, 0.0025, 0.0), [up, 0.002, side], vec3(0.050, 0.014, 0.017))
+                Ring::new(
+                    jaw,
+                    vec3(x, 0.0025, 0.0),
+                    [up, 0.002, side],
+                    vec3(0.050, 0.014, 0.017),
+                )
             };
             let tongue = [
                 tongue(0.004, 0.0, 0.0),
@@ -575,12 +626,23 @@ impl Plumage<'_> {
             // The throat is dark behind it.
             let half = (0.44 * gape * 0.5).tan();
             let throat = |x: f32, side: f32| {
-                let way = own * Transform::from_xyz(0.020, -0.005, 0.0)
-                    .with_rotation(Quat::from_rotation_z(-0.22 * gape));
+                let way = own
+                    * Transform::from_xyz(0.020, -0.005, 0.0)
+                        .with_rotation(Quat::from_rotation_z(-0.22 * gape));
                 let reach = (x * half + 0.002) * (side > 0.0) as u8 as f32;
-                Ring::new(way, vec3(x, 0.0, 0.0), [reach, reach, side], vec3(0.012, 0.0030, 0.0036))
+                Ring::new(
+                    way,
+                    vec3(x, 0.0, 0.0),
+                    [reach, reach, side],
+                    vec3(0.012, 0.0030, 0.0036),
+                )
             };
-            let throat = [throat(0.0, 0.0), throat(0.006, 0.0168), throat(0.022, 0.0140), throat(0.027, 0.0)];
+            let throat = [
+                throat(0.0, 0.0),
+                throat(0.006, 0.0168),
+                throat(0.022, 0.0140),
+                throat(0.027, 0.0),
+            ];
             self.body(&throat, 1, 12, 0.0);
         }
         // Those of the chin run out over the root of the lower one.
@@ -614,7 +676,11 @@ impl Plumage<'_> {
         // The bristles start between the eyes and lie forward over half the bill. Of its own ones a
         // raven sees the tips.
         let count = if self.detail == Detail::Own { 27 } else { 36 };
-        let behind = if self.detail == Detail::Own { -0.020 } else { 0.0 };
+        let behind = if self.detail == Detail::Own {
+            -0.020
+        } else {
+            0.0
+        };
         for side in [-1.0, 1.0] {
             for n in 0..count {
                 let (row, u) = ((n / 9) as f32, (n % 9) as f32 / 8.0);
@@ -630,11 +696,18 @@ impl Plumage<'_> {
                     let up = up - (bare * 0.12 + bare * bare * 1.3) + over;
                     let wide = wide - bare * 0.12 + over;
                     let ridge = 0.34 * smooth((x - 0.030) / 0.03) * round.cos().max(0.0);
-                    vec3(x, 0.002 + round.cos() * up, side * round.sin() * wide * (1.0 - ridge))
+                    vec3(
+                        x,
+                        0.002 + round.cos() * up,
+                        side * round.sin() * wide * (1.0 - ridge),
+                    )
                 };
                 let start = 0.032 + 0.007 * row - 0.004 * u + behind;
                 let long = 0.024 + 0.003 * ((n * 7) % 5) as f32 - 0.006 * u - behind * 0.5;
-                let (from, to) = (skin(start, -0.0006), skin(start + long, 0.0008 - 0.0010 * round.cos().max(0.0)));
+                let (from, to) = (
+                    skin(start, -0.0006),
+                    skin(start + long, 0.0008 - 0.0010 * round.cos().max(0.0)),
+                );
                 let out = own.rotation * vec3(0.0, round.cos(), side * round.sin());
                 self.feather(Feather {
                     from: own * from,
@@ -676,11 +749,29 @@ impl Plumage<'_> {
                 continue;
             }
             ball(self, Vec3::ZERO, 0.0082, 0.0024, INK * 0.4);
-            ball(self, vec3(0.0006, 0.0, 0.0), 0.0062, 0.0038, vec3(0.0060, 0.0036, 0.0028));
-            ball(self, vec3(0.0030, 0.0, 0.0), 0.0038, 0.0016, Vec3::splat(0.002));
+            ball(
+                self,
+                vec3(0.0006, 0.0, 0.0),
+                0.0062,
+                0.0038,
+                vec3(0.0060, 0.0036, 0.0028),
+            );
+            ball(
+                self,
+                vec3(0.0030, 0.0, 0.0),
+                0.0038,
+                0.0016,
+                Vec3::splat(0.002),
+            );
             // The glint, which in the dream is as large as a star.
             let star = if self.glass { 0.0021 } else { 0.0014 };
-            ball(self, vec3(0.0036, 0.0026, side * 0.0013), star, 0.0012, Vec3::splat(0.75));
+            ball(
+                self,
+                vec3(0.0036, 0.0026, side * 0.0013),
+                star,
+                0.0012,
+                Vec3::splat(0.75),
+            );
         }
     }
 
@@ -763,7 +854,10 @@ impl Plumage<'_> {
                     before: 0.5,
                     cut: Cut::Tile,
                     tint: MANTLE,
-                    skin: [lies, (lies + body.rotation * Vec3::X * (0.5 - u)).normalize()],
+                    skin: [
+                        lies,
+                        (lies + body.rotation * Vec3::X * (0.5 - u)).normalize(),
+                    ],
                     soft: 0.8,
                     round: 14.0,
                     arch: ARCH,
@@ -776,7 +870,10 @@ impl Plumage<'_> {
         for n in 1..=plates * 2 {
             let u = n as f32 / (plates * 2 + 1) as f32;
             let thick = 0.0054 + 0.0016 * (u * 2.0 - 1.0).powi(4);
-            shank.push((hock.lerp(foot, u), thick * if n % 2 == 0 { 1.10 } else { 0.94 }));
+            shank.push((
+                hock.lerp(foot, u),
+                thick * if n % 2 == 0 { 1.10 } else { 0.94 },
+            ));
         }
         shank.extend([(foot, 0.0072), (foot + (foot - hock) * 0.06, 0.0)]);
         thread(self, &shank, HORN, if close { 8 } else { 4 }, 0.5);
@@ -863,7 +960,11 @@ pub(super) fn draw(batch: &mut BatchScratch, pose: Pose, detail: Detail, sight: 
     let sits = 1.0 - spread;
     // Of a bird that sits the neck runs down to the back in one curve.
     let breast = of(0.118, 0.010, [0.062 + 0.018 * sits, 0.072, 0.073]);
-    let nape = on(-0.046, -0.012, [0.043 + 0.005 * sits, 0.046, 0.038 + 0.008 * sits]);
+    let nape = on(
+        -0.046,
+        -0.012,
+        [0.043 + 0.005 * sits, 0.046, 0.038 + 0.008 * sits],
+    );
     let up_the_neck = (nape.at - breast.at).normalize_or(Vec3::X);
     let across = root.rotation * Vec3::Z;
     let neck = Quat::from_mat3(&Mat3::from_cols(
@@ -871,7 +972,11 @@ pub(super) fn draw(batch: &mut BatchScratch, pose: Pose, detail: Detail, sight: 
         across.cross(up_the_neck).normalize_or(Vec3::Y),
         across.reject_from(up_the_neck).normalize_or(Vec3::Z),
     ));
-    let neck = if neck.is_finite() { neck.normalize() } else { body.rotation };
+    let neck = if neck.is_finite() {
+        neck.normalize()
+    } else {
+        body.rotation
+    };
     let fluffs = 0.0045 * (1.0 - spread) + 0.011 * pose.call;
     let trunk = |n: usize| {
         let [x, y, up, down, side] = TRUNK[n];
@@ -892,7 +997,8 @@ pub(super) fn draw(batch: &mut BatchScratch, pose: Pose, detail: Detail, sight: 
             ..nape
         },
         nape.turned(neck.slerp(skull.rotation, 0.25)),
-        on(-0.008, 0.000, [0.0385, 0.037, 0.0410 - 0.0030 * sits]).turned(neck.slerp(skull.rotation, 0.6)),
+        on(-0.008, 0.000, [0.0385, 0.037, 0.0410 - 0.0030 * sits])
+            .turned(neck.slerp(skull.rotation, 0.6)),
         on(0.020, 0.000, [0.0318, 0.029, 0.0335 - 0.0040 * sits]),
         on(0.040, 0.001, [0.0248, 0.0185, 0.0212]),
         on(0.058, 0.002, [0.0204, 0.0100, 0.0152]),
@@ -908,42 +1014,79 @@ pub(super) fn draw(batch: &mut BatchScratch, pose: Pose, detail: Detail, sight: 
         // The belly and the back in small tiles, smaller towards the head, and long ones over the
         // root of the tail.
         let tailward = body.rotation * Vec3::NEG_X;
-        p.dress(&skin, [1, 15], Cut::Tile, MANTLE, tailward, 0.075, |along, turn| {
-            let small = smooth((along - 0.30) / 0.22);
-            // On the back they go on up the neck.
-            let above = (turn.rem_euclid(1.0) - 0.5).abs() > 0.28;
-            let up_to = if above { 0.58 } else { 0.50 };
-            (0.11..up_to).contains(&along).then_some([
-                0.052 - 0.014 * small,
-                0.036 - 0.010 * small,
-                0.0030 - 0.0018 * small,
-            ])
-        });
+        p.dress(
+            &skin,
+            [1, 15],
+            Cut::Tile,
+            MANTLE,
+            tailward,
+            0.075,
+            |along, turn| {
+                let small = smooth((along - 0.30) / 0.22);
+                // On the back they go on up the neck.
+                let above = (turn.rem_euclid(1.0) - 0.5).abs() > 0.28;
+                let up_to = if above { 0.58 } else { 0.50 };
+                (0.11..up_to).contains(&along).then_some([
+                    0.052 - 0.014 * small,
+                    0.036 - 0.010 * small,
+                    0.0030 - 0.0018 * small,
+                ])
+            },
+        );
         // Narrow ones on the neck, and the finest on the head, up to the eyes and the bill.
-        p.dress(&skin, [1, 19], Cut::Lance, MANTLE, tailward, 0.045, |along, turn| {
-            let small = smooth((along - 0.56) / 0.16);
-            let under = (turn.rem_euclid(1.0) - 0.5).abs();
-            // The beard has its own.
-            let neck = (if under > 0.28 { 0.56 } else { 0.47 }..0.62).contains(&along) && under > 0.14;
-            (neck || ((0.62..0.90).contains(&along) && under > 0.10))
-                .then_some([
+        p.dress(
+            &skin,
+            [1, 19],
+            Cut::Lance,
+            MANTLE,
+            tailward,
+            0.045,
+            |along, turn| {
+                let small = smooth((along - 0.56) / 0.16);
+                let under = (turn.rem_euclid(1.0) - 0.5).abs();
+                // The beard has its own.
+                let neck =
+                    (if under > 0.28 { 0.56 } else { 0.47 }..0.62).contains(&along) && under > 0.14;
+                (neck || ((0.62..0.90).contains(&along) && under > 0.10)).then_some([
                     0.036 - 0.016 * small + 0.008 * (1.0 - small) * smooth(under * 4.0 - 1.0),
                     0.020 - 0.008 * small,
                     0.0016 - 0.0010 * small,
                 ])
-        });
+            },
+        );
         // And the beard of the throat, which stands out when it calls.
-        p.dress(&skin, [1, 30], Cut::Lance, COAL, tailward, 0.05, |along, turn| {
-            let aside = (turn.rem_euclid(1.0) - 0.5).abs() / 0.17;
-            let long = 0.060 - 0.018 * aside;
-            ((0.51..0.74).contains(&along) && aside < 1.0)
-                .then_some([long, 0.017, 0.0030 + 1.1 * fluffs * (1.0 - aside * aside)])
-        });
+        p.dress(
+            &skin,
+            [1, 30],
+            Cut::Lance,
+            COAL,
+            tailward,
+            0.05,
+            |along, turn| {
+                let aside = (turn.rem_euclid(1.0) - 0.5).abs() / 0.17;
+                let long = 0.060 - 0.018 * aside;
+                ((0.51..0.74).contains(&along) && aside < 1.0).then_some([
+                    long,
+                    0.017,
+                    0.0030 + 1.1 * fluffs * (1.0 - aside * aside),
+                ])
+            },
+        );
     }
     if detail == Detail::Middling && p.glass {
-        p.dress(&skin, [2, 9], Cut::Tile, MANTLE, body.rotation * Vec3::NEG_X, 0.07, |along, _| {
-            (0.14..0.86).contains(&along).then_some([0.075, 0.052, 0.004])
-        });
+        p.dress(
+            &skin,
+            [2, 9],
+            Cut::Tile,
+            MANTLE,
+            body.rotation * Vec3::NEG_X,
+            0.07,
+            |along, _| {
+                (0.14..0.86)
+                    .contains(&along)
+                    .then_some([0.075, 0.052, 0.004])
+            },
+        );
     }
     p.bill(skull, pose.call);
     if detail >= Detail::Near && pose.call < 0.05 {
@@ -977,7 +1120,13 @@ pub(super) fn draw(batch: &mut BatchScratch, pose: Pose, detail: Detail, sight: 
             drive: pose.drive - (0.30 + 0.1 * side) * limp,
         };
         p.wing(body, side, held);
-        p.leg(body, root, side, (spread * (1.0 - limp)).max((0.42 + 0.16 * side) * limp), limp);
+        p.leg(
+            body,
+            root,
+            side,
+            (spread * (1.0 - limp)).max((0.42 + 0.16 * side) * limp),
+            limp,
+        );
     }
 }
 

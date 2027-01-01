@@ -95,7 +95,8 @@ impl Shell {
             let Some(faces) = meshes.get(thing.mesh).and_then(Faces::of) else {
                 continue;
             };
-            for n in 0..thing.faces {
+            // A flame or a flag may have another shape by now.
+            for n in 0..thing.faces.min(faces.count()) {
                 let corners = faces.get(n).map(|at| thing.stands.transform_point3(at));
                 floor = floor.max(
                     height(corners, from.xz())
@@ -192,6 +193,7 @@ type Stands = (
 type IsRoom = Or<(With<Room>, With<Within>, With<UpThere>)>;
 
 /// Lays a share of the city, until all of it is there.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn lay(
     shell: Option<ResMut<Shell>>,
     meshes: Res<Assets<Mesh>>,
