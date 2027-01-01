@@ -264,6 +264,22 @@ for the name under a finger that is not laid down, which nobody but the player s
 
 `FakeCognition` points when it is asked where a place is, and agrees when it is asked to meet here.
 
+## The player's lantern (`player_lantern.rs`)
+
+`World.player_lantern` has where the player's own lantern is (at the belt, in the hand, or standing somewhere) and whether it
+burns. The host plays it and tells (`EngineCommand::PlayerLantern`), and gets `EngineMessage::PlayerLantern` back when something in
+it has changed. `LanternView.acts` counts what the host has told, so that it knows an old answer from a new one.
+
+- **The prompt** says that the player holds a lantern, and whether it burns, to whoever stands within a hand's reach of it. Until
+  the player has taken it up once, every sheet is the same as before, byte for byte.
+- **`give_light {}`** is listed for those of them who have a flame of their own (they are out after dark, when people carry lanterns,
+  or sit in the Hungry Ox), and only while the player's is out. They may say no. The flame is then the host's to keep: a run or a
+  storm puts it out there.
+- It is saved (checkpoint format 9). One that has stood somewhere since before the last morning is back at the belt, unlit, when it
+  is asked for from afar.
+
+`FakeCognition` gives a light when it is asked for one.
+
 ## Inquiries (`inquiry.rs`)
 
 A **case pack** (`EngineConfig.case_packs`; `cathedral-headless --cases FILE`)

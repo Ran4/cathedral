@@ -136,7 +136,7 @@ impl Picture {
         let dazzle = match self.place {
             Where::Held { .. } => rig::dazzle(self.near),
             Where::Loose { settled, .. } => {
-                rig::dazzle(self.near).lerp(rig::ON_THE_GROUND, settled)
+                rig::dazzle(self.near) * 1.0_f32.lerp(rig::ON_THE_GROUND, settled)
             }
             Where::Away => 0.0,
         };

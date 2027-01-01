@@ -580,7 +580,7 @@ pub fn dazzle(near: f32) -> f32 {
 }
 
 /// A lantern on the ground is so near it that this much of its light is enough.
-pub const ON_THE_GROUND: f32 = 0.6;
+pub const ON_THE_GROUND: f32 = 0.85;
 
 /// What is held before the eye throws no shadow.
 pub fn before_the_eye() -> impl Bundle {
