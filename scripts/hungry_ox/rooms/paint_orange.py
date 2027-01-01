@@ -138,14 +138,23 @@ def plaster(shape, seed):
     return c * lit(high, 1.3)[..., None] * (0.93 + 0.14 * field(shape, seed + 30, 1.6))[..., None]
 
 
-def limewash(c, colour, seed, thick):
-    """A wash put on with a broad brush, this way and that, in coats that did not dry the same."""
+def strokes(shape, seed):
+    """A broad brush that went this way here and that way there, 0 to 1 with a mean of a half. No way reaches over the whole wall, or it would look like a weave."""
+    ways = [(14, 5), (52, 4), (-28, 5), (-64, 4), (83, 5)]
+    where = np.stack([field(shape, seed + 20 + j, 105, sharp=1.6) for j in range(len(ways))])
+    where = where**6 / (where**6).sum(0)
+    return sum(w * field(shape, seed + j, 8, turn, long) for j, (w, (turn, long)) in enumerate(zip(where, ways)))
+
+
+def limewash(c, colour, seed, thick, thin=0.30):
+    """A wash put on with a broad brush, in coats that did not dry the same. `thin` is how much the lime shows where the brush was nearly dry."""
     shape = c.shape[:2]
-    strokes = 0.40 * field(shape, seed, 7, 12, 10) + 0.35 * field(shape, seed + 1, 7, 76, 10) + 0.25 * field(shape, seed + 2, 90)
-    tone = 0.80 + 0.40 * strokes
-    clouds = 0.88 + 0.24 * layers(shape, seed + 3, (170, 60))
-    pale = np.clip(layers(shape, seed + 8, (150, 46, 14), turn=20, long=2) * 2.2 - 1.05, 0, 0.42)
-    wash = mix(np.asarray(colour), np.asarray(colour) * 0.5 + np.array(LIME) * 0.5, pale) * (tone * clouds)[..., None]
+    brush = strokes(shape, seed)
+    tone = 0.90 + 0.20 * (0.6 * brush + 0.4 * field(shape, seed + 2, 90))
+    clouds = 0.88 + 0.24 * layers(shape, seed + 3, (170, 60, 20, 7))
+    dry = layers(shape, seed + 8, (130, 50, 18, 6)) + 0.45 * (brush - 0.5) + 0.30 * (field(shape, seed + 12, 1.8, 40, 7) - 0.5)
+    pale = thin * np.clip((dry - 0.50) * 4.5, 0, 1)
+    wash = mix(np.asarray(colour), np.asarray(colour) * 0.45 + np.array(LIME) * 0.55, pale) * (tone * clouds)[..., None]
     return mix(c, wash, thick)
 
 
@@ -236,11 +245,11 @@ def wall():
     c = fruit(canvas, c, fruits, 260)
     # Scars: along the foot, where chairs and shoulders rub, and some anywhere.
     much = 0.34 + 0.26 * np.exp(-((up - 0.22) / 0.20) ** 2) + 0.22 * np.exp(-((up - 0.84) / 0.10) ** 2) + 0.10 * np.exp(-((up - 1.25) / 0.2) ** 2)
-    f = flakes(shape, 300, much)
+    f = np.maximum(flakes(shape, 300, much), flakes(shape, 1307, much * 0.80 + 0.06, (150, 60, 20, 7, 3)))
     c = wear_off(c, old * 1.05, f)
-    c = wear_off(c, bare, f - 0.35)
+    c = wear_off(c, bare, f - 0.16 - 0.30 * field(shape, 318, 24))
     clay = mix((0.27, 0.165, 0.085), (0.36, 0.24, 0.14), layers(shape, 320, (14, 4))) * lit(layers(shape, 326, (8, 3)), 1.2)[..., None]
-    c = wear_off(c, clay, f - 1.15)
+    c = wear_off(c, clay, f - 0.85)
     c = c * (1 - 0.5 * np.clip(cracks(shape, 340, 300, 0.9) * np.clip(field(shape, 346, 200) * 6 - 3.4, 0, 1) + cracks(shape, 350, 120, 0.5) * np.clip(field(shape, 356, 160) * 6 - 4.2, 0, 1), 0, 1))[..., None]
     # Scratches of what has been set down and dragged, grime at the foot and under the beam, and runs of wet.
     scratch = np.clip(field(shape, 360, 1.3, 4, 60) * 6 - 5.15, 0, 1) * np.clip(field(shape, 364, 70) * 2 - 0.8, 0, 1) * (up < 1.0)
@@ -248,7 +257,7 @@ def wall():
     dirt = 0.50 * np.clip(1 - up / 0.55, 0, 1) ** 1.7 + 0.30 * np.clip(1 - (2.15 - up) / 0.45, 0, 1) ** 1.5
     dirt = np.clip(dirt * (0.6 + 0.8 * layers(shape, 370, (60, 20, 6))), 0, 1)
     runs = np.clip(field(shape, 380, 3.2, 90, 50) * 4 - 2.9, 0, 1) * np.clip(field(shape, 384, 90) * 2 - 1.0, 0, 1)
-    return c * (1 - 0.72 * dirt)[..., None] * mix((1, 1, 1), (0.72, 0.64, 0.52), 0.55 * runs)
+    return c * (1 - 0.72 * dirt)[..., None] * mix((1, 1, 1), (0.72, 0.64, 0.52), 0.32 * runs)
 
 
 S = 1024 / 2.99  # Pixels to the metre on the wall of the tree.
