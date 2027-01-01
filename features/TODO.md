@@ -13,6 +13,7 @@ features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-1
 features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [hela gatan i develop med ändarna (51), folk i rörelse norr om Tally Bridge (54). Folket vid bodarna i mitten och söder är inne i 55 och väntar på bilder]
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [klar i develop med gästerna (48) och händerna på bordet (49). Sorlet hörs i hela rummet sedan 2026-12-31, byggt ovanpå 56, väntar på att någon lyssnar i spelet]
 features/vertikalitet/M10C_vastra_gatorna.md [i bygge 57: fronter på de tre andra gatorna i väster, med stenugn, vekar på tork och kopparkittel. Går in efter 56. Väntar på bilder och mätning, se scripts/bild/natten-57/KORPLAN.md]
+features/vertikalitet/M1E_runt_katedralen.md [till bygge 59: fronter på husen runt katedralen och bort mot Tallage, sexton med en egen sak. Väntar på hopslagningen, bilder och mätning]
 features/vertikalitet/M13_stadsportarna.md [fyra portar i develop (53), hällar och slaglist i 54. Stone Gate är 0,1 ms över gränsen och släpptes in som undantag. Väntar på bilder inne i valvet]
 features/reed_postern.md [i bygge 58: Reed Postern går att gå igenom och stänger på natten som de andra fyra. Väntar på bilder och på att någon går genom den i spelet]
 features/vertikalitet/M15_vid_murens_fot.md [inne i 55: gatan innanför muren i norr och öster, tretton platser. Askan, dyngan, riset, pålarna och strävan vid flodportarna rättade ovanpå 56. Väntar på bilder och mätning]

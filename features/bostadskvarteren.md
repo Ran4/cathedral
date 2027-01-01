@@ -39,6 +39,9 @@ ligger. Vem som bor var, vad man ser och vad som är läst och påhittat står i
 
 Bilderna och mätningen ligger i `scripts/bild/natten-57/KORPLAN.md`.
 
+**Till bygge 59:** de sju gatorna runt katedralen och bort mot Tallage, `south_service` med flera, 37 fronter, är byggda i molnet 2027-01-01
+([M1E](vertikalitet/M1E_runt_katedralen.md)).
+
 **Störst behov därefter:** `east_residential_2`, `south_service`, `loft_lane` och `maren_north_lane`, med 18, 17, 13 och 12 hus utan front, räknat på bygge 54. Ingen spec än. Varje gata är ett
 eget stycke arbete av samma slag som de som finns: egen rad i `scripts/tally/streets.py`, egen pack, inga nya hinder.
 
