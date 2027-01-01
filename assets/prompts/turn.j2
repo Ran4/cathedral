@@ -273,6 +273,7 @@ Possible actions (format: `VERB ARGS`), examples:
 say {"target": "4bfk4", "text": "Howdy, stranger!"}  # Say something to for example a person with id 4bfk4
 say {"text": "Fresh fish for sale!"}                 # Without target: said aloud to everyone nearby
 {% if voice_directions %}say {"target": "4bfk4", "how": "whispering", "text": "Not here."}  # Optional how, written before text: the voice you say it in, when it is not your ordinary one: {{ deliveries }}
+say {"how": "shouting", "text": "Stop, thief!"}       # Aloud to everyone, and loud
 {% endif %}offer_item {"item_id": "fzbn9", "target": "4bfk4"}   # Hold out an item you hold to that person
 offer_item {"item_id": "c0prs", "quantity": 3, "target": "4bfk4"}  # Hold out 3 from a stack you hold
 offer_item {"item_id": "fzbn9"}                      # Without target: offered to anyone nearby, first to accept gets it
