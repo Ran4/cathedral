@@ -57,6 +57,9 @@ for f in (ROOT / "assets/places").glob("*.bin"):
         # Told by a house, but not built on it.
         continue
     data = f.read_bytes()
+    if data.startswith(b"version https://git-lfs"):
+        # The cloth halls are told of in drapers.bin alone, and without it they got roofs of the city.
+        raise SystemExit(f"{f} is only a pointer: git lfs pull --include 'assets/places/*.bin'")
     OWN |= {i for i in HOUSES if i.encode() in data and i not in FRONTS}
 MIDDLE = {i: np.mean(b["polygon"], 0) for i, b in HOUSES.items()}
 OWN -= {"omb_f0290", "omb_f0293", "omb_i0165"}  # Those of TOLD.

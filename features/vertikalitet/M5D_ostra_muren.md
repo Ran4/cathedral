@@ -49,18 +49,35 @@ Räknat ur stadens färdiga former (`scripts/afar`), i båda städerna, och inf�
 
 ## Räknat
 
-| | Trianglar nära | På håll, från 92 m | Gräns |
+| | Trianglar nära | På håll, från 92 m | Meshar |
 |---|---:|---:|---:|
-| `east_residential_2` | @ER2@ | 60 000 och 5 000 |
-| `east_wall_upper` | @UP@ | samma |
-| `east_wall_lower` | @LOW@ | samma |
+| `east_residential_2` | 37 235 | 2 205 | 29 |
+| `east_wall_upper` | 21 827 | 1 301 | 10 |
+| `east_wall_lower` | 34 546 | 1 883 | 20 |
+| Gräns per fil | 60 000 | 5 000 | 45 |
 
-@STADEN@
+Hela den klättrande staden, räknad ur spelets egna former (`scripts/afar`) före och efter:
+
+| | 58 | Med fronterna |
+|---|---:|---:|
+| Meshar i närformen | 4 270 | 4 305 |
+| Trianglar från Wickmarket | 2 835 311 | 2 838 244 |
+
+**Taken** (`assets/places/roofs.tsv`) är omräknade med `scripts/roofs/plan.py`: de 48 husen, och 48 andra som har fått ett annat tak eller annat tegel för att grannar inte ska se lika ut.
+De sex klädeshallarna är borta ur tabellen. De kom in i 57 för att skriptet då kördes utan `drapers.bin` från LFS, och regnet slutade på tak som inte finns. Skriptet
+stannar nu om en sådan fil bara är en pekare.
+
+**De 91 äldre gatorna är oförändrade:** `scripts/tally/prov/samma.py` ger samma summa för var och en före och efter ändringarna i de gemensamma skripten.
 
 * **Inga nya hinder, ingen ny bakning.** Allt hänger minst 2,6 m över gatan, 3,5 m under laster och 5,5 m under det som går från hus till hus, eller ligger mot väggen.
 * **Inget nytt material, ingen ny bild, ingen ny person, inga högre hus.**
 * **Formerna** ligger i `scripts/tally/eastside.py`, husen i `EASTSIDE` i `streets.py`, marken i `scripts/tally/ground/`.
 * **Spak:** `CATHEDRAL_NO_FRONTS=east_residential_2,east_wall_upper,east_wall_lower`.
+
+**Prov i molnet 2027-01-01, på slutkoden:** 975 av spelets prov är gröna, alla under `city::` och `weather::`. Två föll för att de läser bilder ur LFS som inte var hämtade
+(`street_stone.ktx2`, `road_supply_routes.png`), och säger inget om ändringen. Resten av sviten är inte körd. Den körs vid hopslagningen till 59.
+
+**Ritat i Blender och med stadens utskrivna former,** nära, på håll och i båda städerna. Inget av det staden hänger där går in i fronterna.
 
 ## Kameror
 
@@ -95,6 +112,6 @@ Höjden är över gatan, så raderna går i båda städerna.
 | Öppna svalgångar i `fronts/tests.rs` | `omb_f0412`, `omb_i0187` |
 | `under` i `only_one_sign_hung_in_a_front` | +1 (13 till 14) |
 | Täckta gångar i `src/city/spans/tests.rs` | +3 (8 till 11) |
-| `nobody` i `src/city/window_candles/tests.rs` | +16 (173 till 189) |
+| `nobody` i `src/city/window_candles/tests.rs` | +15 (173 till 188) |
 | `ACROSS`, `BETWEEN` | +0 |
-| `assets/places/roofs.tsv` | kör `scripts/roofs/plan.py` en gång när alla fronter är inne, slå inte ihop rader |
+| `assets/places/roofs.tsv` | kör `scripts/roofs/plan.py` en gång när alla fronter är inne och **alla** `assets/places/*.bin` är hämtade, slå inte ihop rader |
