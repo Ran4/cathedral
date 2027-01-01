@@ -42,7 +42,7 @@ def lines(seed, wide, long):
     r = np.random.default_rng(seed)
     y, x = np.mgrid[0:long, 0:wide]
     t = y / long
-    sway = sum(r.uniform(1.5, 5.0) / k * np.sin(2 * pi * (k * t + r.uniform())) for k in range(1, 5))
+    sway = sum(r.uniform(1.0, 3.2) / k * np.sin(2 * pi * (k * t + r.uniform())) for k in range(1, 5))
     lean = sum(r.uniform(0.02, 0.06) / k * np.sin(2 * pi * (k * t + r.uniform())) for k in range(1, 4))
     at, knots = x + sway + (x - wide / 2) * lean, np.zeros((long, wide))
     for _ in range(int(r.integers(0, 3))):  # The grain parts before a knot and closes behind it.
@@ -199,12 +199,12 @@ def lime():
     c = np.full((M, M, 3), (0.60, 0.575, 0.53))
     c *= (1 + 0.30 * strokes + 0.09 * hair)[..., None]
     c *= (1 + 0.12 * (ridge - np.roll(ridge, (3, 1), (0, 1))))[..., None]
-    c *= paint.lit(wave, 0.25)[..., None]
+    c *= paint.lit(wave, 0.27)[..., None]
     c *= (0.97 + 0.06 * paint.layers(804, (3, 8, 22)))[..., None]
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
     worn = paint.layers(805, (5, 17, 52, 130))
     gone = np.clip((worn - 0.625) * 9, 0, 1)
-    c = paint.mix(c, c * np.array([0.90, 0.86, 0.80]), gone * 0.55)
+    c = paint.mix(c, c * np.array([0.90, 0.87, 0.82]), gone * 0.42)
     c *= (1 - 0.10 * np.clip(np.roll(gone, (2, 1), (0, 1)) - gone, 0, 1) + 0.06 * np.clip(np.roll(gone, (-2, -1), (0, 1)) - gone, 0, 1))[..., None]
     smear = np.clip((paint.layers(811, (3, 9, 26), stretch=(1.6, 1.0)) - 0.52) * 5, 0, 1)  # And where it ran out of the brush it lies thicker and whiter.
     c = paint.mix(c, c * np.array([1.07, 1.085, 1.11]), smear * 0.7)
