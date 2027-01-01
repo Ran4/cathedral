@@ -13,8 +13,6 @@ mod plucked;
 mod strokes;
 mod voice;
 
-pub use strokes::{Slip, practise};
-
 /// What makes a sound of its own. Each can be made by something else than what this crate
 /// reckons out: see [`Instruments::with`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
