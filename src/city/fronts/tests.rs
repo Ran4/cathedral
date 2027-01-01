@@ -3064,6 +3064,8 @@ fn what_stands_on_the_street_stops_a_body() {
         for (name, view) in cities() {
             let view = view.as_ref();
             let things = put_out(street, view);
+            // The two stairs that one can go up on the wall, with their rails and gates.
+            let stairs = solids(street, "step", view);
             for front in fronts.iter().filter(|front| front.kind == Kind::Stand) {
                 if front.cities & city(front.house, view) == 0 {
                     continue;
@@ -3093,7 +3095,13 @@ fn what_stands_on_the_street_stops_a_body() {
                             && from_ring(at.xz(), ring) < 0.01
                             && (low - 0.01..high + 0.01).contains(&at.y)
                     });
-                    assert!(stops, "{name}: {} at {along} {out} {}", front.house, at.y);
+                    // Their rails are a hand thicker than what stops a body, and the iron of a gate is over one's head.
+                    let of_a_stair = stairs.iter().any(|(_, ring, [low, high])| {
+                        let far = from_ring(at.xz(), ring);
+                        far < 0.1 && (low - 0.01..high + 0.01).contains(&at.y)
+                            || far < 0.01 && at.y - ground > 2.1
+                    });
+                    assert!(stops || of_a_stair, "{name}: {} at {along} {out} {}", front.house, at.y);
                     found += 1;
                 }
             }

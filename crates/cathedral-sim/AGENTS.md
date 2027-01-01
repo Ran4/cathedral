@@ -471,6 +471,28 @@ person's alike) sets their round's leash as its `RoundEdit` lands, which is how
 the case pins its bench sergeant to his bench and a city without it leaves him
 his beat.
 
+## The top of the wall (`wall_top.rs`, `round/wall_guard.rs`)
+
+From the Stone Gate to the tower at the Harne Gate one can walk on the wall of the city, through seven towers
+(`features/uppe_pa_stadsmuren.md`). The way is on the rooms layer. `scripts/wall/wall_nodes.py` writes its nodes, all with
+ids on `wall_` or with one of three names, last into `rooms.json`; run it again after a change to `scripts/wall/wall_way.py`.
+Two stairs link it to the streets, at the Stone Gate and on the north wall. The walk plane and the bake know nothing of it.
+To the sim the wall stands 14.24 m over a flat city, and the host raises who is up there by the line of the wall.
+
+An ordinary voice goes no farther than `VOICE_CARRIES_UP_M` (8 m) up or down, so the street and the walk do not hear each
+other, and nobody in the street thinks that the player is near who is up there. A `say` with `how: shouting` gets there
+(`World::characters_within_a_shout`), and so do bells. The towers' rooms and the boarded corner are under a roof
+(`World::is_sheltered`).
+
+A round leg with `"doing": "patrol"` at such a place makes its holder go to and fro between the two `ENDS`. Only the wall
+captain, Rohese Bram (`p00a4`), has one. Where she is bound follows from where she is and what she is under way to, so the
+save has nothing new of it; at an end she leaves on the half hour. Food, sleep, the law and errands go before it, and she
+comes down by a stair for them; at a meal office she stays at her table until she is full (`eats`), or she would turn on the
+stair for the next bite. In rain she stands under the roof in the corner. Whoever talks with her up there has her
+company (`keep_company`): she stands while they stand and comes after when they go, and nothing of that holds her in the street.
+Her prompt says that she is up there, with the nearest of `from_the_wall` in `assets/prompts/strings.toml`. All of that is
+drawn in the game, so change it with the city.
+
 ## Things (`things.rs`)
 
 `World.things` says what lies where, and is saved. An item is in exactly one

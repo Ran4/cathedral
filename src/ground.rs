@@ -78,6 +78,17 @@ struct Hill {
     floors: [Floor; HOUSES.len() + OX_FLOORS.len()],
     /// The stones of each open house, in the box around it.
     laid: Vec<(Rect, Vec<Stone>)>,
+    /// The way along the top of the wall and its stairs, in the same way.
+    slopes: Vec<(Rect, Floor)>,
+}
+
+/// A floor high over the street that climbs from one end to the other. The sim is level up there too.
+pub(crate) struct Slope {
+    /// The middle of both ends, and half as broad as it is.
+    pub ends: [Vec2; 2],
+    pub half: f32,
+    /// How high the level ground of the sim is at either end.
+    pub y: [f32; 2],
 }
 
 /// A flat stone of the floor of an open house: its outline, which is convex, and its top.
@@ -106,7 +117,7 @@ struct Floor {
     /// are steps between, and those are a slope to a body, as every stair is.
     y: [f32; 2],
     /// The room is as low as the street outside. Otherwise only who is up in the
-    /// house stands on its floor.
+    /// house stands on its floor, or up on the wall.
     low: bool,
 }
 
@@ -182,6 +193,7 @@ impl Ground {
             shoulders: shoulders.collect(),
             floors,
             laid: Vec::new(),
+            slopes: Vec::new(),
         })))
     }
 
@@ -202,6 +214,25 @@ impl Ground {
             )
         };
         hill.laid = houses.into_iter().map(around).collect();
+        self
+    }
+
+    /// The same with the way up on the wall of the city. It is over the street, or over the place of the wall itself.
+    pub fn with_slopes(mut self, slopes: Vec<Slope>) -> Self {
+        let hill = self.0.as_mut().and_then(Arc::get_mut);
+        let hill = hill.expect("a city that climbs, and nobody has its ground yet");
+        let floor = |Slope { ends: [from, to], half, y }: Slope| {
+            let (way, long) = (to - from).normalize_and_length();
+            // Square to it is the way.
+            let along = -way.perp();
+            let corner = from - along * half;
+            let size = vec2(2.0 * half, long);
+            let around = Rect::from_corners(corner, corner + along * size.x)
+                .union(Rect::from_corners(to - along * half, to + along * half));
+            let floor = Floor { corner, along, size, y, low: false };
+            (around.inflate(0.1), floor)
+        };
+        hill.slopes = slopes.into_iter().map(floor).collect();
         self
     }
 
@@ -405,11 +436,16 @@ impl Hill {
                 steps: false,
             });
         }
-        let floor = self.floors.iter().find(|floor| floor.holds(plan))?;
+        let slopes = self.slopes.iter().filter(|(around, _)| around.contains(plan));
+        // A stair on the wall is no street: from its first step on one is off the plane there, as the guard is.
+        let slopes = slopes.map(|(_, floor)| (floor, false));
+        let of_houses = self.floors.iter().map(|floor| (floor, floor.y[0] != floor.y[1]));
+        let mut floors = of_houses.chain(slopes);
+        let (floor, steps) = floors.find(|(floor, _)| floor.holds(plan))?;
         Some(Under {
             y: floor.y(plan),
             low: floor.low,
-            steps: floor.y[0] != floor.y[1],
+            steps,
         })
     }
 
@@ -684,7 +720,8 @@ mod tests {
         let ground = Ground::of(City::Terraces);
         let rooms = Rooms::parse(ROOMS_JSON).unwrap();
         let mut faults = Vec::new();
-        for node in &rooms.nodes {
+        // Those on the wall are in `city::wall_walk`, which knows how that climbs.
+        for node in rooms.nodes.iter().filter(|node| !node.is_on_the_wall()) {
             let drawn = ground.raise(node.at);
             let street = ground.raise(node.at.with_y(0.0)).y;
             let door = |x, z| ground.raise(at(x, 0.0, z)).y;

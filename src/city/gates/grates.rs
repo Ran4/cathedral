@@ -14,6 +14,7 @@ pub(in crate::city) mod tests;
 use super::{
     ClockSample, GateKind, GatePosition, GateRuntime, GateSchedule, Motion,
     postern::{self, PosternRuntime},
+    stairs::{self, StairRuntime},
     works,
 };
 use crate::{
@@ -432,6 +433,7 @@ impl GrateRuntime {
 pub(in crate::city) fn install(app: &mut App) {
     app.init_resource::<GrateRuntime>()
         .init_resource::<PosternRuntime>()
+        .init_resource::<StairRuntime>()
         .init_resource::<GateWatch>()
         .add_message::<WorldLoaded>()
         .add_systems(
@@ -441,6 +443,7 @@ pub(in crate::city) fn install(app: &mut App) {
                 move_grates,
                 tell_of_the_leaves,
                 postern::move_the_leaf,
+                stairs::move_the_leaves,
             )
                 .chain()
                 .before(super::animate_gate_mechanisms)
@@ -457,6 +460,7 @@ fn forget_replaced_world(
     mut leaves: ResMut<GateRuntime>,
     mut grates: ResMut<GrateRuntime>,
     mut door: ResMut<PosternRuntime>,
+    mut stairs: ResMut<StairRuntime>,
     mut watch: ResMut<GateWatch>,
 ) {
     if loads.read().count() > 0 {
@@ -468,6 +472,7 @@ fn forget_replaced_world(
         leaves.schedule = default();
         grates.schedule = default();
         door.forget();
+        stairs.forget();
         *watch = default();
     }
 }

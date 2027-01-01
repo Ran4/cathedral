@@ -209,7 +209,7 @@ fn navigation_a_search_gives_up_at_its_limit_and_not_before() {
     );
 }
 
-/// What a save holds for its city, since the streets were made anew on 2026-12-26. The game
+/// What a save holds for its city, since one can walk on its wall (2027-01-01). The game
 /// refuses a save with any other (`Checkpoint::verify`), so a change that fails here ends every
 /// game that somebody has saved.
 #[test]
@@ -219,8 +219,8 @@ fn navigation_the_saves_of_both_cities_still_load() {
     let shelters = include_str!("../../../../assets/world/shelters.json");
     let shelters = crate::ShelterMap::from_json_str(shelters).unwrap();
     for (nav, saved) in [
-        (NavData::level(), 11777791060805814174),
-        (NavData::terraced().unwrap(), 17801928807585730973),
+        (NavData::level(), 12218386437540561666),
+        (NavData::terraced().unwrap(), 6653699155984274535),
     ] {
         let nav = nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();
         let now: u64 = crate::geometry_fingerprint(Some(&nav), &areas, &shelters);

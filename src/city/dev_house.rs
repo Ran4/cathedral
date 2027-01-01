@@ -501,7 +501,11 @@ mod tests {
     /// on the walk plane is on ground the bake keeps walkable.
     #[test]
     fn the_built_rooms_agree_with_rooms_json() {
-        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        let mut rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        // The way up on the wall is no house (`wall_walk::tests`), but its stairs begin on ground that the bake knows.
+        let of_a_house: Vec<_> = rooms.nodes.iter().map(|node| !node.is_on_the_wall()).collect();
+        let on_the_wall = |&(a, b): &(usize, usize)| !(of_a_house[a] && of_a_house[b]);
+        rooms.edges.retain(|edge| !on_the_wall(edge));
         let mut solids = dev_house_solids();
         solids.extend(tallage_solids());
         let at = |node: usize| rooms.nodes[node].at.as_vec3();

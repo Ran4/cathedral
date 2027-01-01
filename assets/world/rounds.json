@@ -571,6 +571,11 @@
     {"from": "dayspring", "at": "The Harne Gate", "doing": "stand"},
     {"from": "snuffing", "at": "home", "doing": "sleep"}
   ]},
+  "p00a4": {"_who": "Rohese Bram, wall captain (features/uppe_pa_stadsmuren.md — walks the top of the wall between the Stone Gate and the Harne Gate while the gates are open, and comes down by a stair to eat and to sleep)", "leash_m": 8.0, "legs": [
+    {"from": "kindling", "at": "home", "doing": "idle"},
+    {"from": "dayspring", "at": "the wall by the Stone Gate", "doing": "patrol"},
+    {"from": "snuffing", "at": "home", "doing": "sleep"}
+  ]},
   "p00a7": {"_who": "Renn Brant, wall guard (law_and_order.md M2 — posted off the wall to keep the Stone Gate, where the road parties and the late carts come through)", "leash_m": 8.0, "legs": [
     {"from": "kindling", "at": "home", "doing": "idle"},
     {"from": "dayspring", "at": "The Stone Gate", "doing": "stand"},

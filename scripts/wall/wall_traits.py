@@ -16,6 +16,8 @@ from math import cos, pi, sin
 import numpy as np
 
 import wall_parts as w
+import wall_plan
+import wall_way
 from wall_parts import CUT, OAK, RUBBLE, RUST, UP, WALL, Side, noise, parts, soiled, stains, unit, vec
 from wall_plan import THICK, WALK
 
@@ -190,21 +192,26 @@ def spear(k, s, r, u, y, lean, long):
 
 
 def roofed(k, piece, s_in):
-    """A roof of boards over the walk, on posts, and under it what is hung out over the country when somebody comes."""
+    """A roof of boards over the walk, on posts, and under it what is hung out over the country when somebody comes. It ends in the walls of
+    the towers on both sides. What stops a body there goes to `k.solids`, as (from, to) along the wall and across it, and how high over the walk."""
     r = np.random.default_rng(1300 + piece.first)
+    long = wall_plan.side(piece.edge)[2]
+    # No post stands by the doors of the towers, and no roof hangs in their rooms.
+    free, lo, hi = lambda u, far: far < u < long - far, max(piece.u0, wall_way.ROOFED), min(piece.u1, long - wall_way.ROOFED)
     y0, eave, ridge, wide = WALK + w.FLOOR, WALK + w.FLOOR + 2.35, WALK + w.FLOOR + 4.0, 2.42
     mid = Side(s_in.o - s_in.out * THICK / 2, s_in.along, s_in.out)
     n = piece.count * 3
     for i in range(n + 1):
         u = piece.u0 + (piece.u1 - piece.u0) * i / n
-        if i < n or piece.u1 > 90:
+        if (i < n or piece.u1 > 90) and free(u, wall_way.FRONT + 0.3):
             for way in (-1, 1):
+                k.solids.append(((u - 0.1, u + 0.1), (way * 1.95 - 0.1, way * 1.95 + 0.1), 2.5))
                 k.beam(mid.at(u, y0, way * 1.95), mid.at(u, eave + 0.1, way * 1.95), 0.17, 0.17, OAK * 1.15, up=mid.out, chip=0, spread=0.2)
                 k.beam(mid.at(u, eave - 0.7, way * 1.95), mid.at(u, eave + 0.32, way * 1.0), 0.11, 0.12, OAK, chip=0, ends=False)
                 k.beam(mid.at(u, eave - 0.06, way * (wide + 0.1)), mid.at(u, ridge - 0.06, 0), 0.12, 0.14, OAK * 0.9, chip=0, ends=False)
             k.beam(mid.at(u, eave + 0.12, -2.1), mid.at(u, eave + 0.12, 2.1), 0.15, 0.17, OAK, chip=0)
     for way in (-1, 1):
-        k.beam(mid.at(piece.u0, eave + 0.02, way * 1.95), mid.at(piece.u1, eave + 0.02, way * 1.95), 0.16, 0.18, OAK, chip=0, cut=4.0)
+        k.beam(mid.at(lo, eave + 0.02, way * 1.95), mid.at(hi, eave + 0.02, way * 1.95), 0.16, 0.18, OAK, chip=0, cut=4.0)
         # Boards from the ridge to the eaves, silver of weather. Some are new, and some stick out farther at the eaves. They
         # all meet, and all reach the ridge: a gap of a finger is narrower than a point of the picture from the street, and glitters when one walks under it. The
         # light comes in where a whole board has gone, half-way between two rafters, or one of them would leave such a gap beside it.
@@ -212,7 +219,7 @@ def roofed(k, piece, s_in):
         while u < piece.u1 - 0.05:
             e = min(u + r.uniform(0.26, 0.42), piece.u1)
             slip, lift = (r.uniform(0.04, 0.12) if r.random() < 0.06 else 0.0), r.uniform(0.0, 0.03)
-            if u <= gone < e:
+            if u <= gone < e or not free((u + e) / 2, wall_way.ROOFED):
                 u = e
                 continue
             tone = OAK * vec(1.5, 1.55, 1.65) * r.uniform(0.75, 1.25) if r.random() > 0.07 else OAK * vec(2.3, 1.9, 1.4)
@@ -225,16 +232,21 @@ def roofed(k, piece, s_in):
             # All in one plane, or one sees the sky between two that do not lie alike.
             k.oak.quad(*(p - UP * (0.035 + lift) for p in q), normal=-mid.way(0, wide, way * (ridge - eave)))
             u = e
-    k.beam(mid.at(piece.u0, ridge + 0.02, 0), mid.at(piece.u1, ridge + 0.02, 0), 0.26, 0.10, OAK * 1.2, chip=0, cut=4.0)
+    k.beam(mid.at(lo, ridge + 0.02, 0), mid.at(hi, ridge + 0.02, 0), 0.26, 0.10, OAK * 1.2, chip=0, cut=4.0)
     # The hoardings: panels of boards on edge, and the timbers that carry them.
     for c in np.arange(piece.u0 + 3.0, piece.u1 - 3.0, 5.4):
         d, high = -1.05 + r.uniform(-0.1, 0.1), y0
+        if not free(c, wall_way.FRONT + 2.6):
+            continue
         if r.random() < 0.55:
-            for j in range(int(r.integers(3, 6))):
+            count = int(r.integers(3, 6))
+            k.solids.append(((c - 2.1, c + 2.1), (d - 0.03, d + 0.10 * count), 1.6))
+            for j in range(count):
                 a = d + 0.10 * j
                 x0, x1 = c - 1.9 + r.uniform(-0.2, 0.2), c + 1.9 + r.uniform(-0.2, 0.2)
                 k.plain(k.oak, mid.frame(), (x0, x1), (y0 + 0.02, y0 + 1.55 + r.uniform(-0.08, 0.08)), (a, a + 0.05), OAK * r.uniform(0.8, 1.5), skip="d", grain=0)
         else:
+            k.solids.append(((c - 2.4, c + 2.4), (d - 0.33, d + 0.70), 0.72))
             for layer in range(4):
                 for j in range(4 - layer // 2):
                     a = d - 0.3 + 0.24 * j + 0.05 * layer

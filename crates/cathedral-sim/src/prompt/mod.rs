@@ -42,6 +42,7 @@ use crate::{
     lore::PlanningWard,
     nav::LANTHORN,
     offer::Offer,
+    wall_top,
     world::World,
 };
 
@@ -56,6 +57,15 @@ const TURN_TEMPLATE: &str = "turn.j2";
 /// rule that matters: nobody can hear you, nothing you do is seen, and the only
 /// verbs are the ones that change what tomorrow looks like.
 const NIGHT_TEMPLATE: &str = "night.j2";
+
+/// What one sees from a place on the wall of the city.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WallSight {
+    /// Where on the map, in whole metres.
+    pub at: [i32; 2],
+    pub see: String,
+}
 
 /// The LLM-visible strings the sheet embeds (`assets/prompts/strings.toml`).
 ///
@@ -103,6 +113,10 @@ pub struct PromptStrings {
     pub grate_is_down: String,
     /// The same at the Reed Postern, that has a door.
     pub door_is_locked: String,
+    /// For whoever is up on the wall of the city. `%s` is what they see from there.
+    pub up_on_the_wall: String,
+    /// What one sees from up there, place by place. Whoever is there reads the nearest.
+    pub from_the_wall: Vec<WallSight>,
     /// The parenthesis after `**your_round**`.
     pub round_note: String,
     /// The parenthesis after `**word_in_the_ward**` — the ward's live notices.
@@ -271,6 +285,12 @@ pub struct PromptStrings {
 }
 
 impl PromptStrings {
+    fn sight_from_the_wall(&self, from: crate::math::Vec3) -> Option<&str> {
+        let far = |sight: &WallSight| f64::hypot(from.x - f64::from(sight.at[0]), from.z - f64::from(sight.at[1]));
+        let nearest = self.from_the_wall.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+        nearest.map(|sight| sight.see.as_str())
+    }
+
     fn accept_with(&self, item_id: &ItemId) -> String {
         self.accept_with.replacen("%s", item_id.as_str(), 1)
     }
@@ -599,6 +619,9 @@ struct YouAre {
     /// player sees.
     #[serde(skip_serializing_if = "Option::is_none")]
     the_gate: Option<String>,
+    /// Up on the wall of the city: how high one is there, and what one sees.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    the_wall: Option<String>,
     /// Actor-readable weather, including whether this particular body is under
     /// cover. Kept beside the clock instead of in history so current weather
     /// cannot evict dialogue.
@@ -1310,11 +1333,16 @@ fn build_sheet<'a>(
     );
 
     let position = actor.position_m();
+    let up_there = wall_top::rooms(world).is_some_and(|rooms| wall_top::is_up(rooms, position));
     // The areas are of the streets. Whoever works in an open house knows which one it is.
     let location_description = crate::round::at_work::room_of(actor.id(), position)
         .map(str::to_owned)
         .or_else(|| world.area_map.location_description(position))
         .unwrap_or_else(|| actor.location_description().to_string());
+    let location_description = match up_there {
+        true => format!("up on the city wall, {location_description}"),
+        false => location_description,
+    };
     let relation = |id| LoreRelation {
         id,
         name: world
@@ -1367,6 +1395,10 @@ fn build_sheet<'a>(
             the_gate: by_a_shut_gate(world, position).map(|gate| match gate {
                 LateGate::Grate => strings.grate_is_down.clone(),
                 LateGate::Door => strings.door_is_locked.clone(),
+            }),
+            the_wall: up_there.then(|| {
+                let sight = strings.sight_from_the_wall(position).unwrap_or_default();
+                strings.up_on_the_wall.replacen("%s", sight, 1).trim_end().to_string()
             }),
             weather: world.current_time.and_then(|_| {
                 world
@@ -1796,6 +1828,7 @@ fn on_your_way(world: &World, actor: &Character, strings: &PromptStrings) -> Opt
     let name = crate::round::at_work::post_of(actor.id(), end)
         .map(str::to_owned)
         .or_else(|| crate::round::outings::bound_for(world, actor.id(), end))
+        .or_else(|| Some(wall_top::name_of(wall_top::rooms(world)?, end)?.to_owned()))
         .or_else(|| nearest().map(|place| place.name.clone()))
         .or_else(|| world.area_map.location_description(end))?;
     Some(strings.walking_to.replacen("%s", &name, 1))
@@ -2159,6 +2192,9 @@ fn you_are_line(you_are: &YouAre, strings: &PromptStrings) -> String {
     if let Some(gate) = &you_are.the_gate {
         line.push_str(&format!(" {gate}"));
     }
+    if let Some(wall) = &you_are.the_wall {
+        line.push_str(&format!(" {wall}"));
+    }
     if let Some(weather) = &you_are.weather {
         line.push_str(&format!(" {weather}."));
     }
@@ -2360,6 +2396,8 @@ mod tests {
             the_day_label: "The day:".into(),
             grate_is_down: "The grate is down.".into(),
             door_is_locked: "The door is locked.".into(),
+            up_on_the_wall: "You are up on the wall. %s".into(),
+            from_the_wall: Vec::new(),
             round_note: "your standing day, leg by leg; each begins when its bell rings".into(),
             notices_note: "what the ward is saying; hearsay and descriptions, not proof".into(),
             ward_says_note: "how your ward feels this morning".into(),
@@ -2579,6 +2617,7 @@ same quarter or the same afternoon, you still do not know."#.into(),
                 the_hour: None,
                 the_day: None,
                 the_gate: None,
+                the_wall: None,
                 weather: None,
                 on_your_way: None,
                 position_m: Position {

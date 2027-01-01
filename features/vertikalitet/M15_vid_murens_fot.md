@@ -65,11 +65,11 @@ Nummer 1 och 8 är wickmarkets. `kv-OM-02` ser rakt in mot tallys nya kyrkogård
 | Sträcka | Vad som finns där | Kant och meter från hörnet |
 |---|---|---|
 | `wall_masons` | murarna, valvbågen, lyftbocken, virket | 0 · 142–206 |
-| `wall_stone_gate` | första trappan, täppan med halmskjul, en strävpelare | 1 · 45–95 |
+| `wall_stone_gate` | första trappan (från bygge 61 går den att gå i, `features/uppe_pa_stadsmuren.md`), täppan med halmskjul, en strävpelare | 1 · 45–95 |
 | `wall_wheels` | hjulen, vagnen på bockar, järnplåten | 1 · 120–142 |
 | `wall_kiln` | ugnen, torkskjulet, skärvorna | 1 · 154–184 |
 | `wall_muster` | trappan, pålarna, spjutstället med tre tomma krokar | 1 · 204–285 |
-| `wall_sleeper` | trappan med sovplatsen under | 1 · 383–412 |
+| `wall_sleeper` | trappan med sovplatsen under (går också att gå i från bygge 61) | 1 · 383–412 |
 | `wall_fire` | brandskjulet och linan över gatan | nordöstra platsen |
 | `wall_moulds` | klockformarna | 3 · 71–96 |
 | `wall_rakers` | fähuset och gaturensarnas fack | 3 · 119–171 |

@@ -79,7 +79,7 @@ fn parts(meshes: bool) -> Vec<(Of, Hall)> {
 /// The line that the wall follows: how high it lies over the plan at the ends of every bay, and at every tower. It is
 /// level in the one city, and straight from one end of a bay to the other.
 #[derive(Default)]
-struct Line {
+pub(super) struct Line {
     /// By the side in the plan: both ends of each bay.
     bays: BTreeMap<u32, Vec<[(Vec2, f32); 2]>>,
     towers: BTreeMap<u32, f32>,
@@ -88,7 +88,7 @@ struct Line {
 }
 
 impl Line {
-    fn of(masonry: &[Masonry]) -> Self {
+    pub(super) fn of(masonry: &[Masonry]) -> Self {
         let mut line = Self::default();
         for body in masonry {
             let end = |a: usize, b: usize| {
@@ -110,7 +110,7 @@ impl Line {
     }
 
     /// Over a place at this side of the wall. Past its ends it goes on level.
-    fn along(&self, side: u32, at: Vec2) -> f32 {
+    pub(super) fn along(&self, side: u32, at: Vec2) -> f32 {
         let Some(bays) = self.bays.get(&side) else {
             return 0.0;
         };
@@ -125,10 +125,14 @@ impl Line {
         nearest.map_or(0.0, |(_, height)| height)
     }
 
+    pub(super) fn tower(&self, number: u32) -> f32 {
+        self.towers.get(&number).copied().unwrap_or(0.0)
+    }
+
     fn at(&self, of: Of, place: Vec2) -> f32 {
         match of {
             Of::Side(side) => self.along(side, place),
-            Of::Tower(number) => self.towers.get(&number).copied().unwrap_or(0.0),
+            Of::Tower(number) => self.tower(number),
             Of::Postern => self.postern,
             // From the hinge, that is there already.
             Of::Leaf => 0.0,
@@ -136,14 +140,21 @@ impl Line {
     }
 }
 
-fn line(plan: &CityPlan, trial: Option<&View>) -> Line {
+/// The bays of the wall and its towers in the city that there is.
+pub(super) fn masonry(plan: &CityPlan, trial: Option<&View>) -> Vec<Masonry> {
+    let ground = |at: Vec2| trial.map_or(0.0, |view| view.ground(at));
+    let lift = |id: &str| trial.map_or(0.0, |view| view.town_lift(id));
+    let ring = stand::ring(plan, &ground, &lift);
+    ring.unwrap_or_else(|fault| panic!("{fault}")).masonry
+}
+
+pub(super) fn line(plan: &CityPlan, trial: Option<&View>) -> Line {
     let Some(view) = trial else {
         return Line::default();
     };
-    let ring = stand::ring(plan, &|at| view.ground(at), &|id| view.town_lift(id));
     Line {
         postern: view.town_lift(POSTERN),
-        ..Line::of(&ring.unwrap_or_else(|fault| panic!("{fault}")).masonry)
+        ..Line::of(&masonry(plan, trial))
     }
 }
 
@@ -225,7 +236,7 @@ pub(super) fn spawn(
 
 /// From far away the stone of the wall does for the cut stones, for the rubble that it is mended with and for its
 /// slits: some seventy pieces had four meshes there, of a few dozen faces each.
-fn in_one_stone(batches: Vec<Batch>) -> Vec<Batch> {
+pub(super) fn in_one_stone(batches: Vec<Batch>) -> Vec<Batch> {
     let mut all = Vec::<Batch>::new();
     for mut batch in batches {
         let dye = batch

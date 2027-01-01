@@ -100,6 +100,8 @@ const CAT_INTERVAL_JITTER_SECONDS: f64 = 165.0;
 /// city's dusk grace, in the same real seconds the office strokes use.
 const DUSK_GRACE_SECONDS: f64 = 8.0;
 const SPEED_OF_SOUND_MPS: f32 = 343.0;
+/// So much of the storm's wind one hears on top of the wall on a still day.
+const WIND_ON_THE_WALL: f32 = 0.12;
 const WEATHER_AUDIO_SAMPLE_RATE: u32 = 22_050;
 
 // These places, and those of the small modules, are heights over the street. The
@@ -2426,6 +2428,17 @@ fn schedule_weather_thunder(
     }
 }
 
+impl WeatherMix {
+    /// Up on the wall of the city the wind is there on every day, and stronger than down in the street.
+    fn on_the_wall(mut self, up: bool) -> Self {
+        if up {
+            let wind = &mut self.gains[WeatherStem::StormWind as usize];
+            *wind = (*wind * 1.5 + WIND_ON_THE_WALL).min(0.6);
+        }
+        self
+    }
+}
+
 fn weather_mix(
     sample: cathedral_sim::WeatherSample,
     material: CoverMaterial,
@@ -2500,6 +2513,7 @@ fn update_weather_audio(
                 sheltered,
                 inside_lanthorn_interior(land.level(position)),
             )
+            .on_the_wall(crate::city::wall_walk::rain::in_the_wind(land.level(position)))
         });
     state.mix = mix;
     let busy_scale = if activity.as_deref().is_some_and(|activity| activity.busy) {

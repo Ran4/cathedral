@@ -2319,10 +2319,10 @@ mod tests {
         let engine = harness.engine.engine.as_ref().unwrap();
         let checkpoint = engine.checkpoint(harness.now);
         println!("LIV_LEVEL_GEOMETRY {:#018x}", checkpoint.geometry);
-        assert_eq!(checkpoint.geometry, 0xa373_1e91_821a_079e);
+        assert_eq!(checkpoint.geometry, 0xa990_6dba_aa0e_4302);
         let written = serde_json::to_value(&checkpoint).unwrap();
         assert!(written.get("terraced").is_none());
-        assert_eq!(written["version"], 8);
+        assert_eq!(written["version"], 9);
     }
 
     /// The sim stays level under the city that climbs: the player comes in from the

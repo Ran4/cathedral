@@ -7,8 +7,8 @@
 //! else the city must still be what was baked, to the bit.
 
 use super::{
-    Building, CollisionWorld, add_footprint_colliders, building_verticals, plan, point_in_polygon,
-    segment_distance_squared,
+    Building, CollisionWorld, add_footprint_colliders, building_verticals, fronts::works, plan,
+    point_in_polygon, segment_distance_squared,
 };
 use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
 use bevy::prelude::*;
@@ -66,7 +66,10 @@ pub(super) fn exported(built: &CollisionWorld) -> Result<Footprints, String> {
 /// the lists is not true.
 fn as_baked(built: &CollisionWorld, carved: &[Carved]) -> Result<Footprints, String> {
     let houses = plan::load().buildings;
+    // Nobody but the player goes up on the wall, and the streets are baked round what its stairs stand on.
+    let steps: Vec<_> = works::steps().collect();
     let mut all = footprints(built);
+    all.retain(|ring| !steps.contains(ring));
     for row in carved {
         let name = row.house;
         let at = houses.iter().position(|house| house.id == name);

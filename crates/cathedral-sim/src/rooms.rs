@@ -92,6 +92,14 @@ pub struct LayerNode {
     pub at: Vec3,
 }
 
+impl LayerNode {
+    /// Whether it is up on the wall of the city, or on one of the stairs there
+    /// (`scripts/wall/wall_nodes.py`).
+    pub fn is_on_the_wall(&self) -> bool {
+        self.id.contains("wall")
+    }
+}
+
 /// A doorway between two spaces (or a space and the street).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Threshold {

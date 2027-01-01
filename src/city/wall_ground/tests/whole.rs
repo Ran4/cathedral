@@ -279,7 +279,9 @@ fn the_whole_ring_stands_and_every_fault_is_listed() {
         fit.append_mesh(&mut stone, &mut walk);
         // Each of the 24 towers has a stone lid of two triangles.
         let ends = |cap: &WalkCap| cap.ends.iter().filter(|&&end| end).count();
-        let walks: usize = fit.caps.iter().map(|cap| 8 + 2 * ends(cap)).sum();
+        // Where one can go up, `wall_walk` lays the flags.
+        let drawn = |cap: &&WalkCap| !matches!(cap.part, Part::Curtain { edge, run, .. } if city::wall_walk::goes_on(edge, run));
+        let walks: usize = fit.caps.iter().filter(drawn).map(|cap| 8 + 2 * ends(cap)).sum();
         for (what, mesh, triangles) in [
             ("drawn stone", &stone, 2 * fit.skirts.len() + 48),
             ("drawn walk", &walk, walks),

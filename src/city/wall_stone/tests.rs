@@ -270,7 +270,8 @@ fn from_afar_it_is_the_same_wall_in_few_faces() {
         });
         let most = match of {
             Of::Side(_) => 400,
-            Of::Tower(_) => 130,
+            // The way goes through the lowest of them, and its doors are cut out of the plain form too.
+            Of::Tower(_) => 140,
             Of::Postern => 500,
             Of::Leaf => 10,
         };
@@ -289,7 +290,8 @@ fn from_afar_it_is_the_same_wall_in_few_faces() {
         assert!(fine[0].y < deep && simple[0].y < deep, "{}", part.house);
         for (a, b) in [(fine[0], simple[0]), (fine[1], simple[1])] {
             let apart = (a - b).abs();
-            assert!(apart.max_element() < 0.7, "{}: {apart}", part.house);
+            // From afar the roof in the corner goes on into the walls of its towers.
+            assert!(apart.max_element() < 0.8, "{}: {apart}", part.house);
         }
     }
     println!("near={near} afar={plain}");
