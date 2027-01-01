@@ -105,7 +105,7 @@ fn nearest_drawn(world: &World, drawn: &[(&Mesh3d, &Transform)], foot: Vec3, rea
 }
 
 #[test]
-fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
+fn five_grates_touch_ground_by_stone_clear_of_roads_and_swinging_leaves() {
     let mut app = city();
     let world = app.world_mut();
     let mut props = world.query::<(&Name, &Mesh3d, &Transform)>();
@@ -127,12 +127,13 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
     let plan = plan::load();
     let mut checked_leaves = 0;
     for (gate, stone) in [
-        ("Wool Gate", Some((Vec3::NEG_X, "gate_wool_2"))),
+        ("Wool Gate", Some((Vec3::NEG_X, "gate_wool_2", 1.0))),
         // It stands free between the towers, for the leaves cover their walls when they are open.
         ("Stone Gate", None),
-        ("Harne Gate", Some((Vec3::X, "gate_harne_1"))),
-        ("River Gate", Some((Vec3::NEG_X, "gate_river_1"))),
-        ("Reed Postern", Some((Vec3::NEG_X, "gate_reed_1"))),
+        ("Harne Gate", Some((Vec3::X, "gate_harne_1", 1.0))),
+        ("River Gate", Some((Vec3::NEG_X, "gate_river_1", 1.0))),
+        // And here those who walk along the tower go between it and the fire.
+        ("Reed Postern", Some((Vec3::NEG_X, "gate_reed_1", 4.5))),
     ] {
         let (_, light) = lights
             .iter(world)
@@ -157,8 +158,8 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
             .fold(0., f32::max);
         assert!((foot - GROUND).abs() < 0.003 && (0.42..0.45).contains(&rim));
         assert!(!collision.contains_point(at));
-        if let Some((wall, tower)) = stone {
-            let face = collision.nearest_ray_hit(at, wall, 1.0).unwrap();
+        if let Some((wall, tower, reach)) = stone {
+            let face = collision.nearest_ray_hit(at, wall, reach).unwrap();
             assert!(face > rim + 0.20);
             // A two-sided wall can stop the ray yet shade the back of the
             // stone. Check both winding and the actual interpolated normal.
@@ -239,6 +240,12 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
         let nearest = nearest_drawn(world, &drawn, pose.translation, rim + 0.5);
         println!("{gate}: the nearest that is drawn is {nearest:.2} m from the middle");
         assert!(nearest > rim + 0.05, "{gate}: something stands in the fire");
+        if gate == "Reed Postern" {
+            // Whoever comes out of the passage has the fire to one side: a metre from it there is still wall.
+            let aside = at + Vec3::Z * (rim + 1.0);
+            let face = collision.nearest_ray_hit(aside, Vec3::NEG_X, 30.0).unwrap();
+            assert!(face < 4.5, "the fire is before the passage: {face:.2} m");
+        }
         if gate == "River Gate" {
             // The bar translates vertically, its entire sweep is in this slab.
             let bar = bar.single(world).unwrap();
@@ -286,10 +293,10 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
     );
 }
 
-/// No body stops anybody at a fire. So nobody has a way or a place through the two that stand where people go to and
-/// fro, in either city: not along the streets, however far to the side they keep, and not beside the wagons.
+/// No body stops anybody at a fire. So nobody has a way or a place through one of them, in either city: not along the
+/// streets, however far to the side they keep, and not beside the wagons.
 #[test]
-fn nobody_goes_through_the_fires_within_the_leaves() {
+fn nobody_goes_through_the_fires() {
     const RIM_M: f64 = 0.44;
     const BODY_M: f64 = 0.35;
     // As `World::lane_of` has them keep to the right at the most, in what a body leaves of the breadth.
@@ -302,8 +309,7 @@ fn nobody_goes_through_the_fires_within_the_leaves() {
         assert!(edges.len() > 5_000);
         let flat = |at: sim::Vec3| bevy::math::DVec2::new(at.x, at.z);
         let node = |node: usize| bevy::math::DVec2::from(nav.node_xz(node));
-        for gate in ["Stone Gate", "River Gate"] {
-            let (_, fire) = BASKETS.into_iter().find(|(name, _)| *name == gate).unwrap();
+        for (gate, fire) in BASKETS {
             // All three feet are on the ground there, for the whole basket has one height.
             let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
             for foot in [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y] {
