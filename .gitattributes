@@ -31,3 +31,5 @@ assets/textures/npc/skin.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/fair_clouds.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/hand_map*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/fonts/EBGaramond* filter=lfs diff=lfs merge=lfs -text
+assets/textures/ox_*.ktx2 filter=lfs diff=lfs merge=lfs -text
+assets/places/ox_rooms/*.bin filter=lfs diff=lfs merge=lfs -text

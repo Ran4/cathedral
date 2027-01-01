@@ -1,5 +1,5 @@
-Status: 2027-01-01 · **Bara nedskrivet. Inget är byggt, och utvecklaren har inte sagt till om att börja.** Det som finns i dag är läst och räknat i bygge 59
-(`037416e1`).
+Status: 2027-01-01 · **Rummen i del 9 byggs sedan 21:23, på utvecklarens begäran. Resten är bara nedskrivet och inte beslutat.** Det som finns i dag är läst och
+räknat i bygge 59 (`037416e1`).
 
 # En lång kväll på värdshuset
 
@@ -23,6 +23,8 @@ Utvecklaren 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något or
    från köket och från gången, genom en ingång strax norr om trappan. Först en skiss (sagt 2027-01-01 21:01). En skrubb norr om det
    bruna gästrummet på loftet (sagt 21:05). Precis när man kommer upp för trappan finns en stängd dörr till höger, strax norr om det gula rummet. Den går
    inte att öppna. Tanken är en korridor med fler rum där i framtiden (sagt 21:21).
+10. **Alla rum på skissen byggs.** "Se till att det blir bra, lägg mycket tid på det och feel free att använda många trådar. Det ska vara extremt realistiskt, ha
+   massa props osv., och gauntlet-loopa utseendet i 3h per rum" (sagt 21:23).
 
 Allt under rubriken "Mina förslag" är Claudes och kan strykas rad för rad.
 
@@ -134,7 +136,8 @@ senare.
 
 ### 9. Fler rum i huset
 
-Bara en skiss, och inget är bestämt. Huset blir inte större: rummen ligger i det som är massivt i dag. Måtten räknas som i `src/city/hungry_ox.rs`, `u` längs
+Skissen är godkänd och rummen byggs. Måtten nedan gäller, och de exakta talen med dörrar och fönster står i `scripts/hungry_ox/rooms/plan.py`. Hur ett rum görs och
+granskas står i `README.md` bredvid. Huset blir inte större: rummen ligger i det som är massivt i dag. Måtten räknas som i `src/city/hungry_ox.rs`, `u` längs
 framsidan och `v` in i huset.
 
 | Rum | Från | `u` | `v` | Ingång |
