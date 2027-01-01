@@ -32,6 +32,7 @@ import re
 from typing import Iterable, Sequence
 
 import shrink_transform as T
+from gator.laid import laid
 
 
 Point = tuple[float, float]  # world (x, z): north +x, west +z
@@ -1709,9 +1710,14 @@ def render_svg() -> None:
     # Roads, with casing to preserve clear boundaries at full-map scale.
     parts.append('<g id="roads">')
     for road in ROADS:
-        path = svg_path(road.points)
-        parts.append(f'<path class="road-under" d="{path}" stroke-width="{road.width_m + 2.2:.1f}"/>')
-        parts.append(f'<path id="road-{road.id}" class="road road-{road.tier}" d="{path}" stroke-width="{road.width_m:.1f}"><title>{escape(road.name or "Unnamed street")}</title></path>')
+        # A few go along another line in the city than the table above has them, and are not as broad all the way.
+        stretches = [(svg_path(points), width) for width, points in laid({"id": road.id, "width_m": road.width_m, "points": road.points})]
+        for path, width in stretches:
+            parts.append(f'<path class="road-under" d="{path}" stroke-width="{width + 2.2:.1f}"/>')
+        title = f'<title>{escape(road.name or "Unnamed street")}</title>'
+        for number, (path, width) in enumerate(stretches, 1):
+            stretch = f"-{number}" if number > 1 else ""
+            parts.append(f'<path id="road-{road.id}{stretch}" class="road road-{road.tier}" d="{path}" stroke-width="{width:.1f}">{title}</path>')
     parts.append('</g>')
 
     # All building footprints, named and unnamed, with stable IDs and metadata.
