@@ -24,13 +24,15 @@ const TOP_LOG_ANGLE: f32 = 0.54;
 /// passage, to beyond the towers. At Stone everybody who comes along the
 /// wall brushes the foot of the towers, so the fire stands free between them
 /// under the sky, clear of the arc of a leaf and of the road, where the
-/// soldiers wait. At River it stands against the tower. At Reed people walk
+/// soldiers wait. At Harne the soldiers of the gate have their places about
+/// the middle of the passage, and the fire stands clear of them where it
+/// opens to the city. At River it stands against the tower. At Reed people walk
 /// close along the whole face of it, so the fire stands on the far side of
 /// them, in the street, and beside the mouth of the passage.
 pub(crate) const BASKETS: [(&str, Vec3); 5] = [
     ("Wool Gate", Vec3::new(-30.65, HEARTH, 355.40)),
     ("Stone Gate", Vec3::new(336.20, HEARTH, 90.20)),
-    ("Harne Gate", Vec3::new(16.65, HEARTH, -464.35)),
+    ("Harne Gate", Vec3::new(16.75, HEARTH, -461.60)),
     ("River Gate", Vec3::new(-340.84, HEARTH, -113.80)),
     ("Reed Postern", Vec3::new(-305.05, HEARTH, -379.20)),
 ];

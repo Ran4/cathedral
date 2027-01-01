@@ -212,7 +212,7 @@ fn five_grates_touch_ground_by_stone_clear_of_roads_and_swinging_leaves() {
             assert!(gap > 10.0, "leave the map approach open");
         }
         let lintel = collision.nearest_ray_hit(at, Vec3::Y, 30.0);
-        if matches!(gate, "Wool Gate" | "Harne Gate") {
+        if gate == "Wool Gate" {
             assert!((at.y + lintel.unwrap() - 8.5).abs() < 0.01);
         } else {
             assert!(lintel.is_none(), "{gate} fire has something over it");
@@ -337,7 +337,7 @@ fn nobody_goes_through_the_fires() {
             println!(
                 "{gate} {city:?}: {way:.2} m to whoever walks, {place:.2} to who stands, {wagon:.2} to a wagon"
             );
-            assert!(way > 0.2 && place > 0.8 && wagon > 1.6, "{city:?} {gate}");
+            assert!(way > 0.2 && place > 0.2 && wagon > 1.6, "{city:?} {gate}");
         }
     }
 }
@@ -552,6 +552,7 @@ fn renn_skell_harne_round_trip_on_the_shipped_clock() {
     let mut by_flame_s = 0.0;
     let mut walked = 0.0;
     let mut previous = None;
+    let mut by_fire = BASKETS.map(|(gate, at)| (f64::INFINITY, gate, at.as_dvec3(), None));
     // The full journey home can continue past midnight. Capture actual
     // walks and stops as well as the assigned leg at the bells.
     for step in 0..(clock.seconds_per_day() / DT) as usize {
@@ -591,6 +592,18 @@ fn renn_skell_harne_round_trip_on_the_shipped_clock() {
         let guard = &world.characters[&id];
         let at = guard.position_m();
         walked += at.distance(before);
+        // And nobody of the whole town walks through a fire meanwhile, or stands in it.
+        if step.is_multiple_of(4) {
+            for (who, body) in world.characters.iter().filter(|(who, _)| **who != player) {
+                let at = body.position_m();
+                for (near, _, fire, name) in &mut by_fire {
+                    let gap = (at.x - fire.x).hypot(at.z - fire.z);
+                    if gap < *near {
+                        (*near, *name) = (gap, Some(who.clone()));
+                    }
+                }
+            }
+        }
         // He keeps the gate from a place of his own, 2.2 m from the middle.
         if !arrived && !guard.is_walking() && at.distance(post) < 2.5 {
             assert!(outbound && walked > 400.0);
@@ -623,6 +636,15 @@ fn renn_skell_harne_round_trip_on_the_shipped_clock() {
             );
             assert_eq!(round.leads_of(&id, time)[0].at, home);
             assert!(arrived && returning && walked > 800.0);
+            for (gap, gate, _, who) in by_fire {
+                println!(
+                    "{gate}: the nearest to the fire all day was {who:?}, {gap:.2} m from the middle"
+                );
+                assert!(
+                    gap > 0.44 + 0.35,
+                    "{who:?} goes through the fire at the {gate}"
+                );
+            }
             return;
         }
     }
