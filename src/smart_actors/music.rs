@@ -41,6 +41,8 @@ pub(crate) fn notes_of(tune: Tune) -> cathedral_music::Tune {
 #[derive(Clone)]
 pub(crate) struct Piece {
     pub(crate) tune: Tune,
+    /// When it began by the clock of the city, which tells it from the same tune another time.
+    pub(crate) since: f64,
     pub(crate) began: f64,
     /// When they broke it off.
     pub(crate) cut: Option<f64>,
@@ -71,6 +73,11 @@ pub(crate) struct NowPlaying {
     pub(crate) coming: [Option<Tune>; 2],
     /// Who can play now and does not only stand there.
     pub(crate) ready: HashSet<ActorId>,
+    /// How far the clock of the city was ahead of that of the host in the last frame.
+    offset: f64,
+    /// Whether the two went apart in this one: the city stands still behind the opening picture and
+    /// in a dream, and in a night of sleep hours of it pass. No sound can keep step with it then.
+    pub(crate) adrift: bool,
 }
 
 impl NowPlaying {
@@ -106,6 +113,8 @@ pub(crate) fn follow_music(
         return;
     };
     let now = &mut *now;
+    now.adrift = (offset - now.offset).abs() > 1e-6;
+    now.offset = offset;
     for (k, company) in Company::ALL.into_iter().enumerate() {
         let stage = music.stage(company);
         now.coming[k] = stage.coming().filter(|_| !stage.there().is_empty());
@@ -116,12 +125,13 @@ pub(crate) fn follow_music(
         };
         let (began, cut) = (playing.began - offset, playing.cut.map(|cut| cut - offset));
         match piece {
-            Some(piece) if piece.tune == playing.tune && (piece.began - began).abs() < 1e-6 => {
-                piece.cut = cut;
+            Some(piece) if piece.tune == playing.tune && piece.since == playing.began => {
+                (piece.began, piece.cut) = (began, cut);
             }
             _ => {
                 let score = Arc::new(Score::new(playing.tune, company));
-                *piece = Some(Piece { tune: playing.tune, began, cut, score });
+                let (tune, since) = (playing.tune, playing.began);
+                *piece = Some(Piece { tune, since, began, cut, score });
             }
         }
     }

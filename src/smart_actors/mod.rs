@@ -4432,6 +4432,7 @@ mod tests {
         ));
         let mut app = ready(app);
         let asleep = |app: &App| app.world().resource::<crate::sleep::Sleep>().clone();
+        let adrift = |app: &App| app.world().resource::<music::NowPlaying>().adrift;
         let clock = |app: &App| {
             let clock = app.world().resource::<clock::WorldClockState>();
             (clock.present, clock.day, clock.office, clock.fraction)
@@ -4467,8 +4468,9 @@ mod tests {
         update_until(&mut app, "the bell", |app| {
             let sleep = asleep(app);
             if sleep.is_night() {
-                // Only the sleeper's own clock goes.
+                // Only the sleeper's own clock goes, and no sound keeps step with the city.
                 assert_eq!(clock(app), before);
+                assert!(adrift(app));
                 seen.extend(sleep.hour());
             }
             !sleep.is_night()
@@ -4504,6 +4506,7 @@ mod tests {
             press(app, KeyCode::KeyW);
             asleep(app).is_up()
         });
+        assert!(!adrift(&app));
         let _ = std::fs::remove_dir_all(saves);
     }
 

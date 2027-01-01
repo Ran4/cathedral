@@ -22,6 +22,9 @@ use cathedral_sim::{
     round::players,
 };
 
+#[cfg(test)]
+mod tests;
+
 /// So near somebody must be for the sound of a tune to be made.
 const NEAR_M: f32 = 90.0;
 /// So far away one is when nobody makes any for them any more.
@@ -127,7 +130,8 @@ struct Shelf {
 #[derive(Component)]
 struct Voice {
     company: Company,
-    began: f64,
+    /// [`Piece::since`], of the tune that it is of.
+    since: f64,
     part: Part,
     /// How far into the tune it was when the track began.
     from: f64,
@@ -225,6 +229,10 @@ fn make(
     let (Some(now), Some(clock), Ok(ear)) = (now, clock, listener.single()) else {
         return;
     };
+    // In a night of sleep they go through all that they know in a few seconds.
+    if now.adrift {
+        return;
+    }
     let ear = land.level(ear.translation());
     let mut wanted: Vec<(Tune, Company)> = Vec::new();
     for (k, company) in Company::ALL.into_iter().enumerate() {
@@ -263,7 +271,7 @@ fn heard(part: Part, company: Company, ear: Vec3, at: Option<Vec3>) -> (f32, Vec
         return (1.0, here + HEAD, OUTDOORS_M);
     }
     let from = hungry_ox::heard_from(ear);
-    if hungry_ox::within(ear) {
+    if hungry_ox::below(ear) {
         let gain = if part == Part::Walls { 0.0 } else { 1.0 };
         // The guests sing from where they sit.
         let here = at.map_or(from, |at| at + HEAD);
@@ -329,7 +337,7 @@ fn play(
     let mut sounding: HashSet<Company> = HashSet::new();
     for (entity, mut voice, mut at, sink) in &mut voices {
         let piece = now.piece(voice.company);
-        let Some(piece) = piece.filter(|piece| piece.began == voice.began) else {
+        let Some(piece) = piece.filter(|piece| piece.since == voice.since) else {
             // Another tune, another city or none.
             commands.entity(entity).despawn();
             continue;
@@ -345,10 +353,12 @@ fn play(
             continue;
         };
         sink.set_volume(Volume::Linear(voice.gain));
-        // The sound has a clock of its own, which goes on while the game stands still.
-        if dt == 0.0 {
+        // The sound has a clock of its own, which goes on while the game or the city stands still.
+        if dt == 0.0 || now.adrift {
             sink.pause();
-        } else if sink.is_paused() {
+            continue;
+        }
+        if sink.is_paused() {
             sink.play();
         }
         let into = voice.from + sink.position().as_secs_f64();
@@ -366,7 +376,7 @@ fn play(
         let into = clock - piece.began;
         let goes_on = piece.cut.is_none() && into < piece.tune.seconds() - 0.5;
         // It begins in the frame that is nearest to the first note.
-        if sounding.contains(&company) || !goes_on || into < -0.5 * f64::from(dt) {
+        if now.adrift || sounding.contains(&company) || !goes_on || into < -0.5 * f64::from(dt) {
             continue;
         }
         let Some(made) = shelf.get(piece.tune, company) else {
@@ -385,7 +395,7 @@ fn play(
                 Name::new(format!("Soundscape: {part:?} in {:?}", piece.tune)),
                 Voice {
                     company,
-                    began: piece.began,
+                    since: piece.since,
                     part: *part,
                     from,
                     gain,
@@ -424,19 +434,22 @@ fn applaud(
             continue;
         };
         let over = clock - piece.began - piece.tune.seconds();
-        if piece.cut.is_some() || over < -0.7 || clapped[k] == piece.began {
+        if piece.cut.is_some() || over < -0.7 || clapped[k] == piece.since {
             continue;
         }
-        clapped[k] = piece.began;
+        clapped[k] = piece.since;
+        if now.adrift {
+            continue;
+        }
         let level = |at: &GlobalTransform| land.level(at.translation());
         let plays = |id: &ActorId| company.members().contains(&&*id.0);
         let Some(stage) = actors.iter().find(|(id, _)| plays(id)).map(|(_, at)| level(at)) else {
             continue;
         };
-        let indoors = hungry_ox::within(stage);
+        let indoors = hungry_ox::below(stage);
         let listens = actors.iter().filter(|(id, _)| !plays(id)).map(|(_, at)| level(at));
         let listens: Vec<Vec3> = listens
-            .filter(|at| at.distance(stage) < LISTENS_M && hungry_ox::within(*at) == indoors)
+            .filter(|at| at.distance(stage) < LISTENS_M && hungry_ox::below(*at) == indoors)
             .collect();
         if listens.len() < AUDIENCE || shelf.get(piece.tune, company).is_none() {
             continue;

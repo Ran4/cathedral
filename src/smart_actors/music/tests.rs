@@ -83,6 +83,7 @@ fn the_wheel_goes_round_whole() {
     let mut piece = Piece {
         tune: Tune::RainOnTheReeds,
         began: 100.0,
+        since: 100.0,
         cut: None,
         score: score.clone(),
     };

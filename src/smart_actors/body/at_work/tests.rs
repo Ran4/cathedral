@@ -36,6 +36,7 @@ fn a_tune_for(place: &Place, now: f64, ago: f64) -> Option<Piece> {
     Some(Piece {
         tune: Tune::TheDryRace,
         began: now - ago,
+        since: now - ago,
         cut: None,
         score,
     })
