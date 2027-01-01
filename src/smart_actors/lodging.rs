@@ -3,6 +3,7 @@
 //! engine to say, in words, and the focus line repeats it.
 
 use bevy::{
+    ecs::system::SystemParam,
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
@@ -13,13 +14,18 @@ use super::{
     hud::SmartActorHudState,
     interaction::{InteractionState, PendingKind, PlayerIntent, PlayerSpatialState},
 };
-use crate::controller::PlayerController;
+use crate::{
+    controller::PlayerController,
+    sleep::{Sleep, SleepRequest},
+};
 
 /// The last `EngineMessage::Lodging`. A new world has none until there is something to say.
 #[derive(Resource, Debug, Default, Clone, PartialEq)]
 pub(crate) struct PlayerLodging {
     /// What P does here.
     pub chance: Option<Chance>,
+    /// Whether the player stands by the bed, and may lie down in it (`crate::sleep`).
+    pub bed: bool,
     /// Whether the room is the player's.
     pub is_let: bool,
     /// What the journal says of it.
@@ -34,11 +40,13 @@ impl PlayerLodging {
     pub(super) fn take(&mut self, lodging: Lodging) -> Option<String> {
         let Lodging {
             chance,
+            bed,
             is_let,
             account,
             notice,
         } = lodging;
         self.chance = chance;
+        self.bed = bed;
         self.is_let = is_let;
         self.account = account;
         let (count, line) = notice.unwrap_or_default();
@@ -46,12 +54,22 @@ impl PlayerLodging {
         (before.is_some_and(|before| count > before)).then_some(line)
     }
 
+    /// Nothing is known any more, but what has been told before. A notice of the night is news in
+    /// the morning.
+    pub(super) fn forget(&mut self) {
+        *self = Self {
+            heard: self.heard,
+            ..default()
+        };
+    }
+
     /// The words of P on the focus line, or why it does nothing.
     pub(super) fn hint(&self) -> Option<String> {
-        self.chance.as_ref().map(|chance| match chance.act {
-            Some(_) => format!("P: {}", chance.line),
-            None => chance.line.clone(),
-        })
+        match &self.chance {
+            Some(chance) if chance.act.is_some() => Some(format!("P: {}", chance.line)),
+            Some(chance) => Some(chance.line.clone()),
+            None => self.bed.then(|| "P: lie down".into()),
+        }
     }
 }
 
@@ -95,6 +113,50 @@ pub(super) fn collect_lodging_input(
         spatial_seq: spatial.position_for_action(position),
         position,
     });
+}
+
+/// Where the player is and what has been asked of the engine, for something asked of it.
+#[derive(SystemParam)]
+pub(super) struct Asking<'w, 's> {
+    players: Query<'w, 's, &'static GlobalTransform, With<PlayerController>>,
+    runtime: Res<'w, SmartActorRuntime>,
+    spatial: ResMut<'w, PlayerSpatialState>,
+    state: ResMut<'w, InteractionState>,
+}
+
+/// Go to sleep, or wake. Without an engine there is nobody to ask, and the eyes open again.
+pub(super) fn ask_for_sleep(
+    mut asks: MessageReader<SleepRequest>,
+    mut asking: Asking,
+    mut sleep: ResMut<Sleep>,
+    mut intents: MessageWriter<PlayerIntent>,
+) {
+    for ask in asks.read() {
+        let SleepRequest::Until(until) = *ask else {
+            intents.write(PlayerIntent::Wake);
+            continue;
+        };
+        let (Ok(player), true) = (
+            asking.players.single(),
+            asking.runtime.interactions_enabled(),
+        ) else {
+            sleep.refused();
+            continue;
+        };
+        let position = player.translation();
+        let request_id = asking.state.request_id();
+        asking.state.insert_pending(
+            request_id.clone(),
+            PendingKind::Sleep,
+            asking.runtime.mirror_revision.unwrap_or(0),
+        );
+        intents.write(PlayerIntent::Sleep {
+            request_id,
+            until,
+            spatial_seq: asking.spatial.position_for_action(position),
+            position,
+        });
+    }
 }
 
 #[cfg(test)]

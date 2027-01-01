@@ -1116,6 +1116,10 @@ pub enum EngineMessage {
     /// hot channel for [`Self::ChalkStanding`]'s reasons. Rebuilt every poll,
     /// sent only when it changes, and never sent while it would say nothing.
     Lodging(Lodging),
+    /// What the player has set down in their room, and what burns there
+    /// ([`crate::keepsakes`]). Sent when it changes, and not before there is
+    /// anything to say.
+    Room(Box<crate::keepsakes::Room>),
     /// The player has gone to sleep. Until [`Self::Woke`] the engine says
     /// nothing but the clock and what it logs.
     Asleep(crate::sleep::Sleep),
@@ -1546,6 +1550,9 @@ pub struct Engine {
     last_things: Option<EngineMessage>,
     /// The same for [`EngineMessage::Lodging`].
     last_lodging: Option<Lodging>,
+    /// The same for [`EngineMessage::Room`], which nobody has until it says
+    /// something.
+    last_room: crate::keepsakes::Room,
     /// The player, asleep: never in a checkpoint.
     asleep: Option<crate::sleep::Sleep>,
 }
@@ -1641,6 +1648,7 @@ impl Engine {
             last_case: _,
             last_things: _,
             last_lodging: _,
+            last_room: _,
             asleep: _,
         } = self;
         let time = clock.at(now);
@@ -1864,6 +1872,7 @@ impl Engine {
             last_case: None,
             last_things: None,
             last_lodging: None,
+            last_room: Default::default(),
             asleep: None,
         }
     }
@@ -2197,6 +2206,7 @@ impl Engine {
             last_case: None,
             last_things: None,
             last_lodging: None,
+            last_room: Default::default(),
             asleep: None,
         })
     }
@@ -2309,6 +2319,7 @@ impl Engine {
         for line in crate::tenancy::tick(&mut self.world) {
             out.push(EngineMessage::Diagnostic(line));
         }
+        crate::keepsakes::tick(&mut self.world);
         // …and passes a finding's order, and its recall, from one officer of
         // the law to the next by word of mouth, and sends the law after every
         // order's subject (M7). A scan of the live notices while no order
@@ -2706,6 +2717,7 @@ impl Engine {
         self.publish_case(&mut out);
         self.publish_things(&mut out);
         self.publish_lodging(&mut out);
+        self.publish_room(&mut out);
         self.publish_ward_heat(&mut out);
         done(PollPart::Publishing);
         out
@@ -3450,6 +3462,24 @@ impl Engine {
                             }
                             FurnitureOp::AskLeave => {
                                 crate::things::ask_leave(world, &player, &furniture)
+                            }
+                            FurnitureOp::SetDown {
+                                item,
+                                at,
+                                yaw,
+                                breadth,
+                            } => crate::keepsakes::set_down(
+                                world,
+                                &player,
+                                item,
+                                &furniture,
+                                (*at, *yaw, *breadth),
+                            ),
+                            FurnitureOp::TakeUp(item) => {
+                                crate::keepsakes::take_up(world, &player, item)
+                            }
+                            FurnitureOp::Light(what) => {
+                                crate::keepsakes::light(world, &player, what.as_ref())
                             }
                         };
                         done.map_err(CommandError::from)
@@ -4491,6 +4521,7 @@ impl Engine {
             office,
         };
         self.world.rouse = None;
+        crate::keepsakes::go_dark(&mut self.world);
         self.scheduler.rest(true);
         self.night
             .lie_in(WorldTime::at_office(sleep.until.floor() as i64, Office::HighWick).game_days());
@@ -4546,6 +4577,7 @@ impl Engine {
         self.last_case = None;
         self.last_things = None;
         self.last_lodging = None;
+        self.last_room = Default::default();
     }
 
     /// Republish the clock for the host's sun and HUD — a handful of scalars,
@@ -6691,6 +6723,14 @@ impl Engine {
                 out.push(EngineMessage::Lodging(lodging.clone()));
             }
             self.last_lodging = Some(lodging);
+        }
+    }
+
+    fn publish_room(&mut self, out: &mut Vec<EngineMessage>) {
+        let room = crate::keepsakes::view(&self.world);
+        if self.last_room != room {
+            self.last_room = room.clone();
+            out.push(EngineMessage::Room(Box::new(room)));
         }
     }
 

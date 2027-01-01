@@ -37,6 +37,7 @@ pub mod ids;
 pub mod inquiry;
 pub mod inventory;
 pub mod item;
+pub mod keepsakes;
 pub mod knowledge;
 pub mod lore;
 pub mod marks;

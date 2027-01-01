@@ -1,4 +1,4 @@
-Status: 2027-01-01 · **Spec skriven, inget byggt.** Byggs ovanpå bygge 59 på grenen `claude/project-thread-uxrpne` och går in tidigast i bygge 60.
+Status: 2027-01-01 · **R1, R2 och R3 byggda, inte sedda i spelet. R4 till R8 återstår.** Byggs ovanpå bygge 59 på grenen `claude/project-thread-uxrpne` och går in tidigast i bygge 60.
 
 # Ett eget rum att hyra
 
@@ -17,7 +17,8 @@ Gränsen från Rasmus: **ingen ny person i rollistan.** Värd och grannar är fo
 Du kliver in under den målade oxen på The Hungry Ox. Tre meter in i gången är det en öppning på höger hand, med en lykta och en
 trappa. Tredje steget knarrar. Där uppe ligger loftet: en smal korridor med grannarnas dörrar, och längst in, runt hörnet, din
 egen. Nyckeln går runt i låset. Rummet har snedslitna golvtiljor, ett fönster mot The Cut, en varm skorsten från Bertrans eld
-som går upp genom väggen, en målad skåpsäng med en oxe på dörrarna, en kista, ett bord och en hylla. Det luktar gryta. Under golvet
+som går upp genom väggen, en målad säng med oxar på, en kista, ett bord och en hylla. En målare som inte kunde betala har bott här och
+betalade med penseln: brädorna ovanför sängen är en stjärnhimmel. Det luktar gryta. Under golvet
 sorlar krogen till klockan två.
 
 Du ställer ljuset i fönstret, lägger dig, hör klockorna i sömnen och vaknar när Dayspring ringer. Nere i gränden står Bertran
@@ -72,16 +73,16 @@ högre än gången, så dess tak slutar 3,72 m upp. Loftets golv ligger därför
          │Jo- │ o ├─────────────────────────┤
          │net │ r │ A  Gude och Lise Mere   ▒ v 10,6–11,6
  v 9,3   └────┤ r └─────────────────────────┘
-              │ trappa, 19 steg à 19,5 cm
+              │ trappa, 20 steg à 19,5 cm
  v 3,3   gången ← öppning i gångens högra vägg
  v 0     ═══ dörren under den målade oxen ═══
          u 9       u 11,25  12,45      u 19,55
 ```
 
 * Trappan är brant men går att gå: 19,5 cm per steg, och spelaren kliver upp 22.
-* Fönstret är det fönster som huset redan har på utsidan (1,00 × 1,35 m, underkant 4,52 m). Det blir ett riktigt hål med glas
-  som man ser igenom på nära håll, som krogens två fönster.
-* Skorstenen ovanför Bertrans eld går upp genom rummets bortre vägg. Den är varm och blir rummets ljus på kvällen.
+* Fönstret är det fönster som huset redan har på utsidan (1,00 × 1,35 m, underkant 4,52 m). Det, och grannarnas två, är riktiga hål med glas
+  som man ser igenom på nära håll, som krogens två fönster. Ditt står på glänt.
+* Skorstenen ovanför Bertrans eld går upp genom rummets bortre vägg. I den sitter ett galler, och genom det lyser elden i krogrummet.
 * Ljudet: krogens sorl hörs dovt genom golvet och klarare med dörren öppen. Spelmännen som en annan tråd bygger hörs också.
 * **Ingen ny bakning.** Folk går på ett nät som bakas från det som stoppar en kropp i gatuhöjd. Allt nytt ligger över det, och trappans
   fot fyller samma yta som väggen gjorde. Prov jämför hindren före och efter.
@@ -123,11 +124,12 @@ Varje etapp är spelbar för sig, går att pröva i båda städerna och pushas n
 längta efter, men dörren är låst: en skylt säger "ROOM TO LET · ASK BERTRAN AT THE POT". Utifrån ser man ett fönster i The Cut som
 verkligen har ett rum bakom sig.
 
-* `assets/world/rooms.json`: fem rum (ditt, tre grannrum, loftet), fem dörrar, noder för trappan och fyra möbler (kistan, hyllan,
-  bordet, fönsterbrädan). Rum och möbler får stå snett: en ny rad `turn` ger hörnet och vinkeln, så att dörrar, räckvidd, hörsel och tak följer väggarna.
-* `src/city/hungry_ox/loft.rs`: hålrummen räknas ur en lista. Det som inte är hål är fast. Samma lista ger hinder, väggar, golv och tak, så
-  att det man ser alltid är det som stoppar.
-* Rummet och dess lampor ritas bara när man är på loftet, i trappan eller ser in genom fönstret.
+* `assets/world/rooms.json`: fem rum (ditt, tre grannrum, loftet), fem dörrar, noder för trappan och en möbel som öppnas med U, kistan (`ox_chest`). Hyllan,
+  bordet, spishyllan, fönsterbrädan, sängen och golvet är ytor som man ställer saker på i R4. Rum och möbler får stå snett: raden `in` pekar ut en ram
+  i `frames`, som har hörnet och riktningen, så att dörrar, räckvidd, hörsel och tak följer väggarna.
+* `scripts/hungry_ox/loft.py`: formen och ljuset görs i Blender som krogrummets, med ljuset från eld, lyktor, himmel och ljus inräknat i ytorna.
+  `src/city/hungry_ox/loft.rs` läser dem, och har hindren ur samma tal. Ett prov lägger dem på varandra.
+* Loftet är 48 meshar och ungefär 113 000 trianglar. Ett rum ritas bara när man är på loftet, i trappan eller ser in genom dess fönster.
 * Marken: loftet följer husets golv i den klättrande staden (`src/ground.rs`).
 * Tak: ingen regnar på i rummet. Karta, rykten och väder säger "a roof".
 
@@ -146,8 +148,10 @@ tänkt åt hans mor. Du betalar eller får skriva upp första veckan. Han lägge
 * Ny modul `crates/cathedral-sim/src/tenancy.rs`, fältet `World.tenancy`. Lägen: ledigt, uthyrt, låset bytt.
 * P vid Bertran (inom 4 m): fråga om rummet, ta det, betala. Raden vid siktet säger alltid vad P gör just nu och vad det kostar.
 * I samtal: Bertran får ett stycke i sin prompt om rummet och ett verb, `let_room {"sparks": 12}`. Det är ett erbjudande som du själv tar med P.
-  Ingen annan persons prompt ändras.
-* Nyckeln är ett vanligt föremål (`key` med mönstret `ox chamber`). Den går att ge bort, lägga ner eller glömma. Bertran har en egen.
+  Det gäller dygnet ut. Ingen annan persons prompt ändras.
+* Nyckeln är ett vanligt föremål (`key` med mönstret `ox chamber`). Den går att ge bort, lägga ner eller glömma. Bertran behöver ingen: dörren är hans.
+* Dörren har en klinka: inifrån öppnas den alltid, utan nyckel.
+* En skuld lever längre än hyran: den som flyttar ut med hyran på tavlan är skyldig den ändå.
 * Ett blad i din ficka, "The reckoning for the room above the Ox", säger vad du har betalat och när nästa hyra ska in. Det läses som andra papper.
 * Journalen får en rad: hyran, dagen och hur det står till mellan dig och Bertran.
 
@@ -165,14 +169,18 @@ och The Cut nedanför fönstret har vaknat före dig. Folk kommer ut ur sina dö
   Hastigheten mäts i båda städerna innan den bestäms. Målet är högst tio verkliga sekunder för tio timmar.
 * Lägen som andra delar av spelet kan läsa: vaken, ligger, somnar, mörkt, natten går, vaknar. I läget mörkt kan något annat hålla kvar natten.
   Där kopplas korpdrömmen in, som Rasmus har valt (egen tråd, `features/korpdrommen.md`).
-* Det man kan välja: Dayspring (förvalt från Lamplight till Kindling), eller någon av de andra sex klockorna inom ett dygn.
-* **Väcker i förtid:** en tangent, en knackning, att någon talar till dig, lagen, att skulden förfaller och Bertran kommer upp.
+  **Uppmätt i molnet:** tio timmar är 3 750 steg om 0,4 sekunder och tar 7 till 9 sekunder i båda städerna. Spelet låter dem ta högst 70 millisekunder
+  av varje bild, så att klockan i mörkret går jämnt.
+* Det man kan välja med hjulet eller `[` och `]`: Dayspring (förvalt från Lamplight till Kindling), på dagen nästa klocka, eller någon av de andra
+  inom ett dygn. På kudden kan man se sig om, men inte bakåt. Går man kliver man upp.
+* **Väcker i förtid:** vilken tangent som helst, att någon talar till dig, lagen, och i R6 att Bertran kommer upp om hyran.
+* På morgonen säger simuleringen allt på nytt, som efter en laddning, och det sker bakom ögonlocken. Den svarta öppningsbilden syns aldrig.
 * Ingen språkmodell anropas för folk omkring dig medan du sover. Nattens eftertanke (`night.rs`) hinner inte med sina omkring 38 frågor på
   tio sekunder. Den får fortsätta under morgonen fram till High Wick de dagar du har sovit, annars tappar staden sitt minne.
 * När du vaknar sparas staden på platsen `room`.
 
-**Kantfall.** Du sover när en gripen ska dömas eller när en sak i fallet förfaller: då händer det, och du läser om det på morgonen. F9 och F6 i mörkret väntar tills du
-vaknat. Du har T på 60×: klockan går tillbaka till 1× när du vaknar. En röst talar när du somnar: den tonar ut. Fönstret minimeras. Du laddar en sparning som gjordes när
+**Kantfall.** Du sover när en gripen ska dömas eller när en sak i fallet förfaller: då händer det, och du läser om det på morgonen. F9 och F6 i mörkret är tangenter som andra
+och väcker dig. En sparning som ett skript gör mitt i natten laddas vaken. Motorn svarar inte: ögonen öppnas igen. Du blir bortförd medan du ligger: du står på fötterna. Du har T på 60×: klockan går tillbaka till 1× när du vaknar. En röst talar när du somnar: den tonar ut. Fönstret minimeras. Du laddar en sparning som gjordes när
 du låg ner: du vaknar. Dörren är olåst: det är tillåtet, men det sägs.
 
 ### R4 · Dina saker
@@ -255,7 +263,7 @@ sina egna sängar, veta vem som sover ovanför The Hungry Ox utan en.
   (`CHECKPOINT_VERSION` 9). Kvarnspelet, kartan och spelmännen ändrar samma siffra i samma bygge, så det blir en gång och inte fyra.
 * **Ingen ny bakning** av gångnäten. Visar proven motsatsen stannar jag och skriver det här.
 * **Språkmodellen:** inga nya anrop av sig själva. Bertrans prompt blir omkring 120 ord längre, grannarnas omkring 40. Alla andras är oförändrade tecken för tecken.
-* **Farten:** rummet ritas bara på nära håll. Räknat före bygget: under 40 meshar och tre lampor utan skuggor. Mäts den gemensamma natten.
+* **Farten:** loftet är 48 meshar som bara ritas när man ser dem, och lampor utan skuggor. Mäts den gemensamma natten.
 * **Filer som andra trådar också rör** är uppdelade med kvarnspelet, kartan och spelmännen 2027-01-01.
 
 ## Vad som måste ses på datorn

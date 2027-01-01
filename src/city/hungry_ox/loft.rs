@@ -603,6 +603,24 @@ fn shine(
     }
 }
 
+/// Where one lies in the chamber, in level coordinates.
+pub(crate) struct Pillow {
+    pub(crate) eye: Vec3,
+    /// What is before the eyes of whoever lies down: the window on the lane.
+    pub(crate) sight: Vec3,
+}
+
+pub(crate) fn pillow() -> Pillow {
+    let at = |u: f32, v: f32, over: f32| {
+        let plan = CORNER + ALONG * u + INTO * v;
+        vec3(plan.x, FLOOR + over, plan.y)
+    };
+    Pillow {
+        eye: at(15.50, 26.34, 0.80),
+        sight: at(SIZE.x, 22.50, 1.20),
+    }
+}
+
 /// Does one see the stair door from here, on the stair or in the corridor at its head? Farther in the
 /// edge of the floor hides it.
 pub(super) fn sees_the_passage(eye: Vec2) -> bool {

@@ -12,6 +12,7 @@ mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) use gates::grates::GateWatch;
+pub(crate) use hungry_ox::loft::pillow;
 pub(crate) mod bread_board;
 #[cfg(test)]
 mod carved;

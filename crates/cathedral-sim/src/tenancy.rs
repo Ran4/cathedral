@@ -79,6 +79,9 @@ pub struct Tenancy {
     pub reckoning: Vec<String>,
     /// The paper with the reckoning on it, as the player was given it.
     pub paper: Option<ItemId>,
+    /// When the candle on the wall of the room was lit, in game days, if it
+    /// burns ([`crate::keepsakes`]).
+    pub candle: Option<f64>,
     /// The last thing the player is to be told, and how many there have been.
     pub notice: Option<(u32, String)>,
     /// How many dealings there have been: what keeps the ids of what changes
@@ -672,6 +675,7 @@ fn give_up(world: &mut World, player: &ActorId, time: WorldTime) {
         let _ = world.debit_sparks(&host, has);
         let _ = world.credit_sparks(player, lease.ahead, &format!("lodging_back:{deal}"));
     }
+    let left = crate::keepsakes::clear_out(world, player);
     let words = if lease.ahead > 0 {
         "You're giving it up? Well. It's a good room, and it'll be there. Here's what you paid \
          ahead."
@@ -688,7 +692,12 @@ fn give_up(world: &mut World, player: &ActorId, time: WorldTime) {
         format!("{who} gave you back the key to the room above your taproom; it stands empty."),
     );
     rewrite(world, player);
-    notify_player(world, "you have given up the room above the Ox".to_string());
+    let words = if left {
+        "you have given up the room above the Ox, and your things are carried down to you"
+    } else {
+        "you have given up the room above the Ox"
+    };
+    notify_player(world, words.to_string());
     world
         .door_states
         .insert(DOOR.to_string(), crate::rooms::DoorState::Locked);

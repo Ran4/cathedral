@@ -11,8 +11,10 @@ use std::sync::{Arc, LazyLock};
 use cathedral_sim::{
     ActorId, Character, CharacterSheet, Control, EconomicClass, ItemId, NavData, Office, Presence,
     Vec3, WALK_Y, World, WorldClock, apply_action,
+    keepsakes::{self, Room},
     rooms::{DOOR_REACH_M, DoorOp, DoorState, ROOMS_JSON, operate_door},
     tenancy::{self, Chance, DOOR, HOST, LodgingAct, RENT},
+    things,
 };
 use serde_json::json;
 use streets::streets;
@@ -447,4 +449,257 @@ fn there_is_nothing_to_press_away_from_him_or_in_the_laws_hands() {
     let mut empty = World::new();
     add(&mut empty, "player", "You", BEFORE_IT, Control::Player);
     assert!(!tenancy::install(&mut empty));
+}
+
+// ---------------------------------------------------- what stands in the room
+
+/// A place of the house, in the plan.
+fn at(u: f64, height: f64, v: f64) -> Vec3 {
+    let table = NAV.rooms().surface("ox_table").expect("a table");
+    let house = table.frame.expect("the house stands askew");
+    house.place(Vec3::new(u, 3.9 + height, v))
+}
+
+impl Ox {
+    /// In the room, which is theirs, out on the floor of it.
+    fn at_home() -> Self {
+        let mut ox = Self::with(40);
+        ox.take();
+        ox.stand(at(17.2, 0.91, 24.4));
+        ox
+    }
+
+    fn stand(&mut self, at: Vec3) {
+        let you = self.world.characters.get_mut(&self.you).unwrap();
+        you.state.position_m = at;
+    }
+
+    fn have(&mut self, kind: &str, quantity: u32) -> ItemId {
+        let id = ItemId::from_raw(format!("test_{kind}"));
+        let stack = serde_json::from_value(json!({
+            "id": id.as_str(), "kind": kind, "quantity": quantity
+        }));
+        self.world.items.insert(id.clone(), stack.expect("a stack"));
+        let you = self.world.characters.get_mut(&self.you).unwrap();
+        you.state.holds.push(id.clone());
+        id
+    }
+
+    fn set(
+        &mut self,
+        item: &ItemId,
+        on: &str,
+        place: Vec3,
+        breadth: f64,
+    ) -> Result<String, String> {
+        let you = self.you.clone();
+        keepsakes::set_down(&mut self.world, &you, item, on, (place, 0.5, breadth))
+            .map_err(|refused| refused.message)
+    }
+
+    fn hours_later(&mut self, hours: f64) {
+        let mut time = self.world.current_time.unwrap();
+        time.fraction += hours / 24.0;
+        assert!(time.fraction < 1.0);
+        self.world.current_time = Some(time);
+    }
+}
+
+#[test]
+fn a_thing_stays_where_the_lodger_puts_it_until_they_take_it_up() {
+    let mut ox = Ox::at_home();
+    assert_eq!(keepsakes::view(&ox.world), Room::default());
+    let loaf = ox.have("loaf", 1);
+    let place = at(19.1, 0.2, 24.0);
+    let said = ox.set(&loaf, "ox_table", place, 0.12);
+    assert_eq!(said.as_deref(), Ok("you put the loaf on the table"));
+    ox.world.check_invariants().unwrap();
+    let room = keepsakes::view(&ox.world);
+    let [lies] = &room.things[..] else {
+        panic!("{room:?}");
+    };
+    assert_eq!(
+        (lies.name.as_str(), lies.visual_key.as_str()),
+        ("the loaf", "loaf")
+    );
+    // On the top of it, whatever height the host took it for.
+    assert!((lies.at.y - 3.9 - 0.74).abs() < 1e-9);
+    assert!((lies.at.x - place.x).abs() < 1e-9 && (lies.at.z - place.z).abs() < 1e-9);
+
+    // Nothing else goes where it lies, and it can be had only from within the room.
+    let apple = ox.have("apple", 3);
+    let near = ox.set(&apple, "ox_table", at(19.1, 0.74, 24.1), 0.05);
+    assert_eq!(near, Err("the loaf is in the way".into()));
+    let beside = ox.set(&apple, "ox_table", at(19.1, 0.74, 24.25), 0.05);
+    assert_eq!(beside.as_deref(), Ok("you put the 3 apples on the table"));
+    let you = ox.you.clone();
+    ox.stand(at(16.2, 0.91, 20.35));
+    assert!(keepsakes::take_up(&mut ox.world, &you, &loaf).is_err());
+    ox.stand(at(17.2, 0.91, 24.4));
+    let said = keepsakes::take_up(&mut ox.world, &you, &loaf);
+    assert_eq!(said.expect("in reach"), "you take up the loaf");
+    assert!(ox.world.characters[&you].holds().contains(&loaf));
+    ox.world.check_invariants().unwrap();
+    assert_eq!(keepsakes::view(&ox.world).things.len(), 1);
+}
+
+#[test]
+fn a_thing_goes_only_where_it_lies_well_and_where_the_room_is_ones_own() {
+    let mut ox = Ox::at_home();
+    let loaf = ox.have("loaf", 1);
+    for (on, place, why) in [
+        // Half over the edge, in the bed's place, in the swing of the door, under the table.
+        (
+            "ox_table",
+            at(18.83, 0.74, 24.0),
+            "it does not lie well there on the table",
+        ),
+        (
+            "ox_floor",
+            at(16.0, 0.0, 25.5),
+            "it does not lie well there on the floor",
+        ),
+        (
+            "ox_floor",
+            at(16.2, 0.0, 21.8),
+            "it does not lie well there on the floor",
+        ),
+        (
+            "ox_floor",
+            at(19.0, 0.0, 24.0),
+            "it does not lie well there on the floor",
+        ),
+        ("ox_cellar", at(17.0, 0.0, 24.0), "nothing stands there"),
+        (
+            "ox_floor",
+            Vec3::new(f64::NAN, 3.9, 0.0),
+            "that is no place",
+        ),
+    ] {
+        let said = ox.set(&loaf, on, place, 0.12);
+        assert_eq!(said, Err(why.into()), "{on} {place:?}");
+    }
+    // A pail is too wide for the shelf, and a knife is not.
+    let pail = ox.have("bucket", 1);
+    assert!(
+        ox.set(&pail, "ox_shelf", at(18.4, 1.42, 27.42), 0.2)
+            .is_err()
+    );
+    ox.stand(at(18.4, 0.91, 25.6));
+    assert!(
+        ox.set(&loaf, "ox_shelf", at(18.4, 1.42, 27.42), 0.09)
+            .is_ok()
+    );
+    ox.stand(at(17.2, 0.91, 24.4));
+    assert!(ox.set(&pail, "ox_floor", at(17.6, 0.0, 23.4), 0.2).is_ok());
+    // What is held out to somebody, or rides in a pocket, is not in the hand.
+    let apple = ox.have("apple", 1);
+    let offer = json!({"item_id": apple.as_str()});
+    apply_action(&mut ox.world, &ox.you.clone(), "offer_item", &offer).expect("held out");
+    let said = ox.set(&apple, "ox_floor", at(17.0, 0.0, 24.9), 0.05);
+    assert!(said.unwrap_err().contains("held out"));
+    // And nobody furnishes a room that is not theirs.
+    let mut stranger = Ox::with(0);
+    stranger.stand(at(17.2, 0.91, 24.4));
+    let loaf = stranger.have("loaf", 1);
+    let said = stranger.set(&loaf, "ox_floor", at(17.6, 0.0, 23.4), 0.1);
+    assert_eq!(
+        said,
+        Err("you put things down in a room of your own".into())
+    );
+}
+
+#[test]
+fn the_room_holds_no_more_than_forty_things() {
+    let mut ox = Ox::at_home();
+    let mut set = 0;
+    'room: for row in 0..12 {
+        for column in 0..12 {
+            let (u, v) = (
+                16.9 + f64::from(column) * 0.12,
+                22.4 + f64::from(row) * 0.12,
+            );
+            let id = ItemId::from_raw(format!("test_{row}_{column}"));
+            let cup = json!({"id": id.as_str(), "kind": "cup", "quantity": 1});
+            ox.world
+                .items
+                .insert(id.clone(), serde_json::from_value(cup).unwrap());
+            let you = ox.world.characters.get_mut(&ox.you).unwrap();
+            you.state.holds.push(id.clone());
+            match ox.set(&id, "ox_floor", at(u, 0.0, v), 0.05) {
+                Ok(_) => set += 1,
+                Err(why) => {
+                    assert_eq!(why, "the room is full of your things");
+                    break 'room;
+                }
+            }
+        }
+    }
+    assert_eq!(set, keepsakes::MOST);
+    ox.world.check_invariants().unwrap();
+}
+
+#[test]
+fn candles_burn_until_they_are_put_out_or_gone() {
+    let mut ox = Ox::at_home();
+    let you = ox.you.clone();
+    let candle = ox.have("candle", 1);
+    ox.stand(at(18.2, 0.91, 23.0));
+    ox.set(&candle, "ox_sill", at(19.64, 0.62, 22.5), 0.05)
+        .unwrap();
+    let said = keepsakes::light(&mut ox.world, &you, None).unwrap();
+    assert_eq!(said, "you light the candle by the window");
+    let said = keepsakes::light(&mut ox.world, &you, Some(&candle)).unwrap();
+    assert!(said.starts_with("you light the "), "{said}");
+    let room = keepsakes::view(&ox.world);
+    assert!(room.candle && room.things[0].lit && room.things[0].burns);
+    let said = keepsakes::light(&mut ox.world, &you, None).unwrap();
+    assert_eq!(said, "you put out the candle by the window");
+    assert!(!keepsakes::view(&ox.world).candle);
+    // The other burns for six hours.
+    ox.hours_later(5.9);
+    tenancy::tick(&mut ox.world);
+    keepsakes::tick(&mut ox.world);
+    assert!(keepsakes::is_lit(&ox.world));
+    ox.hours_later(0.2);
+    keepsakes::tick(&mut ox.world);
+    assert!(!keepsakes::is_lit(&ox.world));
+    // One takes it along unlit, and a loaf is no candle.
+    keepsakes::light(&mut ox.world, &you, Some(&candle)).unwrap();
+    keepsakes::take_up(&mut ox.world, &you, &candle).unwrap();
+    assert!(!keepsakes::is_lit(&ox.world));
+    let loaf = ox.have("loaf", 1);
+    ox.set(&loaf, "ox_floor", at(17.6, 0.0, 23.4), 0.1).unwrap();
+    assert!(keepsakes::light(&mut ox.world, &you, Some(&loaf)).is_err());
+}
+
+#[test]
+fn who_gives_the_room_up_gets_their_things_back() {
+    let mut ox = Ox::at_home();
+    let you = ox.you.clone();
+    let loaf = ox.have("loaf", 2);
+    ox.stand(at(18.2, 0.91, 23.0));
+    ox.set(&loaf, "ox_sill", at(19.64, 0.62, 22.5), 0.1)
+        .unwrap();
+    let blanket = ox.have("blanket", 1);
+    ox.stand(at(16.1, 0.91, 23.25));
+    things::put(&mut ox.world, &you, &blanket, "ox_chest").expect("their chest");
+    ox.stand(BEFORE_IT);
+    let pattern = tenancy::pattern(&ox.world).unwrap();
+    let key = ox.world.fitting_keys(&you, &pattern).next().cloned();
+    let key = key.expect("their key");
+    let offer = json!({"item_id": key.as_str(), "target": HOST});
+    apply_action(&mut ox.world, &you, "offer_item", &offer).expect("held out to him");
+    tenancy::tick(&mut ox.world);
+    assert!(!tenancy::is_let(&ox.world));
+    for item in [&loaf, &blanket] {
+        assert!(ox.world.characters[&you].holds().contains(item));
+    }
+    assert_eq!(keepsakes::view(&ox.world), Room::default());
+    ox.world.check_invariants().unwrap();
+    let (_, told) = ox.world.tenancy.as_ref().unwrap().notice.clone().unwrap();
+    assert!(
+        told.ends_with("your things are carried down to you"),
+        "{told}"
+    );
 }

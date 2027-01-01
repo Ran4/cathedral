@@ -634,6 +634,8 @@ impl Plugin for SmartActorsPlugin {
         app.init_resource::<inventory_ui::InventoryUiState>()
             .init_resource::<inventory_ui::PlayerThings>()
             .init_resource::<lodging::PlayerLodging>()
+            .init_resource::<crate::sleep::Sleep>()
+            .add_message::<crate::sleep::SleepRequest>()
             .init_resource::<inventory_ui::ReadPlaces>()
             // The read view forgets its places on a load; idempotent beside
             // the engine's own registration below.
@@ -947,7 +949,8 @@ impl Plugin for SmartActorsPlugin {
                     interaction::collect_sound_input,
                     interaction::collect_door_input,
                     interaction::collect_furniture_input,
-                    lodging::collect_lodging_input,
+                    (lodging::collect_lodging_input, lodging::ask_for_sleep)
+                        .chain_ignore_deferred(),
                     interaction::update_microphone_toggle,
                     update_tts_backend_toggle,
                     collect_injected_transcripts,
@@ -1184,6 +1187,7 @@ struct HotChannels<'w, 's> {
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
     things: ResMut<'w, inventory_ui::PlayerThings>,
     lodging: ResMut<'w, lodging::PlayerLodging>,
+    sleep: ResMut<'w, crate::sleep::Sleep>,
     time: Res<'w, Time>,
     drain_timer: Local<'s, DrainTimer>,
 }
@@ -1333,6 +1337,55 @@ fn drain_bridge_messages(
                 if is_snapshot[event_index] && is_snapshot.get(event_index + 1) == Some(&true) {
                     continue;
                 }
+                let elapsed = hot.time.elapsed_secs_f64();
+                match &*message {
+                    // The sky of the night is nobody's to see, and the morning brings its own.
+                    EngineMessage::Clock {
+                        day,
+                        day_fraction,
+                        office,
+                        ..
+                    } if hot.sleep.is_night() => {
+                        let hour = crate::sleep::Hour {
+                            day: *day,
+                            fraction: *day_fraction,
+                            office: *office,
+                        };
+                        hot.sleep.keeps(hour, elapsed);
+                        continue;
+                    }
+                    EngineMessage::Asleep(_) => {
+                        hot.sleep.fell_asleep();
+                        continue;
+                    }
+                    EngineMessage::Woke { by, slept } => {
+                        // The same city at another hour, and it says all that it has to say anew.
+                        let mut lodging = std::mem::take(&mut *hot.lodging);
+                        forget_the_world(
+                            &mut runtime,
+                            &mut interaction,
+                            &mut microphone_input,
+                            &mut hud,
+                            &mut world_clock,
+                            &mut hot,
+                            &mut presentation,
+                        );
+                        lodging.forget();
+                        *hot.lodging = lodging;
+                        hot.sleep.woke(by.clone(), *slept);
+                        continue;
+                    }
+                    EngineMessage::CommandResult {
+                        request_id,
+                        success: false,
+                        ..
+                    } if interaction.pending_kind(request_id)
+                        == Some(&interaction::PendingKind::Sleep) =>
+                    {
+                        hot.sleep.refused();
+                    }
+                    _ => {}
+                }
                 process_engine_message(
                     *message,
                     *message_seq,
@@ -1393,33 +1446,17 @@ fn drain_bridge_messages(
                 // the clock and every hot channel; until then nothing the
                 // old world left on screen may survive into it.
                 let was_recording = microphone_input.recording_active();
-                forget_world_transients(
+                forget_the_world(
                     &mut runtime,
                     &mut interaction,
                     &mut microphone_input,
-                    &mut hot.law,
+                    &mut hud,
+                    &mut world_clock,
+                    &mut hot,
+                    &mut presentation,
                 );
-                hud.clear_world_transients();
-                // Each is republished by the new engine's first poll, except
-                // an empty journal, a city with no inquiries and a player with
-                // nothing to read and no furniture in reach, which are simply
-                // never sent.
-                hot.movement.0.clear();
-                hot.dogs.0.clear();
-                *hot.weather = WorldWeatherState::default();
-                *hot.chalk = default();
-                *hot.journal = default();
-                *hot.case = default();
-                *hot.ward_heat = default();
-                *hot.things = default();
-                *hot.lodging = default();
-                *world_clock = default();
-                *presentation.grips = default();
-                // The speech presentation, the bodies' sweeps, the sky, the
-                // soundscape's edges and the Case page's place each forget the
-                // old world on this, the speech before it takes in the new
-                // world's first lines.
-                presentation.loaded.write(saving::WorldLoaded);
+                // Whoever lay in bed stands where the save has them.
+                *hot.sleep = default();
                 hud.toast(if was_recording {
                     format!("{message}. What you were saying was not heard.")
                 } else {
@@ -1450,6 +1487,7 @@ fn drain_bridge_messages(
                     &mut hot.law,
                 );
                 hud.clear_transients_on_disconnect(truncate_owned(message, 300));
+                hot.sleep.refused();
                 presentation.clear.write(speech::ClearSpeechPresentation);
                 if microphone_present {
                     commands.remove_resource::<microphone::MicrophoneService>();
@@ -1497,6 +1535,39 @@ fn forget_world_transients(
     interaction.clear_pending();
     microphone_input.clear_on_disconnect();
     law.clear_on_disconnect();
+}
+
+/// Another world is about to speak, or this one after a night: nothing that the
+/// old one left on screen may survive into it.
+fn forget_the_world(
+    runtime: &mut SmartActorRuntime,
+    interaction: &mut interaction::InteractionState,
+    microphone_input: &mut interaction::MicrophoneInputState,
+    hud: &mut hud::SmartActorHudState,
+    world_clock: &mut clock::WorldClockState,
+    hot: &mut HotChannels,
+    presentation: &mut BridgePresentationWriters,
+) {
+    forget_world_transients(runtime, interaction, microphone_input, &mut hot.law);
+    hud.clear_world_transients();
+    // Each is republished by the engine's next poll, except an empty journal,
+    // a city with no inquiries and a player with nothing to read and no
+    // furniture in reach, which are simply never sent.
+    hot.movement.0.clear();
+    hot.dogs.0.clear();
+    *hot.weather = WorldWeatherState::default();
+    *hot.chalk = default();
+    *hot.journal = default();
+    *hot.case = default();
+    *hot.ward_heat = default();
+    *hot.things = default();
+    *hot.lodging = default();
+    *world_clock = default();
+    *presentation.grips = default();
+    // The speech presentation, the bodies' sweeps, the sky, the soundscape's
+    // edges and the Case page's place each forget the old world on this, the
+    // speech before it takes in the new world's first lines.
+    presentation.loaded.write(saving::WorldLoaded);
 }
 
 #[derive(Default)]
@@ -2108,6 +2179,8 @@ fn process_engine_message(
                 **things = next;
             }
         }
+        // The drain has dealt with these two, which put the whole world away.
+        EngineMessage::Asleep(_) | EngineMessage::Woke { .. } => {}
         EngineMessage::Lodging(next) => {
             if let Some(news) = lodging.take(next) {
                 hud.toast(news);
@@ -3034,6 +3107,18 @@ fn intent_to_command(intent: &interaction::PlayerIntent) -> Result<bridge::Bridg
             position_m: position(*value)?,
             spatial_seq: *spatial_seq,
         },
+        interaction::PlayerIntent::Sleep {
+            request_id,
+            until,
+            spatial_seq,
+            position: value,
+        } => bridge::BridgeCommand::PlayerSleep {
+            request_id: request_id.clone(),
+            until: *until,
+            position_m: position(*value)?,
+            spatial_seq: *spatial_seq,
+        },
+        interaction::PlayerIntent::Wake => bridge::BridgeCommand::PlayerWake,
         interaction::PlayerIntent::Lodging {
             request_id,
             act,
@@ -3051,7 +3136,8 @@ fn intent_to_command(intent: &interaction::PlayerIntent) -> Result<bridge::Bridg
 fn intent_request_id(intent: &interaction::PlayerIntent) -> Option<&str> {
     match intent {
         interaction::PlayerIntent::SpatialUpdate { .. }
-        | interaction::PlayerIntent::Sound { .. } => None,
+        | interaction::PlayerIntent::Sound { .. }
+        | interaction::PlayerIntent::Wake => None,
         interaction::PlayerIntent::Recording { request_id, .. }
         | interaction::PlayerIntent::Offer { request_id, .. }
         | interaction::PlayerIntent::Accept { request_id, .. }
@@ -3068,7 +3154,8 @@ fn intent_request_id(intent: &interaction::PlayerIntent) -> Option<&str> {
         | interaction::PlayerIntent::Say { request_id, .. }
         | interaction::PlayerIntent::Door { request_id, .. }
         | interaction::PlayerIntent::Furniture { request_id, .. }
-        | interaction::PlayerIntent::Lodging { request_id, .. } => Some(request_id),
+        | interaction::PlayerIntent::Lodging { request_id, .. }
+        | interaction::PlayerIntent::Sleep { request_id, .. } => Some(request_id),
     }
 }
 
@@ -4047,6 +4134,131 @@ mod tests {
         update_until(&mut app, "the word to go", |app| {
             toast(app).as_deref() != Some("read me")
         });
+    }
+
+    /// The player rents the room above the Ox, sleeps in it till noon and then wakes at a key
+    /// (`features/eget_rum.md`, R3), with nothing but the keys of the game.
+    #[test]
+    fn a_sleep_goes_by_behind_the_lids_and_the_city_is_another_hours() {
+        let saves = test_saves_dir();
+        let mut app = fake_plugin_app(saves.clone(), &[]);
+        app.init_asset::<Font>().add_plugins((
+            crate::fonts::CathedralFontsPlugin,
+            crate::sleep::SleepPlugin,
+        ));
+        let mut app = ready(app);
+        let asleep = |app: &App| app.world().resource::<crate::sleep::Sleep>().clone();
+        let clock = |app: &App| {
+            let clock = app.world().resource::<clock::WorldClockState>();
+            (clock.present, clock.day, clock.office, clock.fraction)
+        };
+        let lodging = |app: &App| app.world().resource::<lodging::PlayerLodging>().clone();
+        fn press(app: &mut App, key: KeyCode) {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(key);
+            app.update();
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+        }
+        fn stand(app: &mut App, at: cathedral_sim::Vec3) {
+            let at = at.as_vec3().with_y(at.y as f32);
+            let world = app.world_mut();
+            let mut players = world.query_filtered::<(&mut Transform, &mut GlobalTransform), With<
+                crate::controller::PlayerController,
+            >>();
+            let (mut local, mut global) = players.single_mut(world).expect("one player");
+            local.translation = at;
+            *global = GlobalTransform::from_translation(at);
+        }
+        let host = cathedral_sim::ActorId::from_raw(cathedral_sim::tenancy::HOST);
+        let of_the_host = |app: &App| {
+            let engine = app.world().non_send::<local_engine::LocalEngine>();
+            engine.world().expect("a city").characters[&host].position_m()
+        };
+        // "Have you a room?" and "I take it, on the slate."
+        for act in [
+            cathedral_sim::tenancy::LodgingAct::Ask,
+            cathedral_sim::tenancy::LodgingAct::TakeOnSlate,
+        ] {
+            update_until(&mut app, "the host", |app| {
+                let host = of_the_host(app);
+                stand(app, host + cathedral_sim::Vec3::new(0.9, 0.0, 0.0));
+                let chance = lodging(app).chance;
+                chance.is_some_and(|chance| chance.act == Some(act))
+            });
+            press(&mut app, KeyCode::KeyP);
+        }
+        update_until(&mut app, "the key", |app| lodging(app).is_let);
+        let bed = {
+            let engine = app.world().non_send::<local_engine::LocalEngine>();
+            let nav = engine.world().unwrap().nav.clone().expect("streets");
+            let bed = nav.rooms().surface("ox_bed").expect("a bed");
+            let own = cathedral_sim::Vec3::new(bed.max.x + 0.35, 4.81, 25.7);
+            bed.frame.expect("askew").place(own)
+        };
+        stand(&mut app, bed);
+        update_until(&mut app, "the bed", |app| {
+            let lodging = lodging(app);
+            lodging.bed && lodging.chance.is_none()
+        });
+
+        let evening = clock(&app);
+        press(&mut app, KeyCode::KeyP);
+        assert!(!asleep(&app).is_up());
+        // It is for the second press when the head is on the pillow.
+        let mut seen = Vec::new();
+        update_until(&mut app, "sleep", |app| {
+            press(app, KeyCode::KeyP);
+            let sleep = asleep(app);
+            sleep.is_dark() || sleep.is_night()
+        });
+        update_until(&mut app, "the night", |app| asleep(app).is_night());
+        let before = clock(&app);
+        assert!(before.3 - evening.3 < 0.02);
+        update_until(&mut app, "the bell", |app| {
+            let sleep = asleep(app);
+            if sleep.is_night() {
+                // Only the sleeper's own clock goes.
+                assert_eq!(clock(app), before);
+                seen.extend(sleep.hour());
+            }
+            !sleep.is_night()
+        });
+        println!("SLEEP: {} frames of the night", seen.len());
+        assert!(seen.len() > 4);
+        assert!(seen.is_sorted_by(|a, b| a.fraction <= b.fraction));
+        // In the frame that wakes the player the whole city is told, and at noon.
+        let noon = clock(&app);
+        let bell = cathedral_sim::Office::HighWick;
+        assert_eq!((noon.0, noon.1, noon.2), (true, 0, bell));
+        assert!(noon.3 < 12.1 / 24.0, "{}", noon.3);
+        assert!(lodging(&app).is_let);
+        let mirror = app.world().resource::<model::WorldMirror>();
+        let engine = app.world().non_send::<local_engine::LocalEngine>();
+        let world = engine.world().unwrap();
+        for id in ["k0fb1", "bn9et", "g5brt"] {
+            let drawn = mirror.actor(&model::ActorId(id.into())).expect("drawn");
+            let stands = world.characters[&cathedral_sim::ActorId::from_raw(id)].position_m();
+            let drawn = Vec3::from(drawn.position_m);
+            assert!(drawn.distance(stands.as_vec3()) < 0.5, "{id}");
+        }
+        update_until(&mut app, "the slot", |_| saves.join("room.save").exists());
+        assert!(!asleep(&app).is_up(), "still on the pillow");
+
+        // And again, till a key is pressed in the dark.
+        update_until(&mut app, "sleep", |app| {
+            press(app, KeyCode::KeyP);
+            asleep(app).is_night()
+        });
+        press(&mut app, KeyCode::KeyX);
+        update_until(&mut app, "waking", |app| !asleep(app).is_night());
+        assert_eq!(clock(&app).2, bell);
+        update_until(&mut app, "the feet", |app| {
+            press(app, KeyCode::KeyW);
+            asleep(app).is_up()
+        });
+        let _ = std::fs::remove_dir_all(saves);
     }
 
     /// R3 (D06, D08 Q5): save, keep playing, load — inside the running game.

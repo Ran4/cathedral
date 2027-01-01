@@ -1876,6 +1876,12 @@ impl World {
             // Quantity 0 included.
             self.item_catalog.validate_item(item)?;
         }
+        for item_id in self.things.spots.keys() {
+            ensure!(
+                self.things.placed.contains_key(item_id),
+                "item {item_id} is set down and lies nowhere"
+            );
+        }
         use crate::things::{How, Run};
         for method in &self.things.methods {
             if let How::Walk { stops, .. } = &method.how {

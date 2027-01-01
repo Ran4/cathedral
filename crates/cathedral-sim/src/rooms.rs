@@ -249,6 +249,9 @@ pub struct Surface {
     pub name: String,
     pub min: Vec3,
     pub max: Vec3,
+    /// The rectangles of it that something else takes up, from corner to
+    /// corner: what stands on a floor, or the room that a door needs.
+    pub taken: Vec<[f64; 4]>,
     pub frame: Option<Frame>,
     /// Derived: the space that its middle is in.
     pub space: usize,
@@ -261,6 +264,26 @@ impl Surface {
         let own = self.frame.map_or(p, |frame| frame.own(p));
         let past = |v: f64, low: f64, high: f64| (low - v).max(v - high).max(0.0);
         past(own.x, self.min.x, self.max.x).hypot(past(own.z, self.min.z, self.max.z))
+    }
+
+    /// Whether a thing so wide, set down at `p`, lies well on it: most of it over
+    /// the flat, and none of it where something else is.
+    pub fn holds(&self, p: Vec3, breadth: f64) -> bool {
+        let own = self.frame.map_or(p, |frame| frame.own(p));
+        let inset = breadth * 0.6;
+        let within = |v: f64, low: f64, high: f64| {
+            // A thing wider than a shelf lies in the middle of it.
+            let room = ((high - low) * 0.5 - inset).max(0.03);
+            (v - (low + high) * 0.5).abs() <= room
+        };
+        let clear = |&[x0, z0, x1, z1]: &[f64; 4]| {
+            let past = |v: f64, low: f64, high: f64| (low - v).max(v - high).max(0.0);
+            past(own.x, x0, x1).hypot(past(own.z, z0, z1)) >= breadth * 0.8
+        };
+        breadth <= (self.max.x - self.min.x).min(self.max.z - self.min.z) * 0.75
+            && within(own.x, self.min.x, self.max.x)
+            && within(own.z, self.min.z, self.max.z)
+            && self.taken.iter().all(clear)
     }
 }
 
@@ -358,6 +381,8 @@ struct SurfaceDoc {
     frame: Option<String>,
     min: [f64; 3],
     max: [f64; 3],
+    #[serde(default)]
+    taken: Vec<[f64; 4]>,
 }
 
 impl Rooms {
@@ -532,6 +557,7 @@ impl Rooms {
                 name: flat.name,
                 min,
                 max,
+                taken: flat.taken,
                 frame,
                 space,
             });

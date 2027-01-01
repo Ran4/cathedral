@@ -367,6 +367,8 @@ impl Ground {
             | EngineMessage::Case { .. }
             | EngineMessage::Things { .. }
             | EngineMessage::Lodging(_)
+            | EngineMessage::Asleep(_)
+            | EngineMessage::Woke { .. }
             | EngineMessage::Diagnostic(_) => {}
         }
     }

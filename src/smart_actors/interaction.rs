@@ -151,6 +151,15 @@ pub enum PlayerIntent {
         spatial_seq: u64,
         position: Vec3,
     },
+    /// The eyes are shut until that bell (`crate::sleep`).
+    Sleep {
+        request_id: String,
+        until: cathedral_sim::Office,
+        spatial_seq: u64,
+        position: Vec3,
+    },
+    /// A key pressed in the dark.
+    Wake,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,6 +198,8 @@ pub(super) enum PendingKind {
     Leave,
     /// A dealing over the room above the Ox. What came of it is the reply.
     Lodging,
+    /// Going to sleep. That it came about, the engine says for itself.
+    Sleep,
 }
 
 impl PendingKind {
@@ -206,14 +217,20 @@ impl PendingKind {
             | Self::Door
             | Self::Furniture
             | Self::Leave
-            | Self::Lodging => None,
+            | Self::Lodging
+            | Self::Sleep => None,
         }
     }
 
     fn expects_snapshot(&self) -> bool {
         !matches!(
             self,
-            Self::Recording | Self::DebugSay | Self::Say | Self::Leave | Self::Lodging
+            Self::Recording
+                | Self::DebugSay
+                | Self::Say
+                | Self::Leave
+                | Self::Lodging
+                | Self::Sleep
         )
     }
 }
@@ -543,9 +560,10 @@ pub fn reconcile_interaction_state(
     focus: Res<ActorFocus>,
     mark_focus: Option<Res<crate::city::MarkFocus>>,
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
-    (things, lodging): (
+    (things, lodging, sleep): (
         Option<Res<PlayerThings>>,
         Option<Res<super::lodging::PlayerLodging>>,
+        Option<Res<crate::sleep::Sleep>>,
     ),
     land: Land,
     streets: Option<Res<crate::nav_overlay::Navigation>>,
@@ -632,7 +650,8 @@ pub fn reconcile_interaction_state(
             format!("{}{}\n{}{}", card.text, more, controls, waiting)
         });
 
-    hud.focus_hint = if runtime.interactions_enabled() {
+    // Whoever lies in bed reads what its own keys do, over the pillow.
+    hud.focus_hint = if runtime.interactions_enabled() && crate::sleep::is_up(sleep) {
         let hint = focus_hint(&mirror, &focus, state.selected_item.as_ref(), coin_count);
         // H asks a door's leave only with no piece of furniture in reach.
         let ask_leave = |door: &Threshold| {
