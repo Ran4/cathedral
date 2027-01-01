@@ -77,9 +77,9 @@ def boards():
     out = np.zeros((M, M, 3))
     high = np.zeros((M, M))
     fibre, streak, pores = (np.zeros((M, M)) for _ in range(3))
-    fleck = paint.field(303, 210, 1.5, (0.8, 9.0))
+    fleck = paint.field(303, 260, 1.2, (0.8, 40.0))
     cloud = paint.layers(304, (3, 9, 30), stretch=(1.0, 2.0))
-    rub = paint.layers(305, (5, 16, 50), stretch=(1.0, 3.0))
+    rub = paint.layers(305, (5, 16, 50), stretch=(1.0, 6.0))
     r = np.random.default_rng(17)
     for j in range(BOARDS):
         x0, x1 = round(j * across), round((j + 1) * across)
@@ -158,11 +158,11 @@ def beam():
         t = (Y * pitch + at + 0.16 * d * r.choice((-1, 1)) + 0.55 * (paint.field(710 + k, 7) - 0.5)) % 1
         scoop = 1 - (2 * t - 1) ** 2
         high = high * (1 - inside) + inside * (scoop * (0.35 + 0.9 * paint.field(730 + k, 9)) + r.uniform(0, 0.25))
-    fibre = paint.field(740, 190, 1.0, (0.6, 26))
+    fibre = paint.field(740, 300, 1.0, (0.7, 60))
     grain = paint.field(741, 46, 1.1, (0.7, 22))
     c = mixed((0.235, 0.205, 0.172), (0.320, 0.285, 0.240), paint.layers(742, (3, 8))[..., None])
-    c = c * (0.80 + 0.26 * grain + 0.20 * fibre)[..., None]
-    c *= paint.lit(high, 0.26)[..., None]
+    c = c * (0.80 + 0.24 * grain + 0.27 * fibre)[..., None]
+    c *= paint.lit(high, 0.46)[..., None]
     # Sapwood and soot in long stripes, a few knots that the adze went round.
     c *= (0.86 + 0.26 * paint.field(743, 7, 1.0, (0.6, 5)))[..., None]
     for _ in range(4):
@@ -230,12 +230,12 @@ def lime():
     c = np.full((M, M, 3), (0.60, 0.575, 0.53))
     c *= (1 + 0.34 * strokes + 0.13 * hair)[..., None]
     c *= (1 + 0.20 * (ridge - np.roll(ridge, (3, 1), (0, 1))))[..., None]
-    c *= paint.lit(wave, 0.90)[..., None]
-    c *= (0.90 + 0.20 * paint.layers(804, (3, 8, 22)))[..., None]
+    c *= paint.lit(wave, 0.40)[..., None]
+    c *= (0.955 + 0.09 * paint.layers(804, (3, 8, 22)))[..., None]
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
     worn = paint.layers(805, (5, 17, 52, 130))
     gone = np.clip((worn - 0.66) * 7, 0, 1)
-    c = paint.mix(c, c * np.array([0.93, 0.90, 0.86]), gone * 0.8)
+    c = paint.mix(c, c * np.array([0.93, 0.90, 0.86]), gone * 0.55)
     # Here and there a flake has sprung off, and the daub shows with the edge of the lime over it.
     chips = Image.new("L", (M, M), 0)
     draw = ImageDraw.Draw(chips)
@@ -263,7 +263,7 @@ def lime():
                 for oy in (-M, 0, M):
                     draw.line([(a0 + ox, b0 + oy), (a1 + ox, b1 + oy)], fill=int(r.uniform(70, 175)), width=wide)
 
-    for _ in range(5):
+    for _ in range(3):
         crack(r.uniform(0, M), r.uniform(0, M), r.normal(pi / 2, 0.5), r.uniform(160, 420), int(r.integers(1, 3)))
     c *= (1 - 0.72 * np.asarray(shade, float) / 255)[..., None]
     pits = Image.new("L", (M, M), 0)
@@ -473,14 +473,14 @@ def cloth():
     """The ox in the ring, on linen: a ground of red earth strewn with flowers, and they who dance as tall as the cloth."""
     b = Brush(61)
     r, d = b.r, b.draw
-    d.rectangle((0, 0, WIDE * S, HIGH * S), fill=(122, 62, 46))
+    d.rectangle((0, 0, WIDE * S, HIGH * S), fill=(188, 166, 126))
     for _ in range(60):  # The brush went to and fro, and the earth was not evenly ground.
-        x, y = r.uniform(0, WIDE), r.uniform(30, 430)
-        c = tuple(int(v * r.uniform(0.90, 1.12)) for v in (122, 62, 46))
+        x, y, much = r.uniform(0, WIDE), r.uniform(30, 430), r.uniform(0.92, 1.08)
+        c = tuple(int(v * q) for v in (188, 166, 126) for q in (much,))
         b.shape([(x - r.uniform(30, 90), y), (x, y - r.uniform(6, 16)), (x + r.uniform(30, 90), y + 3), (x, y + r.uniform(6, 16))], c, None)
-    rows = [(j, k) for j in range(6) for k in range(15)]
+    rows = [(j, k) for j in range(4) for k in range(9)]
     for j, k in rows:
-        sprig(b, (k + 0.5 + 0.5 * (j % 2)) * WIDE / 15 + r.uniform(-13, 13), 96 + j * 62 + r.uniform(-12, 12), r.uniform(19, 27))
+        sprig(b, (k + 0.5 + 0.5 * (j % 2)) * WIDE / 9 + r.uniform(-32, 32), 86 + j * 74 + r.uniform(-26, 26), r.uniform(19, 27))
     b.shape([(-40, 560), (-40, 436), (90, 428), (230, 438), (400, 427), (560, 437), (760, 426), (900, 437), (1064, 428), (1064, 560)], (104, 98, 58), darker((104, 98, 58), 0.7), 1.3)
     for _ in range(190):
         x, y, h = r.uniform(0, WIDE), r.uniform(440, 478), r.uniform(6, 15)
@@ -504,7 +504,7 @@ def cloth():
         b.disc(*to, 5.6, 5.0, FLESH, wide=0.9)
     garland(b, [(704, 320), (696, 352), (683, 366), (668, 378)], 8)
     # A border above and below: a ribbon wound about a rod.
-    edge = (150, 120, 70)
+    edge = (150, 78, 56)
     for y0, y1 in ((0, 42), (480, 512)):
         d.rectangle((0, y0 * S, WIDE * S, y1 * S), fill=edge)
         for y in (y0 + 4, y1 - 4):
@@ -560,17 +560,17 @@ def aged(a):
     # The paint has come off the threads that stand highest, in specks, most where hands and backs have rubbed.
     fine = 0.55 * cut(paint.field(512, 230)) + 0.45 * cut(paint.field(513, 120, 1.0, (0.5, 2.5)))
     low = np.exp(-(h - np.arange(h)) / 120)[:, None]
-    gone = np.clip((worn * 1.35 + 0.42 * fine + 0.12 * thread + 0.16 * low - 1.16) * 3.2, 0, 1) * 0.66
+    gone = np.clip((worn * 1.35 + 0.42 * fine + 0.12 * thread + 0.16 * low - 1.16) * 3.2, 0, 1) * 0.74
     rows, cols = np.arange(h)[:, None], np.arange(w)[None, :]
-    for k, at in enumerate((128, 258, 383)):
-        gone = np.maximum(gone, 0.85 * np.exp(-((rows - at - 2.5 * np.sin(cols / 60 + k)) / 1.9) ** 2) * (0.35 + 0.9 * cut(paint.field(520 + k, 30))))
-    for k, at in enumerate((171, 340, 512, 683, 853)):
-        gone = np.maximum(gone, 0.8 * np.exp(-((cols - at - 2.0 * np.sin(rows / 45 + k)) / 1.9) ** 2) * (0.3 + 0.9 * cut(paint.field(530 + k, 30))))
+    for k, at in enumerate((262,)):
+        gone = np.maximum(gone, 0.85 * np.exp(-((rows - at - 2.5 * np.sin(cols / 60 + k)) / 3.4) ** 2) * (0.15 + 0.7 * cut(paint.field(520 + k, 30))))
+    for k, at in enumerate((338, 690)):
+        gone = np.maximum(gone, 0.8 * np.exp(-((cols - at - 2.0 * np.sin(rows / 45 + k)) / 3.4) ** 2) * (0.15 + 0.7 * cut(paint.field(530 + k, 30))))
     gone = np.clip(gone + 0.20 * (thread - 0.5) + 0.06, 0, 0.93)
     # The colours have gone dull together.
     grey = a.mean(2, keepdims=True)
-    a = grey + (a - grey) * 0.62
-    a = paint.mix(a, bare * 0.72, np.full(a.shape[:2], 0.16))
+    a = grey + (a - grey) * 0.66
+    a = paint.mix(a, bare * 0.86, np.full(a.shape[:2], 0.30))
     a = paint.mix(a, bare, gone)
     a = a * (0.88 + 0.16 * thread * (0.5 + 1.0 * cut(paint.field(540, 120))) + 0.10 * (cut(paint.field(541, 200)) - 0.5))[..., None]
     soot = np.clip(1.16 - 0.34 * np.exp(-rows / 90) - 0.20 * np.exp(-(h - rows) / 60), 0, 1.1)
