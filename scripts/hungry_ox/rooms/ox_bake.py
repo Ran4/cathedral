@@ -267,7 +267,8 @@ for key, door, shut, open_ in room.leaves():
 rough = 1.7 if DRAFT else 1.0
 FINE = {name: pictures.FINE.get(pictures.KINDS[name][0], 0.3) * rough for name in ("oak", "plaster", "stone", "brick") if name in parts}
 FINE.update({name: size * rough for name, size in getattr(module, "FINE", {}).items() if name in parts})
-cuts = {name: divide(a, FINE[name], flames) if name in FINE else None for name, a in parts.items()}
+TOUCHES = [(np.asarray(p, float), far) for p, far in getattr(module, "TOUCHES", [])]
+cuts = {name: divide(a, FINE[name], flames, TOUCHES if name == "oak" else ()) if name in FINE else None for name, a in parts.items()}
 where, way, count = [], [], {}
 for name, a in parts.items():
     if name in SHINING:

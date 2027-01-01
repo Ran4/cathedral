@@ -10,6 +10,7 @@ writes to assets/textures:
   places of half a metre each, from the left: a boat with a red sail, one with a yellow, one with a blue, and rushes with a heron.
 * ox_trim.ktx2, 2048 by 1024 for 2 m by 1 m, which does not repeat: four painted boards, the signs by the doors and the saint (`TRIM`).
 * ox_rush.ktx2, 1024 by 1024 for six plaited strips of 75 mm.
+* ox_board.ktx2, 2048 by 2048 for 1.25 m of hewn oak, which repeats, with the grain from top to bottom.
 * ox_weave.ktx2, 1024 by 1024 for 0.40 m: homespun, of which everything that hangs there is made.
 """
 import sys
@@ -372,7 +373,7 @@ def river():
 
 # ------------------------------------------------------------------------------------------------- paint on wood
 # Four boards of 2 m by 150 mm from the top, and under them the signs, in metres from the left and from the foot of the picture.
-STRIPS = dict(orange=(0.335, 0.118, 0.043), lilac=(0.172, 0.126, 0.190), white=(0.600, 0.545, 0.430), sea=(0.078, 0.152, 0.132))
+STRIPS = dict(orange=(0.275, 0.112, 0.050), lilac=(0.160, 0.130, 0.168), white=(0.600, 0.545, 0.430), sea=(0.078, 0.152, 0.132))
 SIGNS = dict(orange=(0.01, 0.01, 0.39, 0.39), lilac=(0.41, 0.01, 0.79, 0.39), white=(0.81, 0.01, 1.19, 0.39), saint=(1.21, 0.01, 1.50, 0.39))
 
 
@@ -414,7 +415,7 @@ def trim():
         new = coat(c, colour, much, k, lines, rough)
         # Grease from the hands, soot above, mud below, and what the toes did.
         grease = np.clip(hands * 1.1 - 0.5 * rough, 0, 1)[..., None]
-        new = new * (1 - np.array((0.16, 0.21, 0.27)) * grease) * (1 - np.array((0.20, 0.24, 0.30)) * (np.clip(1 - x / 0.16, 0, 1) * (0.5 + rough))[..., None])
+        new = new * (1 - np.array((0.30, 0.37, 0.44)) * grease) * (1 - np.array((0.34, 0.39, 0.45)) * (np.clip(1 - x / 0.24, 0, 1) * (0.5 + rough))[..., None])
         r = np.random.default_rng(640 + k)
         for _ in range(16):
             cx, cy, long, turn = r.uniform(0.03, 0.42), r.uniform(at.start, at.stop) / N * 2, r.uniform(0.010, 0.045), r.uniform(-0.9, 0.9)
@@ -560,6 +561,66 @@ def sign(b, name, s):
             area(ball(x, 0.385, 0.045, 0.030), (0.50, 0.32, 0.205), dry=0.1)
 
 
+def board():
+    """Old oak near by: the grain runs on for a metre and goes round the knots, the pores are long thin lines, it has dried out in
+    cracks, and across it one still sees where the adze went."""
+    r = np.random.default_rng(900)
+    wrap = lambda d: (d + 0.5) % 1 - 0.5
+    # How far to the side the grain is at each place: it wanders slowly, and bends out round the knots.
+    aside = 0.030 * (field(901, 3, stretch=(1, 2.5)) - 0.5) + 0.006 * (field(902, 9, stretch=(1, 3)) - 0.5)
+    knots = [(r.uniform(), r.uniform(), r.uniform(0.008, 0.019), r.uniform(1.5, 2.3), r.uniform(-0.4, 0.4)) for _ in range(6)]
+    dark, rings = np.zeros((N, N)), np.zeros((N, N))
+    for cx, cy, size, tall, turn in knots:
+        dx, dy = wrap(X - cx), wrap(Y - cy)
+        dx = dx - turn * dy
+        far = np.hypot(dx / size, dy / (size * tall))
+        aside = aside - 0.95 * size * np.tanh(dx / (0.5 * size)) * np.exp(-np.abs(dx) / (1.9 * size)) * np.exp(-((dy / (3.4 * size * tall)) ** 2))
+        dark = np.maximum(dark, np.clip(1.25 - far, 0, 1))
+        rings += np.clip(1.15 - far, 0, 1) * (0.5 + 0.5 * np.sin(far * 19 + 2 * np.arctan2(dy, dx)))
+    at = X + aside
+    hair = lambda seed, n, soft: np.convolve(np.tile(np.random.default_rng(seed).uniform(size=n), 3), np.hanning(soft + 2)[1:-1] / np.hanning(soft + 2).sum(), "same")[n:2 * n]
+    look = lambda line, x: np.interp((x % 1) * len(line), np.arange(len(line) + 1), np.append(line, line[0]))
+    # The years, each pale where it grew in summer and dark where it began.
+    edges = np.cumsum(r.uniform(0.4, 1.6, 120))
+    edges = edges / edges[-1]
+    k = np.searchsorted(edges, at % 1)
+    low = np.concatenate([[0], edges])[k]
+    t = (at % 1 - low) / (edges[np.minimum(k, 119)] - low)
+    year = r.uniform(0.3, 1.0, 121)[k]
+    summer = 1 - year * np.exp(-t * 5.5) - 0.35 * year * np.clip((t - 0.86) * 7, 0, 1)
+    fine = look(hair(903, 2400, 3), at + 0.0016 * (field(904, 40, stretch=(1, 6)) - 0.5))
+    broad = look(hair(905, 160, 5), at)
+    # Pores: thin and dark, as long as a finger, and most of them where a year began.
+    slits = look(hair(907, 1500, 1), at)
+    gate = field(908, 160, 1.6, stretch=(1, 14))
+    pores = np.clip((slits - 0.62) * 5, 0, 1) * np.clip((gate - 0.45) * 5, 0, 1) * (0.45 + 0.75 * np.exp(-t * 4))
+    # Where the adze took a chip, a hand broad: each dips a little, and ends in an edge across the grain.
+    col = X * 14 + 0.7 * field(909, 4) + 0.20 * field(910, 21)
+    nr, across = np.floor(col).astype(int) % 14, col % 1
+    row = (Y * r.integers(8, 13, 14)[nr] + r.uniform(0, 1, 14)[nr] + 0.35 * (across - 0.5) ** 2 + 0.10 * field(913, 30)) % 1
+    chips = np.clip(field(911, 5, 2.0) * 2.4 - 1.15, 0, 1)
+    adze = (0.050 * (row - 0.5) - 0.050 * np.exp(-row * 8) * np.clip(field(914, 24) * 3 - 1.1, 0, 1) + 0.05 * (across - 0.5) * (row - 0.3)) * chips
+    c = mix((0.445, 0.365, 0.275), (0.640, 0.555, 0.440), 0.62 * summer + 0.38 * broad)
+    c = mix(c, (0.560, 0.530, 0.480), 0.55 * np.clip(layers(912, (4, 13), stretch=(1, 3)) * 2.4 - 0.95, 0, 1))
+    c = c * (1 + 0.22 * (fine - 0.5) + adze)[..., None]
+    c = mix(c, (0.215, 0.160, 0.110), 0.72 * pores)
+    c = mix(c, (0.255, 0.170, 0.105), 0.80 * np.clip(dark * 2.2, 0, 1)) * (1 - 0.30 * rings * np.clip(dark * 3, 0, 1))[..., None]
+    # It cracked as it dried, always along the grain, and mostly from nowhere to nowhere.
+    for _ in range(11):
+        x0, y0, long, wide = r.uniform(), r.uniform(), r.uniform(0.06, 0.24), r.uniform(0.0007, 0.0021)
+        dy = wrap(Y - y0)
+        here = wrap(at - x0) + 0.0009 * np.sin(dy * 47 + 9 * x0) + 0.0004 * np.sin(dy * 173)
+        half = wide * np.clip(1 - (dy / long) ** 2, 0, 1) ** 0.7 * (0.75 + 0.5 * np.sin(dy * 75 + x0 * 30) ** 2)
+        inside = np.abs(dy) < long
+        c = mix(c, (0.075, 0.055, 0.042), 0.92 * inside * np.clip((half - np.abs(here)) * N * 0.9 + 0.5, 0, 1) * (half > 0.00025))
+        c = c * (1 + 0.16 * inside * np.exp(-(((here - half - 0.0012) / 0.0010) ** 2)) * (half > 0.0004))[..., None]
+    # Worm, here and there.
+    for _ in range(46):
+        x0, y0 = r.normal(0.33, 0.07), r.normal(0.62, 0.12)
+        c = mix(c, (0.09, 0.065, 0.045), 0.9 * np.clip((0.0009 - np.hypot(wrap(X - x0), wrap(Y - y0))) * N * 1.2 + 0.5, 0, 1))
+    return np.clip(c, 0, 1)
+
+
 def rush():
     """Six plaits of rushes side by side, sewn edge to edge. X goes along them. Each strand has a few blades, and they are soft."""
     r = np.random.default_rng(21)
@@ -636,7 +697,7 @@ def wide_ktx2(rgb):
 
 if __name__ == "__main__":
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
-    for make, n in ((daub, 2048), (river, 2048), (trim, 2048), (rush, 1024), (weave, 1024)):
+    for make, n in ((daub, 2048), (river, 2048), (trim, 2048), (board, 2048), (rush, 1024), (weave, 1024)):
         if only not in (None, make.__name__):
             continue
         sized(n)
