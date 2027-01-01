@@ -245,7 +245,14 @@ def wall():
     c = fruit(canvas, c, fruits, 260)
     # Scars: along the foot, where chairs and shoulders rub, and some anywhere.
     much = 0.34 + 0.26 * np.exp(-((up - 0.22) / 0.20) ** 2) + 0.22 * np.exp(-((up - 0.84) / 0.10) ** 2) + 0.10 * np.exp(-((up - 1.25) / 0.2) ** 2)
-    f = np.maximum(flakes(shape, 300, much), flakes(shape, 1307, much * 0.80 + 0.06, (150, 60, 20, 7, 3)))
+    # It comes off in a few places and not all over: where a back leaned, where a bench stood, where it was wet.
+    worst = np.zeros(shape)
+    along = np.mgrid[0:n, 0:n][1] / scale
+    for x, y, a, b, h in ((0.32, 0.20, 0.30, 0.16, 0.42), (1.42, 0.10, 0.42, 0.11, 0.46), (0.95, 0.93, 0.20, 0.10, 0.30), (1.95, 0.52, 0.12, 0.20, 0.22), (1.80, 1.62, 0.10, 0.16, 0.24), (0.10, 2.10, 0.22, 0.10, 0.30)):
+        d = np.abs((along - x + M / 2) % M - M / 2)
+        worst = np.maximum(worst, h * np.exp(-((d / a) ** 2 + ((up - y) / b) ** 2)))
+    much = 0.20 + 0.10 * np.exp(-((up - 0.15) / 0.15) ** 2) + worst
+    f = np.maximum(flakes(shape, 300, much), flakes(shape, 1307, much * 0.95, (150, 60, 20, 7, 3)))
     c = wear_off(c, old * 1.05, f)
     c = wear_off(c, bare, f - 0.16 - 0.30 * field(shape, 318, 24))
     clay = mix((0.27, 0.165, 0.085), (0.36, 0.24, 0.14), layers(shape, 320, (14, 4))) * lit(layers(shape, 326, (8, 3)), 1.2)[..., None]
@@ -518,7 +525,7 @@ def rush():
 
 
 def leather():
-    grain = layers(P, 2070, (5, 2.4))
+    grain = layers(P, 2070, (3.2, 1.6))
     crease = np.minimum(1, 0.35 + np.abs(field(P, 2075, 46) - 0.5) * 9)
     c = mix((0.75, 0.72, 0.68), (1.15, 1.08, 1.0), layers(P, 2080, (60, 20))) * (lit(grain, 1.0) * (0.75 + 0.25 * crease))[..., None]
     return mix(c, c * 1.6, np.clip(field(P, 2085, 9) * 4 - 3.1, 0, 0.6))
@@ -640,6 +647,31 @@ def chest_front():
     return c * (1 - 0.45 * np.clip(field(shape, 2480, 1.3, 0, 60) * 5 - 4.0, 0, 1))[..., None] * mix((1, 1, 1), (0.66, 0.56, 0.45), layers(shape, 2490, (70, 20)))
 
 
+def wood():
+    """Old boards that have been scoured and handled: 0.8 m across, and 1.6 m along, which is up. The lines are of the years, and go round the knots."""
+    n = 1024
+    shape = (n, n)
+    y, x = np.mgrid[0:n, 0:n] / n
+    warp = 0.040 * (field(shape, 3000, 330, 90, 5) - 0.5) + 0.010 * (field(shape, 3001, 90, 90, 7) - 0.5)
+    dark = np.zeros(shape)
+    for kx, ky, r in ((0.13, 0.22, 0.011), (0.61, 0.08, 0.008), (0.82, 0.55, 0.013), (0.37, 0.71, 0.009), (0.70, 0.86, 0.006)):
+        dx, dy = (x - kx + 0.5) % 1 - 0.5, (y - ky + 0.5) % 1 - 0.5
+        d = np.hypot(dx / r, dy / (r * 0.75))
+        warp += -np.sign(dx) * r * 0.9 * np.exp(-np.abs(dx) / (1.6 * r)) * np.exp(-((dy / (r * 2.6)) ** 2))
+        dark = np.maximum(dark, np.clip(1.25 - d, 0, 1) * (0.75 + 0.25 * np.sin(9 * d)))
+    ring = ((x + warp) * 44 + 1.3 * (field(shape, 3004, 200, 90, 3) - 0.5)) % 1
+    line = np.clip(ring, 0, 1) ** 2.6 * np.clip((1 - ring) * 9, 0, 1) * (0.35 + 0.9 * field(shape, 3005, 120, 90, 4))
+    pores = field(shape, 3006, 1.5, 90, 34)
+    fine = field(shape, 3007, 3.4, 90, 22)
+    t = np.clip(0.52 + 0.34 * (pores - 0.5) + 0.34 * (fine - 0.5) - 0.50 * line, 0, 1)
+    c = mix((0.215, 0.130, 0.070), (0.52, 0.380, 0.245), t)
+    c = mix(c, (0.105, 0.055, 0.030), 0.85 * dark)
+    crack = np.clip(field(shape, 3010, 1.7, 90, 80) * 7 - 6.25, 0, 1) * np.clip(field(shape, 3012, 120, 90, 2) * 4 - 1.9, 0, 1)
+    c = c * (1 - 0.72 * crack)[..., None]
+    c = c * (0.84 + 0.32 * layers(shape, 3015, (260, 80, 24), turn=90, long=2))[..., None]
+    return mix(c, c * (0.72, 0.66, 0.62), np.clip(layers(shape, 3020, (70, 26, 9), turn=90, long=5) * 2.6 - 1.45, 0, 0.55))
+
+
 def props():
     them = [square(make()) for make in (linen, wool, yarn, straw, rush, leather, earthenware, iron, wicker, sacking, worn_paint)]
     them.insert(0, quarters())
@@ -686,9 +718,9 @@ def screen(c):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
-    p.add_argument("--only", help="orwalls, orprops, or any of the functions here, to look at")
+    p.add_argument("--only", help="orwalls, orprops, orwood, or any of the functions here, to look at")
     a = p.parse_args()
-    for name, make in dict(orwalls=walls, orprops=props).items() if a.only in (None, "orwalls", "orprops") else {a.only: globals()[a.only]}.items():
+    for name, make in dict(orwalls=walls, orprops=props, orwood=wood).items() if a.only in (None, "orwalls", "orprops", "orwood") else {a.only: globals()[a.only]}.items():
         if a.only not in (None, name):
             continue
         c = np.clip(make(), 0, 1)
