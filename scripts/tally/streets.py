@@ -1134,9 +1134,9 @@ PARISH_ROAD = Street(
     taken={"omb_f0406": (-2.4, 2.1), "omb_f0410": (-2.3, -1.6), "omb_f0411": (-2.1, 3.1)},
 )
 WALL_ROAD = Street(
-    "wall_road_upper", (265.0, -140.0),
+    "east_wall_upper", (265.0, -140.0),
     {f"omb_{n}": 2 for n in ("f0280", "f0281", "f0282", "f0283", "f0284", "f0289")} | {f"omb_{n}": 0 for n in ("f0285", "f0286", "f0287", "f0288", "i0099")},
-    dice=(20260, 202600, 203600, 20290, 20320), walk=[(294.0, -105.0), (252.0, -157.5), (231.0, -210.0)], **_WALLWARD,
+    dice=(20260, 202600, 203600, 20290, 20320), walk=[(294.0, -105.0), (252.0, -157.5), (231.0, -210.0)], road="east_wall_road", **_WALLWARD,
     shops={"omb_f0285"}, high={"omb_f0288"}, hatches={"omb_f0287"}, whole={"omb_f0283"}, bays={"omb_f0285"}, oriels={"omb_f0285": (1.35, 0.50, -0.14)},
     dyes={"omb_f0285": (_WOAD, _WELD)},
     arms={"omb_f0287": (0.0, "cask"), "omb_f0282": (-0.25, "planks")},
@@ -1149,9 +1149,9 @@ WALL_ROAD = Street(
     taken={"omb_f0281": (1.4, 2.1), "omb_f0282": (-2.7, 2.9), "omb_f0283": (-9.0, 9.0)},
 )
 WALL_ROAD_LOW = Street(
-    "wall_road_lower", (267.0, -352.0),
+    "east_wall_lower", (267.0, -352.0),
     {f"omb_f0{n}": 0 for n in range(304, 313)} | {f"omb_{n}": e for n, e in (("f0296", 2), ("f0297", 2), ("f0298", 2), ("f0299", 2), ("f0300", 2), ("f0301", 2), ("f0302", 2), ("f0303", 2), ("i0419", 2), ("i0187", 3))},
-    dice=(20360, 203600, 204600, 20390, 20420), walk=[(245.0, -301.0), (287.0, -392.0)], **_WALLWARD,
+    dice=(20360, 203600, 204600, 20390, 20420), walk=[(245.0, -301.0), (287.0, -392.0)], road="east_wall_road", **_WALLWARD,
     shops={"omb_f0305", "omb_f0296", "omb_f0303"}, high={"omb_f0298"}, hatches={"omb_f0306", "omb_f0301", "omb_f0312"}, pents={"omb_f0310"}, bays={"omb_f0302"}, airy={"omb_i0187": (1, "linen")},
     dyes={"omb_f0305": (_WELD, _MADDER), "omb_f0296": (_WOAD, _WHITE), "omb_f0303": (_MADDER, _WHITE)},
     arms={"omb_f0306": (0.0, "bale"), "omb_f0301": (0.0, "cask"), "omb_f0312": (0.0, "salt"), "omb_f0299": (0.0, "basket")},

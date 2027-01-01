@@ -39,7 +39,10 @@ ligger. Vem som bor var, vad man ser och vad som är läst och påhittat står i
 
 Bilderna och mätningen ligger i `scripts/bild/natten-57/KORPLAN.md`.
 
-**Störst behov därefter:** `east_residential_2`, `south_service`, `loft_lane` och `maren_north_lane`, med 18, 17, 13 och 12 hus utan front, räknat på bygge 54. Ingen spec än. Varje gata är ett
+**Därefter, ovanpå bygge 58 (2027-01-01):** `east_residential_2`, `east_wall_upper` och `east_wall_lower`, gatorna i öster in mot muren, med 48 fronter: [M5D](vertikalitet/M5D_ostra_muren.md). Byggt i
+molnet, inte sett i spelet och inte mätt. Väntar på bygge 59.
+
+**Störst behov därefter:** `south_service`, `loft_lane` och `maren_north_lane`, med 17, 13 och 12 hus utan front, räknat på bygge 54. Varje gata är ett
 eget stycke arbete av samma slag som de som finns: egen rad i `scripts/tally/streets.py`, egen pack, inga nya hinder.
 
 ## Klart när

@@ -166,15 +166,17 @@ class Street:
         # The ground of a place that is no wall of a house: from and to along X, and along Z (`parish.py`).
         self.site = None
         # What stands and hangs before houses that have no front (`approach.PIECES`): the city keeps their walls as
-        # they are. And closed bays that are broader or deeper than others: half the breadth, the depth, and where along the house if that matters.
+        # they are. And closed bays that are broader or deeper than others: half the breadth, the depth, and a
+        # gable over it. One that also says where along the house has no gable, and only needs room there.
         self.own, self.oriels = {}, {}
         # The next terrace begins so near the wall of these that what is farther out than this does not count.
         self.close = {}
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
-        # The way one walks between them, for the pictures, where the plan has no road with the name of the file.
-        self.walk = None
+        # The way one walks between them, for the pictures, where the plan has no road with the name of the file, and the road of the plan that it
+        # is a part of: the covered ways of the city over it are asked for there.
+        self.walk, self.road = None, ""
         # Which of them are smithies, each as its house and where along it.
         self.smithies = ()
         # What they have put out: the house, where along it, how far out, which way it is turned, and what.
@@ -667,7 +669,6 @@ def front(k, h, r):
                 wood.gloom = h.street.gloom
                 if storey == first and h.id in h.street.corbelled:
                     warden.corbels(k, h, foot, out, np.random.default_rng(47), h.street.corbelled[h.id])
-            # One that has its place in the table only needs room there.
             oriel = h.street.oriels.get(h.id, ())[:3]
             needs = (oriel[2] * h.wide - oriel[0] - 0.1, oriel[2] * h.wide + oriel[0] + 0.1) if len(oriel) > 2 else (p.a, p.b)
             bay = h.id in h.street.bays and n == bay_on and storey == h.levels - 1 and h.free(needs, (foot, head))
@@ -771,7 +772,7 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
             c = h.street.across[h.id][1] * h.wide
             opposite.blind_bay(k, wood, face, c, w, deep, foot, head, p, h, r)
         else:
-            closed_bay(k, wood, face, c, w, deep, foot, head, p, h, r, h.id in h.street.oriels)
+            closed_bay(k, wood, face, c, w, deep, foot, head, p, h, r, h.id in h.street.oriels and not place)
     bridge = h.street.bridge
     at_bridge = h.along(bridge[2]) if bridge and h.id in bridge[:2] else 99.0
     w_bay = w if bay else 0.0

@@ -105,7 +105,7 @@ def main(name):
         out["crown"] = [[round(h.along(p), 3), round(max(float(field.heights([tuple(p + side * e)])[0]) for e in (-0.8, 0.8)) - out[h.id]["lift"], 2)] for p in (a + (b - a) * t for t in np.linspace(0, 1, 9))]
         print("crown", out["crown"])
     # The covered ways of the city from one of these houses to another.
-    roads = [r for r in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["roads"] if r["id"] == name]
+    roads = [r for r in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["roads"] if r["id"] == (street.road or name)]
     found = [w for road in roads for w in ways.over(road, list(plan.values())) if set(w["homes"]) <= set(made)]
     if found:
         out["ways"] = found

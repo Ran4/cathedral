@@ -20,7 +20,7 @@ from opposite import HEMP, HUNG, OWN_STOREYS, SPANS, framed, plain, pole_of
 from westside import sweep
 
 LIMEWASH = vec(0.400, 0.380, 0.325)
-BRASS = vec(0.390, 0.255, 0.085)
+BRASS = vec(0.320, 0.200, 0.066)
 WHITE = vec(0.420, 0.400, 0.350)
 CHESTNUT = vec(0.165, 0.072, 0.036)
 WICKER = vec(0.215, 0.150, 0.080)
@@ -240,7 +240,7 @@ def goose(k, h, clear, r, where, way=1):
     white, grey = plain(WHITE), plain(vec(0.235, 0.215, 0.180))
     body = [(-0.64, 0.10, 0.030), (-0.44, 0.05, 0.095), (-0.18, 0.00, 0.170), (0.10, 0.00, 0.180), (0.32, 0.05, 0.120), (0.50, 0.10, 0.062), (0.72, 0.145, 0.045), (0.94, 0.170, 0.042), (1.02, 0.180, 0.060), (1.11, 0.175, 0.045)]
     sweep(k.dark, [at(x, v, 0) for x, v, _ in body], [e * big for *_, e in body], [white * e for e in (0.70, 0.85, 0.95, 1.0, 1.0, 0.95, 0.95, 1.0, 1.0)], 8, (True, True))
-    sweep(k.dark, [at(1.10, 0.172, 0), at(1.24, 0.150, 0)], [0.042 * big, 0.014 * big], [plain(vec(0.420, 0.185, 0.045))], 6, (False, True))
+    sweep(k.dark, [at(1.10, 0.172, 0), at(1.24, 0.150, 0)], [0.042 * big, 0.014 * big], [plain(vec(0.320, 0.140, 0.034))], 6, (False, True))
     for z in (-1, 1):
         k.dark.brush = plain(SOOT)
         k.dark.face([at(1.040 + 0.014 * cos(t), 0.205 + 0.014 * sin(t), z * 0.058) for t in np.linspace(0, 2 * pi, 6)[:-1]], f.z * z, [(0, 0)] * 5)
@@ -375,7 +375,8 @@ def hayloft(k, wood, h, p, y, n, out, r):
     face, _ = framed(wood, h, p, y, n, out, [], r)
     s = h.side
     a, b, low, high = p.a + 0.16, p.b - 0.16, foot + 0.34, head - 0.20
-    gold = vec(0.430, 0.258, 0.088)
+    # The plain material holds no red over 0.32: with more of it hay turns green.
+    gold, pale = vec(0.308, 0.176, 0.058), vec(0.320, 0.208, 0.090)
     seed = r.uniform(0, 6, 6)
     wave = lambda u, v: 0.5 + 0.28 * sin(2.3 * u + seed[0]) * sin(3.1 * v + seed[1]) + 0.22 * sin(5.7 * u + seed[2] + 2.0 * v)
     hole = (p.a + p.wide * 0.60, (low + high) / 2 - 0.06, 0.50, 0.42)
@@ -398,20 +399,20 @@ def hayloft(k, wood, h, p, y, n, out, r):
     # The hole has a rim, as a nest has.
     rim = [face.at(hole[0] + (hole[2] + 0.07) * cos(t), hole[1] + (hole[3] + 0.07) * sin(t), 0.20) for t in np.linspace(0, 2 * pi, 15)]
     for i, (c, e) in enumerate(zip(rim, rim[1:])):
-        k.pole(c, e, 0.135, plain(gold * (0.95, 0.72, 1.12)[i % 3]), k.dark, 6, 1.0, ends=False)
+        k.pole(c, e, 0.135, plain(gold * (0.92, 0.66, 1.03)[i % 3]), k.dark, 6, 1.0, ends=False)
     # Straws, each way, and a beard of them over the beam below.
-    for i in range(240):
+    for i in range(420):
         u, v = r.uniform(a + 0.1, b - 0.1), low + (high - low) * (r.random() ** 1.4) * 0.97
         if ((u - hole[0]) / hole[2]) ** 2 + ((v - hole[1]) / hole[3]) ** 2 < 1:
             continue
-        beard = i < 60
+        beard = i < 90
         v = low + r.uniform(0.0, 0.25) if beard else v
         root = face.at(u, v, deep(u, v) + 0.035)
         turn = r.uniform(-0.5, 0.5) if beard else r.uniform(-1.9, 1.9)
         long = r.uniform(0.30, 0.55) if beard else r.uniform(0.22, 0.48)
         end = root + s.along * long * sin(turn) - UP * long * cos(turn) + s.out * (r.uniform(0.10, 0.24) if beard else r.uniform(0.01, 0.07))
         side = unit(np.cross(end - root, s.out)) * r.uniform(0.010, 0.024)
-        dye(k, gold * (r.uniform(0.40, 0.70) if i % 3 == 0 else r.uniform(0.95, 1.45)))
+        dye(k, gold * r.uniform(0.34, 0.66) if i % 5 < 2 else pale * r.uniform(0.80, 1.0))
         k.dark.face([root - side, root + side, end], s.out, [(0, 0)] * 3, probes=[root + s.out * 0.3] * 3)
     tone = p.oak * 1.35
     count = max(6, round((b - a) / 0.42))
@@ -429,7 +430,7 @@ def hayloft(k, wood, h, p, y, n, out, r):
     k.pole(g.at(0, 0.16, 0), face.at(hole[0] + 0.30, high - 0.02, 0.43), 0.008, HEMP, k.rope_batch, 3, 1.0, ends=False)
     third = (b - a) / 3
     for i in range(3):
-        shut(h, a + third * (i + 0.5), third, low, high - low, out + 0.24, gold * (0.80, 0.92, 0.74)[i])
+        shut(h, a + third * (i + 0.5), third, low, high - low, out + 0.24, gold * (0.84, 0.95, 0.78)[i])
     shut(h, hole[0], hole[2] * 1.6, hole[1] - hole[3] * 0.8, hole[3] * 1.6, out + 0.27, SOOT)
     return [(a, b, low, high)]
 
