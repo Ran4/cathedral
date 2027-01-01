@@ -58,6 +58,12 @@ talen kommer ur olika omgångar. Utan betänketid, som svaren till spelaren går
 Modellen skrev aldrig något annat ord, aldrig regin i texten, och alltid `how` före `text`. Alla scener är med samma person, Dunstan
 Pike, och i första repliken. Ett långt samtal är inte prövat.
 
+## Provat
+
+Simuleringens och rösternas vardagsprov är gröna (1 817), och av spelets de som rör folket, rösterna och inställningarna (545). 18 av de
+senare behöver gatornas filer, bilder eller ljud ur LFS och kunde inte köras i tråden. Resten av sviten är inte körd: det görs vid
+hopslagningen av bygge 59. Spelet är inte startat.
+
 ## Kvar
 
 1. Lyssna på filerna, och sedan i spelet: viskar, tröttnar och ropar de lagom ofta?
