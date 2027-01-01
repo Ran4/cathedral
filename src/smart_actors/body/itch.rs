@@ -182,9 +182,10 @@ impl Habit {
             Target::Armpit => vec3(0.09, 0., -0.16),
             Target::Nape => vec3(0.26, 0., -0.12),
         };
-        let right = right
-            .towards(Arm::pinch(1., close), gather, arc)
-            .lift(hanging_right, lift, arc);
+        let right =
+            right
+                .towards(Arm::pinch(1., close), gather, arc)
+                .lift(hanging_right, lift, arc);
         let shape = if lift <= 0.18 {
             fingers::Shape::Loose
         } else if gather > 0.38 {
@@ -237,7 +238,11 @@ impl Beat {
                 let (at, hand) = match gear {
                     Headgear::None | Headgear::Coif => {
                         // A little down the side of it, into the hair or on the linen.
-                        let top = if gear == Headgear::None { crown - 0.008 } else { 0.232 };
+                        let top = if gear == Headgear::None {
+                            crown - 0.008
+                        } else {
+                            0.232
+                        };
                         (
                             vec3(0.029, top, -0.014 + 0.021 * s),
                             point(0.33 + 0.08 * s, 1.36),

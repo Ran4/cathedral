@@ -133,9 +133,11 @@ pub struct Owning {
 /// it was.
 pub fn accept(world: &mut World, id: &str) -> Result<String, ActionError> {
     let refuse = |code, message: String| Err(ActionError::new(code, message));
-    let Some(index) = world.agreements.iter().position(|agreement| {
-        agreement.id == id && agreement.state != AgreementState::Unoffered
-    }) else {
+    let Some(index) = world
+        .agreements
+        .iter()
+        .position(|agreement| agreement.id == id && agreement.state != AgreementState::Unoffered)
+    else {
         return refuse(
             ActionErrorCode::InvalidAction,
             "there is no such agreement".into(),
@@ -299,7 +301,12 @@ fn call_in(
             format!("{name} is held, and can carry nothing anywhere"),
         );
     }
-    if world.things.errands.iter().any(|errand| errand.actor == payer) {
+    if world
+        .things
+        .errands
+        .iter()
+        .any(|errand| errand.actor == payer)
+    {
         return refuse(
             ActionErrorCode::InvalidAction,
             format!("{name} is on another errand"),
@@ -385,7 +392,9 @@ fn call_in(
              end of {when}"
         ),
     );
-    Ok(format!("{name} takes the {noun} to carry to {piece} by the end of {when}"))
+    Ok(format!(
+        "{name} takes the {noun} to carry to {piece} by the end of {when}"
+    ))
 }
 
 /// Whether `offer` holds out what a favour carries ([`call_in`]): the whole of
@@ -448,7 +457,10 @@ pub(crate) fn due_line(world: &World, agreement: &Agreement) -> Option<String> {
     match (agreement.state, &agreement.carry) {
         (AgreementState::Offered, Some(_)) => {
             let ringing = world.current_time?.next_ringing(office);
-            Some(format!("carried by the end of {} if called in now", at(ringing)))
+            Some(format!(
+                "carried by the end of {} if called in now",
+                at(ringing)
+            ))
         }
         (AgreementState::Offered, None) => {
             let due = falls_due(world, agreement, world.current_time?);
@@ -457,7 +469,10 @@ pub(crate) fn due_line(world: &World, agreement: &Agreement) -> Option<String> {
         // A favour's due is the end of the office it is carried in.
         (AgreementState::Accepted, Some(_)) => {
             let ends = agreement.due?;
-            Some(format!("carried by the end of {}", at(ends - office.span_days())))
+            Some(format!(
+                "carried by the end of {}",
+                at(ends - office.span_days())
+            ))
         }
         (AgreementState::Accepted, None) => {
             let due = at(agreement.due?);
@@ -551,7 +566,10 @@ pub(crate) fn breach(
         if agreement.state == AgreementState::Accepted
             && agreement.breached.is_none()
             && to != Some(&agreement.payer)
-            && agreement.withhold.iter().any(|matter| matters.contains(matter))
+            && agreement
+                .withhold
+                .iter()
+                .any(|matter| matters.contains(matter))
         {
             agreement.breached = Some(why.to_string());
             payers.push(agreement.payer.clone());
@@ -636,9 +654,11 @@ pub fn tick(world: &mut World) -> Vec<String> {
             let agreement = &world.agreements[index];
             agreement.state == AgreementState::Accepted
                 && match &agreement.carried {
-                    Some(item) => !world.things.errands.iter().any(|errand| {
-                        errand.actor == agreement.payer && errand.item == *item
-                    }),
+                    Some(item) => !world
+                        .things
+                        .errands
+                        .iter()
+                        .any(|errand| errand.actor == agreement.payer && errand.item == *item),
                     None => agreement.due.is_some_and(|due| due <= time.game_days()),
                 }
         })
@@ -771,7 +791,10 @@ fn broken(
         );
         return format!("[agreement] {id} broken: {ended}");
     };
-    let about = match (world.characters.get(&wronged), world.characters.get(breaker)) {
+    let about = match (
+        world.characters.get(&wronged),
+        world.characters.get(breaker),
+    ) {
         (Some(them), Some(it)) if them.knows().contains(breaker) => it.name().to_string(),
         _ => "a stranger".to_string(),
     };

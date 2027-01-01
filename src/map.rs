@@ -31,7 +31,7 @@
 //! familiar left-right layout is preserved, at the cost of north-up.
 
 mod held;
-mod rig;
+pub(crate) mod rig;
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -129,7 +129,9 @@ impl CityMapState {
         let old = std::mem::replace(&mut self.view, view);
         let news = self.view.meetings.iter().find(|new| {
             let promise = |m: &&MeetingView| (m.actor_id.clone(), m.place.clone(), m.due);
-            !old.meetings.iter().any(|known| promise(&known) == promise(new))
+            !old.meetings
+                .iter()
+                .any(|known| promise(&known) == promise(new))
         })?;
         (now >= self.quiet_until).then(|| {
             let (who, place) = (&news.who, &news.place);
@@ -326,10 +328,7 @@ pub(crate) fn toggle_map(
 }
 
 /// The player has one map before them at a time.
-fn show_minimap(
-    map_state: Res<MapState>,
-    mut minimap: Query<&mut Visibility, With<MinimapRoot>>,
-) {
+fn show_minimap(map_state: Res<MapState>, mut minimap: Query<&mut Visibility, With<MinimapRoot>>) {
     let _span = crate::perf::span(crate::perf::Probe::Map);
     let wanted = if map_state.open {
         Visibility::Hidden

@@ -142,10 +142,31 @@ fn stone([a, b, c, d]: [Vec2; 4], [bottom, top]: [f32; 2]) -> Vec<(Vec<Vec2>, [f
         (vec![a, b, city(-HALF_M), country(-HALF_M)], [bottom, top]),
         (vec![country(HALF_M), city(HALF_M), c, d], [bottom, top]),
         // Between them, over the vault. In the city that climbs the soil is lower under a house.
-        (vec![country(-HALF_M), city(-HALF_M), city(HALF_M), country(HALF_M)], [OVER_M, top]),
-        (vec![country(-HALF_M), city(-HALF_M), city(HALF_M), country(HALF_M)], [bottom, 0.0]),
         (
-            vec![at(SHUT_M, HINGE.y - RING_M), at(HINGE.x + LONG_M, HINGE.y - RING_M), at(HINGE.x + LONG_M, HALF_M), at(SHUT_M, HALF_M)],
+            vec![
+                country(-HALF_M),
+                city(-HALF_M),
+                city(HALF_M),
+                country(HALF_M),
+            ],
+            [OVER_M, top],
+        ),
+        (
+            vec![
+                country(-HALF_M),
+                city(-HALF_M),
+                city(HALF_M),
+                country(HALF_M),
+            ],
+            [bottom, 0.0],
+        ),
+        (
+            vec![
+                at(SHUT_M, HINGE.y - RING_M),
+                at(HINGE.x + LONG_M, HINGE.y - RING_M),
+                at(HINGE.x + LONG_M, HALF_M),
+                at(SHUT_M, HALF_M),
+            ],
             [bottom, HIGH_M],
         ),
     ];
@@ -169,11 +190,20 @@ fn stone([a, b, c, d]: [Vec2; 4], [bottom, top]: [f32; 2]) -> Vec<(Vec<Vec2>, [f
 }
 
 /// The solids of the tower with the way through it, in place of the plain one. Says whether this is that house.
-pub(in crate::city) fn add_solids(world: &mut CollisionWorld, building: &Building, height: [f32; 2]) -> bool {
+pub(in crate::city) fn add_solids(
+    world: &mut CollisionWorld,
+    building: &Building,
+    height: [f32; 2],
+) -> bool {
     if building.id != TOWER || wall_stone::old() {
         return false;
     }
-    let ring: Vec<Vec2> = building.polygon.iter().copied().map(Vec2::from_array).collect();
+    let ring: Vec<Vec2> = building
+        .polygon
+        .iter()
+        .copied()
+        .map(Vec2::from_array)
+        .collect();
     let ring = ring.try_into().expect("the tower has four corners");
     for (ring, [low, high]) in stone(ring, height) {
         let ring: Vec<[f32; 2]> = ring.into_iter().map(|at| at.to_array()).collect();
@@ -253,7 +283,9 @@ impl Stand {
     /// Where the leaf swings, with room for a body. Not in the doorway, where one leans on it from outside.
     fn swung_over(&self) -> bool {
         let far = HINGE.x + LONG_M + HALF_BROAD_M;
-        self.on_the_floor() && self.v.abs() < HALF_M && (HINGE.x - HALF_BROAD_M + 0.10..far).contains(&self.d)
+        self.on_the_floor()
+            && self.v.abs() < HALF_M
+            && (HINGE.x - HALF_BROAD_M + 0.10..far).contains(&self.d)
     }
 
     fn outside(&self, room: f32) -> bool {
@@ -355,18 +387,28 @@ impl Door {
         } else {
             self.wait(seconds, around);
         }
-        self.free = if around.swing { 0.0 } else { self.free + seconds };
+        self.free = if around.swing {
+            0.0
+        } else {
+            self.free + seconds
+        };
         let wanted = day || self.called.is_some() || around.stranger;
         if self.open.is_at(0.0) {
             return self.unlock(wanted, around, seconds);
         }
         // One that has gone back for somebody stays so for a while.
         let stays = self.open.target > 0.5 && self.free < FREE_SECONDS;
-        let target = if wanted || around.swing || stays { 1.0 } else { 0.0 };
+        let target = if wanted || around.swing || stays {
+            1.0
+        } else {
+            0.0
+        };
         let mut heard = None;
         if self.open.target != target {
             self.open.start(target, SWING_SECONDS);
-            heard = Some(Heard::Leaf { opens: target > 0.5 });
+            heard = Some(Heard::Leaf {
+                opens: target > 0.5,
+            });
         }
         let _ = self.open.advance(seconds);
         if self.open.is_at(0.0) {
@@ -538,7 +580,10 @@ pub(super) fn move_the_leaf(
             });
         }
         Some(Heard::Leaf { opens }) => {
-            info!("[gates] the door of the Reed Postern {}", if opens { "opens" } else { "shuts" });
+            info!(
+                "[gates] the door of the Reed Postern {}",
+                if opens { "opens" } else { "shuts" }
+            );
             cues.write(SoundscapeCue::GaolDoor {
                 position: Vec3::new(lock.x, foot + 1.1, lock.y),
             });

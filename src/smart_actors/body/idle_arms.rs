@@ -74,10 +74,15 @@ fn hear_prayers(
         // Men bare their heads in church, and women keep theirs covered.
         if state.idle_arms.build == Build::Male
             && let Some(hat) = rig.headgear
-            && let (Ok(mut hat), Ok((mut form, mut mesh))) = (hats.get_mut(hat), heads.get_mut(rig.head))
+            && let (Ok(mut hat), Ok((mut form, mut mesh))) =
+                (hats.get_mut(hat), heads.get_mut(rig.head))
             && let Some(assets) = &assets
         {
-            *hat = if praying { Visibility::Hidden } else { Visibility::Inherited };
+            *hat = if praying {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            };
             form.covered = !praying;
             mesh.0 = assets.heads.mesh(*form);
         }
@@ -222,7 +227,12 @@ impl Habit {
             self.prayer = self.prayer.max(0.5);
         }
         let loose = !self.active();
-        let step = dt / if self.to_work { 0.45 } else { GESTURE_RAMP_IN_S };
+        let step = dt
+            / if self.to_work {
+                0.45
+            } else {
+                GESTURE_RAMP_IN_S
+            };
         if rest > 0. && self.hands_free {
             // A scheduled scratch gives the clasp time to unfold first.
             self.blend = (self.blend + dt / 0.95).min(rest);
@@ -246,7 +256,9 @@ impl Habit {
             reach = self.prayer_weight();
             Self::bow(pose, reach);
         }
-        self.closed = stance.closes(left_over).map(|closes| closes && reach > CLOSE_AT);
+        self.closed = stance
+            .closes(left_over)
+            .map(|closes| closes && reach > CLOSE_AT);
         let arms = stance.arms(self.build, self.stout, left_over);
         Self::pose_pair(pose, rig, parts, arms, self.closed, reach);
     }
@@ -318,8 +330,10 @@ impl Habit {
     /// The head goes down with the hands coming up.
     fn bow(pose: &mut PoseDeltas, reach: f32) {
         let bowed = Quat::from_rotation_x(-PRAYER_BOW_RAD) * pose.head.rotation;
-        pose.head
-            .blend_over(JointDelta::from_rotation(bowed), smoothstep(0.3, 1.0, reach));
+        pose.head.blend_over(
+            JointDelta::from_rotation(bowed),
+            smoothstep(0.3, 1.0, reach),
+        );
     }
 
     /// Keep the same fold through the minute boundary while the shoulders
@@ -332,7 +346,9 @@ impl Habit {
         reach: f32,
     ) {
         self.blend = reach;
-        self.closed = Cross.closes(self.left_over).map(|closes| closes && reach > CLOSE_AT);
+        self.closed = Cross
+            .closes(self.left_over)
+            .map(|closes| closes && reach > CLOSE_AT);
         Self::pose_pair(
             pose,
             rig,

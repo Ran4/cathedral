@@ -297,49 +297,54 @@ fn walk_home_and_eat(job: Work) {
     let tick = city.step_seconds * 24.;
     let mut outside = 0;
     let mut arrived = false;
-    city.step_until(60, "still eating past the hungry threshold", none, |c, _| {
-        let actor = &c.engine.world().characters[&id];
-        let errand = c.engine.round().errand_debug(&id).unwrap();
-        let inside = actor.position_m().distance(home) <= 5.;
-        if !inside {
-            if outside == 0 {
-                meal_trace(c, &id, home, "outside again");
-                assert!(hunger > HUNGER_FAMISHED);
+    city.step_until(
+        60,
+        "still eating past the hungry threshold",
+        none,
+        |c, _| {
+            let actor = &c.engine.world().characters[&id];
+            let errand = c.engine.round().errand_debug(&id).unwrap();
+            let inside = actor.position_m().distance(home) <= 5.;
+            if !inside {
+                if outside == 0 {
+                    meal_trace(c, &id, home, "outside again");
+                    assert!(hunger > HUNGER_FAMISHED);
+                }
+                outside += 1;
+                assert!(actor.needs().thirst >= THIRST_PARCHED);
+                assert!(actor.needs().thirst < cathedral_sim::THIRST_THIRSTY);
             }
-            outside += 1;
-            assert!(actor.needs().thirst >= THIRST_PARCHED);
-            assert!(actor.needs().thirst < cathedral_sim::THIRST_THIRSTY);
-        }
-        if actor.is_walking() {
-            assert!(!arrived);
-            assert_eq!(errand.phase, RoundPhase::Travelling, "{errand:?}");
-            assert_eq!(errand.walk_target, Some(home), "{errand:?}");
-            assert!(!errand.for_intent);
-        } else {
-            if !arrived {
-                meal_trace(c, &id, home, "at the door");
-                arrived = true;
+            if actor.is_walking() {
+                assert!(!arrived);
+                assert_eq!(errand.phase, RoundPhase::Travelling, "{errand:?}");
+                assert_eq!(errand.walk_target, Some(home), "{errand:?}");
+                assert!(!errand.for_intent);
+            } else {
+                if !arrived {
+                    meal_trace(c, &id, home, "at the door");
+                    arrived = true;
+                }
+                assert_eq!(actor.position_m(), home);
+                assert_eq!(errand.phase, RoundPhase::Idle);
             }
-            assert_eq!(actor.position_m(), home);
-            assert_eq!(errand.phase, RoundPhase::Idle);
-        }
-        // Every poll outside the circle costs hunger. Only the time
-        // inside it earns the normal hearth rate, even before arrival.
-        let gain = if inside {
-            HEARTH_REFILL_PER_GAME_SECOND * tick
-        } else {
-            0.
-        };
-        let expected = (hunger - HUNGER_DECAY_PER_GAME_SECOND * tick).max(0.) + gain;
-        hunger = actor.needs().hunger;
-        assert!(
-            (hunger - expected).abs() < 1e-5,
-            "{job:?} at {:?}, hunger {hunger}, expected {expected}",
-            actor.position_m()
-        );
-        assert_eq!(actor.holds(), held.as_slice());
-        hunger >= HUNGER_HUNGRY
-    });
+            // Every poll outside the circle costs hunger. Only the time
+            // inside it earns the normal hearth rate, even before arrival.
+            let gain = if inside {
+                HEARTH_REFILL_PER_GAME_SECOND * tick
+            } else {
+                0.
+            };
+            let expected = (hunger - HUNGER_DECAY_PER_GAME_SECOND * tick).max(0.) + gain;
+            hunger = actor.needs().hunger;
+            assert!(
+                (hunger - expected).abs() < 1e-5,
+                "{job:?} at {:?}, hunger {hunger}, expected {expected}",
+                actor.position_m()
+            );
+            assert_eq!(actor.holds(), held.as_slice());
+            hunger >= HUNGER_HUNGRY
+        },
+    );
     assert!(arrived && !city.engine.world().characters[&id].is_walking());
     // In the city that climbs the way home comes to the door without a bend.
     if job == Work::Needlework && !assets().nav.is_terraced() {
@@ -525,7 +530,13 @@ mod marle {
             });
             let elapsed = c.now - start;
             assert!((WATER_DRAW_SECONDS..=WATER_DRAW_SECONDS + WALK_STEP).contains(&elapsed));
-            assert!(!c.engine.round().queue_at("Three-Curb").unwrap().contains(&id));
+            assert!(
+                !c.engine
+                    .round()
+                    .queue_at("Three-Curb")
+                    .unwrap()
+                    .contains(&id)
+            );
             let actor = &c.engine.world().characters[&id];
             let walk = actor.state.movement.as_ref().unwrap();
             assert_eq!(walk.path.last(), Some(&job.pitch()));
@@ -579,7 +590,12 @@ mod marle {
         assert!((elapsed - (city.now - now) * 24. * 60.).abs() < 1e-5);
         assert_eq!(seated(&city, job), None);
         assert_eq!(
-            city.engine.round().errand_debug(&id).unwrap().well.as_deref(),
+            city.engine
+                .round()
+                .errand_debug(&id)
+                .unwrap()
+                .well
+                .as_deref(),
             Some("Three-Curb")
         );
     }

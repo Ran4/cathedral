@@ -2696,7 +2696,11 @@ fn the_things_channel_names_whom_to_watch_while_an_errand_is_live() {
             _ => None,
         })
     };
-    assert_eq!(watch(&harness.poll()), None, "not due: nothing to say, nothing sent");
+    assert_eq!(
+        watch(&harness.poll()),
+        None,
+        "not due: nothing to say, nothing sent"
+    );
 
     harness.engine.world_mut().things.errands[0].due = now;
     assert_eq!(watch(&harness.poll()), Some(Some(sven.clone())));
@@ -2713,7 +2717,11 @@ fn the_things_channel_names_whom_to_watch_while_an_errand_is_live() {
 
     harness.engine.world_mut().things.errands[0].ends = now;
     let over = harness.poll();
-    assert_eq!(watch(&over), Some(None), "the errand lapsed, and nobody is to be watched");
+    assert_eq!(
+        watch(&over),
+        Some(None),
+        "the errand lapsed, and nobody is to be watched"
+    );
     assert_eq!(harness.engine.world().things.sight, None);
     assert_eq!(watch(&harness.poll()), None, "and that is said once");
 }
@@ -4274,7 +4282,9 @@ fn a_grounded_hold_ignores_the_ceiling_and_ends_at_its_office() {
             Some(Office::Kindling),
             "the review's office, not the next bell"
         );
-        record.sentence_due_game_days.expect("stamped at commitment")
+        record
+            .sentence_due_game_days
+            .expect("stamped at commitment")
     };
     let committed_at = engine.world().current_time.expect("a clock");
     assert_eq!(
@@ -4346,7 +4356,11 @@ fn an_npc_escort_walked_by_its_officer_commits_on_arrival() {
         }],
     );
     let station = {
-        let record = engine.world().custody.get(&prisoner).expect("taken in charge");
+        let record = engine
+            .world()
+            .custody
+            .get(&prisoner)
+            .expect("taken in charge");
         assert_eq!(record.station.name, "Tallage toll-house");
         record.station.point
     };
@@ -4369,7 +4383,11 @@ fn an_npc_escort_walked_by_its_officer_commits_on_arrival() {
             <= cathedral_sim::PLACE_ARRIVE_RADIUS_M
                 + cathedral_sim::custody::CUSTODY_ESCORT_CONTACT_M
     );
-    assert!(told(&engine, "k0fb1", "you have brought them to Tallage toll-house"));
+    assert!(told(
+        &engine,
+        "k0fb1",
+        "you have brought them to Tallage toll-house"
+    ));
 
     // Kept where the walk ended: a pace behind the officer is not walking out.
     for _ in 0..8 {
@@ -4417,8 +4435,10 @@ fn a_stone_house_escort_commits_its_prisoner_inside() {
     }
     assert!(engine.world().custody.is_confined(&prisoner));
     assert!(
-        planar(engine.world().characters[&prisoner].position_m(), gaol.point)
-            <= cathedral_sim::custody::STATION_ARRIVE_RADIUS_M
+        planar(
+            engine.world().characters[&prisoner].position_m(),
+            gaol.point
+        ) <= cathedral_sim::custody::STATION_ARRIVE_RADIUS_M
     );
 }
 
@@ -4448,14 +4468,26 @@ fn a_keeper_releasing_a_cried_prisoner_ends_its_pursuit() {
     // High Wick, five game hours on, rings on a word still standing.
     engine.poll(751.0, Vec::new());
     let order = |engine: &Engine| {
-        engine.world().notices.get(id).expect("live").order.clone().expect("an order")
+        engine
+            .world()
+            .notices
+            .get(id)
+            .expect("live")
+            .order
+            .clone()
+            .expect("an order")
     };
     assert_eq!(order(&engine).inquiry, None, "a cried order");
     assert_eq!(order(&engine).state(), OrderState::Received);
 
     let at = engine.world().characters[&accused].position_m();
     stand_at(&mut engine, "k0fb1", Vec3::new(at.x + 1.0, at.y, at.z));
-    act(&mut engine, "k0fb1", "say", json!({"text": "Stand still. You are coming with me."}));
+    act(
+        &mut engine,
+        "k0fb1",
+        "say",
+        json!({"text": "Stand still. You are coming with me."}),
+    );
     act(&mut engine, "k0fb1", "seize", json!({"person": "cb947"}));
     engine.poll(
         751.5,
@@ -4466,7 +4498,11 @@ fn a_keeper_releasing_a_cried_prisoner_ends_its_pursuit() {
     assert!(engine.world().custody.is_confined(&accused));
 
     let cell = engine.world().characters[&accused].position_m();
-    stand_at(&mut engine, "sv3n1", Vec3::new(cell.x + 1.0, cell.y, cell.z));
+    stand_at(
+        &mut engine,
+        "sv3n1",
+        Vec3::new(cell.x + 1.0, cell.y, cell.z),
+    );
     act(&mut engine, "sv3n1", "release", json!({"person": "cb947"}));
     let discharged = order(&engine);
     assert_eq!(discharged.state(), OrderState::Discharged);

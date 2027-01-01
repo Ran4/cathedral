@@ -185,8 +185,15 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
         let file = dir.join(name);
         let bytes = std::fs::read(&file).unwrap();
         let formats = CompressedImageFormats::NONE;
-        Image::from_buffer(&bytes, ImageType::Extension(kind), formats, true, default(), default())
-            .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+        Image::from_buffer(
+            &bytes,
+            ImageType::Extension(kind),
+            formats,
+            true,
+            default(),
+            default(),
+        )
+        .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
     };
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
@@ -202,7 +209,11 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
     assert_eq!(hand.size(), UVec2::splat(256));
     for (at, painted) in HAND.into_iter().zip(PAINTED) {
         let seen = patch(&hand, at);
-        let off = seen.iter().zip(painted).map(|(s, p)| (s - p).abs()).fold(0.0, f32::max);
+        let off = seen
+            .iter()
+            .zip(painted)
+            .map(|(s, p)| (s - p).abs())
+            .fold(0.0, f32::max);
         assert!(off <= 0.5, "the hand at {at:?}: {seen:?}");
     }
     let [r, g, b] = skin_in(&hand, HAND);
@@ -212,8 +223,16 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
         .portraits
         .iter()
         .map(|portrait| {
-            let dye = materials.get(&portrait.skin).unwrap().base_color.to_linear();
-            let drawn = LinearRgba::rgb(hand.red * dye.red, hand.green * dye.green, hand.blue * dye.blue);
+            let dye = materials
+                .get(&portrait.skin)
+                .unwrap()
+                .base_color
+                .to_linear();
+            let drawn = LinearRgba::rgb(
+                hand.red * dye.red,
+                hand.green * dye.green,
+                hand.blue * dye.blue,
+            );
             Srgba::from(drawn).to_f32_array_no_alpha()
         })
         .collect();
@@ -221,7 +240,10 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
     for (index, tone) in FACE_SKIN_TONES.iter().enumerate() {
         let portrait = open(format!("face_{index:02}.png"), "png");
         assert_eq!(portrait.size(), UVec2::splat(256));
-        assert!(paintings.insert(portrait.data.unwrap()), "duplicate face_{index:02}");
+        assert!(
+            paintings.insert(portrait.data.unwrap()),
+            "duplicate face_{index:02}"
+        );
 
         let head = open(format!("heads/head_{index:02}.ktx2"), "ktx2");
         assert_eq!(head.size(), UVec2::splat(512));
@@ -234,18 +256,33 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
         }
 
         for (sampled, expected) in skin_in(&head, NAPE).iter().zip(FACE_NAPE_TONES[index]) {
-            assert!((sampled - expected).abs() <= 0.00051, "the nape of head_{index:02}: {sampled}");
+            assert!(
+                (sampled - expected).abs() <= 0.00051,
+                "the nape of head_{index:02}: {sampled}"
+            );
         }
 
         // The hand that goes with this face is a fifth darker, and a little greyer.
         let grey = face[0] * 0.30 + face[1] * 0.59 + face[2] * 0.11;
         let expected = face.map(|v| 0.791 * (v + (grey - v) * 0.08));
         let fitting: Vec<usize> = (0..FACE_COUNT)
-            .filter(|&k| hands[k].iter().zip(expected).all(|(seen, v)| (seen - v).abs() < 0.003))
+            .filter(|&k| {
+                hands[k]
+                    .iter()
+                    .zip(expected)
+                    .all(|(seen, v)| (seen - v).abs() < 0.003)
+            })
             .collect();
-        assert!(fitting.contains(&index), "face_{index:02}: {:?} for {expected:?}", hands[index]);
+        assert!(
+            fitting.contains(&index),
+            "face_{index:02}: {:?} for {expected:?}",
+            hands[index]
+        );
         // Anybody else's is seen not to belong. A few have a double.
-        assert!(fitting.len() <= 2, "face_{index:02} could have the hands of {fitting:?}");
+        assert!(
+            fitting.len() <= 2,
+            "face_{index:02} could have the hands of {fitting:?}"
+        );
     }
 }
 
@@ -312,7 +349,11 @@ fn portrait_and_exposed_skin_change_together_on_existing_rigs() {
             }
             assert_eq!(material(rig.head), portrait.face.id());
             assert_eq!(face.palms, [rig.left_palm, rig.right_palm]);
-            assert!(face.palms.iter().all(|&e| material(e) == portrait.skin.id()));
+            assert!(
+                face.palms
+                    .iter()
+                    .all(|&e| material(e) == portrait.skin.id())
+            );
             // The shape follows the painting, and the hat stays on.
             let form = *world.get::<heads::HeadForm>(rig.head).unwrap();
             assert_eq!(form, heads::HeadForm::of(look));
@@ -323,7 +364,10 @@ fn portrait_and_exposed_skin_change_together_on_existing_rigs() {
             );
             // The neck and bare forearms are part of the body, which knows
             // the sitter's skin by number.
-            assert_eq!(world.get::<MeshTag>(rig.body), Some(&assets.clothes(look).0));
+            assert_eq!(
+                world.get::<MeshTag>(rig.body),
+                Some(&assets.clothes(look).0)
+            );
         }
     }
 }

@@ -1681,7 +1681,10 @@ impl Coherence {
                 .agreements
                 .iter()
                 .filter(|agreement| {
-                    matches!(agreement.state, AgreementState::Kept | AgreementState::Broken)
+                    matches!(
+                        agreement.state,
+                        AgreementState::Kept | AgreementState::Broken
+                    )
                 })
                 .map(|agreement| (agreement.id.clone(), agreement.state))
                 .collect(),
@@ -1771,7 +1774,9 @@ impl Coherence {
         }
         for (officer, orders) in officers {
             if orders > 1 {
-                mismatched.insert(format!("{officer} is the officer of {orders} orders at once"));
+                mismatched.insert(format!(
+                    "{officer} is the officer of {orders} orders at once"
+                ));
             }
         }
         let twice: Vec<String> = mismatched.intersection(&self.mismatched).cloned().collect();
@@ -1808,9 +1813,15 @@ impl Coherence {
             }
         }
         for agreement in &self.agreements {
-            let decided = matches!(agreement.state, AgreementState::Kept | AgreementState::Broken);
+            let decided = matches!(
+                agreement.state,
+                AgreementState::Kept | AgreementState::Broken
+            );
             if decided && !world.agreements.contains(agreement) {
-                lines.push(format!("{} was decided and is no longer as it was", agreement.id));
+                lines.push(format!(
+                    "{} was decided and is no longer as it was",
+                    agreement.id
+                ));
             }
         }
         for line in lines {
@@ -1835,7 +1846,10 @@ impl Coherence {
             .inquiries
             .iter()
             .filter(|inquiry| {
-                inquiry.finding.as_ref().is_some_and(|finding| finding.missing.is_empty())
+                inquiry
+                    .finding
+                    .as_ref()
+                    .is_some_and(|finding| finding.missing.is_empty())
             })
             .count();
         let decided = |state: AgreementState| {
@@ -2087,7 +2101,9 @@ impl<T: Cognition> Cognition for Shared<T> {
         prompt: String,
         max_output_tokens: Option<u32>,
     ) -> Result<RequestId, CognitionBusy> {
-        self.0.borrow_mut().request_answer(prompt, max_output_tokens)
+        self.0
+            .borrow_mut()
+            .request_answer(prompt, max_output_tokens)
     }
 
     /// Forwarded, not defaulted: the default refuses, and a wrapper that
@@ -2582,7 +2598,11 @@ mod tests {
             .values()
             .find_map(|character| character.holds().first().cloned())
             .expect("somebody holds something");
-        engine.world_mut().things.placed.insert(held.clone(), "staged".into());
+        engine
+            .world_mut()
+            .things
+            .placed
+            .insert(held.clone(), "staged".into());
         let mut twice = Coherence::new(engine.world());
         twice.observe(engine.world());
         assert_eq!(kinds(&twice), [Fault::TwoPlaces], "{:?}", twice.faults);
@@ -2596,14 +2616,22 @@ mod tests {
         assert!(redecided.faults.is_empty(), "{:?}", redecided.faults);
         engine.world_mut().agreements[0].state = AgreementState::Broken;
         redecided.observe(engine.world());
-        assert_eq!(kinds(&redecided), [Fault::DecidedTwice], "{:?}", redecided.faults);
+        assert_eq!(
+            kinds(&redecided),
+            [Fault::DecidedTwice],
+            "{:?}",
+            redecided.faults
+        );
         engine.world_mut().agreements[0].state = was;
 
         // A review that came up short is not a matter found; a full one is.
         let found = |coherence: &Coherence, world: &World| -> usize {
             let line = coherence.report(world).remove(0);
             let (head, _) = line.split_once(" found)").expect("the found count");
-            head.rsplit('(').next().and_then(|count| count.parse().ok()).expect("a count")
+            head.rsplit('(')
+                .next()
+                .and_then(|count| count.parse().ok())
+                .expect("a count")
         };
         let before = found(&clean, engine.world());
         let open = engine

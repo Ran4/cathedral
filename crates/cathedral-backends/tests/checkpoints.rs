@@ -43,13 +43,16 @@ use cathedral_backends::{
 use cathedral_sim::{
     ActorId, AreaMap, BodySlot, CHECKPOINT_VERSION, Capabilities, Checkpoint, Cognition,
     CognitionBusy, Engine, EngineCommand, EngineConfig, EngineMessage, FactId, FakeCognition,
-    IdleCognitionMode, ItemId, ItemKind, NavData, NightOfficeConfig, NullSight,
-    NullTranscription, NullTts, Office, PromptEnv, RequestId, RestoreError, ShelterMap,
-    Significance, SoundCatalog, SpatialActorUpdate, StageConfig, StockSpec, TtsBackendKind,
-    Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock, WorldSeed, WorldTime,
-    agreements::AgreementState, custody::Confinement, inquiry::{Lodged, Scope, Support},
+    IdleCognitionMode, ItemId, ItemKind, NavData, NightOfficeConfig, NullSight, NullTranscription,
+    NullTts, Office, PromptEnv, RequestId, RestoreError, ShelterMap, Significance, SoundCatalog,
+    SpatialActorUpdate, StageConfig, StockSpec, TtsBackendKind, Vec3, WeatherConfig, WeatherKind,
+    WeatherMode, WorldClock, WorldSeed, WorldTime,
+    agreements::AgreementState,
+    custody::Confinement,
+    inquiry::{Lodged, Scope, Support},
     knowledge, off_plane,
-    orders::{Order, OrderState}, rooms::{DoorOp, DoorState, ROOMS_JSON},
+    orders::{Order, OrderState},
+    rooms::{DoorOp, DoorState, ROOMS_JSON},
     things::{self, End, FurnitureOp, Sighting},
 };
 use serde_json::Value;
@@ -350,8 +353,12 @@ impl City {
         let seed = if extra == 0 {
             &assets.seed
         } else {
-            let occupied: Vec<Vec3> =
-                assets.seed.characters.iter().map(|sheet| sheet.position_m).collect();
+            let occupied: Vec<Vec3> = assets
+                .seed
+                .characters
+                .iter()
+                .map(|sheet| sheet.position_m)
+                .collect();
             let crowd = cathedral_sim::generate_ambient(&assets.nav, extra, 0, &occupied, &[])
                 .expect("a small crowd places");
             crowded = assets
@@ -636,12 +643,42 @@ fn assert_same_world(a: &City, c: &City) {
         };
     }
     let fields = differing!(
-        area_map, characters, roster, items, item_catalog, offers, world_revision,
-        event_sequence, sounds_enabled, view_cone_degrees, sound_catalog, current_time,
-        current_weather, shelters, nav, places, needle_claim, notices, custody, dogs, marks,
-        mark_catalog, marks_enabled, mark_kinds, door_states, things, ward_moods, knowledge,
-        fact_catalog, salience, knowledge_enabled, area_adjacency, household_doors, inquiries,
-        agreements, pollen_no_salience
+        area_map,
+        characters,
+        roster,
+        items,
+        item_catalog,
+        offers,
+        world_revision,
+        event_sequence,
+        sounds_enabled,
+        view_cone_degrees,
+        sound_catalog,
+        current_time,
+        current_weather,
+        shelters,
+        nav,
+        places,
+        needle_claim,
+        notices,
+        custody,
+        dogs,
+        marks,
+        mark_catalog,
+        marks_enabled,
+        mark_kinds,
+        door_states,
+        things,
+        ward_moods,
+        knowledge,
+        fact_catalog,
+        salience,
+        knowledge_enabled,
+        area_adjacency,
+        household_doors,
+        inquiries,
+        agreements,
+        pollen_no_salience
     );
     panic!("the restored world differs in {fields:?} (empty: a crate-private field)");
 }
@@ -742,7 +779,9 @@ fn answered(messages: &[EngineMessage], prompt: &str) -> usize {
 fn sounded(messages: &[EngineMessage], sound: &str) -> usize {
     messages
         .iter()
-        .filter(|message| matches!(message, EngineMessage::Sound { sound_id, .. } if sound_id == sound))
+        .filter(
+            |message| matches!(message, EngineMessage::Sound { sound_id, .. } if sound_id == sound),
+        )
         .count()
 }
 
@@ -831,7 +870,11 @@ fn the_authored_children_keep_their_stature_even_in_an_older_save() {
     let snapshot = restored.engine.world().public_snapshot(&player);
     assert_eq!(snapshot, world.public_snapshot(&player));
     for (id, expected) in [("p005s", 0.68), ("p00ar", 0.5)] {
-        let actor = snapshot.actors.iter().find(|a| a.id.as_str() == id).unwrap();
+        let actor = snapshot
+            .actors
+            .iter()
+            .find(|a| a.id.as_str() == id)
+            .unwrap();
         assert_eq!(actor.appearance.stature(), expected);
     }
 }
@@ -872,11 +915,8 @@ fn the_shipped_city_round_trips_through_a_save_slot_unchanged() {
     let _ = std::fs::remove_dir_all(&dir);
     // An engine hashes its map once. Both saves carry what a load would hash now.
     let host = config(Office::Dayspring);
-    let map = cathedral_sim::geometry_fingerprint(
-        host.nav.as_deref(),
-        &assets().areas,
-        &host.shelters,
-    );
+    let map =
+        cathedral_sim::geometry_fingerprint(host.nav.as_deref(), &assets().areas, &host.shelters);
     assert_eq!(game.checkpoint.geometry, map);
     assert_eq!(c.engine.checkpoint(c.now).geometry, map);
     eprintln!(
@@ -900,7 +940,11 @@ fn the_shipped_city_round_trips_through_a_save_slot_unchanged() {
         first_difference(&first, &again, String::new()).unwrap_or_default()
     );
     assert_same_world(&a, &c);
-    assert_eq!(c.engine.world().spatial_sequence, -1, "the host counts its own updates");
+    assert_eq!(
+        c.engine.world().spatial_sequence,
+        -1,
+        "the host counts its own updates"
+    );
 }
 
 #[test]
@@ -925,7 +969,11 @@ fn a_run_without_weather_loads_a_rainy_save_dry() {
             _ => None,
         })
         .collect();
-    assert_eq!(skies, vec![WeatherKind::Clear], "this run's switch, not the save's");
+    assert_eq!(
+        skies,
+        vec![WeatherKind::Clear],
+        "this run's switch, not the save's"
+    );
 }
 
 /// Who thinks next is the developer's cost knob (`idle_cognition.mode` in
@@ -941,7 +989,10 @@ fn a_restored_city_takes_turns_in_this_runs_order() {
     everyone.idle_mode = IdleCognitionMode::All;
     let c = City::restore_under(checkpoint, a.spatial_seq, everyone).expect("restores");
     let order = c.engine.scheduler().turn_order();
-    assert_eq!(order, cathedral_sim::background_turn_order(c.engine.world()));
+    assert_eq!(
+        order,
+        cathedral_sim::background_turn_order(c.engine.world())
+    );
     assert_ne!(order, saved, "the two modes weight the cast differently");
 }
 
@@ -1009,7 +1060,12 @@ fn an_npc_turn_in_flight_is_asked_once_more_and_answered_once() {
             && !scheduler.has_held_result()
             && !scheduler.in_flight_is_player_reaction()
     });
-    let prompt = a.cognition.prompts().last().cloned().expect("a prompt went out");
+    let prompt = a
+        .cognition
+        .prompts()
+        .last()
+        .cloned()
+        .expect("a prompt went out");
     let mut twins = Twins::split(a);
     assert_eq!(
         twins.c.cognition.prompts(),
@@ -1035,10 +1091,18 @@ fn a_reply_held_for_the_floor_is_applied_once_and_never_re_asked() {
         },
         |city, _| city.engine.scheduler().has_held_result(),
     );
-    let prompt = a.cognition.prompts().last().cloned().expect("a prompt went out");
+    let prompt = a
+        .cognition
+        .prompts()
+        .last()
+        .cloned()
+        .expect("a prompt went out");
     let mut twins = Twins::split(a);
     assert!(twins.c.engine.scheduler().has_held_result());
-    assert!(twins.c.cognition.prompts().is_empty(), "a received reply is not re-asked");
+    assert!(
+        twins.c.cognition.prompts().is_empty(),
+        "a received reply is not re-asked"
+    );
     let said = twins.steps(200, follow);
     assert_eq!(answered(&said, &prompt), 1, "applied exactly once");
 }
@@ -1058,7 +1122,12 @@ fn a_reaction_to_the_player_in_flight_survives_the_restore() {
         },
         |city, _| city.engine.scheduler().in_flight_is_player_reaction(),
     );
-    let prompt = a.cognition.prompts().last().cloned().expect("a prompt went out");
+    let prompt = a
+        .cognition
+        .prompts()
+        .last()
+        .cloned()
+        .expect("a prompt went out");
     let mut twins = Twins::split(a);
     assert!(
         twins.c.engine.scheduler().in_flight_is_player_reaction(),
@@ -1148,7 +1217,13 @@ fn a_seizure_mid_escort_still_commits_after_the_restore() {
     );
     let mut twins = Twins::split(a);
     assert_eq!(
-        twins.c.engine.world().custody.get(&ilse).map(|record| record.state),
+        twins
+            .c
+            .engine
+            .world()
+            .custody
+            .get(&ilse)
+            .map(|record| record.state),
         Some(Confinement::InCharge)
     );
     twins.steps(80, |_, poll| {
@@ -1161,7 +1236,13 @@ fn a_seizure_mid_escort_still_commits_after_the_restore() {
         }
     });
     assert_eq!(
-        twins.c.engine.world().custody.get(&ilse).map(|record| record.state),
+        twins
+            .c
+            .engine
+            .world()
+            .custody
+            .get(&ilse)
+            .map(|record| record.state),
         Some(Confinement::Committed)
     );
 }
@@ -1316,14 +1397,22 @@ fn the_dev_case_pack_installs_on_the_shipped_cast_and_a_restore_seeds_nothing() 
     // One poll, so the save is of a city that has run and not of its seed.
     a.step(Vec::new());
     let world = a.engine.world();
-    let ids: Vec<&str> = world.inquiries.iter().map(|inquiry| inquiry.id.as_str()).collect();
+    let ids: Vec<&str> = world
+        .inquiries
+        .iter()
+        .map(|inquiry| inquiry.id.as_str())
+        .collect();
     assert_eq!(ids, ["dev_scaffold", "dev_barrow"]);
     // The trap is laid: two people repeat one witness, and one has the day wrong.
     let barrow = FactId::from_raw("dev.barrow");
     let told = |who: &str| {
         let held = knowledge::holds(world, &ActorId::from_raw(who), &barrow)
             .unwrap_or_else(|| panic!("{who} holds the barrow"));
-        (held.hops, held.from.map(ActorId::into_string), held.view.day_offset)
+        (
+            held.hops,
+            held.from.map(ActorId::into_string),
+            held.view.day_offset,
+        )
     };
     assert_eq!(told("b0nll"), (0, None, 0));
     assert_eq!(told("b6clm"), (1, Some("b0nll".to_string()), -1));
@@ -1333,7 +1422,10 @@ fn the_dev_case_pack_installs_on_the_shipped_cast_and_a_restore_seeds_nothing() 
     // run that configures none, and are not installed a second time in a run
     // that configures the same pack, as the game that saved does.
     let bytes = a.capture();
-    for restoring in [config(Office::Dayspring), config_with_dev_cases(Office::Dayspring)] {
+    for restoring in [
+        config(Office::Dayspring),
+        config_with_dev_cases(Office::Dayspring),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
         assert_eq!(c.engine.world().inquiries, world.inquiries);
@@ -1350,13 +1442,27 @@ fn the_dev_orders_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothing(
     let mut a = City::with_dev_orders(Office::Dayspring, FAR_CORNER);
     a.step(Vec::new());
     let world = a.engine.world();
-    let ids: Vec<&str> = world.inquiries.iter().map(|inquiry| inquiry.id.as_str()).collect();
-    assert_eq!(ids, ["dev_hall_papers", "dev_handcart", "dev_handcart_found"]);
-    let wanted = world.inquiries[1].order.as_ref().expect("the handcart's finding orders");
+    let ids: Vec<&str> = world
+        .inquiries
+        .iter()
+        .map(|inquiry| inquiry.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        ["dev_hall_papers", "dev_handcart", "dev_handcart_found"]
+    );
+    let wanted = world.inquiries[1]
+        .order
+        .as_ref()
+        .expect("the handcart's finding orders");
     assert_eq!(wanted.subject.as_str(), "p009h");
     assert_eq!(world.inquiries[2].recalls.as_deref(), Some("dev_handcart"));
     assert!(
-        world.notices.live().iter().all(|notice| notice.order.is_none()),
+        world
+            .notices
+            .live()
+            .iter()
+            .all(|notice| notice.order.is_none()),
         "no order before a finding"
     );
 
@@ -1371,7 +1477,10 @@ fn the_dev_orders_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothing(
     );
 
     let bytes = a.capture();
-    for restoring in [config(Office::Dayspring), config_with_dev_orders(Office::Dayspring)] {
+    for restoring in [
+        config(Office::Dayspring),
+        config_with_dev_orders(Office::Dayspring),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
         assert_eq!(c.engine.world().inquiries, world.inquiries);
@@ -1398,7 +1507,11 @@ fn the_dev_findings_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothin
     let mut a = City::with_dev_findings(Office::Dayspring, FAR_CORNER);
     a.step(Vec::new());
     let world = a.engine.world();
-    let ids: Vec<&str> = world.inquiries.iter().map(|inquiry| inquiry.id.as_str()).collect();
+    let ids: Vec<&str> = world
+        .inquiries
+        .iter()
+        .map(|inquiry| inquiry.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [
@@ -1410,18 +1523,32 @@ fn the_dev_findings_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothin
         ]
     );
     for fact in ["dev.findings.over_the_drover", "dev.findings.sill"] {
-        let installed = world.knowledge.fact_by_id(&FactId::from_raw(fact)).expect(fact);
-        assert_eq!(installed.day, Some(-1), "{fact}: the day before the opening");
+        let installed = world
+            .knowledge
+            .fact_by_id(&FactId::from_raw(fact))
+            .expect(fact);
+        assert_eq!(
+            installed.day,
+            Some(-1),
+            "{fact}: the day before the opening"
+        );
     }
 
     let record = world.custody.get(&butcher).expect("held from the opening");
-    let gate = world.places.named("The River Gate").expect("a station").point;
+    let gate = world
+        .places
+        .named("The River Gate")
+        .expect("a station")
+        .point;
     let at = world.characters[&butcher].position_m();
     assert_eq!(
         (record.state, record.station.name.as_str(), record.authored),
         (Confinement::Committed, "The River Gate", true)
     );
-    assert!(f64::hypot(at.x - gate.x, at.z - gate.z) < 0.5, "at the gate: {at:?}");
+    assert!(
+        f64::hypot(at.x - gate.x, at.z - gate.z) < 0.5,
+        "at the gate: {at:?}"
+    );
     assert_eq!(world.custody.arrest_count(), 0);
     assert_eq!(
         cathedral_sim::orders::grounds(world, record),
@@ -1433,7 +1560,12 @@ fn the_dev_findings_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothin
     );
     let drover = &world.inquiries[1];
     assert_eq!(drover.review_due, None);
-    assert!(drover.finding.as_ref().is_some_and(|finding| finding.missing.is_empty()));
+    assert!(
+        drover
+            .finding
+            .as_ref()
+            .is_some_and(|finding| finding.missing.is_empty())
+    );
     let sill = &world.inquiries[2];
     assert_eq!(
         sill.lodged
@@ -1442,12 +1574,19 @@ fn the_dev_findings_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothin
             .collect::<Vec<_>>(),
         [(&crier, Some(&crier))]
     );
-    assert_eq!(sill.review_due, Some(1.5), "High Wick after the coming Lamplight");
+    assert_eq!(
+        sill.review_due,
+        Some(1.5),
+        "High Wick after the coming Lamplight"
+    );
     let candles = &world.inquiries[3];
     assert!(candles.every_fact && !sill.every_fact);
     assert_eq!((candles.facts.len(), candles.lodged.len()), (2, 0));
     assert_eq!(
-        candles.search.as_ref().map(|search| (&search.scope, search.hours)),
+        candles
+            .search
+            .as_ref()
+            .map(|search| (&search.scope, search.hours)),
         Some((&Scope::Piece("dev_desk".into()), 72.0))
     );
     let (book, docket) = dev_book_and_docket(world);
@@ -1456,7 +1595,10 @@ fn the_dev_findings_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothin
     assert!(world.things.texts.contains_key(&book) && world.things.texts.contains_key(&docket));
     assert_eq!(world.things.keepers.get(&docket), Some(&lamplighter));
     assert_eq!(
-        world.inquiries[4].search.as_ref().map(|search| (&search.scope, search.hours)),
+        world.inquiries[4]
+            .search
+            .as_ref()
+            .map(|search| (&search.scope, search.hours)),
         Some((&Scope::Thing(book), 72.0))
     );
     assert!(
@@ -1476,7 +1618,10 @@ fn the_dev_findings_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothin
     );
 
     let bytes = a.capture();
-    for restoring in [config(Office::Dayspring), config_with_dev_findings(Office::Dayspring)] {
+    for restoring in [
+        config(Office::Dayspring),
+        config_with_dev_findings(Office::Dayspring),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
         let restored = c.engine.world();
@@ -1515,14 +1660,23 @@ fn a_dev_held_matter_restores_and_ends_once() {
             .expect("the held matter's order")
     };
     let mut a = City::with_dev_findings(Office::Snuffing, FAR_CORNER);
-    a.step_until(1_200, "a little before the Waning", sixty_times, |city, _| {
-        today(city) >= until - 0.02
-    });
-    assert!(a.engine.world().custody.is_confined(&butcher), "still held at the save");
+    a.step_until(
+        1_200,
+        "a little before the Waning",
+        sixty_times,
+        |city, _| today(city) >= until - 0.02,
+    );
+    assert!(
+        a.engine.world().custody.is_confined(&butcher),
+        "still held at the save"
+    );
     assert_eq!(order(&a).state(), OrderState::Committed);
 
     let bytes = a.capture();
-    for restoring in [config(Office::Snuffing), config_with_dev_findings(Office::Snuffing)] {
+    for restoring in [
+        config(Office::Snuffing),
+        config_with_dev_findings(Office::Snuffing),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
         let (saved, restored) = (a.engine.world(), c.engine.world());
@@ -1606,7 +1760,11 @@ fn a_dev_comparison_with_a_lent_paper_restores_and_ends_once() {
     });
     a.step(settings);
     let (book, docket) = dev_book_and_docket(a.engine.world());
-    assert!(a.engine.world().characters[&examiner].holds().contains(&book));
+    assert!(
+        a.engine.world().characters[&examiner]
+            .holds()
+            .contains(&book)
+    );
 
     a.step_until(
         20,
@@ -1623,7 +1781,11 @@ fn a_dev_comparison_with_a_lent_paper_restores_and_ends_once() {
         },
         |_, said| succeeded(said, "lend"),
     );
-    assert!(a.engine.world().characters[&player].holds().contains(&docket));
+    assert!(
+        a.engine.world().characters[&player]
+            .holds()
+            .contains(&docket)
+    );
 
     // The round ticks before the commands of a poll, so a walk begun on that
     // tick refuses the ask; stand the keeper back at her post and ask again.
@@ -1691,15 +1853,18 @@ fn a_dev_comparison_with_a_lent_paper_restores_and_ends_once() {
         assert_eq!(fact.seeded, BTreeSet::from([examiner.clone()]));
         let accounts = &world.knowledge.player_learned[&found].accounts;
         assert_eq!((accounts.len(), &accounts[0].speaker), (1, &examiner));
-        assert!(world.characters[&examiner].holds().contains(&book), "her book stayed with her");
+        assert!(
+            world.characters[&examiner].holds().contains(&book),
+            "her book stayed with her"
+        );
     }
 
     let took_back = format!("[things] {LAMPLIGHTER} took back {docket}");
     let returned = |said: &[EngineMessage]| {
         said.iter()
-            .filter(|message| {
-                matches!(message, EngineMessage::Diagnostic(line) if *line == took_back)
-            })
+            .filter(
+                |message| matches!(message, EngineMessage::Diagnostic(line) if *line == took_back),
+            )
             .count()
     };
     let said = twins.steps(40, |city, poll| {
@@ -1716,7 +1881,10 @@ fn a_dev_comparison_with_a_lent_paper_restores_and_ends_once() {
         }
         commands
     });
-    assert!(succeeded(&said, "back"), "the docket held out to its keeper");
+    assert!(
+        succeeded(&said, "back"),
+        "the docket held out to its keeper"
+    );
     assert_eq!(returned(&said), 1, "taken back once");
     for city in [&twins.a, &twins.c] {
         let world = city.engine.world();
@@ -1765,9 +1933,19 @@ fn the_case_things(world: &cathedral_sim::World) -> [ItemId; 4] {
 /// carter when his hold runs out. A restore reads none of it from the pack.
 #[test]
 fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
-    let [carter, sergeant, scrivener, keeper, notary, writer, clerk, player] =
-        ["fw7ub", "p00a3", "fc9rn", "fl5cp", "fo6gl", "fg4br", "fa8tn", PLAYER]
-            .map(ActorId::from_raw);
+    let [
+        carter,
+        sergeant,
+        scrivener,
+        keeper,
+        notary,
+        writer,
+        clerk,
+        player,
+    ] = [
+        "fw7ub", "p00a3", "fc9rn", "fl5cp", "fo6gl", "fg4br", "fa8tn", PLAYER,
+    ]
+    .map(ActorId::from_raw);
     let case_ids = [
         "alibi.hold",
         "alibi.cleared",
@@ -1795,7 +1973,11 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
             FAR_CORNER,
         );
         let world = every.engine.world();
-        let ids: Vec<&str> = world.inquiries.iter().map(|inquiry| inquiry.id.as_str()).collect();
+        let ids: Vec<&str> = world
+            .inquiries
+            .iter()
+            .map(|inquiry| inquiry.id.as_str())
+            .collect();
         assert_eq!(ids[ids.len() - case_ids.len()..], case_ids);
         let facts = under_inquiry(world);
         eprintln!(
@@ -1809,7 +1991,11 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     let mut a = City::with_case(Office::Dayspring, FAR_CORNER);
     a.step(Vec::new());
     let world = a.engine.world();
-    let ids: Vec<&str> = world.inquiries.iter().map(|inquiry| inquiry.id.as_str()).collect();
+    let ids: Vec<&str> = world
+        .inquiries
+        .iter()
+        .map(|inquiry| inquiry.id.as_str())
+        .collect();
     assert_eq!(ids, case_ids);
     assert_eq!(under_inquiry(world), 12);
     for fact in [
@@ -1822,19 +2008,36 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
         "alibi.deposition",
         "alibi.admission",
     ] {
-        let installed = world.knowledge.fact_by_id(&FactId::from_raw(fact)).expect(fact);
-        assert_eq!(installed.day, Some(-1), "{fact}: the day before the opening");
+        let installed = world
+            .knowledge
+            .fact_by_id(&FactId::from_raw(fact))
+            .expect(fact);
+        assert_eq!(
+            installed.day,
+            Some(-1),
+            "{fact}: the day before the opening"
+        );
     }
-    assert_eq!(world.characters[&sergeant].significance(), Significance::Major);
+    assert_eq!(
+        world.characters[&sergeant].significance(),
+        Significance::Major
+    );
 
     let record = world.custody.get(&carter).expect("held from the opening");
-    let station = world.places.named("Tallage toll-house").expect("a station").point;
+    let station = world
+        .places
+        .named("Tallage toll-house")
+        .expect("a station")
+        .point;
     let at = world.characters[&carter].position_m();
     assert_eq!(
         (record.state, record.station.name.as_str(), record.authored),
         (Confinement::Committed, "Tallage toll-house", true)
     );
-    assert!(f64::hypot(at.x - station.x, at.z - station.z) < 0.5, "at the toll-house: {at:?}");
+    assert!(
+        f64::hypot(at.x - station.x, at.z - station.z) < 0.5,
+        "at the toll-house: {at:?}"
+    );
     assert_eq!(world.custody.arrest_count(), 0);
     assert_eq!(
         cathedral_sim::orders::grounds(world, record),
@@ -1854,7 +2057,11 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     };
     let hold = inquiry("alibi.hold");
     assert_eq!(hold.review_due, None);
-    assert!(hold.finding.as_ref().is_some_and(|finding| finding.missing.is_empty()));
+    assert!(
+        hold.finding
+            .as_ref()
+            .is_some_and(|finding| finding.missing.is_empty())
+    );
     assert!(!hold.every_fact);
     for &id in &case_ids[1..] {
         assert!(inquiry(id).every_fact, "{id} turns on every point");
@@ -1871,8 +2078,10 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
             .iter()
             .map(|lodged| (&lodged.speaker, lodged.origin.as_ref()))
             .collect();
-        let expected: Vec<(&ActorId, Option<&ActorId>)> =
-            speakers.into_iter().map(|speaker| (speaker, Some(speaker))).collect();
+        let expected: Vec<(&ActorId, Option<&ActorId>)> = speakers
+            .into_iter()
+            .map(|speaker| (speaker, Some(speaker)))
+            .collect();
         assert_eq!(lodged, expected, "{id}");
         assert_eq!(
             matter.review_due,
@@ -1881,7 +2090,10 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
         );
     }
     assert_eq!(
-        inquiry("alibi.assault").order.as_ref().map(|order| &order.subject),
+        inquiry("alibi.assault")
+            .order
+            .as_ref()
+            .map(|order| &order.subject),
         Some(&scrivener)
     );
     for id in ["alibi.cleared", "alibi.assault"] {
@@ -1889,11 +2101,17 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     }
     let [packet, counterfoil, catch, wallet] = the_case_things(world);
     assert_eq!(
-        inquiry("alibi.wallet").search.as_ref().map(|search| (&search.scope, search.hours)),
+        inquiry("alibi.wallet")
+            .search
+            .as_ref()
+            .map(|search| (&search.scope, search.hours)),
         Some((&Scope::Thing(wallet.clone()), 72.0))
     );
     assert_eq!(
-        inquiry("alibi.desk").search.as_ref().map(|search| (&search.scope, search.hours)),
+        inquiry("alibi.desk")
+            .search
+            .as_ref()
+            .map(|search| (&search.scope, search.hours)),
         Some((&Scope::Piece("tallage_desk".into()), 72.0))
     );
 
@@ -1911,7 +2129,11 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
             assert_eq!(world.things.keepers.get(item), Some(&notary));
         } else {
             assert_eq!(world.items[item].kind.as_str(), "tool");
-            assert_eq!(world.things.keepers.get(item), Some(&keeper), "a tool in pledge");
+            assert_eq!(
+                world.things.keepers.get(item),
+                Some(&keeper),
+                "a tool in pledge"
+            );
         }
     }
     assert!(world.characters[&scrivener].holds().contains(&wallet));
@@ -1920,7 +2142,10 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     assert_eq!(world.things.keepers.get(&counterfoil), Some(&writer));
     assert_eq!(world.things.keepers.get(&wallet), None);
     for paper in [&packet, &counterfoil] {
-        assert!(world.things.texts.contains_key(paper), "its words are readable");
+        assert!(
+            world.things.texts.contains_key(paper),
+            "its words are readable"
+        );
     }
     let lock = assets()
         .nav
@@ -1928,7 +2153,10 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
         .furniture("tallage_desk")
         .and_then(|desk| desk.lock.clone())
         .expect("the private desk locks");
-    assert!(world.usable_key(&scrivener, &lock).is_some(), "the scrivener holds its key");
+    assert!(
+        world.usable_key(&scrivener, &lock).is_some(),
+        "the scrivener holds its key"
+    );
     let owned = |piece: &str| {
         world
             .things
@@ -1957,7 +2185,10 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
         (&packet, "tallage_rack", "tallage_desk")
     );
     assert_eq!(
-        errand.warned.as_ref().map(|warned| (warned.fact.as_str(), warned.put_in.as_str())),
+        errand
+            .warned
+            .as_ref()
+            .map(|warned| (warned.fact.as_str(), warned.put_in.as_str())),
         Some(("alibi.counterfoil", "tallage_rack"))
     );
     assert_eq!(errand.due, Office::Lamplight.start_fraction());
@@ -1968,8 +2199,11 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     );
     let (_, hold_order) = order_of(world, "alibi.hold").expect("the carter's hold");
     assert!(
-        hold_order.surety.as_ref().is_some_and(|(by, terms)| *by == clerk
-            && terms.contains("report at the toll-house bench at the next High Wick")),
+        hold_order
+            .surety
+            .as_ref()
+            .is_some_and(|(by, terms)| *by == clerk
+                && terms.contains("report at the toll-house bench at the next High Wick")),
         "{:?}",
         hold_order.surety
     );
@@ -1981,7 +2215,12 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
         .collect();
     assert_eq!(
         worded,
-        ["alibi.cleared", "alibi.assault", "alibi.theft", "alibi.admitted"]
+        [
+            "alibi.cleared",
+            "alibi.assault",
+            "alibi.theft",
+            "alibi.admitted"
+        ]
     );
     let admitted = inquiry("alibi.admitted");
     assert_eq!(
@@ -1995,7 +2234,10 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     let handled = inquiry("alibi.handled");
     assert!(handled.order.is_none() && handled.recalls.is_none());
     assert_eq!(
-        handled.search.as_ref().map(|search| (&search.scope, search.hours)),
+        handled
+            .search
+            .as_ref()
+            .map(|search| (&search.scope, search.hours)),
         Some((&Scope::Piece("tallage_desk".into()), 72.0))
     );
     let admission = world
@@ -2031,11 +2273,21 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     );
     let owned = FactId::from_raw("alibi.owned");
     assert_eq!(
-        agreement("alibi.restitution").owns.as_ref().map(|owns| &owns.fact),
+        agreement("alibi.restitution")
+            .owns
+            .as_ref()
+            .map(|owns| &owns.fact),
         Some(&owned)
     );
-    assert_eq!(world.knowledge.key_of(&owned), None, "nobody has owned to it yet");
-    assert_eq!(agreement("alibi.favour").carry.as_deref(), Some("tallage_table"));
+    assert_eq!(
+        world.knowledge.key_of(&owned),
+        None,
+        "nobody has owned to it yet"
+    );
+    assert_eq!(
+        agreement("alibi.favour").carry.as_deref(),
+        Some("tallage_table")
+    );
     let purse = world.wallet_sparks(&scrivener);
     assert!(
         (10..=15).contains(&purse),
@@ -2053,20 +2305,31 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     for (fact, witness) in [("alibi.encounter", &notary), ("alibi.deposition", &keeper)] {
         let held = knowledge::holds(world, &sergeant, &FactId::from_raw(fact))
             .unwrap_or_else(|| panic!("the docket holds {fact}"));
-        assert_eq!((held.hops, held.from.as_ref()), (1, Some(witness)), "{fact}");
+        assert_eq!(
+            (held.hops, held.from.as_ref()),
+            (1, Some(witness)),
+            "{fact}"
+        );
     }
-    for who in [&carter, &sergeant, &scrivener, &keeper, &notary, &writer, &clerk] {
+    for who in [
+        &carter, &sergeant, &scrivener, &keeper, &notary, &writer, &clerk,
+    ] {
         let memories = world.characters[who].memories();
         assert!(!memories.is_empty(), "{who} remembers the day");
         assert_eq!(
-            memories.iter().any(|memory| memory.contains("Then neither")),
+            memories
+                .iter()
+                .any(|memory| memory.contains("Then neither")),
             *who == notary || *who == scrivener,
             "{who}: the words at the table"
         );
     }
 
     let bytes = a.capture();
-    for restoring in [config(Office::Dayspring), config_with_case(Office::Dayspring)] {
+    for restoring in [
+        config(Office::Dayspring),
+        config_with_case(Office::Dayspring),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
         let restored = c.engine.world();
@@ -2101,11 +2364,18 @@ fn the_shipped_case_bakes_no_cast_name_into_a_said() {
         .flat_map(|sheet| sheet.name.split_whitespace())
         .filter(|word| word.chars().next().is_some_and(char::is_uppercase))
         .collect();
-    assert!(names.contains("Corin") && names.contains("Mott"), "{names:?}");
+    assert!(
+        names.contains("Corin") && names.contains("Mott"),
+        "{names:?}"
+    );
     let rows = |field: &str| pack[field].as_array().cloned().unwrap_or_default();
     let words = rows("inquiries").into_iter().map(|row| row["word"].clone());
-    let watched = rows("errands").into_iter().map(|row| row["watched"].clone());
-    let owned = rows("agreements").into_iter().map(|row| row["owns"].clone());
+    let watched = rows("errands")
+        .into_iter()
+        .map(|row| row["watched"].clone());
+    let owned = rows("agreements")
+        .into_iter()
+        .map(|row| row["owns"].clone());
     let saids: Vec<String> = rows("facts")
         .into_iter()
         .chain(rows("examinations"))
@@ -2120,7 +2390,10 @@ fn the_shipped_case_bakes_no_cast_name_into_a_said() {
     for said in saids {
         let baked: Vec<&&str> = names
             .iter()
-            .filter(|name| said.split(|c: char| !c.is_alphanumeric()).any(|word| word == **name))
+            .filter(|name| {
+                said.split(|c: char| !c.is_alphanumeric())
+                    .any(|word| word == **name)
+            })
             .collect();
         assert!(baked.is_empty(), "{said:?} names {baked:?}");
     }
@@ -2177,9 +2450,16 @@ fn the_case_posts_stand_where_they_must() {
 
     let (legs, bench) = posted("p00a3");
     assert_eq!(legs, [2, 3, 4], "Dayspring, High Wick and the Waning");
-    let station = world.places.named("Tallage toll-house").expect("the station").point;
+    let station = world
+        .places
+        .named("Tallage toll-house")
+        .expect("the station")
+        .point;
     let off = f64::hypot(bench.x - station.x, bench.z - station.z);
-    assert!((4.5..=8.0).contains(&off), "the bench is {off:.2} m off the station");
+    assert!(
+        (4.5..=8.0).contains(&off),
+        "the bench is {off:.2} m off the station"
+    );
     assert!(
         assets()
             .areas
@@ -2213,7 +2493,11 @@ fn the_case_posts_stand_where_they_must() {
         .filter(|(_, leg)| leg["at"] == "Tallage toll-house")
         .map(|(index, _)| index + 1)
         .collect();
-    assert_eq!(toll_house, [1, 3, 6], "the Kindling, Dayspring and the Waning");
+    assert_eq!(
+        toll_house,
+        [1, 3, 6],
+        "the Kindling, Dayspring and the Waning"
+    );
     assert_eq!(legs, toll_house, "the notary's working legs");
     assert!(world.hears_between(counter, station));
 
@@ -2223,19 +2507,34 @@ fn the_case_posts_stand_where_they_must() {
     let mut spots: Vec<(&str, Vec3)> = Vec::new();
     for post in pack["posts"].as_array().expect("the case posts people") {
         let actor = post["actor"].as_str().expect("an actor");
-        assert_eq!(post["leash_m"].as_f64(), Some(0.0), "{actor}'s leg {} pins them", post["leg"]);
+        assert_eq!(
+            post["leash_m"].as_f64(),
+            Some(0.0),
+            "{actor}'s leg {} pins them",
+            post["leg"]
+        );
         if spots.iter().any(|(earlier, _)| *earlier == actor) {
             continue;
         }
         let leash = round_entry(&a, &format!("/people/{actor}/leash_m"));
-        assert_eq!(leash.and_then(|leash| leash.as_f64()), Some(0.0), "{actor}'s leash");
+        assert_eq!(
+            leash.and_then(|leash| leash.as_f64()),
+            Some(0.0),
+            "{actor}'s leash"
+        );
         let (_, at) = posted(actor);
         let nearest = nav.nearest_node(at.x, at.z).expect("a street node");
         let off = planar(at, nav.node_point(nearest));
-        assert!(off >= 1.5, "{actor}'s post is {off:.2} m off node {nearest}, where walks end");
+        assert!(
+            off >= 1.5,
+            "{actor}'s post is {off:.2} m off node {nearest}, where walks end"
+        );
         for (other, there) in &spots {
             let apart = planar(at, *there);
-            assert!(apart >= 1.5, "the posts of {actor} and {other} are {apart:.2} m apart");
+            assert!(
+                apart >= 1.5,
+                "the posts of {actor} and {other} are {apart:.2} m apart"
+            );
         }
         spots.push((actor, at));
     }
@@ -2265,9 +2564,16 @@ fn the_case_posts_stand_where_they_must() {
         .collect();
     let (legs, stand) = posted(CARTER);
     assert_eq!(legs, working, "the carter's working legs");
-    let moorings = world.places.named("The Alder Moorings").expect("the moorings").point;
+    let moorings = world
+        .places
+        .named("The Alder Moorings")
+        .expect("the moorings")
+        .point;
     let off = planar(stand, moorings);
-    assert!((1.5..=3.0).contains(&off), "the stand is {off:.2} m off the moorings");
+    assert!(
+        (1.5..=3.0).contains(&off),
+        "the stand is {off:.2} m off the moorings"
+    );
 
     // Every leg of their own round from the Kindling to the Waning, on every
     // day of the week: the writer has no bed, so no leg home at High Wick,
@@ -2287,7 +2593,10 @@ fn the_case_posts_stand_where_they_must() {
             .and_then(|lore| lore.occupation_id.as_deref())
             .expect("a trade");
         assert_eq!(rounds["occupations"][occupation], "day_worker", "{actor}");
-        assert!(rounds["routes"].get(actor).is_none(), "{actor} keeps the archetype's round");
+        assert!(
+            rounds["routes"].get(actor).is_none(),
+            "{actor} keeps the archetype's round"
+        );
         let own = round_entry(&a, &format!("/people/{actor}/legs")).expect("on the round");
         let working: Vec<usize> = own
             .as_array()
@@ -2315,7 +2624,9 @@ fn the_case_posts_stand_where_they_must() {
         .furniture("tallage_rack")
         .expect("the pledge rack")
         .at;
-    let keeper = rounds["routes"]["fl5cp"]["legs"].as_array().expect("her legs");
+    let keeper = rounds["routes"]["fl5cp"]["legs"]
+        .as_array()
+        .expect("her legs");
     for office in ["dayspring", "waning"] {
         assert!(
             keeper
@@ -2357,7 +2668,11 @@ fn the_public_snapshot_fits_with_the_case_installed() {
         with as i64 - without as i64,
         160 * 1024
     );
-    assert!(with <= without + 2 * 1024, "the case adds {} bytes", with - without);
+    assert!(
+        with <= without + 2 * 1024,
+        "the case adds {} bytes",
+        with - without
+    );
 }
 
 // ------------------------------------------------- the case at its boundaries
@@ -2576,7 +2891,10 @@ fn corins_retrieval_moves_the_packet_once_across_a_restore() {
     assert_a_restore_installs_nothing(&a, Office::Waning);
     let mut twins = Twins::split(a);
     let said = run_the_errand(&mut twins, false, |city| {
-        assert!(!the_scrivener_is_warned(city), "unwarned as the errand falls due");
+        assert!(
+            !the_scrivener_is_warned(city),
+            "unwarned as the errand falls due"
+        );
     });
     assert_moved_once(&twins, &packet, &said, 1, "tallage_desk");
 }
@@ -2590,7 +2908,10 @@ fn a_warned_scrivener_leaves_the_packet_in_the_rack_across_a_restore() {
     assert_a_restore_installs_nothing(&a, Office::Waning);
     let mut twins = Twins::split(a);
     let said = run_the_errand(&mut twins, false, |city| {
-        assert!(the_scrivener_is_warned(city), "warned as the errand falls due");
+        assert!(
+            the_scrivener_is_warned(city),
+            "warned as the errand falls due"
+        );
     });
     assert_moved_once(&twins, &packet, &said, 1, "tallage_rack");
 }
@@ -2682,7 +3003,11 @@ fn warins_clearing_between_lodging_and_review_is_heard_once() {
     let world = a.engine.world();
     let review = Some(1.0 + Office::HighWick.start_fraction());
     for id in ["alibi.cleared", "alibi.assault", "alibi.theft"] {
-        let matter = world.inquiries.iter().find(|inquiry| inquiry.id == id).expect(id);
+        let matter = world
+            .inquiries
+            .iter()
+            .find(|inquiry| inquiry.id == id)
+            .expect(id);
         assert_eq!(
             (matter.review_due, matter.finding.as_ref()),
             (review, None),
@@ -2819,10 +3144,14 @@ fn corins_arrest_mid_escort_commits_once() {
         (Some(&sergeant), "The Stone House")
     );
     let states: Vec<OrderState> = order.log.iter().map(|(state, ..)| *state).collect();
-    let encountered = states.iter().position(|state| *state == OrderState::Encountered);
+    let encountered = states
+        .iter()
+        .position(|state| *state == OrderState::Encountered);
     let seized = states.iter().position(|state| *state == OrderState::Seized);
     assert!(
-        encountered.zip(seized).is_some_and(|(met, taken)| met < taken),
+        encountered
+            .zip(seized)
+            .is_some_and(|(met, taken)| met < taken),
         "{states:?}"
     );
     let taken_at = a.position_of(SCRIVENER);
@@ -2886,7 +3215,10 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
     {
         let mut a = every_pack(Office::Dayspring);
         let witnesses = ["b6clm", "b5ewk"];
-        for (matter, fact) in [("dev_scaffold", "dev.scaffold"), ("dev_barrow", "dev.barrow")] {
+        for (matter, fact) in [
+            ("dev_scaffold", "dev.scaffold"),
+            ("dev_barrow", "dev.barrow"),
+        ] {
             for witness in witnesses {
                 ask(&mut a, witness, matter);
             }
@@ -2921,7 +3253,10 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
         assert!(scaffold.missing.is_empty(), "{scaffold:?}");
         let barrow = found(&a, "dev_barrow").expect("reviewed");
         assert_eq!((barrow.accounts, barrow.sources), (2, 1));
-        assert_eq!(barrow.missing, [Support::IndependentSource, Support::SettlingWord]);
+        assert_eq!(
+            barrow.missing,
+            [Support::IndependentSource, Support::SettlingWord]
+        );
     }
 
     // The dev rooms pack's errand: at the Lamplight bell the hall's keeper
@@ -2944,12 +3279,23 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
                     } if *item == packet => Some(kind.clone()),
                     _ => None,
                 }));
-                !city.engine.world().things.errands.iter().any(|errand| errand.actor == keeper)
+                !city
+                    .engine
+                    .world()
+                    .things
+                    .errands
+                    .iter()
+                    .any(|errand| errand.actor == keeper)
             },
         );
         assert_eq!(moves, ["take_thing", "put_thing"]);
         assert_eq!(
-            a.engine.world().things.placed.get(&packet).map(String::as_str),
+            a.engine
+                .world()
+                .things
+                .placed
+                .get(&packet)
+                .map(String::as_str),
             Some("dev_desk")
         );
     }
@@ -2988,15 +3334,26 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
         assert!(done(&locked, " locks the gallery door"), "{locked:?}");
         let opened = at_door(&mut a, "dev_door_b", DoorOp::Open, gallery_b);
         assert!(done(&opened, " opens the north gallery door"), "{opened:?}");
-        let inner = at_door(&mut a, "dev_door_c", DoorOp::Unlock, post - Vec3::new(0.0, 0.0, 1.0));
-        assert_eq!(inner, (false, "no key you hold fits the inner door".to_string()));
+        let inner = at_door(
+            &mut a,
+            "dev_door_c",
+            DoorOp::Unlock,
+            post - Vec3::new(0.0, 0.0, 1.0),
+        );
+        assert_eq!(
+            inner,
+            (false, "no key you hold fits the inner door".to_string())
+        );
 
         let corner = a.stand_at(FAR_CORNER);
         a.step(vec![corner]);
         let mut through_b = false;
         let mut watch = |city: &City| {
             let p = city.position_of(keeper.as_str());
-            assert!(p.distance(door_a) > 0.3, "{p:?} is at the locked gallery door");
+            assert!(
+                p.distance(door_a) > 0.3,
+                "{p:?} is at the locked gallery door"
+            );
             through_b |= p.distance(door_b) <= 0.01;
             p
         };
@@ -3029,9 +3386,9 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
         let shelf = a.stand_at(standing_at("dev_shelf"));
         let said = a.step(vec![shelf]);
         let looked = said.iter().find_map(|message| match message {
-            EngineMessage::Things { here: Some(here), .. } if here.id == "dev_shelf" => {
-                Some(here.contents.clone())
-            }
+            EngineMessage::Things {
+                here: Some(here), ..
+            } if here.id == "dev_shelf" => Some(here.contents.clone()),
             _ => None,
         });
         let on_it: Vec<ItemId> = looked
@@ -3041,19 +3398,30 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
             .map(|item| item.id)
             .collect();
         assert!(on_it.contains(&letter), "{on_it:?}");
-        let take = hand_at(&mut a, "dev_shelf", FurnitureOp::Take(letter.clone()), "take");
+        let take = hand_at(
+            &mut a,
+            "dev_shelf",
+            FurnitureOp::Take(letter.clone()),
+            "take",
+        );
         let said = a.step(vec![take]);
         assert!(succeeded(&said, "take"), "{:?}", reply(&said, "take"));
         let mut papers = BTreeMap::new();
         shown(&said, &mut papers);
         let body = papers.get(&letter).map(String::as_str).unwrap_or_default();
-        assert!(body.starts_with("Keeper,\n\nThe roof over the north gallery"), "{body:?}");
+        assert!(
+            body.starts_with("Keeper,\n\nThe roof over the north gallery"),
+            "{body:?}"
+        );
 
         let (taken, why) = take_from(&mut a, "dev_chest", &deed);
         assert!(taken, "the standing leave opens the chest: {why}");
         assert_eq!(
             take_from(&mut a, "dev_desk", &deed),
-            (false, "your leave covers the chest, not the desk".to_string())
+            (
+                false,
+                "your leave covers the chest, not the desk".to_string()
+            )
         );
         let ask_leave = |city: &mut City, furniture: &str| {
             let command = hand_at(city, furniture, FurnitureOp::AskLeave, "leave");
@@ -3065,7 +3433,10 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
             "{desk:?}"
         );
         let (given, leave) = ask_leave(&mut a, "dev_chest");
-        assert!(given && leave.contains(" gives you leave to search the chest until "), "{leave}");
+        assert!(
+            given && leave.contains(" gives you leave to search the chest until "),
+            "{leave}"
+        );
         let stamp = leave.rsplit(" until ").next().expect("a stamp");
         let ran_out = format!("your leave to search the chest ran out at {stamp}");
         let mut refused = None;
@@ -3105,7 +3476,9 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
             .collect();
         assert_eq!(papers.len(), 2, "the hall's letter and deed");
         for paper in &papers {
-            world.take_out(&player, paper).expect("into the player's hands");
+            world
+                .take_out(&player, paper)
+                .expect("into the player's hands");
         }
         world.touch_public_state();
         a.step_until(
@@ -3143,7 +3516,10 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
         }
         assert_eq!(lines, 1, "held once");
         let world = a.engine.world();
-        let fact = world.knowledge.fact_by_id(&found).expect("the finding is installed");
+        let fact = world
+            .knowledge
+            .fact_by_id(&found)
+            .expect("the finding is installed");
         assert_eq!(fact.seeded, BTreeSet::from([examiner.clone()]));
         let accounts = &world.knowledge.player_learned[&found].accounts;
         let speakers: Vec<&ActorId> = accounts.iter().map(|account| &account.speaker).collect();
@@ -3350,7 +3726,10 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
             lines > 0
         });
         let world = a.engine.world();
-        let fact = world.knowledge.fact_by_id(&found).expect("the finding is installed");
+        let fact = world
+            .knowledge
+            .fact_by_id(&found)
+            .expect("the finding is installed");
         assert_eq!(fact.seeded, BTreeSet::from([assistant.clone()]));
         let accounts = &world.knowledge.player_learned[&found].accounts;
         let speakers: Vec<(&ActorId, Option<&ActorId>)> = accounts
@@ -3371,10 +3750,15 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
         let discharged = format!("[orders] notice {notice} DISCHARGED — the hold ran out");
         a.step_seconds = WALK_STEP;
         let mut lines = 0;
-        a.step_until(400, "the butcher let go at the Waning", sixty_times, |_, said| {
-            lines += logged(said, &discharged);
-            lines > 0
-        });
+        a.step_until(
+            400,
+            "the butcher let go at the Waning",
+            sixty_times,
+            |_, said| {
+                lines += logged(said, &discharged);
+                lines > 0
+            },
+        );
         for _ in 0..20 {
             lines += logged(&a.step(Vec::new()), &discharged);
         }
@@ -3553,10 +3937,22 @@ fn take_the_packet(city: &mut City, packet: &ItemId) -> Vec<EngineMessage> {
     city.step_until(
         400,
         "the pawnbroker's leave",
-        |city, _| vec![hand_at(city, "tallage_rack", FurnitureOp::AskLeave, "leave")],
+        |city, _| {
+            vec![hand_at(
+                city,
+                "tallage_rack",
+                FurnitureOp::AskLeave,
+                "leave",
+            )]
+        },
         |_, said| succeeded(said, "leave"),
     );
-    let take = hand_at(city, "tallage_rack", FurnitureOp::Take(packet.clone()), "take");
+    let take = hand_at(
+        city,
+        "tallage_rack",
+        FurnitureOp::Take(packet.clone()),
+        "take",
+    );
     let said = city.step(vec![take]);
     let taken = reply(&said, "take");
     assert!(matches!(taken, Some((true, _))), "{taken:?}");
@@ -3565,7 +3961,9 @@ fn take_the_packet(city: &mut City, packet: &ItemId) -> Vec<EngineMessage> {
 
 /// Whether `who` holds `item` in `city`.
 fn holding(city: &City, who: &str, item: &ItemId) -> bool {
-    city.engine.world().characters[&ActorId::from_raw(who)].holds().contains(item)
+    city.engine.world().characters[&ActorId::from_raw(who)]
+        .holds()
+        .contains(item)
 }
 
 /// The Case tab's examine, pressed at `examiner`'s shoulder until they stand
@@ -3591,10 +3989,15 @@ fn compare(city: &mut City, examiner: &str, fact: &str) {
     );
     let held = format!("[things] {examiner}'s comparison was held at ");
     let mut lines = 0;
-    city.step_until(400, &format!("{examiner}'s comparison held"), none, |_, said| {
-        lines += logged(said, &held);
-        lines > 0
-    });
+    city.step_until(
+        400,
+        &format!("{examiner}'s comparison held"),
+        none,
+        |_, said| {
+            lines += logged(said, &held);
+            lines > 0
+        },
+    );
     let learned = &city.engine.world().knowledge.player_learned;
     let accounts = &learned[&FactId::from_raw(fact)].accounts;
     let own = |account: &knowledge::Account| {
@@ -3617,14 +4020,23 @@ fn give_back(city: &mut City, item: &ItemId, keeper: &str) {
         spatial_seq: city.spatial_seq,
     };
     let said = city.step(vec![beside, offer]);
-    assert!(succeeded(&said, &request), "{request}: {:?}", reply(&said, &request));
+    assert!(
+        succeeded(&said, &request),
+        "{request}: {:?}",
+        reply(&said, &request)
+    );
     let took_back = format!("[things] {keeper} took back {item}");
     let mut lines = logged(&said, &took_back);
     if lines == 0 {
-        city.step_until(20, &format!("{keeper} taking back {item}"), none, |_, said| {
-            lines += logged(said, &took_back);
-            lines > 0
-        });
+        city.step_until(
+            20,
+            &format!("{keeper} taking back {item}"),
+            none,
+            |_, said| {
+                lines += logged(said, &took_back);
+                lines > 0
+            },
+        );
     }
     assert!(holding(city, keeper, item), "{keeper} holds {item}");
     assert!(!holding(city, PLAYER, item));
@@ -3663,14 +4075,20 @@ fn matter<'c>(city: &'c City, id: &str) -> &'c cathedral_sim::inquiry::Inquiry {
 
 /// Whether the last review of `id` found it in full.
 fn found(city: &City, id: &str) -> bool {
-    matter(city, id).finding.as_ref().is_some_and(|finding| finding.missing.is_empty())
+    matter(city, id)
+        .finding
+        .as_ref()
+        .is_some_and(|finding| finding.missing.is_empty())
 }
 
 /// The last review of `id` in words, as the player's record and the
 /// reviewer's memory say it.
 fn finding_words(city: &City, id: &str) -> String {
     let inquiry = matter(city, id);
-    let finding = inquiry.finding.as_ref().unwrap_or_else(|| panic!("{id} was reviewed"));
+    let finding = inquiry
+        .finding
+        .as_ref()
+        .unwrap_or_else(|| panic!("{id} was reviewed"));
     cathedral_sim::inquiry::finding_text(inquiry, finding)
 }
 
@@ -3714,11 +4132,18 @@ fn to_the_next_high_wick(city: &mut City) {
     });
     slower(city);
     let station = post_of(city, SERGEANT);
-    city.step_until(1_500, "the sergeant back at the toll-house", none, |city, _| {
-        planar(city.position_of(SERGEANT), station) <= 6.0
-    });
+    city.step_until(
+        1_500,
+        "the sergeant back at the toll-house",
+        none,
+        |city, _| planar(city.position_of(SERGEANT), station) <= 6.0,
+    );
     let before = ringing(day, Office::HighWick) - 0.5 / 24.0;
-    assert!(clock(city).game_days() < before, "back only at {:?}", clock(city));
+    assert!(
+        clock(city).game_days() < before,
+        "back only at {:?}",
+        clock(city)
+    );
     faster(city);
     city.step_until(100, "the half hour before High Wick", none, |city, _| {
         clock(city).game_days() >= before
@@ -3765,7 +4190,10 @@ fn the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him() {
     let mut papers = BTreeMap::new();
     shown(&take_the_packet(&mut city, &packet), &mut papers);
     shown(&ask(&mut city, WRITER, "alibi.recovered"), &mut papers);
-    assert!(holding(&city, PLAYER, &counterfoil), "the writer lent the counterfoil");
+    assert!(
+        holding(&city, PLAYER, &counterfoil),
+        "the writer lent the counterfoil"
+    );
     compare(&mut city, NOTARY, "alibi.packet_genuine");
     give_back(&mut city, &packet, NOTARY);
     give_back(&mut city, &counterfoil, WRITER);
@@ -3779,12 +4207,18 @@ fn the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him() {
     lodge(
         &mut city,
         "alibi.wallet",
-        &[("alibi.catch_logged", SERGEANT), ("alibi.deposition", SERGEANT)],
+        &[
+            ("alibi.catch_logged", SERGEANT),
+            ("alibi.deposition", SERGEANT),
+        ],
     );
     lodge(
         &mut city,
         "alibi.recovered",
-        &[("alibi.counterfoil", WRITER), ("alibi.packet_genuine", NOTARY)],
+        &[
+            ("alibi.counterfoil", WRITER),
+            ("alibi.packet_genuine", NOTARY),
+        ],
     );
     lodge(
         &mut city,
@@ -3802,12 +4236,18 @@ fn the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him() {
     let leave = things::leave_on_finding(city.engine.world(), &Scope::Thing(wallet.clone()));
     assert!(leave.is_some_and(|(_, live)| live), "{leave:?}");
     ask(&mut city, SCRIVENER, "alibi.wallet");
-    assert!(holding(&city, PLAYER, &wallet), "the scrivener handed over his wallet");
+    assert!(
+        holding(&city, PLAYER, &wallet),
+        "the scrivener handed over his wallet"
+    );
     compare(&mut city, SERGEANT, "alibi.catch_match");
     lodge(
         &mut city,
         "alibi.assault",
-        &[("alibi.catch_logged", SERGEANT), ("alibi.catch_match", SERGEANT)],
+        &[
+            ("alibi.catch_logged", SERGEANT),
+            ("alibi.catch_match", SERGEANT),
+        ],
     );
     lodge(
         &mut city,
@@ -3850,13 +4290,21 @@ fn the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him() {
         assert!(found(&city, id), "{id}: {}", finding_words(&city, id));
     }
     let recalled = format!("[orders] notice {hold} DISCHARGED — recalled");
-    assert_eq!(said.iter().filter(|line| line.starts_with(&recalled)).count(), 1);
+    assert_eq!(
+        said.iter()
+            .filter(|line| line.starts_with(&recalled))
+            .count(),
+        1
+    );
     let (at, off, hears) = freed.expect("the carter was let go");
     assert!(
         at.game_days() >= review && at.game_days() < ringing(OPENING_DAY + 1, Office::Waning),
         "let go at {at:?}, on the recall and not at the hold's own date"
     );
-    assert!(off < cathedral_sim::HEARING_RADIUS_M && hears, "{off:.1} m off, heard: {hears}");
+    assert!(
+        off < cathedral_sim::HEARING_RADIUS_M && hears,
+        "{off:.1} m off, heard: {hears}"
+    );
 
     let world = city.engine.world();
     let (notice, order) = order_of(world, "alibi.assault").expect("the assault's order");
@@ -3891,8 +4339,14 @@ fn the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him() {
     );
     assert_eq!(world.custody.arrest_count(), 1, "one arrest");
     assert!(!world.custody.holds(&carter));
-    assert!(holding(&city, NOTARY, &packet), "the notary keeps his packet");
-    assert!(holding(&city, WRITER, &counterfoil), "the writer keeps his counterfoil");
+    assert!(
+        holding(&city, NOTARY, &packet),
+        "the notary keeps his packet"
+    );
+    assert!(
+        holding(&city, WRITER, &counterfoil),
+        "the writer keeps his counterfoil"
+    );
 }
 
 /// Acceptance 1, the packet's custody. From the shipped opening the player
@@ -3915,7 +4369,10 @@ fn the_packet_is_authenticated_whether_odo_has_it_back_or_not() {
             give_back(&mut city, &packet, NOTARY);
         }
         shown(&ask(&mut city, WRITER, "alibi.recovered"), &mut papers);
-        assert!(holding(&city, PLAYER, &counterfoil), "the writer lent the counterfoil");
+        assert!(
+            holding(&city, PLAYER, &counterfoil),
+            "the writer lent the counterfoil"
+        );
         compare(&mut city, NOTARY, "alibi.packet_genuine");
         if !back_first {
             give_back(&mut city, &packet, NOTARY);
@@ -3928,14 +4385,24 @@ fn the_packet_is_authenticated_whether_odo_has_it_back_or_not() {
             .iter()
             .find(|examination| examination.examiner == notary)
             .expect("the notary compared them");
-        assert!(matches!(examination.end, Some(End::Held(_))), "back first: {back_first}");
-        let fact = world.knowledge.fact_by_id(&genuine).expect("the case installs the result");
+        assert!(
+            matches!(examination.end, Some(End::Held(_))),
+            "back first: {back_first}"
+        );
+        let fact = world
+            .knowledge
+            .fact_by_id(&genuine)
+            .expect("the case installs the result");
         assert_eq!(fact.seeded, BTreeSet::from([notary.clone()]));
         assert!(holding(&city, NOTARY, &packet), "back first: {back_first}");
         assert!(holding(&city, PLAYER, &counterfoil));
         let texts = &world.things.texts;
         for paper in [&packet, &counterfoil] {
-            assert_eq!(papers.get(paper), Some(&texts[paper].body), "the player read {paper}");
+            assert_eq!(
+                papers.get(paper),
+                Some(&texts[paper].body),
+                "the player read {paper}"
+            );
         }
         let (packet, counterfoil) = (&papers[&packet], &papers[&counterfoil]);
         for part in ["THE WRAPPER", "THE PLEDGE", "THE RELEASE"] {
@@ -3967,28 +4434,39 @@ fn two_cry_witnesses_clear_warin_with_no_corin_case() {
         &[("alibi.cry_beam", CLERK), ("alibi.cry_board", WRITER)],
     );
     let [_, counterfoil, ..] = the_case_things(city.engine.world());
-    assert!(!holding(&city, PLAYER, &counterfoil), "the clearing asks for no paper");
+    assert!(
+        !holding(&city, PLAYER, &counterfoil),
+        "the clearing asks for no paper"
+    );
 
     to_the_next_high_wick(&mut city);
     let review = ringing(OPENING_DAY + 1, Office::HighWick);
     let recalled = format!("[orders] notice {hold} DISCHARGED — recalled");
     let mut lines = 0;
     let mut freed = None;
-    city.step_until(1_500, "the carter let go on the recall", none, |city, said| {
-        lines += logged(said, &recalled);
-        let world = city.engine.world();
-        if freed.is_none() && !world.custody.holds(&carter) {
-            let (from, to) = (city.position_of(SERGEANT), city.position_of(CARTER));
-            freed = Some((clock(city), planar(from, to), world.hears_between(from, to)));
-        }
-        lines > 0 && freed.is_some()
-    });
+    city.step_until(
+        1_500,
+        "the carter let go on the recall",
+        none,
+        |city, said| {
+            lines += logged(said, &recalled);
+            let world = city.engine.world();
+            if freed.is_none() && !world.custody.holds(&carter) {
+                let (from, to) = (city.position_of(SERGEANT), city.position_of(CARTER));
+                freed = Some((clock(city), planar(from, to), world.hears_between(from, to)));
+            }
+            lines > 0 && freed.is_some()
+        },
+    );
     let (at, off, hears) = freed.expect("let go");
     assert!(
         at.game_days() >= review && at.game_days() < ringing(OPENING_DAY + 1, Office::Waning),
         "let go at {at:?}"
     );
-    assert!(off < cathedral_sim::HEARING_RADIUS_M && hears, "{off:.1} m off, heard: {hears}");
+    assert!(
+        off < cathedral_sim::HEARING_RADIUS_M && hears,
+        "{off:.1} m off, heard: {hears}"
+    );
     assert!(found(&city, "alibi.cleared"));
     assert_eq!(
         finding_words(&city, "alibi.cleared"),
@@ -4008,7 +4486,10 @@ fn two_cry_witnesses_clear_warin_with_no_corin_case() {
     assert!(!ordered_taken(&city, SCRIVENER), "and no order since");
     // The eight sparks the case put in the scrivener's purse are his after
     // the night, so either of his bargains could still be made.
-    let purse = city.engine.world().spendable_sparks(&ActorId::from_raw(SCRIVENER));
+    let purse = city
+        .engine
+        .world()
+        .spendable_sparks(&ActorId::from_raw(SCRIVENER));
     assert!(purse >= 8, "the scrivener has {purse} sparks a night on");
 }
 
@@ -4047,7 +4528,10 @@ fn to_the_errands_end(city: &mut City, mut sight: impl FnMut(&ActorId) -> Vec<En
     city.step_until(200, "the Lamplight bell", none, |city, _| {
         clock(city).game_days() >= due
     });
-    assert!(!the_scrivener_is_warned(city), "unwarned as the errand falls due");
+    assert!(
+        !the_scrivener_is_warned(city),
+        "unwarned as the errand falls due"
+    );
     slower(city);
     city.step_until(
         3_000,
@@ -4091,13 +4575,23 @@ fn the_late_desk_route(city: &mut City, packet: &ItemId, wallet: &ItemId) {
     lodge(
         city,
         "alibi.wallet",
-        &[("alibi.catch_logged", SERGEANT), ("alibi.deposition", SERGEANT)],
+        &[
+            ("alibi.catch_logged", SERGEANT),
+            ("alibi.deposition", SERGEANT),
+        ],
     );
     until_reviewed(city, "alibi.wallet");
     assert_eq!(clock(city).day, OPENING_DAY + 1);
-    assert!(found(city, "alibi.wallet"), "{}", finding_words(city, "alibi.wallet"));
+    assert!(
+        found(city, "alibi.wallet"),
+        "{}",
+        finding_words(city, "alibi.wallet")
+    );
     ask(city, SCRIVENER, "alibi.wallet");
-    assert!(holding(city, PLAYER, wallet), "the scrivener handed over his wallet");
+    assert!(
+        holding(city, PLAYER, wallet),
+        "the scrivener handed over his wallet"
+    );
     compare(city, SERGEANT, "alibi.catch_match");
     ask(city, WRITER, "alibi.desk");
     ask(city, SERGEANT, "alibi.desk");
@@ -4121,7 +4615,11 @@ fn the_late_desk_route(city: &mut City, packet: &ItemId, wallet: &ItemId) {
     );
 
     until_reviewed(city, "alibi.desk");
-    assert!(found(city, "alibi.desk"), "{}", finding_words(city, "alibi.desk"));
+    assert!(
+        found(city, "alibi.desk"),
+        "{}",
+        finding_words(city, "alibi.desk")
+    );
     the_key_and_the_packet(city, "alibi.desk", packet);
 }
 
@@ -4135,7 +4633,10 @@ fn the_key_and_the_packet(city: &mut City, matter: &str, packet: &ItemId) {
     let leave = things::leave_on_finding(city.engine.world(), &desk);
     assert!(leave.is_some_and(|(_, live)| live), "{leave:?}");
     let (taken, why) = take_from(city, "tallage_desk", packet);
-    assert!(!taken && why.starts_with("no key you hold fits"), "before the key: {why}");
+    assert!(
+        !taken && why.starts_with("no key you hold fits"),
+        "before the key: {why}"
+    );
 
     let rack = standing_at("tallage_rack");
     city.step_until(
@@ -4164,7 +4665,10 @@ fn the_key_and_the_packet(city: &mut City, matter: &str, packet: &ItemId) {
     let (request, command) = ask_command(SCRIVENER, matter);
     let stand = city.stand_at(rack);
     press(city, stand, &request, command);
-    assert!(holding(city, PLAYER, &key), "the scrivener handed over his key");
+    assert!(
+        holding(city, PLAYER, &key),
+        "the scrivener handed over his key"
+    );
     let (taken, why) = take_from(city, "tallage_desk", packet);
     assert!(taken, "{why}");
     assert!(holding(city, PLAYER, packet));
@@ -4195,30 +4699,56 @@ fn a_missed_review_decides_on_what_was_lodged() {
     let mut said = Vec::new();
     let mut held_to_the_date = true;
     faster(&mut city);
-    city.step_until(400, "the carter let go at the hold's date", none, |city, now| {
-        lines_of(now, &["[inquiry] ", expired.as_str()], &mut said);
-        if clock(city).game_days() < until {
-            held_to_the_date &= city.engine.world().custody.holds(&carter);
-        }
-        said.contains(&expired)
-    });
+    city.step_until(
+        400,
+        "the carter let go at the hold's date",
+        none,
+        |city, now| {
+            lines_of(now, &["[inquiry] ", expired.as_str()], &mut said);
+            if clock(city).game_days() < until {
+                held_to_the_date &= city.engine.world().custody.holds(&carter);
+            }
+            said.contains(&expired)
+        },
+    );
     assert!(held_to_the_date, "held until the Waning after the opening");
     assert!(clock(&city).game_days() >= until);
     assert!(!city.engine.world().custody.holds(&carter));
     for (id, words) in [
-        ("alibi.cleared", "Not established. 1 account read, from 1 source."),
-        ("alibi.assault", "Not established. 2 accounts read, from 2 sources."),
-        ("alibi.theft", "Not established. 2 accounts read, from 2 sources."),
+        (
+            "alibi.cleared",
+            "Not established. 1 account read, from 1 source.",
+        ),
+        (
+            "alibi.assault",
+            "Not established. 2 accounts read, from 2 sources.",
+        ),
+        (
+            "alibi.theft",
+            "Not established. 2 accounts read, from 2 sources.",
+        ),
     ] {
         let held = format!("[inquiry] review of '{id}' held at High Wick, day 3: {words}");
         let reviews = said.iter().filter(|line| line.starts_with(&held)).count();
         assert_eq!(reviews, 1, "{id}: {said:?}");
         assert!(finding_words(&city, id).starts_with(words));
     }
-    let reviews = said.iter().filter(|line| line.starts_with("[inquiry] review of ")).count();
-    assert_eq!(reviews, 3, "nothing else was lodged, so nothing else was reviewed");
+    let reviews = said
+        .iter()
+        .filter(|line| line.starts_with("[inquiry] review of "))
+        .count();
+    assert_eq!(
+        reviews, 3,
+        "nothing else was lodged, so nothing else was reviewed"
+    );
     assert!(!ordered_taken(&city, SCRIVENER));
-    assert!(city.engine.world().custody.get(&ActorId::from_raw(SCRIVENER)).is_none());
+    assert!(
+        city.engine
+            .world()
+            .custody
+            .get(&ActorId::from_raw(SCRIVENER))
+            .is_none()
+    );
 
     let mut again = 0;
     for _ in 0..50 {
@@ -4235,7 +4765,11 @@ fn a_missed_review_decides_on_what_was_lodged() {
 #[test]
 fn the_sergeant_stands_at_his_bench_apart_from_the_toll_house() {
     let sergeant = ActorId::from_raw(SERGEANT);
-    let bench = assets().seed.character(&sergeant).expect("in the shipped cast").position_m;
+    let bench = assets()
+        .seed
+        .character(&sergeant)
+        .expect("in the shipped cast")
+        .position_m;
     let mut city = the_opening();
     let station = post_of(&city, SERGEANT);
     let at_his_bench = |city: &mut City, when: &str| {
@@ -4290,7 +4824,12 @@ fn everyone_the_case_posts_works_from_a_spot_of_their_own() {
     .into_iter()
     .map(|(who, name)| {
         let posted = city.engine.world().places.named(name);
-        (who, posted.unwrap_or_else(|| panic!("the case posts somebody to {name}")).point)
+        (
+            who,
+            posted
+                .unwrap_or_else(|| panic!("the case posts somebody to {name}"))
+                .point,
+        )
     })
     .collect();
     let people: Vec<&str> = posts.iter().map(|(who, _)| *who).collect();
@@ -4298,12 +4837,17 @@ fn everyone_the_case_posts_works_from_a_spot_of_their_own() {
         fed(&mut city, &ActorId::from_raw(*who));
     }
     at_work(&mut city, &people);
-    city.step_until(400, "everyone posted standing at their post", none, |city, _| {
-        posts.iter().all(|(who, post)| {
-            !city.engine.world().characters[&ActorId::from_raw(*who)].is_walking()
-                && planar(city.position_of(who), *post) < 0.5
-        })
-    });
+    city.step_until(
+        400,
+        "everyone posted standing at their post",
+        none,
+        |city, _| {
+            posts.iter().all(|(who, post)| {
+                !city.engine.world().characters[&ActorId::from_raw(*who)].is_walking()
+                    && planar(city.position_of(who), *post) < 0.5
+            })
+        },
+    );
     for who in &people {
         fed(&mut city, &ActorId::from_raw(*who));
     }
@@ -4325,7 +4869,10 @@ fn everyone_the_case_posts_works_from_a_spot_of_their_own() {
                 })
                 .map(|(id, _)| id.as_str())
                 .collect();
-            assert!(crowding.is_empty(), "poll {poll}: {crowding:?} stand on {who}");
+            assert!(
+                crowding.is_empty(),
+                "poll {poll}: {crowding:?} stand on {who}"
+            );
         }
     }
 }
@@ -4349,7 +4896,11 @@ fn tell_the_scrivener_of_the_catch(city: &mut City) {
     let mut said = press_facing(city, SCRIVENER, "tell corin", tell);
     said.extend(city.step(Vec::new()));
     for id in ["alibi.hush", "alibi.restitution"] {
-        assert_eq!(logged(&said, &format!("[agreement] {id} offered")), 1, "{id}");
+        assert_eq!(
+            logged(&said, &format!("[agreement] {id} offered")),
+            1,
+            "{id}"
+        );
     }
 }
 
@@ -4357,7 +4908,8 @@ fn tell_the_scrivener_of_the_catch(city: &mut City) {
 fn agreement_of(city: &City, id: &str) -> cathedral_sim::agreements::Agreement {
     let rows = &city.engine.world().agreements;
     let row = rows.iter().find(|row| row.id == id);
-    row.cloned().unwrap_or_else(|| panic!("the case offers {id}"))
+    row.cloned()
+        .unwrap_or_else(|| panic!("the case offers {id}"))
 }
 
 /// The Case tab's Agree for the agreement `id`, or its Call in for a favour.
@@ -4389,7 +4941,10 @@ fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
         |city: &City| [&player, &scrivener].map(|who| city.engine.world().wallet_sparks(who));
     let mut a = the_opening();
     at_work(&mut a, &[SERGEANT, NOTARY, WRITER]);
-    assert_eq!(agreement_of(&a, "alibi.hush").state, AgreementState::Unoffered);
+    assert_eq!(
+        agreement_of(&a, "alibi.hush").state,
+        AgreementState::Unoffered
+    );
     tell_the_scrivener_of_the_catch(&mut a);
     let had = purses(&a);
     let said = press_facing(&mut a, SCRIVENER, "hush", agree("hush", "alibi.hush"));
@@ -4439,7 +4994,11 @@ fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
             })
         },
     );
-    assert_eq!(agreement_of(&a, "alibi.hush").breached, None, "asking breaches nothing");
+    assert_eq!(
+        agreement_of(&a, "alibi.hush").breached,
+        None,
+        "asking breaches nothing"
+    );
     to_the_next_high_wick(&mut a);
     let paid = purses(&a);
     let mut twins = Twins::split(a);
@@ -4450,20 +5009,38 @@ fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
             break;
         }
     }
-    assert_eq!(logged(&said, "[agreement] alibi.hush kept"), 1, "kept once in each");
+    assert_eq!(
+        logged(&said, "[agreement] alibi.hush kept"),
+        1,
+        "kept once in each"
+    );
     assert_eq!(logged(&said, "[agreement] alibi.hush"), 1);
     assert!(clock(&twins.c).game_days() >= review, "at that High Wick");
     let more = twins.steps(100, none);
-    assert_eq!(logged(&more, "[agreement] alibi.hush"), 0, "and never again");
+    assert_eq!(
+        logged(&more, "[agreement] alibi.hush"),
+        0,
+        "and never again"
+    );
     for city in [&twins.a, &twins.c] {
         assert_eq!(agreement_of(city, "alibi.hush").state, AgreementState::Kept);
-        assert_eq!(purses(city)[0], paid[0], "nothing more paid at the deadline");
+        assert_eq!(
+            purses(city)[0],
+            paid[0],
+            "nothing more paid at the deadline"
+        );
     }
     let bytes = twins.a.capture();
-    for restoring in [config(Office::Dayspring), config_with_case(Office::Dayspring)] {
+    for restoring in [
+        config(Office::Dayspring),
+        config_with_case(Office::Dayspring),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let c = City::restore_under(checkpoint, twins.a.spatial_seq, restoring).expect("restores");
-        assert_eq!(c.engine.world().agreements, twins.a.engine.world().agreements);
+        assert_eq!(
+            c.engine.world().agreements,
+            twins.a.engine.world().agreements
+        );
         assert_same_world(&twins.a, &c);
     }
 
@@ -4471,11 +5048,17 @@ fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
     let sealed = EngineCommand::PlayerLodge {
         request_id: "sealed".to_string(),
         inquiry_id: "alibi.recovered".to_string(),
-        accounts: vec![(FactId::from_raw("alibi.counterfoil"), ActorId::from_raw(WRITER))],
+        accounts: vec![(
+            FactId::from_raw("alibi.counterfoil"),
+            ActorId::from_raw(WRITER),
+        )],
     };
     let mut said = press_facing(&mut b, SERGEANT, "sealed", sealed);
     let (_, taken) = reply(&said, "sealed").expect("answered");
-    assert!(taken.contains("; this breaks your agreement with "), "{taken}");
+    assert!(
+        taken.contains("; this breaks your agreement with "),
+        "{taken}"
+    );
     assert_eq!(
         agreement_of(&b, "alibi.hush").breached.as_deref(),
         Some("an account of a withheld matter was lodged")
@@ -4485,9 +5068,10 @@ fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
         .iter()
         .rev()
         .find_map(|message| match message {
-            EngineMessage::Case { agreements, .. } => {
-                agreements.iter().find(|row| row.id == "alibi.hush").cloned()
-            }
+            EngineMessage::Case { agreements, .. } => agreements
+                .iter()
+                .find(|row| row.id == "alibi.hush")
+                .cloned(),
             _ => None,
         })
         .expect("the record shows the hush");
@@ -4507,7 +5091,9 @@ fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
     to_the_next_high_wick(&mut b);
     let accusing = |city: &City| {
         let live = city.engine.world().notices.live();
-        live.iter().filter(|notice| notice.accused.as_ref() == Some(&player)).count()
+        live.iter()
+            .filter(|notice| notice.accused.as_ref() == Some(&player))
+            .count()
     };
     assert_eq!(accusing(&b), 0);
     let paid = purses(&b);
@@ -4522,13 +5108,21 @@ fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
         }
         at_once.is_some()
     });
-    assert_eq!(at_once, Some((1, 1)), "broken on the poll that reviews the theft");
+    assert_eq!(
+        at_once,
+        Some((1, 1)),
+        "broken on the poll that reviews the theft"
+    );
     assert_eq!(agreement_of(&b, "alibi.hush").state, AgreementState::Broken);
     assert_eq!(purses(&b)[0], paid[0], "the player keeps what was paid");
     for _ in 0..50 {
         assert_eq!(logged(&b.step(Vec::new()), "[agreement] alibi.hush"), 0);
     }
-    assert_eq!(accusing(&b), 0, "and no word against the player goes round the ward");
+    assert_eq!(
+        accusing(&b),
+        0,
+        "and no word against the player goes round the ward"
+    );
 }
 
 /// Acceptance 4 (M10), the carter's favour, from the shipped opening. The toll
@@ -4555,13 +5149,21 @@ fn the_carters_favour_carries_one_thing_once() {
         "alibi.cleared",
         &[("alibi.cry_beam", CLERK), ("alibi.cry_board", WRITER)],
     );
-    assert_eq!(agreement_of(&a, "alibi.favour").state, AgreementState::Unoffered);
+    assert_eq!(
+        agreement_of(&a, "alibi.favour").state,
+        AgreementState::Unoffered
+    );
     to_the_next_high_wick(&mut a);
     let mut offered = 0;
-    a.step_until(1_500, "the carter let go, his favour offered", none, |city, said| {
-        offered += logged(said, "[agreement] alibi.favour offered");
-        offered > 0 && !city.engine.world().custody.holds(&carter)
-    });
+    a.step_until(
+        1_500,
+        "the carter let go, his favour offered",
+        none,
+        |city, said| {
+            offered += logged(said, "[agreement] alibi.favour offered");
+            offered > 0 && !city.engine.world().custody.holds(&carter)
+        },
+    );
     assert_eq!(offered, 1);
     let word = FactId::from_raw("alibi.cleared.word");
     let world = a.engine.world();
@@ -4612,8 +5214,14 @@ fn the_carters_favour_carries_one_thing_once() {
     for _ in 0..5 {
         a.step(Vec::new());
     }
-    assert!(holding(&a, CARTER, &stew), "saved with the stew in his hands");
-    assert_eq!(agreement_of(&a, "alibi.favour").state, AgreementState::Accepted);
+    assert!(
+        holding(&a, CARTER, &stew),
+        "saved with the stew in his hands"
+    );
+    assert_eq!(
+        agreement_of(&a, "alibi.favour").state,
+        AgreementState::Accepted
+    );
 
     let mut twins = Twins::split(a);
     let counted = |said: &[EngineMessage]| {
@@ -4634,9 +5242,16 @@ fn the_carters_favour_carries_one_thing_once() {
         }
     }
     assert_eq!(counted(&said), (1, 1), "put once and kept once in each");
-    assert_eq!(logged(&said, "[agreement] alibi.favour"), 1, "and nothing else of it");
+    assert_eq!(
+        logged(&said, "[agreement] alibi.favour"),
+        1,
+        "and nothing else of it"
+    );
     let kept = clock(&twins.c);
-    assert!(kept.game_days() < ringing(day, Office::Waning), "kept only at {kept:?}");
+    assert!(
+        kept.game_days() < ringing(day, Office::Waning),
+        "kept only at {kept:?}"
+    );
     let more = twins.steps(100, none);
     assert_eq!(counted(&more), (0, 0), "and neither again");
     for city in [&twins.a, &twins.c] {
@@ -4645,8 +5260,17 @@ fn the_carters_favour_carries_one_thing_once() {
             world.things.placed.get(&stew).map(String::as_str),
             Some("tallage_table")
         );
-        assert!(!world.things.errands.iter().any(|errand| errand.actor == carter));
-        assert_eq!(agreement_of(city, "alibi.favour").state, AgreementState::Kept);
+        assert!(
+            !world
+                .things
+                .errands
+                .iter()
+                .any(|errand| errand.actor == carter)
+        );
+        assert_eq!(
+            agreement_of(city, "alibi.favour").state,
+            AgreementState::Kept
+        );
     }
     let said = twins.c.step(vec![agree("again", "alibi.favour")]);
     assert_eq!(
@@ -4659,8 +5283,11 @@ fn the_carters_favour_carries_one_thing_once() {
 /// none, asking its owner's leave to pass it.
 fn at_the_service_door(city: &mut City, op: Option<DoorOp>, request: &str) -> EngineCommand {
     city.spatial_seq += 1;
-    let (request_id, position_m, spatial_seq) =
-        (request.to_string(), rooms_node("service_wait"), city.spatial_seq);
+    let (request_id, position_m, spatial_seq) = (
+        request.to_string(),
+        rooms_node("service_wait"),
+        city.spatial_seq,
+    );
     match op {
         Some(op) => EngineCommand::PlayerDoor {
             request_id,
@@ -4736,7 +5363,12 @@ fn tell_the_pawnbroker_of_the_catch(city: &mut City, polls: usize) -> (usize, us
 /// day's Lamplight.
 fn the_admission_lodged(city: &mut City) {
     tell_the_scrivener_of_the_catch(city);
-    let said = press_facing(city, SCRIVENER, "amends", agree("amends", "alibi.restitution"));
+    let said = press_facing(
+        city,
+        SCRIVENER,
+        "amends",
+        agree("amends", "alibi.restitution"),
+    );
     let (_, told) = reply(&said, "amends").expect("answered");
     assert!(
         told.contains(" agrees to pay ") && told.contains(" tells you: \""),
@@ -4757,7 +5389,10 @@ fn the_admission_lodged(city: &mut City) {
             word.contains(" pushed the notary's packet into his calfskin wallet"),
             "his account of what he did: {word}"
         );
-        assert!(told.contains(word.as_str()), "his whole account in the reply: {told}");
+        assert!(
+            told.contains(word.as_str()),
+            "his whole account in the reply: {told}"
+        );
     }
     let owns = acts.is_some();
     ask(city, NOTARY, "alibi.admitted");
@@ -4819,14 +5454,20 @@ fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
     let open = at_the_service_door(&mut a, Some(DoorOp::Open), "open");
     let said = a.step(vec![open]);
     assert!(succeeded(&said, "open"), "{:?}", reply(&said, "open"));
-    assert_eq!(a.engine.world().door_states.get(door), Some(&DoorState::Open));
+    assert_eq!(
+        a.engine.world().door_states.get(door),
+        Some(&DoorState::Open)
+    );
     ask(&mut a, SERGEANT, "alibi.wallet");
     assert_eq!(
         tell_the_pawnbroker_of_the_catch(&mut a, 200),
         (1, 1),
         "withdrawn once, and the open door shut once"
     );
-    assert_eq!(a.engine.world().door_states.get(door), Some(&DoorState::Closed));
+    assert_eq!(
+        a.engine.world().door_states.get(door),
+        Some(&DoorState::Closed)
+    );
     let theirs: Vec<things::Grant> = a
         .engine
         .world()
@@ -4836,7 +5477,10 @@ fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
         .filter(|grant| grant.to == player && grant.scope == door)
         .cloned()
         .collect();
-    assert!(matches!(theirs.as_slice(), [grant] if grant.withdrawn), "{theirs:?}");
+    assert!(
+        matches!(theirs.as_slice(), [grant] if grant.withdrawn),
+        "{theirs:?}"
+    );
 
     ask(&mut twin, SERGEANT, "alibi.wallet");
     assert_eq!(
@@ -4855,19 +5499,36 @@ fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
     faster(&mut a);
     let goes = "[inquiry] alibi.admitted.word goes about: ";
     let mut put_about = 0;
-    a.step_until(400, "the review of the words at the table", none, |_, said| {
-        put_about += logged(said, goes);
-        logged(said, "[inquiry] review of 'alibi.admitted' held at ") > 0
-    });
+    a.step_until(
+        400,
+        "the review of the words at the table",
+        none,
+        |_, said| {
+            put_about += logged(said, goes);
+            logged(said, "[inquiry] review of 'alibi.admitted' held at ") > 0
+        },
+    );
     assert_eq!(put_about, 1, "its word put about on the poll that found it");
-    assert!(found(&a, "alibi.admitted"), "{}", finding_words(&a, "alibi.admitted"));
-    assert!(ordered_taken(&a, SCRIVENER), "the order against the scrivener");
+    assert!(
+        found(&a, "alibi.admitted"),
+        "{}",
+        finding_words(&a, "alibi.admitted")
+    );
+    assert!(
+        ordered_taken(&a, SCRIVENER),
+        "the order against the scrivener"
+    );
     let word = FactId::from_raw("alibi.admitted.word");
     let world = a.engine.world();
-    let ward = world.ward_at(a.position_of(SERGEANT)).expect("the bench is in a ward");
+    let ward = world
+        .ward_at(a.position_of(SERGEANT))
+        .expect("the bench is in a ward");
     let key = world.knowledge.key_of(&word).expect("put about");
     assert!(
-        world.knowledge.ward_air(ward).any(|(in_air, _)| in_air == key),
+        world
+            .knowledge
+            .ward_air(ward)
+            .any(|(in_air, _)| in_air == key),
         "in the air of {ward:?}"
     );
     let fact = world.knowledge.fact_by_id(&word).expect("put about");
@@ -4875,7 +5536,9 @@ fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
     eprintln!("the words' finding goes about in the air of {ward:?}");
 
     let a_day_on = ringing(OPENING_DAY + 1, Office::Snuffing);
-    a.step_until(1_000, "a day on", none, |city, _| clock(city).game_days() >= a_day_on);
+    a.step_until(1_000, "a day on", none, |city, _| {
+        clock(city).game_days() >= a_day_on
+    });
     slower(&mut a);
     let world = a.engine.world();
     let keeper_at = a.position_of(PAWNBROKER);
@@ -4886,19 +5549,22 @@ fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
     );
     let weigh = cathedral_sim::PlanningWard::Weigh;
     assert!(
-        world.knowledge.ward_air(weigh).any(|(in_air, _)| in_air == key),
+        world
+            .knowledge
+            .ward_air(weigh)
+            .any(|(in_air, _)| in_air == key),
         "a day on, in the Weigh ward's air"
     );
-    let told: BTreeSet<ActorId> =
-        [PLAYER, SERGEANT, SCRIVENER, NOTARY, CARTER].map(ActorId::from_raw).into();
+    let told: BTreeSet<ActorId> = [PLAYER, SERGEANT, SCRIVENER, NOTARY, CARTER]
+        .map(ActorId::from_raw)
+        .into();
     let heard: Vec<&ActorId> = world
         .characters
         .keys()
         .filter(|who| !told.contains(*who) && knowledge::holds(world, who, &word).is_some())
         .collect();
-    let in_weigh = |who: &&&ActorId| {
-        world.ward_at(world.characters[**who].position_m()) == Some(weigh)
-    };
+    let in_weigh =
+        |who: &&&ActorId| world.ward_at(world.characters[**who].position_m()) == Some(weigh);
     let asked = ["Player said to you: \"What has been admitted?\"".to_string()];
     let says = heard.iter().filter(in_weigh).find(|who| {
         let sheet = cathedral_sim::render_prompt(world, who, Some(&asked), &prompts())
@@ -4920,8 +5586,14 @@ fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
     let (_, order) = order_of(world, "alibi.admitted").expect("the order against the scrivener");
     let states: Vec<OrderState> = order.log.iter().map(|(state, ..)| *state).collect();
     eprintln!("a day on, the order against the scrivener: {states:?}");
-    assert!(states.contains(&OrderState::Seized), "reached and taken: {states:?}");
-    assert!(world.custody.holds(&scrivener), "the scrivener is in the law's hands");
+    assert!(
+        states.contains(&OrderState::Seized),
+        "reached and taken: {states:?}"
+    );
+    assert!(
+        world.custody.holds(&scrivener),
+        "the scrivener is in the law's hands"
+    );
     assert_eq!(
         order_of(world, "alibi.hold").map(|(_, order)| order.state()),
         Some(OrderState::Discharged),
@@ -4930,13 +5602,19 @@ fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
     assert!(!world.custody.holds(&carter), "the carter is free");
     // His eight sparks of restitution are his own, and no night's sharing
     // out among the households takes them.
-    assert_eq!(agreement_of(&a, "alibi.restitution").state, AgreementState::Kept);
+    assert_eq!(
+        agreement_of(&a, "alibi.restitution").state,
+        AgreementState::Kept
+    );
     let purse = world.spendable_sparks(&carter);
     assert!(purse >= 8, "the carter has {purse} sparks a day on");
 
     the_service_door_is_withdrawn(&mut a);
     let bytes = a.capture();
-    for restoring in [config(Office::Dayspring), config_with_case(Office::Dayspring)] {
+    for restoring in [
+        config(Office::Dayspring),
+        config_with_case(Office::Dayspring),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let mut c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
         c.step_seconds = a.step_seconds;
@@ -4966,8 +5644,16 @@ fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
     }
     twins.assert_same_city();
     for city in [&twins.a, &twins.c] {
-        assert!(committed(city), "the order against the scrivener carried out");
-        let record = city.engine.world().custody.get(&scrivener).expect("committed");
+        assert!(
+            committed(city),
+            "the order against the scrivener carried out"
+        );
+        let record = city
+            .engine
+            .world()
+            .custody
+            .get(&scrivener)
+            .expect("committed");
         assert_eq!(
             (record.state, record.station.name.as_str()),
             (Confinement::Committed, "The Stone House")
@@ -5039,8 +5725,10 @@ fn p3_a_private_admission_is_found_and_a_leaked_detail_is_not() {
     );
     let lodged = &matter(&a, "alibi.admitted").lodged;
     assert!(
-        lodged.iter().any(|account| account.fact.as_str() == "alibi.owned"
-            && account.origin.as_ref() == Some(&scrivener)),
+        lodged
+            .iter()
+            .any(|account| account.fact.as_str() == "alibi.owned"
+                && account.origin.as_ref() == Some(&scrivener)),
         "his account of the acts is in the bundle: {lodged:?}"
     );
     assert_a_restore_installs_nothing(&a, Office::Dayspring);
@@ -5050,7 +5738,10 @@ fn p3_a_private_admission_is_found_and_a_leaked_detail_is_not() {
     let restitution = agreement_of(&a, "alibi.restitution");
     assert_eq!(
         (restitution.state, restitution.due),
-        (AgreementState::Accepted, Some(ringing(OPENING_DAY, Office::Waning))),
+        (
+            AgreementState::Accepted,
+            Some(ringing(OPENING_DAY, Office::Waning))
+        ),
         "agreed, and to be paid at the Waning"
     );
     let c = loaded(&a);
@@ -5070,7 +5761,11 @@ fn p3_a_private_admission_is_found_and_a_leaked_detail_is_not() {
     for _ in 0..200 {
         had = [purses(&twins.a), purses(&twins.c)];
         let now = twins.step(Vec::new());
-        lines_of(&now, &["[inquiry] ", "[orders] ", "[agreement] "], &mut said);
+        lines_of(
+            &now,
+            &["[inquiry] ", "[orders] ", "[agreement] "],
+            &mut said,
+        );
         paid = logged(&now, kept);
         if paid > 0 {
             break;
@@ -5084,14 +5779,22 @@ fn p3_a_private_admission_is_found_and_a_leaked_detail_is_not() {
             [carter_had + 8, scrivener_had - 8],
             "eight sparks from the scrivener to the carter"
         );
-        assert_eq!(agreement_of(city, "alibi.restitution").state, AgreementState::Kept);
+        assert_eq!(
+            agreement_of(city, "alibi.restitution").state,
+            AgreementState::Kept
+        );
     }
     let Twins { c: mut a, .. } = twins;
     let reviewed = "[inquiry] review of 'alibi.admitted' held at ";
-    a.step_until(200, "the review of the words at the table", none, |_, now| {
-        lines_of(now, &["[inquiry] ", "[orders] ", "[agreement] "], &mut said);
-        said.iter().any(|line| line.starts_with(reviewed))
-    });
+    a.step_until(
+        200,
+        "the review of the words at the table",
+        none,
+        |_, now| {
+            lines_of(now, &["[inquiry] ", "[orders] ", "[agreement] "], &mut said);
+            said.iter().any(|line| line.starts_with(reviewed))
+        },
+    );
     slower(&mut a);
     let recalled = format!("[orders] notice {hold} DISCHARGED — recalled");
     a.step_until(600, "the carter let go on the recall", none, |_, now| {
@@ -5104,17 +5807,27 @@ fn p3_a_private_admission_is_found_and_a_leaked_detail_is_not() {
         (1, 1),
         "paid once, and the matter heard once, in the loaded city"
     );
-    assert!(found(&a, "alibi.admitted"), "{}", finding_words(&a, "alibi.admitted"));
+    assert!(
+        found(&a, "alibi.admitted"),
+        "{}",
+        finding_words(&a, "alibi.admitted")
+    );
     assert_eq!(
         finding_words(&a, "alibi.admitted"),
         matter(&a, "alibi.admitted").full_finding
     );
     assert!(order_of(a.engine.world(), "alibi.admitted").is_some());
-    assert!(ordered_taken(&a, SCRIVENER), "the order against the scrivener");
+    assert!(
+        ordered_taken(&a, SCRIVENER),
+        "the order against the scrivener"
+    );
     let world = a.engine.world();
     assert!(!world.custody.holds(&carter), "the carter is free");
     let word = FactId::from_raw("alibi.admitted.word");
-    let fact = world.knowledge.fact_by_id(&word).expect("its word is put about");
+    let fact = world
+        .knowledge
+        .fact_by_id(&word)
+        .expect("its word is put about");
     assert_eq!(fact.subject, [scrivener.clone()]);
     assert!(fact.seeded.contains(&scrivener) && fact.own.contains_key(&scrivener));
     let held = knowledge::holds(world, &scrivener, &word).expect("the scrivener holds it");
@@ -5130,7 +5843,10 @@ fn p3_a_private_admission_is_found_and_a_leaked_detail_is_not() {
     the_admission_lodged(&mut twin);
     assert_eq!(
         origins(&twin, "alibi.admission"),
-        BTreeSet::from([(notary.clone(), Some(notary.clone())), (scrivener.clone(), None)]),
+        BTreeSet::from([
+            (notary.clone(), Some(notary.clone())),
+            (scrivener.clone(), None)
+        ]),
         "told the words, the scrivener's own account of them rests on nobody"
     );
     let owned = FactId::from_raw("alibi.owned");
@@ -5140,16 +5856,26 @@ fn p3_a_private_admission_is_found_and_a_leaked_detail_is_not() {
         "and told them, he owns to nothing"
     );
     until_reviewed(&mut twin, "alibi.admitted");
-    let finding = matter(&twin, "alibi.admitted").finding.clone().expect("reviewed");
+    let finding = matter(&twin, "alibi.admitted")
+        .finding
+        .clone()
+        .expect("reviewed");
     assert_eq!(
         (finding.accounts, finding.sources, finding.missing),
-        (2, 1, vec![Support::IndependentSource, Support::Unaccounted(1)])
+        (
+            2,
+            1,
+            vec![Support::IndependentSource, Support::Unaccounted(1)]
+        )
     );
     let words = finding_words(&twin, "alibi.admitted");
     assert!(words.starts_with("Not established."), "{words}");
     assert!(order_of(twin.engine.world(), "alibi.admitted").is_none());
     assert!(!ordered_taken(&twin, SCRIVENER));
-    assert!(twin.engine.world().custody.holds(&carter), "the carter is held still");
+    assert!(
+        twin.engine.world().custody.holds(&carter),
+        "the carter is held still"
+    );
     let review = ringing(OPENING_DAY + 1, Office::HighWick);
     for id in ["alibi.assault", "alibi.theft"] {
         lodge(&mut twin, id, &[("alibi.catch_logged", SERGEANT)]);
@@ -5195,7 +5921,13 @@ fn p4_a_watched_retrieval_opens_the_desk_on_the_handling_finding() {
             },
             |city, _| holding(city, SCRIVENER, &packet),
         );
-        let watch = a.engine.world().things.watch.clone().expect("the take was seen");
+        let watch = a
+            .engine
+            .world()
+            .things
+            .watch
+            .clone()
+            .expect("the take was seen");
         assert_eq!(
             (&watch.actor, &watch.item, watch.from.as_str(), &watch.end),
             (&scrivener, &packet, "tallage_rack", &None)
@@ -5212,17 +5944,28 @@ fn p4_a_watched_retrieval_opens_the_desk_on_the_handling_finding() {
                 fed(city, &scrivener);
             }
             let lost = walled && poll == 3;
-            let sighting = if lost { Sighting::Walled } else { Sighting::Seen };
+            let sighting = if lost {
+                Sighting::Walled
+            } else {
+                Sighting::Seen
+            };
             said.extend(twins.step(vec![sight_of(&scrivener, sighting)]));
             if twins.a.engine.world().things.errands.is_empty() {
                 break;
             }
         }
-        assert!(twins.a.engine.world().things.errands.is_empty(), "the scrivener's errand done");
+        assert!(
+            twins.a.engine.world().things.errands.is_empty(),
+            "the scrivener's errand done"
+        );
         said.extend(twins.steps(100, none));
         assert_moved_once(&twins, &packet, &said, 0, "tallage_desk");
         let broken = format!("[things] the watch on {SCRIVENER} was broken off at ");
-        assert_eq!(logged(&said, &broken), usize::from(walled), "broken off once, or never");
+        assert_eq!(
+            logged(&said, &broken),
+            usize::from(walled),
+            "broken off once, or never"
+        );
         for city in [&twins.a, &twins.c] {
             let world = city.engine.world();
             let watch = world.things.watch.as_ref().expect("the watch's record");
@@ -5238,7 +5981,11 @@ fn p4_a_watched_retrieval_opens_the_desk_on_the_handling_finding() {
                     ),
                     "{why}"
                 );
-                assert_eq!(world.knowledge.key_of(&carried), None, "nothing seen through");
+                assert_eq!(
+                    world.knowledge.key_of(&carried),
+                    None,
+                    "nothing seen through"
+                );
                 assert!(!world.knowledge.player_learned.contains_key(&carried));
                 continue;
             }
@@ -5271,12 +6018,24 @@ fn p4_a_watched_retrieval_opens_the_desk_on_the_handling_finding() {
         to_the_next_high_wick(&mut c);
         let held = "[inquiry] review of 'alibi.handled' held at ";
         let mut lines = 0;
-        c.step_until(200, "the review of where the packet went", none, |_, said| {
-            lines += logged(said, held);
-            lines > 0
-        });
-        assert!(found(&c, "alibi.handled"), "{}", finding_words(&c, "alibi.handled"));
-        assert!(!ordered_taken(&c, SCRIVENER), "it finds where the packet went, not who took it");
+        c.step_until(
+            200,
+            "the review of where the packet went",
+            none,
+            |_, said| {
+                lines += logged(said, held);
+                lines > 0
+            },
+        );
+        assert!(
+            found(&c, "alibi.handled"),
+            "{}",
+            finding_words(&c, "alibi.handled")
+        );
+        assert!(
+            !ordered_taken(&c, SCRIVENER),
+            "it finds where the packet went, not who took it"
+        );
         the_key_and_the_packet(&mut c, "alibi.handled", &packet);
     }
 }
@@ -5301,7 +6060,9 @@ fn p6_the_packet_taken_first_keeps_its_clues_across_a_load() {
     a.step(vec![corner]);
     let due = ringing(OPENING_DAY, Office::Lamplight);
     faster(&mut a);
-    a.step_until(200, "the Lamplight bell", none, |city, _| clock(city).game_days() >= due);
+    a.step_until(200, "the Lamplight bell", none, |city, _| {
+        clock(city).game_days() >= due
+    });
     slower(&mut a);
     a.step_until(
         3_000,
@@ -5312,7 +6073,10 @@ fn p6_the_packet_taken_first_keeps_its_clues_across_a_load() {
         },
         |city, _| city.engine.world().things.errands.is_empty(),
     );
-    assert!(holding(&a, PLAYER, &packet), "the packet stays in the player's hands");
+    assert!(
+        holding(&a, PLAYER, &packet),
+        "the packet stays in the player's hands"
+    );
     assert_eq!(a.engine.world().things.placed.get(&packet), None);
     let history = &a.engine.world().characters[&scrivener].state.recent_history;
     assert!(
@@ -5329,23 +6093,35 @@ fn p6_the_packet_taken_first_keeps_its_clues_across_a_load() {
     c.step(vec![corner]);
     faster(&mut c);
     let morning = ringing(OPENING_DAY + 1, Office::Dayspring);
-    c.step_until(300, "the next Dayspring", none, |city, _| clock(city).game_days() >= morning);
+    c.step_until(300, "the next Dayspring", none, |city, _| {
+        clock(city).game_days() >= morning
+    });
     slower(&mut c);
     at_work(&mut c, &[NOTARY, WRITER, SERGEANT]);
     ask(&mut c, WRITER, "alibi.recovered");
-    assert!(holding(&c, PLAYER, &counterfoil), "the writer lent the counterfoil");
+    assert!(
+        holding(&c, PLAYER, &counterfoil),
+        "the writer lent the counterfoil"
+    );
     compare(&mut c, NOTARY, "alibi.packet_genuine");
     lodge(
         &mut c,
         "alibi.recovered",
-        &[("alibi.counterfoil", WRITER), ("alibi.packet_genuine", NOTARY)],
+        &[
+            ("alibi.counterfoil", WRITER),
+            ("alibi.packet_genuine", NOTARY),
+        ],
     );
     assert_eq!(
         matter(&c, "alibi.recovered").review_due,
         Some(ringing(OPENING_DAY + 1, Office::Waning))
     );
     until_reviewed(&mut c, "alibi.recovered");
-    assert!(found(&c, "alibi.recovered"), "{}", finding_words(&c, "alibi.recovered"));
+    assert!(
+        found(&c, "alibi.recovered"),
+        "{}",
+        finding_words(&c, "alibi.recovered")
+    );
     let packets: Vec<&ItemId> = c
         .engine
         .world()
@@ -5368,11 +6144,17 @@ fn p6_the_packet_taken_first_keeps_its_clues_across_a_load() {
 fn p7_reading_through_lamplight_misses_the_watch_and_leaves_the_desk_route() {
     let mut city = the_opening();
     let [packet, _, _, wallet] = the_case_things(city.engine.world());
-    to_the_errands_end(&mut city, |scrivener| vec![sight_of(scrivener, Sighting::Away)]);
+    to_the_errands_end(&mut city, |scrivener| {
+        vec![sight_of(scrivener, Sighting::Away)]
+    });
     let world = city.engine.world();
     assert_eq!(world.things.watch, None, "nothing was watched");
     let carried = FactId::from_raw("alibi.carried");
-    assert_eq!(world.knowledge.key_of(&carried), None, "nothing seen through");
+    assert_eq!(
+        world.knowledge.key_of(&carried),
+        None,
+        "nothing seen through"
+    );
     assert_a_restore_installs_nothing(&city, Office::Dayspring);
     let mut city = loaded(&city);
     the_late_desk_route(&mut city, &packet, &wallet);
@@ -5397,14 +6179,22 @@ fn p8_an_order_issued_while_the_scrivener_is_away_is_carried_out_once() {
     fed(&mut a, &sergeant);
     faster(&mut a);
     let mut apart = None;
-    a.step_until(200, "the review of the words at the table", none, |city, said| {
-        let reviewed = logged(said, "[inquiry] review of 'alibi.admitted' held at ") > 0;
-        if reviewed {
-            let (from, to) = (city.position_of(SERGEANT), city.position_of(SCRIVENER));
-            apart = Some((planar(from, to), city.engine.world().hears_between(from, to)));
-        }
-        reviewed
-    });
+    a.step_until(
+        200,
+        "the review of the words at the table",
+        none,
+        |city, said| {
+            let reviewed = logged(said, "[inquiry] review of 'alibi.admitted' held at ") > 0;
+            if reviewed {
+                let (from, to) = (city.position_of(SERGEANT), city.position_of(SCRIVENER));
+                apart = Some((
+                    planar(from, to),
+                    city.engine.world().hears_between(from, to),
+                ));
+            }
+            reviewed
+        },
+    );
     slower(&mut a);
     let (off, hears) = apart.expect("reviewed");
     assert!(
@@ -5412,7 +6202,11 @@ fn p8_an_order_issued_while_the_scrivener_is_away_is_carried_out_once() {
         "the scrivener is {off:.1} m from the sergeant, heard: {hears}"
     );
     let (notice, issued) = order_of(a.engine.world(), "alibi.admitted").expect("issued");
-    assert!(issued.received.contains_key(&sergeant), "{:?}", issued.received);
+    assert!(
+        issued.received.contains_key(&sergeant),
+        "{:?}",
+        issued.received
+    );
     let under_way = |city: &City| {
         order_of(city.engine.world(), "alibi.admitted").is_some_and(|(_, order)| {
             matches!(
@@ -5425,7 +6219,9 @@ fn p8_an_order_issued_while_the_scrivener_is_away_is_carried_out_once() {
             )
         })
     };
-    a.step_until(1_500, "the order under way", none, |city, _| under_way(city));
+    a.step_until(1_500, "the order under way", none, |city, _| {
+        under_way(city)
+    });
     assert_a_restore_installs_nothing(&a, Office::Dayspring);
 
     let committed = format!("[orders] notice {notice} COMMITTED — ");
@@ -5450,12 +6246,14 @@ fn p8_an_order_issued_while_the_scrivener_is_away_is_carried_out_once() {
             "the order against the scrivener: {states:?}, received by {:?}",
             order.received
         );
-        let sent = states.iter().any(|state| {
-            matches!(state, OrderState::Assigned | OrderState::Searching)
-        });
+        let sent = states
+            .iter()
+            .any(|state| matches!(state, OrderState::Assigned | OrderState::Searching));
         assert!(sent, "somebody was sent after him: {states:?}");
         let seized = states.iter().position(|state| *state == OrderState::Seized);
-        let committed = states.iter().position(|state| *state == OrderState::Committed);
+        let committed = states
+            .iter()
+            .position(|state| *state == OrderState::Committed);
         assert!(
             matches!((seized, committed), (Some(taken), Some(at)) if taken < at),
             "seized, then committed: {states:?}"
@@ -5501,7 +6299,12 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
     // Some thirty metres of street from the Stone House's door, as the orders
     // pack's own lockstep stands its people.
     let street = Vec3::new(38.5, cathedral_sim::WALK_Y, -233.6875);
-    for (who, dx) in [(&bencher, -2.5), (&keeper, -1.0), (&broker, 0.0), (&digger, 1.5)] {
+    for (who, dx) in [
+        (&bencher, -2.5),
+        (&keeper, -1.0),
+        (&broker, 0.0),
+        (&digger, 1.5),
+    ] {
         fed(&mut a, who);
         let state = &mut a
             .engine
@@ -5515,7 +6318,12 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
         state.intent = None;
     }
     ask(&mut a, broker.as_str(), ordering);
-    lodge_with(&mut a, bencher.as_str(), ordering, &[("dev.handcart", broker.as_str())]);
+    lodge_with(
+        &mut a,
+        bencher.as_str(),
+        ordering,
+        &[("dev.handcart", broker.as_str())],
+    );
     ask(&mut a, digger.as_str(), correcting);
     let tell = EngineCommand::PlayerTell {
         request_id: "tell the broker".to_string(),
@@ -5528,8 +6336,14 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
     assert!(origins(&a, "dev.handcart_found").contains(&second_hand));
     let hearsay = [("dev.handcart_found", broker.as_str())];
     lodge_with(&mut a, keeper.as_str(), correcting, &hearsay);
-    assert_eq!(matter(&a, ordering).review_due, Some(ringing(1, Office::Dayspring)));
-    assert_eq!(matter(&a, correcting).review_due, Some(ringing(0, Office::Waning)));
+    assert_eq!(
+        matter(&a, ordering).review_due,
+        Some(ringing(1, Office::Dayspring))
+    );
+    assert_eq!(
+        matter(&a, correcting).review_due,
+        Some(ringing(0, Office::Waning))
+    );
 
     until_reviewed(&mut a, correcting);
     let short = matter(&a, correcting).finding.clone().expect("reviewed");
@@ -5537,7 +6351,10 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
         (short.accounts, short.sources, short.missing),
         (1, 0, vec![Support::IndependentSource])
     );
-    assert!(order_of(a.engine.world(), ordering).is_none(), "nothing is ordered yet");
+    assert!(
+        order_of(a.engine.world(), ordering).is_none(),
+        "nothing is ordered yet"
+    );
     let corner = a.stand_at(FAR_CORNER);
     a.step(vec![corner]);
     faster(&mut a);
@@ -5547,11 +6364,21 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
     });
     slower(&mut a);
     let (notice, _) = order_of(a.engine.world(), ordering).expect("the singer ordered taken");
-    a.step_until(1_500, "the bench sergeant has the order", none, |city, _| {
-        order_of(city.engine.world(), ordering)
-            .is_some_and(|(_, order)| order.received.contains_key(&sergeant))
-    });
-    lodge_with(&mut a, keeper.as_str(), correcting, &[("dev.handcart_found", digger.as_str())]);
+    a.step_until(
+        1_500,
+        "the bench sergeant has the order",
+        none,
+        |city, _| {
+            order_of(city.engine.world(), ordering)
+                .is_some_and(|(_, order)| order.received.contains_key(&sergeant))
+        },
+    );
+    lodge_with(
+        &mut a,
+        keeper.as_str(),
+        correcting,
+        &[("dev.handcart_found", digger.as_str())],
+    );
     assert_eq!(
         matter(&a, correcting).review_due,
         Some(ringing(1, Office::Waning)),
@@ -5569,45 +6396,81 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
         escorting && !off_plane(at) && off > 3.0 * cathedral_sim::HEARING_RADIUS_M
     };
     let (mut steps, mut polls) = (0, 0);
-    a.step_until(4_000, "the singer walked out into the street", none, |city, _| {
-        if let Some((_, order)) = order_of(city.engine.world(), ordering) {
-            for step in &order.log[steps..] {
-                eprintln!("  {:?}: {step:?}", clock(city).hour_minute());
+    a.step_until(
+        4_000,
+        "the singer walked out into the street",
+        none,
+        |city, _| {
+            if let Some((_, order)) = order_of(city.engine.world(), ordering) {
+                for step in &order.log[steps..] {
+                    eprintln!("  {:?}: {step:?}", clock(city).hour_minute());
+                }
+                steps = order.log.len();
+                if order.state() == OrderState::Escorting && polls % 50 == 0 {
+                    let at = city.position_of(singer.as_str());
+                    eprintln!(
+                        "  {:?}: she is at {at:.1}, {:.1} m from the keeper, led by {:?}",
+                        clock(city).hour_minute(),
+                        planar(at, city.position_of(keeper.as_str())),
+                        order.officer
+                    );
+                }
             }
-            steps = order.log.len();
-            if order.state() == OrderState::Escorting && polls % 50 == 0 {
-                let at = city.position_of(singer.as_str());
-                eprintln!(
-                    "  {:?}: she is at {at:.1}, {:.1} m from the keeper, led by {:?}",
-                    clock(city).hour_minute(),
-                    planar(at, city.position_of(keeper.as_str())),
-                    order.officer
-                );
-            }
-        }
-        polls += 1;
-        walking_in(city)
-    });
-    let record = a.engine.world().custody.get(&singer).cloned().expect("in charge");
+            polls += 1;
+            walking_in(city)
+        },
+    );
+    let record = a
+        .engine
+        .world()
+        .custody
+        .get(&singer)
+        .cloned()
+        .expect("in charge");
     let guard = record.officer.expect("somebody has her in charge");
     let world = a.engine.world();
-    assert!(cathedral_sim::orders::is_pursuer(&world.characters[&guard]), "{guard}");
-    eprintln!("{guard} ({}) walks the singer in", world.characters[&guard].name());
+    assert!(
+        cathedral_sim::orders::is_pursuer(&world.characters[&guard]),
+        "{guard}"
+    );
+    eprintln!(
+        "{guard} ({}) walks the singer in",
+        world.characters[&guard].name()
+    );
     // The keeper had the order first, on her way to the Stone House.
     assert_ne!(guard, keeper, "somebody has to keep the cell");
 
     // Her matter's second review, brought near.
     let now = clock(&a).game_days();
     let world = a.engine.world_mut();
-    let row = world.inquiries.iter_mut().find(|inquiry| inquiry.id == correcting);
+    let row = world
+        .inquiries
+        .iter_mut()
+        .find(|inquiry| inquiry.id == correcting);
     row.expect("the orders pack").review_due = Some(now);
     let again = format!("[inquiry] review of '{correcting}' held at ");
-    a.step_until(20, "the corrected finding", none, |_, said| logged(said, &again) > 0);
-    let finding = matter(&a, correcting).finding.clone().expect("reviewed again");
-    assert_eq!((finding.accounts, finding.sources, finding.missing), (2, 1, Vec::new()));
+    a.step_until(20, "the corrected finding", none, |_, said| {
+        logged(said, &again) > 0
+    });
+    let finding = matter(&a, correcting)
+        .finding
+        .clone()
+        .expect("reviewed again");
+    assert_eq!(
+        (finding.accounts, finding.sources, finding.missing),
+        (2, 1, Vec::new())
+    );
     let (_, order) = order_of(a.engine.world(), ordering).expect("the order");
-    assert_eq!(order.received.get(&keeper), Some(&true), "the keeper has it recalled");
-    assert_eq!(order.received.get(&guard), Some(&false), "the guard has not heard");
+    assert_eq!(
+        order.received.get(&keeper),
+        Some(&true),
+        "the keeper has it recalled"
+    );
+    assert_eq!(
+        order.received.get(&guard),
+        Some(&false),
+        "the guard has not heard"
+    );
     assert_eq!(order.state(), OrderState::Escorting, "and walks her on");
     let recalled_at = order.log.len();
 
@@ -5662,10 +6525,19 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
             .map(|(state, _, note)| (*state, note.as_str()))
             .collect();
         eprintln!("the handcart order since its recall: {since:?}");
-        let (last, before) = since.split_last().expect("the order went on after its recall");
-        assert_eq!(*last, (OrderState::Discharged, "recalled"), "{:?}", order.log);
+        let (last, before) = since
+            .split_last()
+            .expect("the order went on after its recall");
+        assert_eq!(
+            *last,
+            (OrderState::Discharged, "recalled"),
+            "{:?}",
+            order.log
+        );
         assert!(
-            before.iter().all(|(state, _)| *state == OrderState::Committed),
+            before
+                .iter()
+                .all(|(state, _)| *state == OrderState::Committed),
             "walked in on the old order, never stood down: {since:?}"
         );
     }
@@ -5714,7 +6586,10 @@ fn an_account_given_before_the_save_is_in_the_restored_notes() {
     });
     let again = accounts(&twins.c);
     assert_eq!(again.len(), 1);
-    assert_ne!(again[0].told, given[0].told, "asked again, her row was replaced");
+    assert_ne!(
+        again[0].told, given[0].told,
+        "asked again, her row was replaced"
+    );
 }
 
 /// Acceptance 7. Two witnesses are asked and their accounts lodged in the
@@ -5793,7 +6668,11 @@ fn a_lodged_bundle_is_reviewed_once_after_the_restore() {
     assert!(finding.missing.is_empty(), "two people who were there");
 
     said.extend(twins.steps(200, none));
-    assert_eq!((reviews(&said), findings(&said)), (1, 1), "held once, told once");
+    assert_eq!(
+        (reviews(&said), findings(&said)),
+        (1, 1),
+        "held once, told once"
+    );
     assert_eq!(found(&twins.c), Some(finding));
 }
 
@@ -5857,9 +6736,12 @@ fn an_order_escort_and_an_accepted_agreement_restore_and_finish_once() {
             .find(|order| order.inquiry.as_deref() == Some("dev_handcart"))
             .map(Order::state)
     };
-    a.step_until(10, "the singer taken for the Stone House", none, |city, _| {
-        state(city) == Some(OrderState::Escorting)
-    });
+    a.step_until(
+        10,
+        "the singer taken for the Stone House",
+        none,
+        |city, _| state(city) == Some(OrderState::Escorting),
+    );
 
     // The player steps up to the miller and takes up his debt, then goes back
     // to the corner.
@@ -5880,7 +6762,10 @@ fn an_order_escort_and_an_accepted_agreement_restore_and_finish_once() {
         } if request_id == "agree" => Some((*success, message.clone())),
         _ => None,
     });
-    assert!(agreed.as_ref().is_some_and(|(success, _)| *success), "{agreed:?}");
+    assert!(
+        agreed.as_ref().is_some_and(|(success, _)| *success),
+        "{agreed:?}"
+    );
     a.spatial_seq += 1;
     a.step(vec![EngineCommand::SpatialUpdate {
         spatial_seq: a.spatial_seq,
@@ -5923,20 +6808,34 @@ fn an_order_escort_and_an_accepted_agreement_restore_and_finish_once() {
             break;
         }
     }
-    assert_eq!(finished(&said), (1, 1), "committed once and paid once in each");
+    assert_eq!(
+        finished(&said),
+        (1, 1),
+        "committed once and paid once in each"
+    );
     let more = twins.steps(200, none);
     assert_eq!(finished(&more), (0, 0), "and neither again");
     for city in [&twins.a, &twins.c] {
         let world = city.engine.world();
         assert_eq!(state(city), Some(OrderState::Committed));
         assert!(world.custody.is_confined(&subject));
-        let debt = world.agreements.iter().find(|agreement| agreement.id == "dev_debt");
+        let debt = world
+            .agreements
+            .iter()
+            .find(|agreement| agreement.id == "dev_debt");
         assert_eq!(debt.map(|debt| debt.state), Some(AgreementState::Kept));
-        assert_eq!(world.wallet_sparks(&player), purse + 3, "the player was paid three");
+        assert_eq!(
+            world.wallet_sparks(&player),
+            purse + 3,
+            "the player was paid three"
+        );
     }
 
     let bytes = twins.a.capture();
-    for restoring in [config(Office::Dayspring), config_with_dev_orders(Office::Dayspring)] {
+    for restoring in [
+        config(Office::Dayspring),
+        config_with_dev_orders(Office::Dayspring),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let c = City::restore_under(checkpoint, twins.a.spatial_seq, restoring).expect("restores");
         assert_eq!(
@@ -5957,7 +6856,10 @@ fn an_order_escort_and_an_accepted_agreement_restore_and_finish_once() {
 fn the_milk_sellers_agreements(city: &mut City, taken: &[&str]) -> String {
     let watcher = "p009g";
     let yard = Vec3::new(193.625, cathedral_sim::WALK_Y, -456.625);
-    for (who, at) in [(watcher, yard), (MILK_SELLER, yard + Vec3::new(0.0, 0.0, 2.0))] {
+    for (who, at) in [
+        (watcher, yard),
+        (MILK_SELLER, yard + Vec3::new(0.0, 0.0, 2.0)),
+    ] {
         let who = ActorId::from_raw(who);
         fed(city, &who);
         let state = &mut city
@@ -5982,7 +6884,11 @@ fn the_milk_sellers_agreements(city: &mut City, taken: &[&str]) -> String {
     };
     let mut said = press_facing(city, MILK_SELLER, "tell", tell);
     said.extend(city.step(Vec::new()));
-    assert_eq!(logged(&said, "[agreement] dev_after_"), 2, "both offered: {said:?}");
+    assert_eq!(
+        logged(&said, "[agreement] dev_after_"),
+        2,
+        "both offered: {said:?}"
+    );
     let mut told = String::new();
     for &id in taken {
         let agree = EngineCommand::PlayerAgree {
@@ -6000,7 +6906,11 @@ fn the_milk_sellers_agreements(city: &mut City, taken: &[&str]) -> String {
 fn due_soon(city: &mut City) {
     let world = city.engine.world_mut();
     let soon = world.current_time.expect("a clock").game_days() + 0.0005;
-    for row in world.agreements.iter_mut().filter(|row| row.payer.as_str() == MILK_SELLER) {
+    for row in world
+        .agreements
+        .iter_mut()
+        .filter(|row| row.payer.as_str() == MILK_SELLER)
+    {
         assert_eq!(row.state, AgreementState::Accepted, "{}", row.id);
         row.due = Some(soon);
     }
@@ -6016,8 +6926,11 @@ fn due_soon(city: &mut City) {
 #[test]
 fn an_agreement_saved_before_its_deadline_pays_once() {
     let people = [PLAYER, MILK_SELLER, CHEESEMONGER].map(ActorId::from_raw);
-    let purses =
-        |city: &City| people.each_ref().map(|who| city.engine.world().wallet_sparks(who));
+    let purses = |city: &City| {
+        people
+            .each_ref()
+            .map(|who| city.engine.world().wallet_sparks(who))
+    };
     let mut a = City::with_dev_aftermath(Office::Dayspring, FAR_CORNER);
     a.step(Vec::new());
     let [player_had, seller_had, monger_had] = purses(&a);
@@ -6042,12 +6955,21 @@ fn an_agreement_saved_before_its_deadline_pays_once() {
         let before = purses(&twins.c);
         let said = twins.step(Vec::new());
         if logged(&said, "[agreement] ") > 0 {
-            decided = Some((kept(&said), logged(&said, "[agreement] "), before, purses(&twins.c)));
+            decided = Some((
+                kept(&said),
+                logged(&said, "[agreement] "),
+                before,
+                purses(&twins.c),
+            ));
             break;
         }
     }
     let (kept_lines, lines, before, after) = decided.expect("decided within the polls");
-    assert_eq!((kept_lines, lines), ([1, 1], 2), "both kept on one poll, and nothing else");
+    assert_eq!(
+        (kept_lines, lines),
+        ([1, 1], 2),
+        "both kept on one poll, and nothing else"
+    );
     let moved = |who: usize| i64::from(after[who]) - i64::from(before[who]);
     assert_eq!(
         [moved(0), moved(1), moved(2)],
@@ -6058,15 +6980,26 @@ fn an_agreement_saved_before_its_deadline_pays_once() {
     assert_eq!(logged(&more, "[agreement] "), 0, "and neither again");
     for city in [&twins.a, &twins.c] {
         let world = city.engine.world();
-        for row in world.agreements.iter().filter(|row| row.payer.as_str() == MILK_SELLER) {
+        for row in world
+            .agreements
+            .iter()
+            .filter(|row| row.payer.as_str() == MILK_SELLER)
+        {
             assert_eq!(row.state, AgreementState::Kept, "{}", row.id);
             assert!(row.reserved.is_empty(), "{}: nothing put by", row.id);
         }
-        assert_eq!(purses(city)[0], player_had + 2, "the player was paid two, once");
+        assert_eq!(
+            purses(city)[0],
+            player_had + 2,
+            "the player was paid two, once"
+        );
     }
 
     let bytes = twins.a.capture();
-    for restoring in [config(Office::Dayspring), config_with_dev_aftermath(Office::Dayspring)] {
+    for restoring in [
+        config(Office::Dayspring),
+        config_with_dev_aftermath(Office::Dayspring),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let c = City::restore_under(checkpoint, twins.a.spatial_seq, restoring).expect("restores");
         assert_eq!(
@@ -6101,7 +7034,11 @@ fn a_favour_saved_mid_carry_puts_once() {
         .expect("the aftermath pack has a favour");
     assert_eq!(favour.state, AgreementState::Unoffered);
     favour.state = AgreementState::Offered;
-    let body = &mut world.characters.get_mut(&monger).expect("in the shipped cast").state;
+    let body = &mut world
+        .characters
+        .get_mut(&monger)
+        .expect("in the shipped cast")
+        .state;
     body.position_m = yard;
     body.movement = None;
     body.intent = None;
@@ -6138,7 +7075,10 @@ fn a_favour_saved_mid_carry_puts_once() {
     for _ in 0..5 {
         a.step(Vec::new());
     }
-    assert!(holding(&a, CHEESEMONGER, &mallet), "saved with the mallet in her hands");
+    assert!(
+        holding(&a, CHEESEMONGER, &mallet),
+        "saved with the mallet in her hands"
+    );
     let row = |city: &City| {
         city.engine
             .world()
@@ -6178,7 +7118,13 @@ fn a_favour_saved_mid_carry_puts_once() {
             world.things.placed.get(&mallet).map(String::as_str),
             Some("dev_shelf")
         );
-        assert!(!world.things.errands.iter().any(|errand| errand.actor == monger));
+        assert!(
+            !world
+                .things
+                .errands
+                .iter()
+                .any(|errand| errand.actor == monger)
+        );
         assert_eq!(row(city).state, AgreementState::Kept);
     }
     let again = EngineCommand::PlayerAgree {
@@ -6234,7 +7180,10 @@ fn a_reopened_inquiry_saved_before_its_review_is_reviewed_once() {
     };
     let review_due = |city: &mut City, due: f64| {
         let world = city.engine.world_mut();
-        let row = world.inquiries.iter_mut().find(|inquiry| inquiry.id == seal);
+        let row = world
+            .inquiries
+            .iter_mut()
+            .find(|inquiry| inquiry.id == seal);
         row.expect("the aftermath pack's matter").review_due = Some(due);
     };
 
@@ -6301,7 +7250,11 @@ fn a_reopened_inquiry_saved_before_its_review_is_reviewed_once() {
             break;
         }
     }
-    assert_eq!(counted(&said), [1, 1, 1, 1], "reviewed, put about, withdrawn and offered");
+    assert_eq!(
+        counted(&said),
+        [1, 1, 1, 1],
+        "reviewed, put about, withdrawn and offered"
+    );
     let more = twins.steps(200, none);
     assert_eq!(counted(&more), [0, 0, 0, 0], "and none of it again");
     let word = FactId::from_raw(format!("{seal}.word"));
@@ -6318,8 +7271,14 @@ fn a_reopened_inquiry_saved_before_its_review_is_reviewed_once() {
             .iter()
             .filter(|grant| grant.to == player && grant.scope == "dev_door_b")
             .collect();
-        assert!(matches!(theirs.as_slice(), [grant] if grant.withdrawn), "{theirs:?}");
-        assert!(knowledge::holds(world, &monger, &word).is_some(), "she was told");
+        assert!(
+            matches!(theirs.as_slice(), [grant] if grant.withdrawn),
+            "{theirs:?}"
+        );
+        assert!(
+            knowledge::holds(world, &monger, &word).is_some(),
+            "she was told"
+        );
         assert_eq!(unmoved(city), before);
     }
 }
@@ -6431,12 +7390,20 @@ fn the_dev_pack_posts_npcs_and_they_climb_the_stair() {
     }
 
     let mut climbed = false;
-    a.step_until(3_000, "the hall post reached up the stair", none, |city, _| {
-        let p = city.position_of(hall.as_str());
-        assert!(on_a_surface(p), "{p:?} is neither on the plane nor on the layer");
-        climbed |= off_plane(p) && p.y < post.y - 1.0;
-        p.distance(post) <= 0.05
-    });
+    a.step_until(
+        3_000,
+        "the hall post reached up the stair",
+        none,
+        |city, _| {
+            let p = city.position_of(hall.as_str());
+            assert!(
+                on_a_surface(p),
+                "{p:?} is neither on the plane nor on the layer"
+            );
+            climbed |= off_plane(p) && p.y < post.y - 1.0;
+            p.distance(post) <= 0.05
+        },
+    );
     assert!(climbed, "up the stair");
 
     a.step(vec![EngineCommand::SetWeatherOverride {
@@ -6593,7 +7560,9 @@ fn a_save_in_the_service_doorway_walks_on_identically() {
     let mut a = City::new(Office::HighWick, FAR_CORNER);
     let round = &a.engine.world().characters[&assistant].state.daily_round;
     assert!(
-        round.iter().any(|line| line.ends_with("the comparison room")),
+        round
+            .iter()
+            .any(|line| line.ends_with("the comparison room")),
         "she is on her own route: {round:?}"
     );
 
@@ -6656,9 +7625,12 @@ fn a_save_in_the_service_doorway_walks_on_identically() {
     body.position_m = point("the pledge loft");
     body.movement = None;
     a.step(vec![EngineCommand::CycleTimeScale]);
-    a.step_until(600, "the assistant in the service doorway", none, |city, _| {
-        service.in_doorway(city.position_of(ASSISTANT))
-    });
+    a.step_until(
+        600,
+        "the assistant in the service doorway",
+        none,
+        |city, _| service.in_doorway(city.position_of(ASSISTANT)),
+    );
 
     let mut twins = Twins::split(a);
     twins.steps(400, none);
@@ -6666,7 +7638,9 @@ fn a_save_in_the_service_doorway_walks_on_identically() {
         let world = city.engine.world();
         assert_eq!(world.current_time.expect("a clock").office, Office::Waning);
         assert!(
-            city.position_of(ASSISTANT).distance(point("the comparison room")) <= 0.05,
+            city.position_of(ASSISTANT)
+                .distance(point("the comparison room"))
+                <= 0.05,
             "she walks on into the comparison room"
         );
         assert_eq!(
@@ -6763,20 +7737,18 @@ fn a_walk_saved_on_the_shop_stair_is_held_once_after_the_restore() {
         "waiting to walk the upper way to the comparison room and back"
     );
     assert!(
-        matches!(listed.state, cathedral_sim::CaseExaminationState::Waiting { .. }),
+        matches!(
+            listed.state,
+            cathedral_sim::CaseExaminationState::Waiting { .. }
+        ),
         "{listed:?}"
     );
     let set_off = format!("[things] {assistant}'s walk set off at ");
-    a.step_until(
-        30,
-        "the walk set off",
-        none,
-        |_, said| {
-            said.iter().any(|message| {
+    a.step_until(30, "the walk set off", none, |_, said| {
+        said.iter().any(|message| {
                 matches!(message, EngineMessage::Diagnostic(line) if line.starts_with(&set_off))
             })
-        },
-    );
+    });
     a.step_until(400, "the assistant on the shop stair", none, |city, _| {
         let p = city.position_of(ASSISTANT);
         (p.x - point("shop_stair_mid").x).abs() < 0.3 && (1.5..4.0).contains(&p.y)
@@ -6799,11 +7771,18 @@ fn a_walk_saved_on_the_shop_stair_is_held_once_after_the_restore() {
     let mut said = twins.steps(500, none);
     assert_eq!(held_lines(&said), 1, "held once");
     let ended = |city: &City| city.engine.world().things.examinations[0].end.clone();
-    assert!(matches!(ended(&twins.a), Some(End::Held(_))), "{:?}", ended(&twins.a));
+    assert!(
+        matches!(ended(&twins.a), Some(End::Held(_))),
+        "{:?}",
+        ended(&twins.a)
+    );
     assert_eq!(ended(&twins.a), ended(&twins.c), "at the same time");
     for city in [&twins.a, &twins.c] {
         let world = city.engine.world();
-        assert!(city.position_of(ASSISTANT).distance(counter) <= 1.0, "back at the counter");
+        assert!(
+            city.position_of(ASSISTANT).distance(counter) <= 1.0,
+            "back at the counter"
+        );
         let fact = world
             .knowledge
             .fact_by_id(&found)
@@ -6894,7 +7873,10 @@ fn a_dev_rooms_restore_installs_nothing_a_second_time() {
     );
 
     let bytes = a.capture();
-    for restoring in [config(Office::Dayspring), config_with_dev_rooms(Office::Dayspring)] {
+    for restoring in [
+        config(Office::Dayspring),
+        config_with_dev_rooms(Office::Dayspring),
+    ] {
         let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
         let c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
         let (saved, restored) = (a.engine.world(), c.engine.world());
@@ -6985,7 +7967,10 @@ fn a_shelved_item_and_a_grant_restore_exactly() {
         }
     }
     assert!(refused_at.is_some(), "the leave ran out within the hour");
-    assert_eq!(told_at, refused_at, "the host is told on the poll it runs out");
+    assert_eq!(
+        told_at, refused_at,
+        "the host is told on the poll it runs out"
+    );
     twins.assert_same_city();
     for city in [&twins.a, &twins.c] {
         let world = city.engine.world();
@@ -7082,7 +8067,13 @@ fn run_the_errand(
     for _ in 0..2_000 {
         let commands = slow_at_lamplight(&twins.a, &mut slowed);
         said.extend(twins.step(commands));
-        let now = twins.a.engine.world().current_time.expect("a clock").game_days();
+        let now = twins
+            .a
+            .engine
+            .world()
+            .current_time
+            .expect("a clock")
+            .game_days();
         if !fell_due && now >= due {
             fell_due = true;
             at_due(&twins.a);
@@ -7119,7 +8110,10 @@ fn assert_moved_once(
     assert_eq!((told("take_thing"), told("put_thing")), (takes, 1));
     for city in [&twins.a, &twins.c] {
         let world = city.engine.world();
-        assert_eq!(world.things.placed.get(packet).map(String::as_str), Some(into));
+        assert_eq!(
+            world.things.placed.get(packet).map(String::as_str),
+            Some(into)
+        );
         let packets: Vec<&ItemId> = world
             .items
             .iter()
@@ -7153,7 +8147,11 @@ fn a_restore_mid_carry_finishes_once() {
         1_000,
         "the keeper carrying the packet",
         |city, _| slow_at_lamplight(city, &mut slowed),
-        |city, _| city.engine.world().characters[&keeper].holds().contains(&packet),
+        |city, _| {
+            city.engine.world().characters[&keeper]
+                .holds()
+                .contains(&packet)
+        },
     );
     let mut twins = Twins::split(a);
     let said = run_the_errand(&mut twins, true, |_| {});
@@ -7197,9 +8195,21 @@ fn surveillance_saved_mid_observation_breaks_once() {
             },
             |city, _| holding(city, keeper.as_str(), &packet),
         );
-        let watch = a.engine.world().things.watch.clone().expect("the take was seen");
+        let watch = a
+            .engine
+            .world()
+            .things
+            .watch
+            .clone()
+            .expect("the take was seen");
         assert_eq!(
-            (&watch.actor, &watch.item, watch.from.as_str(), &watch.to, &watch.end),
+            (
+                &watch.actor,
+                &watch.item,
+                watch.from.as_str(),
+                &watch.to,
+                &watch.end
+            ),
             (&keeper, &packet, "dev_shelf", &None, &None)
         );
 
@@ -7210,7 +8220,11 @@ fn surveillance_saved_mid_observation_breaks_once() {
         }
         if walled {
             let lost = twins.step(vec![sight_of(&keeper, Sighting::Walled)]);
-            assert_eq!(logged(&lost, &broken), 1, "broken off at once, on one poll in both");
+            assert_eq!(
+                logged(&lost, &broken),
+                1,
+                "broken off at once, on one poll in both"
+            );
             said.extend(lost);
         }
         for _ in 0..2_000 {
@@ -7225,7 +8239,11 @@ fn surveillance_saved_mid_observation_breaks_once() {
         twins.assert_same_city();
         said.extend(twins.steps(200, none));
         assert_moved_once(&twins, &packet, &said, 0, "dev_desk");
-        assert_eq!(logged(&said, &broken), usize::from(walled), "and never again");
+        assert_eq!(
+            logged(&said, &broken),
+            usize::from(walled),
+            "and never again"
+        );
         for city in [&twins.a, &twins.c] {
             let world = city.engine.world();
             let watch = world.things.watch.as_ref().expect("the watch's record");
@@ -7246,7 +8264,11 @@ fn surveillance_saved_mid_observation_breaks_once() {
                     "{why}"
                 );
                 assert_eq!(watch.to, None);
-                assert_eq!(world.knowledge.key_of(&carried), None, "nothing seen through");
+                assert_eq!(
+                    world.knowledge.key_of(&carried),
+                    None,
+                    "nothing seen through"
+                );
                 assert_eq!(accounts, 0);
             } else {
                 assert!(matches!(watch.end, Some(End::Held(_))), "{:?}", watch.end);
@@ -7254,7 +8276,10 @@ fn surveillance_saved_mid_observation_breaks_once() {
                 let receipt = &world.knowledge.player_learned[&carried];
                 assert_eq!(accounts, 1);
                 let account = &receipt.accounts[0];
-                assert_eq!((&account.speaker, account.origin.as_ref()), (&player, Some(&player)));
+                assert_eq!(
+                    (&account.speaker, account.origin.as_ref()),
+                    (&player, Some(&player))
+                );
             }
         }
     }
@@ -7337,7 +8362,11 @@ fn dev_comparison() -> (ActorId, Vec3, FactId) {
         .find(|post| post.who == examiner)
         .expect("the examiner is posted")
         .at;
-    (examiner, post, FactId::from_raw(row["fact"].as_str().expect("a fact")))
+    (
+        examiner,
+        post,
+        FactId::from_raw(row["fact"].as_str().expect("a fact")),
+    )
 }
 
 /// Acceptance 5's lockstep. The examiner stands at their post in the yard,
@@ -7368,7 +8397,9 @@ fn an_examination_under_way_completes_once_after_the_restore() {
         .collect();
     assert_eq!(papers.len(), 2, "the pack lays a letter and a deed");
     for paper in &papers {
-        world.take_out(&player, paper).expect("into the player's hands");
+        world
+            .take_out(&player, paper)
+            .expect("into the player's hands");
     }
     world.touch_public_state();
     // The round ticks before the commands of a poll, so a walk begun on that
@@ -7512,13 +8543,18 @@ fn a_reflection_out_at_the_save_happens_once_and_nobody_reflects_twice() {
     }
     let once = |reflected: &[ActorId]| {
         let unique: BTreeSet<&ActorId> = reflected.iter().collect();
-        assert_eq!(unique.len(), reflected.len(), "somebody reflected twice: {reflected:?}");
+        assert_eq!(
+            unique.len(),
+            reflected.len(),
+            "somebody reflected twice: {reflected:?}"
+        );
         unique.into_iter().cloned().collect::<BTreeSet<ActorId>>()
     };
     let (in_a, in_c) = (once(&from_a), once(&from_c));
     assert_eq!(in_a, in_c, "the same people reflected");
     assert!(
-        in_c.iter().any(|actor| actor.as_str() == subject || actor.as_str() == format!("ward:{subject}")),
+        in_c.iter()
+            .any(|actor| actor.as_str() == subject || actor.as_str() == format!("ward:{subject}")),
         "{subject}'s reflection happened in the restored city"
     );
     assert_eq!(a.engine.night().totals().0, c.engine.night().totals().0);
@@ -7538,7 +8574,10 @@ fn the_wagon_in_the_street_is_the_same_after_a_save() {
         a.step(Vec::new());
     }
     let saved = String::from_utf8(a.capture()).expect("json");
-    assert!(saved.contains("\"wagon\":{\"walk\":"), "no wagon in the save");
+    assert!(
+        saved.contains("\"wagon\":{\"walk\":"),
+        "no wagon in the save"
+    );
     Twins::split(a).steps(200, none);
 }
 
@@ -7584,10 +8623,16 @@ fn a_dog_from_an_old_save_belongs_where_the_pack_has_it_now() {
         dog.id.as_str() == "dog_coswald"
     }
     let pack = cathedral_sim::dogs::seed_pack(&assets().nav);
-    let home = pack.iter().find(|dog| is_sedge(dog)).expect("the wolfhound");
+    let home = pack
+        .iter()
+        .find(|dog| is_sedge(dog))
+        .expect("the wolfhound");
     let mut a = City::beside_ilse();
     let dogs = &mut a.engine.world_mut().dogs;
-    let sedge = dogs.iter_mut().find(|dog| is_sedge(dog)).expect("the wolfhound");
+    let sedge = dogs
+        .iter_mut()
+        .find(|dog| is_sedge(dog))
+        .expect("the wolfhound");
     // As it was in the saves until 2026-12-24.
     sedge.base = Vec3::new(249.4, home.base.y, 129.5);
     sedge.leash_m = 32.0;
@@ -7596,7 +8641,10 @@ fn a_dog_from_an_old_save_belongs_where_the_pack_has_it_now() {
         a.step(Vec::new());
     }
     let dogs = &a.engine.world().dogs;
-    assert!(dogs.iter().any(|dog| !is_sedge(dog) && dog.position_m != dog.base));
+    assert!(
+        dogs.iter()
+            .any(|dog| !is_sedge(dog) && dog.position_m != dog.base)
+    );
 
     let mut c = City::restored(&a.capture(), a.spatial_seq).expect("restores");
     assert_eq!(c.engine.world().dogs.len(), dogs.len());
@@ -7694,9 +8742,21 @@ fn a_save_of_another_version_or_city_or_with_a_body_nowhere_is_refused() {
         minutes: 20.0,
     };
     for (how, passed, why) in [
-        (walk(1), None, "a walk taught to player has fewer than two stops"),
-        (walk(2), Some(2), "a walk by player has passed more stops than it has"),
-        (compare, None, "an examination by player runs by another kind of method"),
+        (
+            walk(1),
+            None,
+            "a walk taught to player has fewer than two stops",
+        ),
+        (
+            walk(2),
+            Some(2),
+            "a walk by player has passed more stops than it has",
+        ),
+        (
+            compare,
+            None,
+            "an examination by player runs by another kind of method",
+        ),
     ] {
         let world = a.engine.world_mut();
         world.things.methods.push(things::Method {

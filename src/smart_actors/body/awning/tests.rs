@@ -120,7 +120,11 @@ fn the_two_real_roofs_share_one_invitation_until_a_dry_spell() {
     for below in [vec3(33., 1.56, -167.), vec3(33., 1.56, -171.)] {
         assert!(map.is_sheltered(below));
         assert!(!Roof::Bellfoot.under(below, &map, &Ground::default()));
-        let above = vec3(below.x, map.sample(below.x, below.z).impact_y + 1.56, below.z);
+        let above = vec3(
+            below.x,
+            map.sample(below.x, below.z).impact_y + 1.56,
+            below.z,
+        );
         assert!(!map.is_sheltered(above));
         assert!(Roof::nearby(above).is_none());
     }

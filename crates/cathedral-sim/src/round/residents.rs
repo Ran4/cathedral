@@ -1205,12 +1205,12 @@ pub(super) fn tick(
     project(round, world, nav, now);
 }
 
-#[cfg(test)]
-mod tests;
 /// The same tests, in the city that climbs.
 #[cfg(test)]
 #[path = "residents/tests.rs"]
 #[allow(clippy::duplicate_mod)] // the same tests in the other city
 mod climbing_tests;
+#[cfg(test)]
+mod tests;
 mod turns;
 mod visits;

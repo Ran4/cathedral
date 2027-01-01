@@ -385,7 +385,9 @@ fn a_grate_goes_up_out_of_the_way_and_comes_down_to_the_ground() {
         // The masonry, and the bars where they hang by day.
         let up = |at: Vec3| at + Vec3::Y * site.map_or(0.0, |site| site.lift_m);
         let bars = bars.iter().filter(|batch| !batch.name.starts_with('~'));
-        let bars = bars.flat_map(|batch| triangles(batch)).map(|face| face.map(up));
+        let bars = bars
+            .flat_map(|batch| triangles(batch))
+            .map(|face| face.map(up));
         let faces: Vec<_> = faces.into_iter().chain(bars).collect();
         // Nothing but the arch is lower than this in the middle of the passage, over the ground.
         let hangs = |low: f32, high: f32| {
@@ -413,7 +415,10 @@ fn a_grate_goes_up_out_of_the_way_and_comes_down_to_the_ground() {
             let beam = if afar { 0.45 } else { 0.05 };
             assert!((high.y - low.y - site.high_m).abs() < beam, "{name}");
             // Between its grooves in the walls.
-            assert!(low.z < -6.6 && high.z > 6.6 && low.z.min(-high.z) > -7.3, "{name}");
+            assert!(
+                low.z < -6.6 && high.z > 6.6 && low.z.min(-high.z) > -7.3,
+                "{name}"
+            );
             // It is no thicker than that either.
             assert!(low.x > -0.17 && high.x < 0.17, "{name}");
         }
@@ -448,11 +453,14 @@ fn a_grate_goes_up_out_of_the_way_and_comes_down_to_the_ground() {
             let bars = bars.flat_map(triangles).filter(|face| {
                 let within = |at: &Vec3| (at.x - line.x - grates::BEHIND_M).abs() < 0.13;
                 // Over them on the wall stands the house of the watch.
-                face.iter().all(|at| within(at) && (7.0..13.9).contains(&at.y))
+                face.iter()
+                    .all(|at| within(at) && (7.0..13.9).contains(&at.y))
             });
             let bars: Vec<_> = bars.flatten().collect();
             assert_eq!(bars.is_empty(), site.crest.is_none(), "{name}");
-            let Some([from, to]) = site.crest else { continue };
+            let Some([from, to]) = site.crest else {
+                continue;
+            };
             let [low, top] = [f32::min, f32::max].map(|end| bars.iter().map(|at| at.y).reduce(end));
             let (low, top) = (low.unwrap(), top.unwrap());
             println!("{} {name}: bars from {low} to {top}", rules.key);
@@ -460,7 +468,10 @@ fn a_grate_goes_up_out_of_the_way_and_comes_down_to_the_ground() {
             assert!(top > 12.4 && top < to + 0.15, "{name}: {top}");
         }
         // It hides nobody: one sees through more than half of it.
-        let wood = grate.batches.iter().filter(|batch| !batch.name.starts_with('~'));
+        let wood = grate
+            .batches
+            .iter()
+            .filter(|batch| !batch.name.starts_with('~'));
         let wood: Vec<_> = wood.flat_map(triangles).collect();
         let seen = (0..2_000).filter(|step| {
             let [i, j] = [step % 50, step / 50].map(|k| k as f32);
@@ -487,8 +498,12 @@ fn one_sees_no_sky_over_an_arch_from_afar() {
         let faces = stone.batches.iter().filter(|batch| far(batch.name));
         let faces: Vec<_> = faces.flat_map(triangles).collect();
         for side in [-3.5, 3.5] {
-            let own = faces.iter().filter(|face| face.iter().all(|at| (at.x - side).abs() < 0.75));
-            let own: Vec<_> = own.map(|face| face.map(|at| Vec2::new(at.z, at.y))).collect();
+            let own = faces
+                .iter()
+                .filter(|face| face.iter().all(|at| (at.x - side).abs() < 0.75));
+            let own: Vec<_> = own
+                .map(|face| face.map(|at| Vec2::new(at.z, at.y)))
+                .collect();
             let half = rules.half - 0.3;
             let columns = (0..=(half * 10.0) as usize).map(|k| k as f32 * 0.2 - half);
             for z in columns.filter(|z| *z < half) {
@@ -595,10 +610,18 @@ pub(in crate::city) fn pierced(
             seen += 1;
         }
         let ways = ways.iter();
-        let ways: Vec<_> = ways.filter(|way| tower.id == way.house && edge == way.side).collect();
+        let ways: Vec<_> = ways
+            .filter(|way| tower.id == way.house && edge == way.side)
+            .collect();
         for way in &ways {
             let crown = (way.high + way.rise - 0.06) / way.high;
-            for (u, y) in [(0.0, crown), (0.9, 0.1), (-0.9, 0.1), (0.9, 0.95), (-0.9, 0.95)] {
+            for (u, y) in [
+                (0.0, crown),
+                (0.9, 0.1),
+                (-0.9, 0.1),
+                (0.9, 0.95),
+                (-0.9, 0.95),
+            ] {
                 let [u, y] = [way.middle + u * way.half, y * way.high];
                 assert!(!at(u, y), "{name}: the way at {u}, {y} is walled up");
             }
@@ -649,7 +672,13 @@ fn the_towers_have_a_hole_for_every_window_and_no_other() {
                 let name = format!("{city:?}, afar: {afar}");
                 // From afar nobody sees that it is open.
                 let ways = [WICKET];
-                seen += pierced(&walls, tower, view.as_ref(), &name, if afar { &[] } else { &ways });
+                seen += pierced(
+                    &walls,
+                    tower,
+                    view.as_ref(),
+                    &name,
+                    if afar { &[] } else { &ways },
+                );
             }
             // One or two doors, and up to sixteen windows on each of eight sides.
             println!("{city:?}: {seen} windows and doors at the {}", site.title);

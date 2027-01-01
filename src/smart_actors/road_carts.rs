@@ -267,7 +267,11 @@ fn spawn_cart(
     part(root, Joint::Drawbar, Part::Bar);
     let shafts = part(root, Joint::Shafts, Part::Shafts);
     let joints = HORSE.map(|joint| {
-        let bone = (ChildOf(shafts), CartPart { cart: root, joint }, pose.local(joint));
+        let bone = (
+            ChildOf(shafts),
+            CartPart { cart: root, joint },
+            pose.local(joint),
+        );
         commands.spawn(bone).id()
     });
     // The team of the Lantern Road has a grey.

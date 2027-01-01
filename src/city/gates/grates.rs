@@ -129,8 +129,7 @@ const CALL_HINT: &str = "O: call the watch to lift the grate";
 const LIFTING_HINT: &str = "The watch is lifting the grate";
 const INSIDE_HINT: &str = "The grate is down until Dayspring";
 const LEAVES_HINT: &str = "The gate is shut until Dayspring";
-const LEAVES_OUTSIDE_HINT: &str =
-    "The gate is shut until Dayspring  ·  The watch lets the late in at the Wool Gate, the Harne Gate and the Reed Postern";
+const LEAVES_OUTSIDE_HINT: &str = "The gate is shut until Dayspring  ·  The watch lets the late in at the Wool Gate, the Harne Gate and the Reed Postern";
 
 /// What moves, and what stops a body: the middle of the grate, over the foot of its gate.
 #[derive(Component)]
@@ -526,7 +525,9 @@ fn move_grates(
         let silent = action.is_some_and(|action| action.is_silent());
         let clear = match player {
             // It was nowhere before. Only who is right under it is in its way.
-            Some(player) if silent => (player.under() && player.soles < ALOFT_M).then(|| player.clear()),
+            Some(player) if silent => {
+                (player.under() && player.soles < ALOFT_M).then(|| player.clear())
+            }
             Some(player) => windlass.room_for(site, &player),
             None => None,
         };
@@ -558,9 +559,7 @@ fn move_grates(
                     .road_carts()
                     .filter(|cart| site.party == Some(cart.party_id.as_str()))
                     .filter_map(|cart| mirror.actor(&cart.leader_id));
-                wagons.any(|leader| {
-                    Vec3::from(leader.position_m).xz().distance(site.at) < WAGON_M
-                })
+                wagons.any(|leader| Vec3::from(leader.position_m).xz().distance(site.at) < WAGON_M)
             });
             if let Some(player) = player {
                 attend(windlass, &player, called, &mut watch);
@@ -642,8 +641,18 @@ fn tell_of_the_leaves(
     };
     let at = player.translation();
     for (gate, x, low, high) in [
-        (GateKind::Stone, 346.5, super::STONE_MIN_Z, super::STONE_MAX_Z),
-        (GateKind::River, -353.5, super::RIVER_MIN_Z, super::RIVER_MAX_Z),
+        (
+            GateKind::Stone,
+            346.5,
+            super::STONE_MIN_Z,
+            super::STONE_MAX_Z,
+        ),
+        (
+            GateKind::River,
+            -353.5,
+            super::RIVER_MIN_Z,
+            super::RIVER_MAX_Z,
+        ),
     ] {
         let out = match gate {
             GateKind::Stone => at.x - x,

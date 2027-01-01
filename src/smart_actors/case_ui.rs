@@ -320,12 +320,14 @@ fn comparison_row(examination: &CaseExamination) -> (RequestState, String) {
     } = examination;
     let is = if who == "You" { "are" } else { "is" };
     match &examination.state {
-        CaseExaminationState::Waiting { when } => {
-            (RequestState::Accepted, format!("{who} {is} {doing}; {when}"))
-        }
-        CaseExaminationState::UnderWay { when } => {
-            (RequestState::UnderWay, format!("{who} {is} {doing}; {when}"))
-        }
+        CaseExaminationState::Waiting { when } => (
+            RequestState::Accepted,
+            format!("{who} {is} {doing}; {when}"),
+        ),
+        CaseExaminationState::UnderWay { when } => (
+            RequestState::UnderWay,
+            format!("{who} {is} {doing}; {when}"),
+        ),
         CaseExaminationState::Held { at } => (RequestState::Done, format!("{who} {did} at {at}")),
         CaseExaminationState::BrokenOff { at, why } => (
             RequestState::BrokenOff,
@@ -1479,7 +1481,12 @@ mod tests {
         );
 
         assert_eq!(
-            notices(&[], &[], std::slice::from_ref(&under_way), std::slice::from_ref(&broken)),
+            notices(
+                &[],
+                &[],
+                std::slice::from_ref(&under_way),
+                std::slice::from_ref(&broken)
+            ),
             [broke]
         );
         let already = std::slice::from_ref(&broken);
@@ -1664,7 +1671,12 @@ mod tests {
         let line = "Clemence pays you — three sparks paid at the Waning";
         for (state, favour, ended, row) in [
             (AgreementState::Offered, false, None, RequestState::Pending),
-            (AgreementState::Accepted, false, None, RequestState::Accepted),
+            (
+                AgreementState::Accepted,
+                false,
+                None,
+                RequestState::Accepted,
+            ),
             (AgreementState::Accepted, true, None, RequestState::UnderWay),
             (
                 AgreementState::Kept,
@@ -1687,7 +1699,11 @@ mod tests {
                 ..default()
             };
             let text = ended.map_or(line.to_string(), |ended| format!("{line} — {ended}"));
-            assert_eq!(review_rows(&case), [(row, text)], "{state:?}, favour {favour}");
+            assert_eq!(
+                review_rows(&case),
+                [(row, text)],
+                "{state:?}, favour {favour}"
+            );
         }
     }
 
@@ -1859,7 +1875,10 @@ mod tests {
         let line = "You stopped watching Renna carry the packet at 17:03 on day 0: Renna passed \
                     behind a wall";
         assert_eq!(watch_notice(None, Some(&watching)), None);
-        assert_eq!(watch_notice(Some(&watching), Some(&broken)).as_deref(), Some(line));
+        assert_eq!(
+            watch_notice(Some(&watching), Some(&broken)).as_deref(),
+            Some(line)
+        );
         assert_eq!(watch_notice(None, Some(&broken)).as_deref(), Some(line));
         assert_eq!(watch_notice(Some(&broken), Some(&broken)), None);
         let held = CaseExamination {
@@ -1913,14 +1932,19 @@ mod tests {
         app.update();
         let shown = lines(&mut app);
         assert!(
-            !shown.iter().any(|line| line.contains("breaks your agreement")),
+            !shown
+                .iter()
+                .any(|line| line.contains("breaks your agreement")),
             "{shown:?}"
         );
         for line in [
             "Breached: an account of a withheld matter was told; it breaks at the Waning, day 0",
             "ACCEPTED — Renna pays you — two sparks paid now — breached by you",
         ] {
-            assert!(shown.iter().any(|shown| shown == line), "{line} in {shown:?}");
+            assert!(
+                shown.iter().any(|shown| shown == line),
+                "{line} in {shown:?}"
+            );
         }
 
         // Decided, the hush withholds nothing more.

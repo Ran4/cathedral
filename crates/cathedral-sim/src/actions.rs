@@ -164,6 +164,7 @@ fn dispatch(
         "tell_way" => tell_way(world, actor_id, args),
         "point_on_map" => point_on_map(world, actor_id, args),
         "agree_to_meet" => agree_to_meet(world, actor_id, args),
+        "give_light" => give_light(world, actor_id, args),
         "raise_notice" => raise_notice(world, actor_id, args),
         "settle_notice" => settle_notice(world, actor_id, args),
         "summon" => summon(world, actor_id, args),
@@ -2974,7 +2975,9 @@ fn go_to(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, 
                 ));
             };
             let (name, point) = (entry.name.clone(), entry.point);
-            if world.current_time.is_some_and(|time| time.office.gates_are_shut())
+            if world
+                .current_time
+                .is_some_and(|time| time.office.gates_are_shut())
                 && let Some(gate) = gate_leaves::shutting_out(point)
             {
                 return Err(ActionError::new(
@@ -3303,6 +3306,13 @@ fn agree_to_meet(
         })
     })?;
     crate::city_map::agree_to_meet(world, actor_id, place_id, at)
+}
+
+/// `give_light`: their own flame to the wick of the player's lantern
+/// ([`crate::player_lantern::give_light`]).
+fn give_light(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
+    args_object(args, &[], &[])?;
+    crate::player_lantern::give_light(world, actor_id)
 }
 
 /// `raise_notice` (`law_and_order.md` M3): a law-cast actor puts a wrong on

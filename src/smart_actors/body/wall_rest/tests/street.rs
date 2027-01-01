@@ -46,7 +46,10 @@ fn released(w: &World, e: Entity) {
     let mut own = PoseDeltas::default();
     own.head.rotation = head.rotation;
     own.bend_neck(rest);
-    assert!(head.translation.abs_diff_eq(own.head.over(&rest.head).translation, 1e-5));
+    assert!(
+        head.translation
+            .abs_diff_eq(own.head.over(&rest.head).translation, 1e-5)
+    );
     let neck = w.get::<Transform>(rig.neck).unwrap();
     assert!(neck.translation.abs_diff_eq(own.neck.translation, 1e-5));
     assert!(neck.rotation.abs_diff_eq(own.neck.rotation, 1e-5));

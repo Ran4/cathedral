@@ -453,7 +453,8 @@ pub(crate) fn drive_npc_bodies(
                 } else {
                     translation.y += super::body::seated::floor_lift(actor_id, translation);
                 }
-                let rotation = Quat::from_rotation_y(lerp_angle(motion.prev_yaw, motion.cur_yaw, t));
+                let rotation =
+                    Quat::from_rotation_y(lerp_angle(motion.prev_yaw, motion.cur_yaw, t));
                 // An arrived walker keeps its stale sample forever (the sim
                 // sends no "stopped" tick); once t clamps to 1.0 the values
                 // repeat every frame, so writing them again would keep the
@@ -516,8 +517,7 @@ fn spawn_actor(
             actor_id.clone(),
             ActorView,
             target,
-            Transform::from_translation(at)
-                .with_rotation(Quat::from_rotation_y(actor.facing_yaw)),
+            Transform::from_translation(at).with_rotation(Quat::from_rotation_y(actor.facing_yaw)),
             Visibility::default(),
         ))
         .id();
@@ -1401,7 +1401,11 @@ mod tests {
             )>()
             .iter(world)
             .map(|(mesh, material, fade)| {
-                (mesh.0.clone(), material.map(|m| m.0.clone()), fade.is_some())
+                (
+                    mesh.0.clone(),
+                    material.map(|m| m.0.clone()),
+                    fade.is_some(),
+                )
             })
             .collect();
         // The body in its clothes, the head and two hands, and a hat if they wear one.
@@ -1585,7 +1589,10 @@ mod tests {
 
         let mut mirror = WorldMirror::default();
         mirror
-            .replace_snapshot(snapshot(1, vec![actor("cb947", 112.0), actor("sv3n1", 114.0)]))
+            .replace_snapshot(snapshot(
+                1,
+                vec![actor("cb947", 112.0), actor("sv3n1", 114.0)],
+            ))
             .unwrap();
 
         let mut app = App::new();
@@ -1665,7 +1672,10 @@ mod tests {
             assert_eq!(node.top, Val::Px(0.0));
             assert_eq!(node.width, Val::Percent(100.0));
             assert_eq!(node.height, Val::Percent(100.0));
-            assert!(world.get::<ChildOf>(entity).is_none(), "the layer is the root");
+            assert!(
+                world.get::<ChildOf>(entity).is_none(),
+                "the layer is the root"
+            );
         }
     }
 

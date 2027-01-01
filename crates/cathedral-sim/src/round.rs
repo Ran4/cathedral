@@ -1492,7 +1492,10 @@ impl Round {
                 party_id: party.id.clone(),
                 leader_id: party.leader.clone(),
                 load: road_cart_load(party, world),
-                walk: party.wagon.as_ref().map_or_else(Vec::new, wagon::Wagon::told),
+                walk: party
+                    .wagon
+                    .as_ref()
+                    .map_or_else(Vec::new, wagon::Wagon::told),
             })
             .collect()
     }
@@ -2591,7 +2594,11 @@ impl Round {
             return Vec::new();
         };
         let leg_lead = |leg: &RoundLeg, office: Office| {
-            let label = if leg.is_home { "their home" } else { leg.label.as_str() };
+            let label = if leg.is_home {
+                "their home"
+            } else {
+                leg.label.as_str()
+            };
             let work = || Some(self.work_place(id, leg.at, office, time.weekday)?.at);
             let own = self.prayer_place(id, leg.at).or_else(work);
             let at = own.unwrap_or(leg.at);
@@ -2630,7 +2637,10 @@ impl Round {
     /// be on the way there: a minute past seven the keeper of the Stone House has just left the
     /// Bellstand.
     pub fn is_due_at_a_cell(&self, world: &World, id: &ActorId, time: WorldTime) -> bool {
-        let leg = self.people.get(id).and_then(|person| round_leg(person, time));
+        let leg = self
+            .people
+            .get(id)
+            .and_then(|person| round_leg(person, time));
         leg.is_some_and(|leg| crate::custody::is_a_cell(world, leg.at))
     }
 
@@ -6584,7 +6594,9 @@ fn tick_intents(
                 if ends.any(|at| position.distance(at) <= PLACE_ARRIVE_RADIUS_M) {
                     ending = Some(format!("You have arrived at {name}."));
                 } else if let Some(gate) = gate_leaves::shutting_out(*point)
-                    && world.current_time.is_some_and(|time| time.office.gates_are_shut())
+                    && world
+                        .current_time
+                        .is_some_and(|time| time.office.gates_are_shut())
                 {
                     let gate = gate.place;
                     ending = Some(format!(
@@ -7729,7 +7741,9 @@ fn notch_the_tally(round: &Round, world: &mut World, source_index: usize, game_d
 /// run — and with no chalk anywhere this returns exactly what
 /// `nearest_staffed_source` would.
 fn tallied_source(round: &Round, world: &World, base: Vec3) -> Option<usize> {
-    tallied_source_by(round, world, |source| Some(source.draw_point.distance(base)))
+    tallied_source_by(round, world, |source| {
+        Some(source.draw_point.distance(base))
+    })
 }
 
 fn tallied_source_by(
@@ -8371,28 +8385,31 @@ fn run_ladder(
         // was owed then is left deferrable. An unpressed `Travel` for someone
         // with legs is only ever rung 9's.
         let came_due_mid_talk = held
-            && round.owed_at_hold.get(&id).is_some_and(|owed| match &decision {
-                Decision::Travel(target) => {
-                    // A voluntary visit or a step with one's ale can wait for a conversation.
-                    !round.people[&id].legs.is_empty()
-                        && owed.leg != Some(round.due_point(&id, *target, time))
-                        && !spare_shadow::is_mark(&id, *target)
-                        && !round.shadow_mark(&id, *target)
-                        && !hangman::is_place(&id, *target)
-                        && !outings::is_stop(&id, *target)
-                        && !seated::is_pitch(&id, *target)
-                        && !pie_basket::is_pitch(&id, *target)
-                        && hungry_ox::stand(&id) != Some(*target)
-                }
-                Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
-                // Whoever keeps a stall goes to its board as others go to their post.
-                Decision::ErrandWalk(target) if round.has_their_board_at(&id, *target) => {
-                    let leg = round_leg(&round.people[&id], time);
-                    owed.leg != leg.map(|leg| round.due_point(&id, leg.at, time))
-                }
-                Decision::ErrandWalk(_) | Decision::ErrandAct => !owed.errand,
-                _ => false,
-            });
+            && round
+                .owed_at_hold
+                .get(&id)
+                .is_some_and(|owed| match &decision {
+                    Decision::Travel(target) => {
+                        // A voluntary visit or a step with one's ale can wait for a conversation.
+                        !round.people[&id].legs.is_empty()
+                            && owed.leg != Some(round.due_point(&id, *target, time))
+                            && !spare_shadow::is_mark(&id, *target)
+                            && !round.shadow_mark(&id, *target)
+                            && !hangman::is_place(&id, *target)
+                            && !outings::is_stop(&id, *target)
+                            && !seated::is_pitch(&id, *target)
+                            && !pie_basket::is_pitch(&id, *target)
+                            && hungry_ox::stand(&id) != Some(*target)
+                    }
+                    Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
+                    // Whoever keeps a stall goes to its board as others go to their post.
+                    Decision::ErrandWalk(target) if round.has_their_board_at(&id, *target) => {
+                        let leg = round_leg(&round.people[&id], time);
+                        owed.leg != leg.map(|leg| round.due_point(&id, leg.at, time))
+                    }
+                    Decision::ErrandWalk(_) | Decision::ErrandAct => !owed.errand,
+                    _ => false,
+                });
         let pressure = pressure.or(came_due_mid_talk.then_some(DUTY_PRESSURE));
 
         // The hold: mid-conversation, the deferrable rungs wait. The cadence is
@@ -8707,7 +8724,9 @@ fn choose_weather_shelter(
             shelter_spread_target(nav, shelter, id, index).and_then(|at| {
                 let reach = 2.0 * shelter.spread_radius_m;
                 let aside = |p| round.stalls.iter().all(|stall| stall.leaves_room(p));
-                round.free_near(world, nav, id, at, reach, |p| shelter.contains(p) && aside(p))
+                round.free_near(world, nav, id, at, reach, |p| {
+                    shelter.contains(p) && aside(p)
+                })
             })
         };
         let Some(target) = target else {
@@ -9333,8 +9352,7 @@ fn decide_with_clock(
         };
         let there = at_post(nav, position, leg.at, radius)
             || round.is_out_on_the_square(id, leg.at, position);
-        if !there || round.is_in_the_way_at_the_ox(id, leg.at, position)
-        {
+        if !there || round.is_in_the_way_at_the_ox(id, leg.at, position) {
             // After the fourth return, disperse across the square by
             // the same open apron. Snapping back to the street graph
             // from the head of the file would send them around town.
@@ -9414,8 +9432,7 @@ fn decide_with_clock(
         return (Decision::LocalWander(aside), None);
     }
     let apart = leg.is_some_and(|leg| round.has_a_post_at(nav, id, leg.at));
-    let allowed =
-        |target| off_gile(target) && (!apart || round.is_free(world, nav, id, target));
+    let allowed = |target| off_gile(target) && (!apart || round.is_free(world, nav, id, target));
     // Whoever goes to the very point stays near enough not to be called back at once.
     let reach = match apart {
         true => person.leash_m.min(ROUND_ARRIVE_RADIUS_M - 0.1),

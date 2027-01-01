@@ -199,7 +199,12 @@ fn audit(plan: &WallPlan, fit: &WallFit, ground: &dyn Fn(Vec2) -> f32) -> Audit 
         };
         level(&mut out, "gate seat", area, [-0.01, 0.01]);
         let (Some(lane), Some(opening), Some(store)) = (seat.lane, gate.opening, gate.store) else {
-            out.check("no road in the postern", id, (id == Gate::Reed).into(), [1.; 2]);
+            out.check(
+                "no road in the postern",
+                id,
+                (id == Gate::Reed).into(),
+                [1.; 2],
+            );
             continue;
         };
         for p in lane.corners() {

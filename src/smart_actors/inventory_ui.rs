@@ -362,11 +362,7 @@ fn spawn_header(panel: &mut ChildSpawnerCommands, font: FontSource) {
 /// The read view, hidden until a paper is read: its title and the way back,
 /// and the page its text lies on. The page stays spawned, so its place is
 /// never lost to a respawn.
-fn spawn_reading(
-    panel: &mut ChildSpawnerCommands,
-    title_font: FontSource,
-    body_font: FontSource,
-) {
+fn spawn_reading(panel: &mut ChildSpawnerCommands, title_font: FontSource, body_font: FontSource) {
     panel
         .spawn((
             Name::new("Inventory reading"),
@@ -1416,7 +1412,11 @@ mod tests {
             titles,
             vec!["Carried", "In your mouth", "Carried privily, behind"]
         );
-        assert!(build_sections(None, None).iter().all(|s| s.tiles.is_empty()));
+        assert!(
+            build_sections(None, None)
+                .iter()
+                .all(|s| s.tiles.is_empty())
+        );
     }
 
     /// A stack with every unit pocketed leaves the carry list and appears in

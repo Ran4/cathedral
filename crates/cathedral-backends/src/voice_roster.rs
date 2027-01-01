@@ -222,7 +222,11 @@ mod tests {
             let who = speaker(sheet.id.as_str(), &sheet.gender, sheet.age);
             let casting = roster.casting(&who, "sven");
             for voice in [casting.voice, casting.reserve] {
-                assert!(fits(voice, &sheet.gender, sheet.age), "{path}: {}", voice.key);
+                assert!(
+                    fits(voice, &sheet.gender, sheet.age),
+                    "{path}: {}",
+                    voice.key
+                );
             }
             assert_ne!(casting.voice.key, casting.reserve.key, "{path}");
             heard.insert(casting.voice.key);
@@ -250,7 +254,11 @@ mod tests {
             let id = format!("x{index:05}");
             let (gender, age) = (["f", "m"][usize::from(index % 2)], 5 + index % 70);
             let casting = roster.casting(&speaker(&id, gender, age), "sven");
-            assert!(fits(casting.voice, gender, age), "{id}: {}", casting.voice.key);
+            assert!(
+                fits(casting.voice, gender, age),
+                "{id}: {}",
+                casting.voice.key
+            );
             assert!(fits(casting.reserve, gender, age), "{id}");
             assert_ne!(casting.voice.key, casting.reserve.key, "{id}");
             assert_eq!(casting, roster.casting(&speaker(&id, gender, age), "ilse"));

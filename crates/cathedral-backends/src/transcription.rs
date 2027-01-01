@@ -574,7 +574,10 @@ mod tests {
             .recording_seconds(Path::new("player-recording-8.wav"))
             .expect("the walk continues past the prefix it started with");
         assert!((seconds - 0.5).abs() < 1e-9, "{seconds}");
-        assert_eq!(stt.recording_seconds(Path::new("player-recording-7.wav")), None);
+        assert_eq!(
+            stt.recording_seconds(Path::new("player-recording-7.wav")),
+            None
+        );
 
         std::fs::remove_dir_all(&session).ok();
     }

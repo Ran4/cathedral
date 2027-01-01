@@ -415,8 +415,8 @@ pub(super) fn animate_gate_mechanisms(
         }
     }
     // The bar is down only when the leaves are shut.
-    let lift =
-        works::held(GateKind::River.lever()).map_or(runtime.river_bar.value, |open| f32::from(open > 0.0));
+    let lift = works::held(GateKind::River.lever())
+        .map_or(runtime.river_bar.value, |open| f32::from(open > 0.0));
     for mut transform in &mut bars {
         let y = RIVER_BAR_LOCKED_Y + (RIVER_BAR_RAISED_Y - RIVER_BAR_LOCKED_Y) * lift;
         let y = if let Some(view) = view.as_deref() {

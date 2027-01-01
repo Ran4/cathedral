@@ -1,5 +1,10 @@
 use super::*;
-use crate::city::{coswald::tests::cities, gates::{postern::tests::WAYS, works::tests::pierced}, plan, wall_ground::Rect};
+use crate::city::{
+    coswald::tests::cities,
+    gates::{postern::tests::WAYS, works::tests::pierced},
+    plan,
+    wall_ground::Rect,
+};
 use std::{collections::BTreeSet, f32::consts::SQRT_2};
 
 fn faces(part: &Hall, afar: bool) -> usize {
@@ -40,7 +45,10 @@ fn ring(view: Option<&View>) -> Vec<Masonry> {
 pub(in crate::city) fn leaf() -> Vec<Vec3> {
     let mut parts = parts(true).into_iter();
     let (_, leaf) = parts.find(|(of, _)| *of == Of::Leaf).expect("the leaf");
-    [false, true].into_iter().flat_map(|afar| corners(&leaf, afar).collect::<Vec<_>>()).collect()
+    [false, true]
+        .into_iter()
+        .flat_map(|afar| corners(&leaf, afar).collect::<Vec<_>>())
+        .collect()
 }
 
 /// The tower at the Reed Postern, near or plain.
@@ -322,7 +330,11 @@ fn from_afar_the_stone_of_a_piece_is_one_mesh() {
         assert_eq!([false, true].map(|afar| faces(&part, afar)), counts);
         let now: f32 = part.batches.iter().map(light).sum();
         // The leaf is all oak and iron.
-        assert!((now - lit).abs() <= 0.01 * lit, "{}: {lit} {now}", part.house);
+        assert!(
+            (now - lit).abs() <= 0.01 * lit,
+            "{}: {lit} {now}",
+            part.house
+        );
         for batch in &part.batches {
             let gone = ["~cut", "~stone", "~dark"].contains(&batch.name);
             assert!(!gone, "{}: {}", part.house, batch.name);

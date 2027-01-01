@@ -172,7 +172,10 @@ fn full_round(level: bool) {
                 check(fresh > 0 && listed, "fresh bread at Dayspring");
             }
             35 => {
-                check(record.next_morning > 0 && stock < fresh, "next morning sale");
+                check(
+                    record.next_morning > 0 && stock < fresh,
+                    "next morning sale",
+                );
                 check(
                     world.wallet_sparks(&baker) > opening_purse,
                     "next morning payment",

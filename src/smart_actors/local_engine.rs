@@ -1216,7 +1216,9 @@ impl LocalEngine {
         );
         info!("{line}");
         crate::session_log::log_line("engine", "INFO", &line);
-        self.send(BridgeEvent::Loaded(Ok(format!("Loaded slot {slot}: {label}"))));
+        self.send(BridgeEvent::Loaded(Ok(format!(
+            "Loaded slot {slot}: {label}"
+        ))));
         self.send_restored(&engine, host);
         self.engine = Some(measured(engine));
         Ok(())
@@ -2427,10 +2429,8 @@ mod tests {
     /// finish for the old engine is left unheard.
     #[test]
     fn a_voice_owed_to_the_replaced_world_is_not_heard_in_the_loaded_one() {
-        let dir = std::env::temp_dir().join(format!(
-            "cathedral-test-voice-saves-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("cathedral-test-voice-saves-{}", std::process::id()));
         let mut harness = Harness::saving_to(dir.clone());
         harness.start();
         harness.send(BridgeCommand::Save {
@@ -2607,10 +2607,7 @@ mod tests {
         );
         assert_eq!(
             select_tts_backend("cloud", &speaks(false, true)),
-            (
-                TtsBackendKind::Off,
-                Some(NO_VOICE_KEY.into())
-            )
+            (TtsBackendKind::Off, Some(NO_VOICE_KEY.into()))
         );
         // A typo is not a backend.
         assert_eq!(

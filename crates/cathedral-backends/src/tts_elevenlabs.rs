@@ -157,7 +157,13 @@ impl FaultKind {
         {
             Self::UnknownVoice
         } else if matches!(status, Some(401 | 403))
-            || says(&["api_key", "api key", "authenti", "unauthorized", "permission"])
+            || says(&[
+                "api_key",
+                "api key",
+                "authenti",
+                "unauthorized",
+                "permission",
+            ])
         {
             Self::KeyRefused
         } else if says(&[
@@ -518,7 +524,10 @@ impl ElevenLabsTts {
         let resting = self.rest.lock().expect("rest").current(Instant::now());
         if let Some(kind) = resting {
             let reason = kind.presentable();
-            log("tts", &format!("{who}: not spoken, the cloud voices rest: {reason}"));
+            log(
+                "tts",
+                &format!("{who}: not spoken, the cloud voices rest: {reason}"),
+            );
             return Err(SpeechError::new(reason));
         }
 
@@ -534,9 +543,7 @@ impl ElevenLabsTts {
                 Ok(()) => break Ok(()),
                 // What was heard once is not said again.
                 Err(fault) if take.first_sound.is_some() => break Err(fault),
-                Err(fault)
-                    if fault.kind == FaultKind::UnknownVoice && voice.key != reserve.key =>
-                {
+                Err(fault) if fault.kind == FaultKind::UnknownVoice && voice.key != reserve.key => {
                     log(
                         "tts",
                         &format!(
@@ -803,11 +810,12 @@ mod tests {
     const KEY: &str = "xi-never-in-a-log";
 
     fn client(url: &str, more: &[(&str, &str)]) -> ElevenLabsTts {
-        let vars: BTreeMap<String, String> = [("ELEVENLABS_API_KEY", KEY), ("ELEVENLABS_TTS_URL", url)]
-            .iter()
-            .chain(more)
-            .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
-            .collect();
+        let vars: BTreeMap<String, String> =
+            [("ELEVENLABS_API_KEY", KEY), ("ELEVENLABS_TTS_URL", url)]
+                .iter()
+                .chain(more)
+                .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+                .collect();
         let config = BackendsConfig::resolve(
             &Environment::from_map(vars),
             &BackendsOptions {
@@ -838,7 +846,10 @@ mod tests {
 
     fn renna() -> (&'static str, &'static str) {
         let casting = VoiceRoster::shipped().casting(&line("").speaker, "ilse");
-        (&casting.voice.voice.voice_id, &casting.reserve.voice.voice_id)
+        (
+            &casting.voice.voice.voice_id,
+            &casting.reserve.voice.voice_id,
+        )
     }
 
     type Heard = (Result<StreamCompletion, SpeechError>, Vec<PcmChunk>);
@@ -873,7 +884,10 @@ mod tests {
         let (outcome, chunks) = speak(&runtime, &client, "Sit down, then.");
         let completion = outcome.expect("spoken");
         assert_eq!(completion.chunk_count, 2);
-        assert_eq!(chunks.iter().map(|chunk| chunk.seq).collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(
+            chunks.iter().map(|chunk| chunk.seq).collect::<Vec<_>>(),
+            [0, 1]
+        );
         assert!(chunks.iter().all(|chunk| chunk.sample_rate == 24_000));
 
         let asked = &server.conversations()[0];
@@ -931,9 +945,19 @@ mod tests {
         assert_eq!(level(-20_000, 0.5), -10_000);
         // 8 dB, the largest in the roster.
         let factor = 10f32.powf(8.0 / 20.0);
-        assert_eq!(level(4_000, factor), 10_047, "below the knee it is a plain gain");
-        let raised: Vec<i16> = (0..=i16::MAX).step_by(97).map(|s| level(s, factor)).collect();
-        assert!(raised.is_sorted(), "a louder sample never comes out quieter");
+        assert_eq!(
+            level(4_000, factor),
+            10_047,
+            "below the knee it is a plain gain"
+        );
+        let raised: Vec<i16> = (0..=i16::MAX)
+            .step_by(97)
+            .map(|s| level(s, factor))
+            .collect();
+        assert!(
+            raised.is_sorted(),
+            "a louder sample never comes out quieter"
+        );
         assert!(level(i16::MIN, factor) < -32_000);
         assert_eq!(level(20_000, factor), -level(-20_000, factor));
     }
@@ -983,7 +1007,11 @@ mod tests {
             .iter()
             .map(|conversation| conversation.messages[0]["voices"][0].clone())
             .collect();
-        assert_eq!(asked, [voice, reserve, reserve], "asked for once, not every time");
+        assert_eq!(
+            asked,
+            [voice, reserve, reserve],
+            "asked for once, not every time"
+        );
     }
 
     #[test]
@@ -1055,14 +1083,13 @@ mod tests {
 
     #[test]
     fn a_held_line_the_provider_hung_up_on_is_opened_again() {
-        let server = MockVoices::start(vec![
-            VoiceScript::HangUp,
-            VoiceScript::speaking(&[1]),
-        ]);
+        let server = MockVoices::start(vec![VoiceScript::HangUp, VoiceScript::speaking(&[1])]);
         let runtime = BackendRuntime::new().expect("runtime");
         let client = Arc::new(client(&server.url(), &[]));
         prepare(&runtime, &client, &line("").speaker);
-        server.wait_until("the hang-up", |asked| asked.first().is_some_and(|line| line.over));
+        server.wait_until("the hang-up", |asked| {
+            asked.first().is_some_and(|line| line.over)
+        });
         assert!(speak(&runtime, &client, "Are you there?").0.is_ok());
         assert_eq!(server.conversations().len(), 2);
     }
@@ -1095,7 +1122,9 @@ mod tests {
         let client = Arc::new(client(&server.url(), &[]));
         let renna = line("").speaker;
         prepare(&runtime, &client, &renna);
-        server.wait_until("the first no", |asked| asked.first().is_some_and(|line| line.over));
+        server.wait_until("the first no", |asked| {
+            asked.first().is_some_and(|line| line.over)
+        });
         assert!(speak(&runtime, &client, "Hello?").0.is_err());
         assert_eq!(server.conversations().len(), 2);
 
@@ -1186,7 +1215,11 @@ mod tests {
         let mut rest = Rest::default();
         assert_eq!(rest.current(now), None);
         rest.note(FaultKind::TimedOut, now, now);
-        assert_eq!(rest.current(now), None, "one slow voice silences nobody else");
+        assert_eq!(
+            rest.current(now),
+            None,
+            "one slow voice silences nobody else"
+        );
 
         rest.note(FaultKind::OutOfCredits, now, now);
         assert_eq!(rest.current(now), Some(FaultKind::OutOfCredits));
@@ -1223,7 +1256,11 @@ mod tests {
             VoiceScript::speaking(&[1]),
         ]);
         let runtime = BackendRuntime::new().expect("runtime");
-        assert!(speak(&runtime, &client(&server.url(), &[]), "Well?").0.is_ok());
+        assert!(
+            speak(&runtime, &client(&server.url(), &[]), "Well?")
+                .0
+                .is_ok()
+        );
         assert_eq!(server.conversations().len(), 2);
 
         let server = MockVoices::start(vec![VoiceScript::AnswerAndDrop(Vec::new())]);
@@ -1307,16 +1344,28 @@ mod tests {
             (Some(401), "quota_exceeded", OutOfCredits),
             (None, "payment_required: Add credits", OutOfCredits),
             (Some(401), "invalid_api_key", KeyRefused),
-            (Some(403), "missing_permissions: lacks voices_read", KeyRefused),
+            (
+                Some(403),
+                "missing_permissions: lacks voices_read",
+                KeyRefused,
+            ),
             (None, "authentication_required: Send a key", KeyRefused),
             (Some(404), "voice_not_found", UnknownVoice),
-            (None, "invalid_request: The voice does not exist.", UnknownVoice),
+            (
+                None,
+                "invalid_request: The voice does not exist.",
+                UnknownVoice,
+            ),
             (Some(429), "", Busy),
             (None, "too_many_concurrent_requests", Busy),
             (Some(503), "the voice service is unavailable", Busy),
             (None, "invalid_request: malformed", Refused),
         ] {
-            assert_eq!(FaultKind::of_refusal(status, words), kind, "{status:?} {words}");
+            assert_eq!(
+                FaultKind::of_refusal(status, words),
+                kind,
+                "{status:?} {words}"
+            );
         }
     }
 }

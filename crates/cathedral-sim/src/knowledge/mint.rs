@@ -912,7 +912,10 @@ mod tests {
             .expect("the ward has room");
         let key = mint_from_notice(&mut world, named, &raiser, Some(3.25)).expect("it mints");
         let fact = world.knowledge.fact(key).expect("the row");
-        assert_eq!(fact.id, FactId::from_raw(format!("law.word.{named}:bailff")));
+        assert_eq!(
+            fact.id,
+            FactId::from_raw(format!("law.word.{named}:bailff"))
+        );
         assert_eq!(fact.subject, vec![actor("prisnr")]);
         assert_eq!(
             fact.said,

@@ -307,7 +307,9 @@ fn pillory_two_full_market_walks_and_an_ordinary_dinner() {
             });
         }
         // From his bed to the stocks he goes through half the town.
-        let across = assets().nav.connected_route(city.position_of(GILE), ATTENDANT, 0.0);
+        let across = assets()
+            .nav
+            .connected_route(city.position_of(GILE), ATTENDANT, 0.0);
         let across = across.unwrap().length_m;
         assert!(across > 400.0, "{across}");
         let mut gile_walked = 0.0;

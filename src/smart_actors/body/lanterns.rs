@@ -2,8 +2,8 @@
 //! The grip, swing and height come from the same joints as the real goods.
 
 use super::{
-    ARM_HANG_TILT_RAD, ActorView, BodyPoseState, BodyRig, ELBOW_BEND_RAD, GROUND_Y,
-    PoseDeltas, PoseTier, TIER_B_DISTANCE_M, Wheelman, crowd_fade, merge_meshes,
+    ARM_HANG_TILT_RAD, ActorView, BodyPoseState, BodyRig, ELBOW_BEND_RAD, GROUND_Y, PoseDeltas,
+    PoseTier, TIER_B_DISTANCE_M, Wheelman, crowd_fade, merge_meshes,
 };
 use crate::{
     city::hungry_ox,

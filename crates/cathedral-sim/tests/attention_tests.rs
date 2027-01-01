@@ -521,8 +521,16 @@ fn warm_exchanges_hold_both_parties_and_lapse_on_silence() {
 
     // A later line refreshes the pair; silence after it lapses the hold.
     exchanges.note(&a, &b, 20.0);
-    assert!(!exchanges.warm_actors(20.0 + STAGE_PARTNER_MEMORY_SECONDS - 1.0).is_empty());
-    assert!(exchanges.warm_actors(20.0 + STAGE_PARTNER_MEMORY_SECONDS).is_empty());
+    assert!(
+        !exchanges
+            .warm_actors(20.0 + STAGE_PARTNER_MEMORY_SECONDS - 1.0)
+            .is_empty()
+    );
+    assert!(
+        exchanges
+            .warm_actors(20.0 + STAGE_PARTNER_MEMORY_SECONDS)
+            .is_empty()
+    );
 
     // Talking to yourself is not a conversation.
     exchanges.note(&a, &a, 100.0);

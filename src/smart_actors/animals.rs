@@ -83,7 +83,8 @@ impl Block {
                 joints: std::array::from_fn(|k| {
                     Vec3::from([0, 4, 8].map(|axis| number(places + 12 * k + axis)))
                 }),
-                fetlocks: [0, 8].map(|k| Vec3::new(0.0, number(fetlocks + k), number(fetlocks + k + 4))),
+                fetlocks: [0, 8]
+                    .map(|k| Vec3::new(0.0, number(fetlocks + k), number(fetlocks + k + 4))),
             },
             corners: &PACK[first..last],
             triangles: &PACK[last..last + triangles * 6],
@@ -93,25 +94,33 @@ impl Block {
     fn mesh(&self) -> Mesh {
         let corners = || self.corners.chunks_exact(CORNER);
         let half = |b: &[u8], at: usize| [b[at], b[at + 1]];
-        let places = corners().map(|b| [0, 2, 4].map(|k| f32::from(i16::from_le_bytes(half(b, k))) / 1e4));
+        let places =
+            corners().map(|b| [0, 2, 4].map(|k| f32::from(i16::from_le_bytes(half(b, k))) / 1e4));
         let normals = corners().map(|b| {
             let up = Vec3::from([6, 7, 8].map(|k| f32::from(b[k] as i8)));
             up.normalize_or(Vec3::Y).to_array()
         });
-        let picture = corners().map(|b| [10, 12].map(|k| f32::from(u16::from_le_bytes(half(b, k))) / 65535.0));
+        let picture = corners()
+            .map(|b| [10, 12].map(|k| f32::from(u16::from_le_bytes(half(b, k))) / 65535.0));
         let joints = corners().map(|b| [14, 15, 16, 17].map(|k| u16::from(b[k])));
         let weights = corners().map(|b| [18, 19, 20, 21].map(|k| f32::from(b[k]) / 255.0));
-        let triangles = self.triangles.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]]));
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places.collect::<Vec<_>>())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.collect::<Vec<_>>())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, picture.collect::<Vec<_>>())
-            .with_inserted_attribute(
-                Mesh::ATTRIBUTE_JOINT_INDEX,
-                VertexAttributeValues::Uint16x4(joints.collect()),
-            )
-            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights.collect::<Vec<_>>())
-            .with_inserted_indices(Indices::U16(triangles.collect()))
+        let triangles = self
+            .triangles
+            .chunks_exact(2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]));
+        Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::RENDER_WORLD,
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places.collect::<Vec<_>>())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.collect::<Vec<_>>())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, picture.collect::<Vec<_>>())
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_JOINT_INDEX,
+            VertexAttributeValues::Uint16x4(joints.collect()),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights.collect::<Vec<_>>())
+        .with_inserted_indices(Indices::U16(triangles.collect()))
     }
 }
 
@@ -211,7 +220,11 @@ impl<'a> Pose<'a> {
 /// From 0 up to 1 and back in the first `part` of every round, and 0 for the rest of it.
 pub(crate) fn now_and_then(rounds: f32, part: f32) -> f32 {
     let t = rounds.rem_euclid(1.0) / part;
-    if t < 1.0 { (std::f32::consts::PI * t).sin().powi(2) } else { 0.0 }
+    if t < 1.0 {
+        (std::f32::consts::PI * t).sin().powi(2)
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]
@@ -220,19 +233,28 @@ mod tests {
 
     fn places(block: &Block) -> Vec<Vec3> {
         let half = |b: &[u8], at: usize| f32::from(i16::from_le_bytes([b[at], b[at + 1]])) / 1e4;
-        block.corners.chunks_exact(CORNER).map(|b| Vec3::from([0, 2, 4].map(|k| half(b, k)))).collect()
+        block
+            .corners
+            .chunks_exact(CORNER)
+            .map(|b| Vec3::from([0, 2, 4].map(|k| half(b, k))))
+            .collect()
     }
 
     /// Every corner hangs on joints that there are, and all of its weight does. The animal stands on
     /// the street, and is as tall and as long as one is.
     #[test]
     fn the_animals_are_whole_and_stand_on_the_street() {
-        for (kind, withers, long) in [(Kind::Horse, 1.95..2.15, 2.3..2.6), (Kind::Ox, 1.55..1.75, 2.5..2.8)] {
+        for (kind, withers, long) in [
+            (Kind::Horse, 1.95..2.15, 2.3..2.6),
+            (Kind::Ox, 1.55..1.75, 2.5..2.8),
+        ] {
             let block = Block::of(kind);
             let points = places(&block);
             let (low, high) = points
                 .iter()
-                .fold((Vec3::MAX, Vec3::MIN), |(low, high), &p| (low.min(p), high.max(p)));
+                .fold((Vec3::MAX, Vec3::MIN), |(low, high), &p| {
+                    (low.min(p), high.max(p))
+                });
             assert!(low.y.abs() < 0.002, "{kind:?} {low}");
             assert!(withers.contains(&high.y), "{kind:?} {high}");
             assert!(long.contains(&(high.z - low.z)), "{kind:?} {low} {high}");
@@ -242,16 +264,22 @@ mod tests {
                 assert_eq!(b[18..22].iter().map(|&w| u32::from(w)).sum::<u32>(), 255);
             }
             for t in block.triangles.chunks_exact(6) {
-                let [a, b, c] = [0, 2, 4].map(|k| usize::from(u16::from_le_bytes([t[k], t[k + 1]])));
+                let [a, b, c] =
+                    [0, 2, 4].map(|k| usize::from(u16::from_le_bytes([t[k], t[k + 1]])));
                 assert!(a.max(b).max(c) < points.len());
                 assert!(a != b && b != c && c != a, "{kind:?}");
             }
             // Left and right are not mixed up: -X is the animal's left.
             for part in 0..4 {
                 for pair in [0, 2] {
-                    let [left, right] = [0, 1].map(|side| block.rest.joints[leg(pair + side, part)]);
+                    let [left, right] =
+                        [0, 1].map(|side| block.rest.joints[leg(pair + side, part)]);
                     assert!(left.x < 0.0 && left == right * Vec3::new(-1.0, 1.0, 1.0));
-                    assert!(if pair == 0 { left.z < -0.3 } else { left.z > 0.3 });
+                    assert!(if pair == 0 {
+                        left.z < -0.3
+                    } else {
+                        left.z > 0.3
+                    });
                 }
             }
         }

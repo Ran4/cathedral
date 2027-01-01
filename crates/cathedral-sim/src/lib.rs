@@ -49,6 +49,7 @@ pub mod offer;
 pub mod orders;
 pub mod perception;
 pub mod places;
+pub mod player_lantern;
 pub mod prompt;
 /// CPython text semantics (`str.strip`, `float.__repr__`, `repr`) — internal,
 /// but shared by the action validators, the reply parser and the scheduler.
@@ -84,6 +85,9 @@ pub use character::{
     IntentTarget, Movement, Needs, Patrol, PocketedUnit, Presence, RoundEdit, StatusKind,
     TravelIntent, VendorListing,
 };
+pub use checkpoint::{
+    CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, RestoreError, geometry_fingerprint,
+};
 pub use clock::{
     BELL_STROKE_INTERVAL_SECONDS, Office, Weekday, WorldClock, WorldTime, stroke_times,
 };
@@ -91,11 +95,8 @@ pub use crowd::{
     CrowdPlacement, GeneratedCrowd, GeneratedRoutine, MAX_EXTRA_AMBIENT_NPCS, WorkerOverride,
     extra_ambient_sheets, generate_ambient, spread_over_walkable,
 };
-pub use dogs::{DOG_SETTLED_MPS, DOG_TROT_MPS, Dog, DogCoat, DogView};
-pub use checkpoint::{
-    CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, RestoreError, geometry_fingerprint,
-};
 pub use delivery::Delivery;
+pub use dogs::{DOG_SETTLED_MPS, DOG_TROT_MPS, Dog, DogCoat, DogView};
 pub use engine::{
     ActorMotion, Capabilities, CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState,
     CaseFinding, CaseInquiry, CaseOrder, CaseWarrant, CivicRope, Engine, EngineCommand,

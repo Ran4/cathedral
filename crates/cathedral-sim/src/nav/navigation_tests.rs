@@ -276,7 +276,10 @@ fn navigation_distance_cache_matches_routes_and_reuses_destination_tables() {
 /// stands in for the sha256 the crate cannot hash.
 #[test]
 fn navigation_bitset_matches_its_manifest() {
-    for (json, bitset) in [(NAV_JSON, NAV_BIN), (terraces::TERRACES_JSON, terraces::TERRACES_BIN)] {
+    for (json, bitset) in [
+        (NAV_JSON, NAV_BIN),
+        (terraces::TERRACES_JSON, terraces::TERRACES_BIN),
+    ] {
         let manifest: Value = serde_json::from_str(json).unwrap();
         let claimed = manifest["grid"]["bitset_fnv1a"]
             .as_u64()
@@ -285,7 +288,10 @@ fn navigation_bitset_matches_its_manifest() {
         for &byte in bitset {
             fnv = (fnv ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3);
         }
-        assert_eq!(fnv, claimed, "navigation.bin no longer matches navigation.json");
+        assert_eq!(
+            fnv, claimed,
+            "navigation.bin no longer matches navigation.json"
+        );
     }
 }
 
@@ -351,7 +357,10 @@ fn every_door_is_reachable() {
         .iter()
         .filter(|d| dist[d.node].is_none())
         .count();
-    assert_eq!(stranded, 0, "{stranded} baked doors do not route from the forecourt");
+    assert_eq!(
+        stranded, 0,
+        "{stranded} baked doors do not route from the forecourt"
+    );
 }
 
 /// Every graph edge lies on walkable ground: the midpoint of each edge is inside
@@ -411,7 +420,10 @@ fn the_reach_is_passable() {
         .route_between(point(pts[0]), point(*pts.last().unwrap()))
         .expect("the Draper's Reach routes end to end");
     let ratio = route.length_m / straight_len(&pts).max(1.0);
-    assert!(ratio < 1.5, "the Reach should be near-direct, got {ratio:.2}x");
+    assert!(
+        ratio < 1.5,
+        "the Reach should be near-direct, got {ratio:.2}x"
+    );
 }
 
 /// The malt-house stands *over* Malt Passage: it is an overhead structure, so the
@@ -435,8 +447,13 @@ fn malt_passage_is_passable() {
         "the ground under the malt-house must stay walkable"
     );
     let dist = nav.distances_from(nav.forecourt());
-    let passage = nav.place("Malt Passage").expect("Malt Passage is a named place");
-    assert!(dist[passage.node].is_some(), "Malt Passage routes from the forecourt");
+    let passage = nav
+        .place("Malt Passage")
+        .expect("Malt Passage is a named place");
+    assert!(
+        dist[passage.node].is_some(),
+        "Malt Passage routes from the forecourt"
+    );
 }
 
 /// The Cut is a filled, dry canal — a 20 m cartway and the widest walkable space
@@ -500,7 +517,10 @@ fn route_is_self_consistent() {
     assert!(route.length_m > 0.0);
     // every routed point is on walkable ground
     for p in &route.points {
-        assert!(nav.is_walkable(p.x, p.z), "routed point {p:?} is off-surface");
+        assert!(
+            nav.is_walkable(p.x, p.z),
+            "routed point {p:?} is off-surface"
+        );
     }
 }
 

@@ -786,7 +786,11 @@ fn the_tell_control_hands_an_account_on_and_refuses_what_it_cannot() {
         (false, Some("out_of_range"), "Conny is too far to tell")
     );
     let conny = knowledge::holds(world, &actor(CONNY), &ledger).expect("Conny's own telling");
-    assert_eq!(conny.from, Some(actor(SVEN)), "and the refusal told her nothing");
+    assert_eq!(
+        conny.from,
+        Some(actor(SVEN)),
+        "and the refusal told her nothing"
+    );
 }
 
 /// A pack's `sparks` row puts that many more sparks in its holder's purse,
@@ -813,7 +817,11 @@ fn a_sparks_row_joins_its_holders_purse() {
     let mut world = seed_world();
     let (purse, carried) = (world.wallet_sparks(&sven), stacks(&world));
     for (holder, quantity, refusal) in [
-        ("zz999", 4, "sparks[0].holder 'zz999' is not a person in this world"),
+        (
+            "zz999",
+            4,
+            "sparks[0].holder 'zz999' is not a person in this world",
+        ),
         (SVEN, 0, "sparks[0].quantity is 0"),
     ] {
         let before = world.clone();

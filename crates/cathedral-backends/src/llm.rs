@@ -1127,11 +1127,13 @@ mod tests {
             settings(Provider::Moonshot, &server.base_url()),
             backend_channel(),
         );
-        let error = completion
-            .result
-            .expect_err("a 2 MiB body is not a reply");
+        let error = completion.result.expect_err("a 2 MiB body is not a reply");
         assert_eq!(error.kind(), "LlmTransportError");
-        assert_eq!(server.request_count(), 1, "an oversize reply is not retried");
+        assert_eq!(
+            server.request_count(),
+            1,
+            "an oversize reply is not retried"
+        );
     }
 
     /// The same bound on an error page, which is only ever read for its

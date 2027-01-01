@@ -529,6 +529,9 @@ struct Sheet<'a> {
     /// ([`crate::city_map`]), for whoever stands close enough to look.
     #[serde(skip_serializing_if = "Option::is_none")]
     map_before_you: Option<String>,
+    /// The lantern the player holds up ([`crate::player_lantern`]), for whoever could put a hand to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lantern_before_you: Option<String>,
     /// The meeting they have promised to come to, while there is one.
     #[serde(skip_serializing_if = "Option::is_none")]
     your_meeting: Option<String>,
@@ -876,6 +879,7 @@ fn render_prompt_with_seated(
     // promise to meet also for an hour after.
     let has_map = sheet.map_before_you.is_some();
     let has_meeting_verb = crate::city_map::may_agree(world, actor_id);
+    let has_light_to_give = crate::player_lantern::may_give_light(world, actor_id);
     let sheet_md = sheet_markdown(&sheet, &env.strings);
     let emittable_sounds = world.sound_catalog.emittable_sound_ids().join(", ");
 
@@ -905,6 +909,7 @@ fn render_prompt_with_seated(
                 has_recount,
                 has_map,
                 has_meeting_verb,
+                has_light_to_give,
             })
         })
         .map(|prompt| (prompt, seated))
@@ -1436,6 +1441,7 @@ fn build_sheet<'a>(
         what_you_know,
         you_could_chalk,
         map_before_you: crate::city_map::sheet_line(world, actor.id()),
+        lantern_before_you: crate::player_lantern::sheet_line(world, actor.id()),
         your_meeting: crate::city_map::meeting_line(world, actor.id()),
         word_in_the_ward: ward_notice_lines(world, actor.id()),
         since_your_last_turn,
@@ -1963,6 +1969,9 @@ fn sheet_markdown(sheet: &Sheet<'_>, strings: &PromptStrings) -> String {
     if let Some(map) = &sheet.map_before_you {
         sections.push(format!("**map_before_you** — {map}"));
     }
+    if let Some(lantern) = &sheet.lantern_before_you {
+        sections.push(format!("**lantern_before_you** — {lantern}"));
+    }
     if let Some(meeting) = &sheet.your_meeting {
         sections.push(format!("**your_meeting** — {meeting}"));
     }
@@ -2146,7 +2155,9 @@ const BY_THE_GATE_M: f64 = 15.0;
 
 /// At night, for whoever is by one of them.
 fn by_a_shut_gate(world: &World, position: crate::math::Vec3) -> Option<LateGate> {
-    world.current_time.filter(|time| time.office.gates_are_shut())?;
+    world
+        .current_time
+        .filter(|time| time.office.gates_are_shut())?;
     let near = world.area_map.nearest_areas(position, BY_THE_GATE_M, 3);
     near.iter().find_map(|near| {
         let own = LATE_GATES.iter().find(|(id, _)| *id == near.area.id);
@@ -2549,9 +2560,10 @@ same quarter or the same afternoon, you still do not know."#.into(),
     #[test]
     fn whoever_is_by_a_shut_gate_at_night_knows_how_the_late_come_in() {
         let mut world = World::new();
-        world.area_map =
-            crate::areas::AreaMap::from_json_str(include_str!("../../../../assets/world/areas.json"))
-                .expect("the areas of the city");
+        world.area_map = crate::areas::AreaMap::from_json_str(include_str!(
+            "../../../../assets/world/areas.json"
+        ))
+        .expect("the areas of the city");
         let at = |x: f64, z: f64| crate::math::Vec3::new(x, 1.0, z);
         // The guard of the postern, in its passage and before its door; the Harne Gate; and the street.
         let places = [
@@ -2562,10 +2574,18 @@ same quarter or the same afternoon, you still do not know."#.into(),
             (at(-24.5, 352.0), Some(LateGate::Grate)),
             (at(-200.0, 60.0), None),
         ];
-        for (office, night) in [(crate::Office::Watch, true), (crate::Office::HighWick, false)] {
-            world.current_time = Some(crate::clock::WorldClock::new(3600.0, office, 2, 0.05).at(0.0));
+        for (office, night) in [
+            (crate::Office::Watch, true),
+            (crate::Office::HighWick, false),
+        ] {
+            world.current_time =
+                Some(crate::clock::WorldClock::new(3600.0, office, 2, 0.05).at(0.0));
             for (place, gate) in places {
-                assert_eq!(by_a_shut_gate(&world, place), gate.filter(|_| night), "{place:?}");
+                assert_eq!(
+                    by_a_shut_gate(&world, place),
+                    gate.filter(|_| night),
+                    "{place:?}"
+                );
             }
         }
     }
@@ -2629,6 +2649,7 @@ same quarter or the same afternoon, you still do not know."#.into(),
             what_you_know: Vec::new(),
             you_could_chalk: Vec::new(),
             map_before_you: None,
+            lantern_before_you: None,
             your_meeting: None,
             word_in_the_ward: Vec::new(),
             since_your_last_turn: Vec::new(),

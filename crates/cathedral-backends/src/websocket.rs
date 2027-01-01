@@ -96,10 +96,7 @@ pub(crate) async fn open(
     {
         return Err(NotOpened::Unreachable("not a websocket".to_string()));
     }
-    let stream = response
-        .upgrade()
-        .await
-        .map_err(unreachable)?;
+    let stream = response.upgrade().await.map_err(unreachable)?;
     Ok(WebSocketStream::from_raw_socket(stream, Role::Client, None).await)
 }
 
@@ -212,13 +209,19 @@ mod tests {
             let mut request = url.as_str().into_client_request().expect("an address");
             let key = HeaderValue::from_static(TUNGSTENITE);
             request.headers_mut().insert("xi-api-key", key);
-            tokio_tungstenite::connect_async(request).await.expect("a websocket");
+            tokio_tungstenite::connect_async(request)
+                .await
+                .expect("a websocket");
         });
 
         let asked = server.conversations();
         assert_eq!(asked[0].api_key.as_deref(), Some(VOICES));
         let bearer = format!("Bearer {MICROPHONE}");
-        assert_eq!(asked[1].authorization, Some(bearer), "both keys were in use");
+        assert_eq!(
+            asked[1].authorization,
+            Some(bearer),
+            "both keys were in use"
+        );
         let logged = LOGGED.0.lock().expect("the log").clone();
         assert!(logged.contains(TUNGSTENITE), "the trap is there");
         assert!(!logged.contains(VOICES) && !logged.contains(MICROPHONE));

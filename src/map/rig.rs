@@ -317,11 +317,18 @@ pub fn parchment_mesh() -> Mesh {
 /// one, which holds the sheet. Metres from the wrist.
 pub fn hand_mesh(points: bool) -> Mesh {
     let word = |at: usize| u32::from_le_bytes(HANDS[at..at + 4].try_into().unwrap());
-    let real = |at: usize| f32::from_le_bytes(HANDS[at..at + 4].try_into().unwrap());
-    let mut at = 8;
-    if !points {
-        at += 8 + word(at) as usize * 36 + word(at + 4) as usize * 4;
+    let first = 8;
+    if points {
+        return hand_of(HANDS, first);
     }
+    let passed = 8 + word(first) as usize * 36 + word(first + 4) as usize * 4;
+    hand_of(HANDS, first + passed)
+}
+
+/// The hand that begins at byte `at` of a file with hands in it. The lantern's is in a file of its own.
+pub fn hand_of(file: &[u8], at: usize) -> Mesh {
+    let word = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().unwrap());
+    let real = |at: usize| f32::from_le_bytes(file[at..at + 4].try_into().unwrap());
     let (count, indices) = (word(at) as usize, word(at + 4) as usize);
     let rows = at + 8;
     let value = |row: usize, k: usize| real(rows + row * 36 + k * 4);

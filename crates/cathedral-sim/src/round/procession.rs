@@ -137,9 +137,9 @@ impl Round {
             && position.distance(WAIT) <= AT_MARK_M
             && leg.label == DOORS
             && leg.doing == Arrival::Pray
-            && self.procession.is_some_and(|p| {
-                p.stage == Stage::Finished && p.pilgrim && p.following
-            })
+            && self
+                .procession
+                .is_some_and(|p| p.stage == Stage::Finished && p.pilgrim && p.following)
     }
 
     // A name alone is insufficient. A replaced leg, a keeper's binding,

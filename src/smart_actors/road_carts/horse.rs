@@ -86,13 +86,21 @@ fn step(rest: &Rest, which: usize, phase: f32, walk: f32, rise: f32) -> [Transfo
     let high = up * if rear { 0.115 } else { 0.135 };
     let hoof = ground + Vec3::Y * high.max(0.115 * over.max(0.).sin());
     // Under the load the fetlock sinks a little.
-    let load = if p < DUTY { (PI * p / DUTY).sin() * walk } else { 0. };
+    let load = if p < DUTY {
+        (PI * p / DUTY).sin() * walk
+    } else {
+        0.
+    };
     let sinks = Vec3::new(0., -0.016, 0.008) * load;
     let pastern = fetlock_at_rest - sole;
     let fetlock = hoof + tip * pastern + sinks;
     // The hips go a little with the thigh.
     let top_now = top + Vec3::new(0., rise, if rear { 0.20 * sweep } else { 0. });
-    let (thigh, shank, cannon) = (top.distance(mid), mid.distance(low), low.distance(fetlock_at_rest));
+    let (thigh, shank, cannon) = (
+        top.distance(mid),
+        mid.distance(low),
+        low.distance(fetlock_at_rest),
+    );
 
     let bones = if rear {
         // The thigh swings about the hip by a part of what the foot goes, and the stifle folds as
@@ -122,7 +130,12 @@ fn step(rest: &Rest, which: usize, phase: f32, walk: f32, rise: f32) -> [Transfo
         Transform::from_translation(from)
             .with_rotation(Quat::from_rotation_x(turn(to_rest - from_rest, to - from)))
     });
-    [upper, lower, Transform::from_translation(hoof).with_rotation(tip), cannon]
+    [
+        upper,
+        lower,
+        Transform::from_translation(hoof).with_rotation(tip),
+        cannon,
+    ]
 }
 
 /// How far about X one direction has to turn to become another.

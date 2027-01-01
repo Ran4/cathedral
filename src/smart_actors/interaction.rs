@@ -201,7 +201,10 @@ impl PendingKind {
     }
 
     fn expects_snapshot(&self) -> bool {
-        !matches!(self, Self::Recording | Self::DebugSay | Self::Say | Self::Leave)
+        !matches!(
+            self,
+            Self::Recording | Self::DebugSay | Self::Say | Self::Leave
+        )
     }
 }
 

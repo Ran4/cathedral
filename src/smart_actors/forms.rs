@@ -39,7 +39,9 @@ impl Form {
 
     pub(crate) fn places(self) -> Vec<Vec3> {
         let corners = self.corners.chunks_exact(CORNER);
-        corners.map(|b| Vec3::from([0, 2, 4].map(|k| part(b, k) / 1e4))).collect()
+        corners
+            .map(|b| Vec3::from([0, 2, 4].map(|k| part(b, k) / 1e4)))
+            .collect()
     }
 
     /// Three numbers for each triangle.
@@ -58,12 +60,15 @@ impl Form {
             let c = Color::srgb_u8(b[14], b[15], b[16]).to_linear();
             colours.push([c.red / grey, c.green / grey, c.blue / grey, 1.0]);
         }
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.places())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, picture)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
-            .with_inserted_indices(Indices::U16(self.triangles()))
+        Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.places())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, picture)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
+        .with_inserted_indices(Indices::U16(self.triangles()))
     }
 }
 

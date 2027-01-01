@@ -158,6 +158,11 @@ bell and wait for them; a promise in words alone takes you nowhere. Name the
 place and the bell aloud, so that both of you mean the same. Refuse, or name
 another place or bell, when it does not suit you, your work or your fears.
 
+{% endif %}{% if has_light_to_give %}The lantern before you has gone out, and you have a flame. If they ask you for
+a light, or plainly need one, and you would give it, call give_light in the
+same turn as your say: words alone light nothing. You may refuse, or make them
+ask nicely.
+
 {% endif %}Doing is not answering: nobody can hear a go_to, remember or set_goal — only
 speech. When you comply with (or refuse) something someone asked of you aloud,
 put a brief say in the same turn as the action (e.g. say "On my way."
@@ -300,6 +305,7 @@ stop {}                                              # Abandon your go_to errand
 tell_way {"person": "4bfk4", "place_id": "pl_x2vw"}  # Teach someone within earshot the way to a place you know; they can then go_to it
 {% if has_map %}point_on_map {"place_id": "pl_x2vw"}                 # Lay your finger on a place you know, on the map held out to you
 {% endif %}{% if has_meeting_verb %}agree_to_meet {"place_id": "pl_x2vw", "when": "Lamplight"}  # Promise to meet the player at a place you know; when: now, or the next Kindling, Dayspring, High Wick, Waning or Lamplight
+{% endif %}{% if has_light_to_give %}give_light {}                                        # Open your lantern and let them light theirs at your flame
 {% endif %}{% if has_pockets %}pocket_item {"item_id": "c0prs", "slot": "mouth"}    # Hide one small thing you hold in a body pocket; slots: mouth, butt{% if has_frontbutt %}, frontbutt{% endif %}
 retrieve_item {"item_id": "c0prs"}                   # Take it back out into your hand
 swallow {"item_id": "c0prs"}                         # Swallow what is in your mouth (food nourishes; anything else passes through in time)

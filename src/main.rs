@@ -119,7 +119,10 @@ fn game() -> App {
     // either; `CATHEDRAL_HEADLESS_AUDIO=1` keeps the sound for the runs that are
     // *about* it. Nobody hears a muted run, so it buys no speech.
     let muted = headless && std::env::var_os("CATHEDRAL_HEADLESS_AUDIO").is_none();
-    let paid_voices = smart_actors.tts_backend.trim().eq_ignore_ascii_case("cloud");
+    let paid_voices = smart_actors
+        .tts_backend
+        .trim()
+        .eq_ignore_ascii_case("cloud");
     if muted && paid_voices && !smart_actors.fake_backend {
         smart_actors.tts_backend = "off".into();
     }

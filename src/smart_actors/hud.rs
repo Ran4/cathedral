@@ -1341,8 +1341,9 @@ mod tests {
         );
         let silent = "NPC VOICES  ELEVENLABS — ElevenLabs is out of credits";
         assert_eq!(
-            line_after(|hud| hud
-                .apply_npc_voice_status("degraded", Some("ElevenLabs is out of credits"))),
+            line_after(
+                |hud| hud.apply_npc_voice_status("degraded", Some("ElevenLabs is out of credits"))
+            ),
             silent
         );
         // The next line on its way changes nothing; one that is heard does.
@@ -1351,8 +1352,7 @@ mod tests {
             silent
         );
         assert_eq!(
-            line_after(|hud| hud
-                .apply_npc_voice_status("idle", Some("First cloud PCM in 140 ms"))),
+            line_after(|hud| hud.apply_npc_voice_status("idle", Some("First cloud PCM in 140 ms"))),
             "NPC VOICES  ELEVENLABS"
         );
         // Another choice has nothing to do with it.

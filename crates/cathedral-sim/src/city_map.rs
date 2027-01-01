@@ -244,7 +244,7 @@ fn in_words(name: &str, on_it: bool) -> String {
 /// The named place nearest this spot of the plan, and how far off it is. Not
 /// anybody's door, which is not for a map to tell of, and not a whole ward
 /// while there is a place to name.
-fn nearest_public(world: &World, x: f64, z: f64) -> Option<(&PlaceEntry, f64)> {
+pub(crate) fn nearest_public(world: &World, x: f64, z: f64) -> Option<(&PlaceEntry, f64)> {
     let spot = Vec3::new(x, crate::WALK_Y, z);
     let far = |entry: &PlaceEntry| f64::hypot(entry.point.x - x, entry.point.z - z);
     // Whole wards come last, and a square counts for as much nearer than it is as a finger is broad.

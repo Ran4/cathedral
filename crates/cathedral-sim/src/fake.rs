@@ -46,6 +46,12 @@ const REPLY_DANCE: &str = concat!(
 /// something done (`M4_accounts_inquiries_findings.md`, acceptance 5).
 const REPLY_PROMISE: &str = r#"say {"target": "player", "text": "I will fetch the reeve."}"#;
 
+const REPLY_LIGHT: &str = concat!(
+    r#"say {"target": "player", "text": "Hold it still, then. There."}"#,
+    "\n",
+    "give_light {}",
+);
+
 const REPLY_RAISE_WORD: &str = concat!(
     r#"say {"target": "player", "text": "Is that so. I had not heard it."}"#,
     "\n",
@@ -61,6 +67,8 @@ const REPLY_RAISE_WORD: &str = concat!(
 ///    With a map before them, anyone asked `where …?` of a place they know
 ///    points at it, and anyone asked to `meet …?` promises to come to where
 ///    the finger rests (`features/fysisk_karta.md`).
+///    With a lantern before them that has gone out, and a flame of their own,
+///    anyone asked for a light gives it (`features/egen_lykta.md`).
 /// 4. anyone **asked a question** who holds something → they say their first
 ///    `what_you_know` bullet back, verbatim (`features/knowledge_and_rumor/`),
 ///    and `recount` it when the sheet lists that verb.
@@ -86,6 +94,14 @@ pub fn fake_reply(prompt: &str) -> String {
     }
     if let Some(reply) = map_reply(prompt, &history) {
         return reply;
+    }
+    if prompt.contains("give_light {")
+        && history.contains('?')
+        && ["light", "flame", "fire"]
+            .iter()
+            .any(|word| history.contains(word))
+    {
+        return REPLY_LIGHT.to_string();
     }
     // A holder who is asked something says the thing they hold, in the exact
     // words the sheet gave them. Read off the *rendered* block, which is the

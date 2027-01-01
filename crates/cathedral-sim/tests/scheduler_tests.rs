@@ -364,13 +364,9 @@ fn repeated_provider_failures_keep_the_inbox_bounded() {
     );
     // Seed Sven's inbox right at the bound, so any off-by-one overflows it.
     let sven = actor("sv3n1");
-    harness
-        .world
-        .characters
-        .get_mut(&sven)
-        .unwrap()
-        .state
-        .inbox = (0..INBOX_MAX_ENTRIES).map(|i| format!("percept {i}")).collect();
+    harness.world.characters.get_mut(&sven).unwrap().state.inbox = (0..INBOX_MAX_ENTRIES)
+        .map(|i| format!("percept {i}"))
+        .collect();
 
     harness.start();
     // Enough polls to submit and fail Sven several times over.
@@ -1310,7 +1306,13 @@ fn a_word_is_judged_against_what_the_prompt_showed() {
         assert_eq!(harness.prompted_names(), ["Sven"]);
         player(&mut harness, away); // and the player is off up the street
         harness.poll();
-        let notice = harness.world.notices.live().last().expect("the word is raised").clone();
+        let notice = harness
+            .world
+            .notices
+            .live()
+            .last()
+            .expect("the word is raised")
+            .clone();
         notice.hearsay
     };
     assert!(!raised(true), "he saw it when his turn began");
@@ -1370,7 +1372,13 @@ fn a_telling_within_the_hour_before_the_prompt_makes_a_late_reply_hearsay() {
         assert_eq!(harness.prompted_names(), ["Sven"]);
         harness.world.current_time = Some(clock.at(175.0));
         harness.poll(); // and his reply lands seventy minutes after the telling
-        let notice = harness.world.notices.live().last().expect("the word is raised").clone();
+        let notice = harness
+            .world
+            .notices
+            .live()
+            .last()
+            .expect("the word is raised")
+            .clone();
         notice.hearsay
     };
     assert!(raised(true), "told twenty minutes before his prompt");

@@ -571,10 +571,8 @@ mod tests {
     /// The second line is ready while the first voice still wakes.
     #[test]
     fn two_lines_are_made_at_once() {
-        let server = MockVoices::start(vec![
-            VoiceScript::Silent,
-            VoiceScript::speaking(&[7, 8, 9]),
-        ]);
+        let server =
+            MockVoices::start(vec![VoiceScript::Silent, VoiceScript::speaking(&[7, 8, 9])]);
         let (mut tts, events) = cloud_engine(&server);
         tts.submit(request(1, TtsBackendKind::Cloud))
             .expect("accepted");

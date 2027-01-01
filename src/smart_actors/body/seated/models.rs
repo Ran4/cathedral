@@ -229,10 +229,7 @@ fn oakum() -> (Pieces, Pieces) {
 fn badge(p: &mut Pieces, at: Vec3) {
     p.push((LEAD, rod(at, at + Vec3::Y * 0.012, 0.031)));
     p.push((IRON, hoop(0.022, 0.003).translated_by(at + Vec3::Y * 0.012)));
-    p.push((
-        PALE,
-        block(vec3(0.009, 0.006, 0.031), at + Vec3::Y * 0.014),
-    ));
+    p.push((PALE, block(vec3(0.009, 0.006, 0.031), at + Vec3::Y * 0.014)));
     p.push((
         LEAD,
         hoop(0.009, 0.004).translated_by(at + vec3(0., 0.006, -0.036)),
@@ -272,10 +269,7 @@ fn oven() -> (Pieces, Pieces) {
             rod(vec3(-0.136, 0.081, 0.), vec3(-0.023, 0.085, 0.), 0.005),
         ),
     ];
-    (
-        p,
-        vec![(PALE, oval(vec3(0.066, 0.048, 0.056), Vec3::ZERO))],
-    )
+    (p, vec![(PALE, oval(vec3(0.066, 0.048, 0.056), Vec3::ZERO))])
 }
 
 fn needlework() -> (Pieces, Pieces) {

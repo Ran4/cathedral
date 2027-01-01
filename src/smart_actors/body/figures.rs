@@ -236,19 +236,82 @@ fn linen(appearance: &AppearanceSnapshot) -> usize {
 type Dye = [u8; 3];
 const COATS: [[Dye; 8]; 7] = [
     // Cleric
-    [[52, 49, 48], [63, 59, 54], [47, 47, 50], [75, 71, 65], [54, 45, 42], [50, 52, 49], [68, 63, 60], [41, 40, 40]],
+    [
+        [52, 49, 48],
+        [63, 59, 54],
+        [47, 47, 50],
+        [75, 71, 65],
+        [54, 45, 42],
+        [50, 52, 49],
+        [68, 63, 60],
+        [41, 40, 40],
+    ],
     // Merchant
-    [[91, 65, 58], [74, 81, 88], [104, 89, 66], [85, 90, 74], [81, 57, 59], [67, 76, 77], [110, 96, 81], [76, 67, 75]],
+    [
+        [91, 65, 58],
+        [74, 81, 88],
+        [104, 89, 66],
+        [85, 90, 74],
+        [81, 57, 59],
+        [67, 76, 77],
+        [110, 96, 81],
+        [76, 67, 75],
+    ],
     // Craftsman
-    [[92, 84, 70], [81, 85, 78], [96, 80, 67], [76, 80, 84], [107, 99, 84], [84, 72, 65], [71, 75, 69], [97, 91, 85]],
+    [
+        [92, 84, 70],
+        [81, 85, 78],
+        [96, 80, 67],
+        [76, 80, 84],
+        [107, 99, 84],
+        [84, 72, 65],
+        [71, 75, 69],
+        [97, 91, 85],
+    ],
     // Laborer
-    [[97, 87, 74], [86, 84, 78], [106, 97, 82], [80, 78, 71], [88, 77, 67], [80, 83, 83], [113, 105, 93], [82, 73, 66]],
+    [
+        [97, 87, 74],
+        [86, 84, 78],
+        [106, 97, 82],
+        [80, 78, 71],
+        [88, 77, 67],
+        [80, 83, 83],
+        [113, 105, 93],
+        [82, 73, 66],
+    ],
     // Watch
-    [[84, 88, 95], [78, 82, 88], [92, 94, 100], [85, 86, 88], [81, 86, 95], [89, 90, 94], [76, 80, 88], [92, 92, 96]],
+    [
+        [84, 88, 95],
+        [78, 82, 88],
+        [92, 94, 100],
+        [85, 86, 88],
+        [81, 86, 95],
+        [89, 90, 94],
+        [76, 80, 88],
+        [92, 92, 96],
+    ],
     // Notable
-    [[78, 53, 53], [52, 58, 70], [68, 55, 64], [59, 68, 62], [94, 76, 58], [56, 46, 50], [50, 62, 68], [77, 62, 55]],
+    [
+        [78, 53, 53],
+        [52, 58, 70],
+        [68, 55, 64],
+        [59, 68, 62],
+        [94, 76, 58],
+        [56, 46, 50],
+        [50, 62, 68],
+        [77, 62, 55],
+    ],
     // Poor
-    [[89, 83, 74], [78, 74, 70], [96, 89, 78], [72, 70, 64], [82, 75, 68], [94, 90, 86], [68, 64, 60], [85, 81, 76]],
+    [
+        [89, 83, 74],
+        [78, 74, 70],
+        [96, 89, 78],
+        [72, 70, 64],
+        [82, 75, 68],
+        [94, 90, 86],
+        [68, 64, 60],
+        [85, 81, 76],
+    ],
 ];
 const LEGS: [[Dye; 4]; 7] = [
     [[81, 75, 67], [69, 66, 63], [89, 84, 77], [61, 58, 57]],
@@ -266,11 +329,27 @@ const CONNY: Dye = [72, 91, 95];
 const ILSE: Dye = [102, 73, 65];
 
 /// What hats are made of: linen from the wash, wool, and felt. Whoever wears one has a dye of their own.
-const LINEN: [Dye; 4] = [[158, 148, 128], [140, 130, 110], [168, 161, 145], [128, 120, 105]];
-const WOOL: [Dye; 6] = [
-    [77, 69, 61], [61, 71, 82], [92, 64, 51], [69, 77, 56], [51, 48, 48], [102, 87, 66],
+const LINEN: [Dye; 4] = [
+    [158, 148, 128],
+    [140, 130, 110],
+    [168, 161, 145],
+    [128, 120, 105],
 ];
-const FELT: [Dye; 5] = [[43, 40, 36], [69, 59, 48], [84, 74, 61], [54, 56, 48], [38, 38, 43]];
+const WOOL: [Dye; 6] = [
+    [77, 69, 61],
+    [61, 71, 82],
+    [92, 64, 51],
+    [69, 77, 56],
+    [51, 48, 48],
+    [102, 87, 66],
+];
+const FELT: [Dye; 5] = [
+    [43, 40, 36],
+    [69, 59, 48],
+    [84, 74, 61],
+    [54, 56, 48],
+    [38, 38, 43],
+];
 
 const COLOURS: usize = 192;
 const FIRST_LEGS: usize = 7 * 8;
@@ -432,7 +511,9 @@ impl Vertex {
             at: point(b),
             normal: direction(b),
             kind: b[9],
-            uv: Vec2::from([10, 12].map(|k| f32::from(u16::from_le_bytes([b[k], b[k + 1]])) / 65535.0)),
+            uv: Vec2::from(
+                [10, 12].map(|k| f32::from(u16::from_le_bytes([b[k], b[k + 1]])) / 65535.0),
+            ),
             joints: [14, 15, 16, 17].map(|k| u16::from(b[k])),
             weights: [18, 19, 20, 21].map(|k| f32::from(b[k]) / 255.0),
         }
@@ -494,7 +575,8 @@ impl Vertex {
         // The wearer's left is at -X.
         let left = 1.0 - smoothstep(-0.095, 0.095, x);
         let knee = HIP_Y + KNEE_Y;
-        let low = if long { 0.72 } else { 0.45 } * (1.0 - smoothstep(knee - 0.200, knee + 0.060, y));
+        let low =
+            if long { 0.72 } else { 0.45 } * (1.0 - smoothstep(knee - 0.200, knee + 0.060, y));
         self.hang([
             (Joint::Skirt, 1.0 - pushed),
             (Joint::LeftThigh, pushed * left * (1.0 - low)),
@@ -605,7 +687,11 @@ impl Fall {
         v.at = Vec3::new(-far * now.sin(), y + here.z, -far * now.cos());
         // Out, round and up, before and after.
         let (nx, nf) = (-v.normal.x, -v.normal.z);
-        let n = Vec3::new(nx * turn.sin() + nf * turn.cos(), nx * turn.cos() - nf * turn.sin(), v.normal.y);
+        let n = Vec3::new(
+            nx * turn.sin() + nf * turn.cos(),
+            nx * turn.cos() - nf * turn.sin(),
+            v.normal.y,
+        );
         let r = r.max(0.001);
         let a = Vec3::X;
         let b = Vec3::new(by_turn.y / r, far * (1.0 + by_turn.x) / r, by_turn.z / r);
@@ -866,33 +952,42 @@ fn dress_mesh(form: BodyForm) -> Mesh {
     let (vertices, triangles) = tailor(form);
     let joints: Vec<[u16; 4]> = vertices.iter().map(|v| v.joints).collect();
     // Nobody reads these again once the card has them, and there are many.
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-        .with_inserted_indices(Indices::U16(triangles))
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_POSITION,
-            vertices.iter().map(|v| v.at.to_array()).collect::<Vec<_>>(),
-        )
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_NORMAL,
-            vertices.iter().map(|v| v.normal.to_array()).collect::<Vec<_>>(),
-        )
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_UV_0,
-            vertices.iter().map(|v| v.uv.to_array()).collect::<Vec<_>>(),
-        )
-        // Which dye: none, the coat's, the legs', the skin's, the linen's or the nape's.
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_UV_1,
-            vertices.iter().map(|v| [f32::from(v.kind & 7), 0.0]).collect::<Vec<_>>(),
-        )
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_JOINT_INDEX,
-            VertexAttributeValues::Uint16x4(joints),
-        )
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_JOINT_WEIGHT,
-            vertices.iter().map(|v| v.weights).collect::<Vec<_>>(),
-        )
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_indices(Indices::U16(triangles))
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        vertices.iter().map(|v| v.at.to_array()).collect::<Vec<_>>(),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_NORMAL,
+        vertices
+            .iter()
+            .map(|v| v.normal.to_array())
+            .collect::<Vec<_>>(),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_UV_0,
+        vertices.iter().map(|v| v.uv.to_array()).collect::<Vec<_>>(),
+    )
+    // Which dye: none, the coat's, the legs', the skin's, the linen's or the nape's.
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_UV_1,
+        vertices
+            .iter()
+            .map(|v| [f32::from(v.kind & 7), 0.0])
+            .collect::<Vec<_>>(),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_JOINT_INDEX,
+        VertexAttributeValues::Uint16x4(joints),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_JOINT_WEIGHT,
+        vertices.iter().map(|v| v.weights).collect::<Vec<_>>(),
+    )
 }
 
 /// Lay a plain cuff in the cloth of the coat: its own picture coordinates run round and along
@@ -905,7 +1000,10 @@ pub(super) fn in_sleeve_cloth(mesh: &mut Mesh) {
     else {
         panic!("a cuff without picture coordinates")
     };
-    let wide = uvs.iter().map(|uv| Vec2::from(*uv)).fold(Vec2::splat(1e-3), Vec2::max);
+    let wide = uvs
+        .iter()
+        .map(|uv| Vec2::from(*uv))
+        .fold(Vec2::splat(1e-3), Vec2::max);
     for uv in uvs.iter_mut() {
         *uv = ((CORNER + Vec2::from(*uv) / wide * SIZE) / 1024.0).to_array();
     }
@@ -948,33 +1046,40 @@ fn shaped_hand(shape: usize, side: BodySide) -> Mesh {
     let (count, indices) = (word(at), word(at + 4));
     let points = &PACK[at + 8..][..count * STRIDE];
     let each = points.chunks_exact(STRIDE);
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        // Joined to other models by `merge_meshes`, which takes wide indices.
-        .with_inserted_indices(Indices::U32(
-            corners(&PACK[at + 8 + count * STRIDE..][..indices * 2])
-                .into_iter()
-                .map(u32::from)
-                .collect(),
-        ))
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_POSITION,
-            each.clone().map(|b| point(b).to_array()).collect::<Vec<_>>(),
-        )
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_NORMAL,
-            each.clone().map(|b| direction(b).to_array()).collect::<Vec<_>>(),
-        )
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_UV_0,
-            each.clone()
-                .map(|b| [14, 16].map(|k| f32::from(u16::from_le_bytes([b[k], b[k + 1]])) / 65535.0))
-                .collect::<Vec<_>>(),
-        )
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_COLOR,
-            each.map(|b| [10, 11, 12, 13].map(|k| f32::from(b[k]) / 127.0))
-                .collect::<Vec<_>>(),
-        )
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    // Joined to other models by `merge_meshes`, which takes wide indices.
+    .with_inserted_indices(Indices::U32(
+        corners(&PACK[at + 8 + count * STRIDE..][..indices * 2])
+            .into_iter()
+            .map(u32::from)
+            .collect(),
+    ))
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        each.clone()
+            .map(|b| point(b).to_array())
+            .collect::<Vec<_>>(),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_NORMAL,
+        each.clone()
+            .map(|b| direction(b).to_array())
+            .collect::<Vec<_>>(),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_UV_0,
+        each.clone()
+            .map(|b| [14, 16].map(|k| f32::from(u16::from_le_bytes([b[k], b[k + 1]])) / 65535.0))
+            .collect::<Vec<_>>(),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_COLOR,
+        each.map(|b| [10, 11, 12, 13].map(|k| f32::from(b[k]) / 127.0))
+            .collect::<Vec<_>>(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1000,11 +1105,21 @@ impl Figures {
         clothes: Option<ResMut<Assets<ClothesMaterial>>>,
         poses: Option<ResMut<Assets<SkinnedMeshInverseBindposes>>>,
     ) -> Self {
-        assert_eq!(&PACK[..MAGIC.len()], MAGIC, "assets/figures/bodies.bin: git lfs pull?");
+        assert_eq!(
+            &PACK[..MAGIC.len()],
+            MAGIC,
+            "assets/figures/bodies.bin: git lfs pull?"
+        );
         // The last block is the list of cuts.
         assert_eq!(word(MAGIC.len()), BLOCKS + 1);
         const CLASSES: [&str; 7] = [
-            "cleric", "merchant", "craftsman", "laborer", "watch", "notable", "poor",
+            "cleric",
+            "merchant",
+            "craftsman",
+            "laborer",
+            "watch",
+            "notable",
+            "poor",
         ];
         const DETAILS: [heads::Detail; 3] =
             [heads::Detail::Near, heads::Detail::Mid, heads::Detail::Far];
@@ -1030,8 +1145,11 @@ impl Figures {
         let (materials, hats) = clothes.map_or_else(
             || (vec![Handle::default(); CLASSES.len() * 2], default()),
             |mut clothes| {
-                let drawn =
-                    picture(assets, "textures/npc/hats.ktx2".into(), ImageAddressMode::ClampToEdge);
+                let drawn = picture(
+                    assets,
+                    "textures/npc/hats.ktx2".into(),
+                    ImageAddressMode::ClampToEdge,
+                );
                 // Hats are open below, so both sides are drawn. Iron that mirrors more than this has
                 // the whole sky in its brim, and is white with it.
                 let hats = [
@@ -1085,7 +1203,10 @@ impl Figures {
             },
         );
         let bind = poses.map_or_else(Handle::default, |mut poses| {
-            let matrices: Vec<Mat4> = JOINTS.iter().map(|j| Mat4::from(j.bind().inverse())).collect();
+            let matrices: Vec<Mat4> = JOINTS
+                .iter()
+                .map(|j| Mat4::from(j.bind().inverse()))
+                .collect();
             poses.add(SkinnedMeshInverseBindposes::from(matrices))
         });
         Self {
@@ -1286,8 +1407,12 @@ pub(super) fn worn(world: &World, root: Entity) -> Vec<(Piece, Vec3)> {
         detail: heads::Detail::Near,
         ..*world.get::<BodyForm>(rig.body).unwrap()
     };
-    let joints =
-        JOINTS.map(|joint| world.get::<GlobalTransform>(joint.entity(rig)).unwrap().affine());
+    let joints = JOINTS.map(|joint| {
+        world
+            .get::<GlobalTransform>(joint.entity(rig))
+            .unwrap()
+            .affine()
+    });
     let (vertices, triangles) = tailor(form);
     let mut used = vec![false; vertices.len()];
     for &corner in &triangles {
