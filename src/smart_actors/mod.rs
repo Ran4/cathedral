@@ -515,6 +515,16 @@ impl SmartActorRuntime {
         self.connected && self.ready
     }
 
+    /// An engine that is there and hears what it is told.
+    #[cfg(test)]
+    pub(crate) fn ready_for_tests() -> Self {
+        Self {
+            connected: true,
+            ready: true,
+            ..Self::starting(true)
+        }
+    }
+
     fn thinking_actor(&self) -> Option<&model::ActorId> {
         self.thinking_actor_id.as_ref()
     }
@@ -661,6 +671,7 @@ impl Plugin for SmartActorsPlugin {
             // the engine's own registration below.
             .add_message::<saving::WorldLoaded>()
             .init_resource::<crate::map::WardHeatState>()
+            .init_resource::<crate::map::CityMapState>()
             .add_systems(Startup, journal_ui::spawn_journal_ui)
             .add_systems(
                 Update,
@@ -676,7 +687,7 @@ impl Plugin for SmartActorsPlugin {
                     .chain()
                     .after(config_menu::update_config_menu)
                     .after(inventory_ui::toggle_inventory)
-                    .after(crate::map::toggle_fullscreen_map),
+                    .after(crate::map::toggle_map),
             );
 
         if !self.config.enabled {
@@ -1179,6 +1190,7 @@ struct HotChannels<'w, 's> {
     journal: ResMut<'w, journal_ui::PlayerJournal>,
     case: ResMut<'w, case_ui::PlayerCase>,
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
+    city_map: ResMut<'w, crate::map::CityMapState>,
     things: ResMut<'w, inventory_ui::PlayerThings>,
     time: Res<'w, Time>,
     drain_timer: Local<'s, DrainTimer>,
@@ -1241,6 +1253,9 @@ fn soundscape_route(sound_id: &str, position: Vec3) -> SoundscapeRoute {
         },
     }
 }
+
+/// The first messages of a loaded city come within this time, and the meetings in them are no news.
+const MEETINGS_OF_A_SAVE_SECONDS: f64 = 2.0;
 
 #[allow(clippy::too_many_arguments)]
 fn drain_bridge_messages(
@@ -1348,6 +1363,7 @@ fn drain_bridge_messages(
                     &mut hot.journal,
                     &mut hot.case,
                     &mut hot.ward_heat,
+                    &mut hot.city_map,
                     &mut hot.things,
                     hot.time.elapsed_secs_f64(),
                 );
@@ -1406,6 +1422,10 @@ fn drain_bridge_messages(
                 *hot.journal = default();
                 *hot.case = default();
                 *hot.ward_heat = default();
+                *hot.city_map = crate::map::CityMapState {
+                    quiet_until: hot.time.elapsed_secs_f64() + MEETINGS_OF_A_SAVE_SECONDS,
+                    ..default()
+                };
                 *hot.things = default();
                 *world_clock = default();
                 *presentation.grips = default();
@@ -1542,6 +1562,7 @@ fn process_engine_message(
     journal: &mut ResMut<journal_ui::PlayerJournal>,
     case: &mut ResMut<case_ui::PlayerCase>,
     ward_heat: &mut ResMut<crate::map::WardHeatState>,
+    city_map: &mut ResMut<crate::map::CityMapState>,
     things: &mut ResMut<inventory_ui::PlayerThings>,
     received_at_seconds: f64,
 ) {
@@ -1551,6 +1572,7 @@ fn process_engine_message(
             snapshot,
         } => {
             runtime.thinking_actor_id = None;
+            city_map.quiet_until = received_at_seconds + MEETINGS_OF_A_SAVE_SECONDS;
             // A rejected first snapshot means the seeded world itself is
             // unrenderable — a sim bug, not a lost message, and there is no
             // resync left to ask for. The handshake simply never completes and
@@ -2081,6 +2103,11 @@ fn process_engine_message(
         EngineMessage::WardHeat { wards } => {
             if ward_heat.wards != wards {
                 ward_heat.wards = wards;
+            }
+        }
+        EngineMessage::CityMap(view) => {
+            if let Some(promise) = city_map.take(view, received_at_seconds) {
+                hud.toast(promise);
             }
         }
         EngineMessage::Things {
@@ -7092,7 +7119,7 @@ mod tests {
         assert!(
             !app.world()
                 .resource::<crate::map::MapState>()
-                .fullscreen_open
+                .open
         );
         tap_overlay_key(&mut app, KeyCode::KeyI);
         assert!(!app.world().resource::<InventoryUiState>().open);
@@ -7111,7 +7138,7 @@ mod tests {
         assert!(
             app.world()
                 .resource::<crate::map::MapState>()
-                .fullscreen_open
+                .open
         );
         tap_overlay_key(&mut app, j);
         assert!(!app.world().resource::<JournalUiState>().open);
@@ -7210,7 +7237,7 @@ mod tests {
                 world.resource::<InventoryUiState>().open
             }),
             ("map", KeyCode::KeyM, KeyCode::KeyM, |world: &World| {
-                world.resource::<crate::map::MapState>().fullscreen_open
+                world.resource::<crate::map::MapState>().open
             }),
             ("settings", KeyCode::Escape, KeyCode::Escape, |world: &World| {
                 world.resource::<ConfigMenuState>().open

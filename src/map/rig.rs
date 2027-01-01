@@ -24,7 +24,7 @@ pub const PLAN: [f32; 4] = [-420.0, -452.0, 550.0, 396.75];
 /// The size of the sheet in metres.
 pub const SHEET: Vec2 = Vec2::new(0.60, 0.60 * (PLAN[3] - PLAN[1]) / (PLAN[2] - PLAN[0]));
 /// How much everything is drawn together towards the eye.
-pub const SCALE: f32 = 0.5;
+pub const SCALE: f32 = 0.46;
 /// The camera looks down over the sheet by this much from straight ahead.
 pub const LOOK_DOWN: f32 = -20.0_f32.to_radians();
 
@@ -74,11 +74,7 @@ fn swell(uv: Vec2) -> f32 {
 
 /// A place on the sheet in the sheet's frame.
 pub fn on_sheet(uv: Vec2) -> Vec3 {
-    Vec3::new(
-        (uv.x - 0.5) * SHEET.x,
-        (0.5 - uv.y) * SHEET.y,
-        swell(uv),
-    )
+    Vec3::new((uv.x - 0.5) * SHEET.x, (0.5 - uv.y) * SHEET.y, swell(uv))
 }
 
 /// The way straight out of the sheet there.
@@ -112,10 +108,12 @@ pub fn sheet_pose(near: f32, uv: Vec2, aspect: f32) -> Transform {
     let away = rest * (CLOSE_M / rest).powf(near);
     let ease = near * near * (3.0 - 2.0 * near);
     let lean = REST_LEAN.lerp(CLOSE_LEAN, ease);
-    let seen = Vec2::new(aspect, 1.0) * HALF_VIEW * away * 0.93;
+    let finger = Vec2::new(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y).clamp(Vec2::NEG_ONE, Vec2::ONE);
+    // The lower edge leans towards the eye, and less of it is seen.
+    let there = away + finger.y * SHEET.y / 2.0 * lean.sin();
+    let seen = Vec2::new(aspect, 1.0) * HALF_VIEW * there * 0.93;
     let half = SHEET / 2.0 * Vec2::new(1.0, lean.cos());
     let over = (half - seen).max(Vec2::ZERO) * Vec2::new(1.0, ease);
-    let finger = Vec2::new(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y).clamp(Vec2::NEG_ONE, Vec2::ONE);
     let middle = Vec2::new(0.0, low * (1.0 - ease)) - finger * over;
     Transform::from_xyz(middle.x, middle.y, -away).with_rotation(Quat::from_rotation_x(-lean))
 }
@@ -128,16 +126,16 @@ pub fn pointing_pose(uv: Vec2, over: f32, tip: Vec3) -> Transform {
 }
 
 /// The shade that a hand with its fingertip so far `over` the place has under it: one along the finger
-/// and one under the fist. Each lies on the sheet, a metre wide before it is scaled.
-pub fn shades(uv: Vec2, over: f32, hand: &Transform) -> [Transform; 2] {
+/// and one under the fist. Where each lies, its length and breadth in metres, and how it is turned,
+/// for [`lay_spot`].
+pub fn shades(uv: Vec2, over: f32, hand: &Transform) -> [(Vec2, Vec2, f32); 2] {
     let way = (hand.rotation * Vec3::Y).xy().normalize_or(Vec2::Y);
-    let turn = way.to_angle();
     // The light comes from above and a little from the left, as in any picture.
     let aside = Vec2::new(0.006, -0.008) + Vec2::new(0.5, -0.6) * over;
     let soft = 1.0 + over * 12.0;
     [(0.022, 0.085, 0.036), (0.098, 0.150, 0.118)].map(|(along, long, broad)| {
         let at = uv + (way * along + aside) / SHEET * Vec2::new(1.0, -1.0);
-        lying(at, 0.0012, turn).with_scale(Vec3::new(long * soft, broad * soft, 1.0))
+        (at, Vec2::new(long, broad) * soft, way.to_angle())
     })
 }
 
@@ -172,18 +170,36 @@ pub fn with_the_left(uv: Vec2) -> bool {
 }
 
 /// Somebody else's finger on the sheet, `over` it. `shoulder` is where theirs is, from the eye and in
-/// the rig's own metres, `sheet` is how the sheet is held, and `tip` is [`fingertip`].
-pub fn answering_pose(uv: Vec2, over: f32, tip: Vec3, sheet: &Transform, shoulder: Vec3) -> TheirArm {
+/// the rig's own metres, `sheet` is how the sheet is held, `tip` is [`fingertip`], and `left` tells which
+/// hand it is ([`with_the_left`]).
+pub fn answering_pose(
+    uv: Vec2,
+    over: f32,
+    tip: Vec3,
+    sheet: &Transform,
+    shoulder: Vec3,
+    left: bool,
+) -> TheirArm {
     const OVER_THE_EDGE: f32 = 0.058;
-    let left = with_the_left(uv);
-    let tip = if left { tip * Vec3::new(-1.0, 1.0, 1.0) } else { tip };
+    let tip = if left {
+        tip * Vec3::new(-1.0, 1.0, 1.0)
+    } else {
+        tip
+    };
     let into = sheet.compute_affine().inverse();
-    let (eye, shoulder) = (Vec3::from(into.translation), into.transform_point3(shoulder));
+    let (eye, shoulder) = (
+        Vec3::from(into.translation),
+        into.transform_point3(shoulder),
+    );
     let top = SHEET.y / 2.0;
     // Where the shoulder is seen, as a place in the plane of the sheet: in the picture the arm is straight.
     let way: Vec3 = shoulder - eye;
     let seen = eye + way * ((OVER_THE_EDGE - eye.z) / way.z.min(-0.01));
-    let seen = Vec3::new(seen.x.clamp(-0.55, 0.55), seen.y.max(top + 0.08), OVER_THE_EDGE);
+    let seen = Vec3::new(
+        seen.x.clamp(-0.55, 0.55),
+        seen.y.max(top + 0.08),
+        OVER_THE_EDGE,
+    );
     let hand = reaching(uv, over, tip, seen, 0.45);
     let wrist = hand.translation;
     let share = ((top + 0.005 - wrist.y) / (seen.y - wrist.y)).clamp(0.0, 1.0);
@@ -208,7 +224,9 @@ pub fn answering_pose(uv: Vec2, over: f32, tip: Vec3, sheet: &Transform, shoulde
 pub fn holding_pose() -> Transform {
     // The fingers go in under the sheet, up a little and away from it, and the palm looks at the reader.
     let out = out_of_sheet(Vec2::new(0.08, 0.62));
-    let along = Vec3::new(0.93, 0.36, 0.0).reject_from_normalized(out).normalize();
+    let along = Vec3::new(0.93, 0.36, 0.0)
+        .reject_from_normalized(out)
+        .normalize();
     let (sin, cos) = 0.20_f32.sin_cos();
     let fingers = along * cos - out * sin;
     let back = -(out * cos + along * sin);
@@ -250,7 +268,14 @@ fn net(rows: u32, columns: u32) -> Vec<u32> {
     for r in 0..rows - 1 {
         for c in 0..columns - 1 {
             let at = r * columns + c;
-            out.extend([at, at + columns, at + 1, at + 1, at + columns, at + columns + 1]);
+            out.extend([
+                at,
+                at + columns,
+                at + 1,
+                at + 1,
+                at + columns,
+                at + columns + 1,
+            ]);
         }
     }
     out
@@ -389,8 +414,12 @@ pub fn sleeve_mesh(cuff: bool) -> Mesh {
 /// From the bend of somebody's arm to their shoulder, a metre off, and twice as broad there: it is
 /// drawn together towards the eye with the rest, and the shoulder is where it is in the world.
 pub fn upper_arm_mesh() -> Mesh {
-    let stations = [-0.03, 0.0, 0.02, 0.05, 0.09, 0.14, 0.20, 0.30, 0.45, 0.65, 0.85, 1.0];
-    tube(&stations.map(|along: f32| (along, 1.02 + 0.9 * along.max(0.0))), true)
+    let round = [(-0.014, 0.0), (-0.012, 0.50), (-0.007, 0.85)];
+    let on = [
+        0.0, 0.02, 0.05, 0.09, 0.14, 0.20, 0.30, 0.45, 0.65, 0.85, 1.0,
+    ];
+    let on = on.map(|along: f32| (along, 1.0 + 0.9 * along));
+    tube(&[&round[..], &on[..]].concat(), true)
 }
 
 /// A tube of cloth along +Y, of the widths that it has so far along it.
@@ -404,7 +433,8 @@ fn tube(stations: &[(f32, f32)], folds: bool) -> Mesh {
                 0.02 * (angle * 5.0).sin()
             } else {
                 // The folds run aslant round the arm.
-                0.055 * (angle * 2.0 + along * 46.0).sin() + 0.03 * (angle * 3.0 - along * 71.0).sin()
+                0.055 * (angle * 2.0 + along * 46.0).sin()
+                    + 0.03 * (angle * 3.0 - along * 71.0).sin()
             };
             let r = radius * (1.0 + fold);
             let place = Vec3::new(angle.sin() * r, along, angle.cos() * r * 0.86);
@@ -452,7 +482,13 @@ fn flat_form(outline: &[Vec2], rim: f32, fill: [f32; 4], edge: [f32; 4]) -> Mesh
         }
     }
     let count = at.len();
-    mesh(at, vec![Vec3::Z; count], vec![Vec2::ZERO; count], colors, indices)
+    mesh(
+        at,
+        vec![Vec3::Z; count],
+        vec![Vec2::ZERO; count],
+        colors,
+        indices,
+    )
 }
 
 const CREAM: [f32; 4] = [0.95, 0.88, 0.70, 1.0];
@@ -494,7 +530,13 @@ pub fn ring_mesh() -> Mesh {
         .chunks_exact(3)
         .flat_map(|t| [t[0], t[1], t[2]])
         .collect();
-    mesh(at, vec![Vec3::Z; count], vec![Vec2::ZERO; count], colors, indices)
+    mesh(
+        at,
+        vec![Vec3::Z; count],
+        vec![Vec2::ZERO; count],
+        colors,
+        indices,
+    )
 }
 
 /// The small piece of turned wood that stands where somebody has promised to be.
@@ -535,9 +577,40 @@ pub fn piece_mesh() -> Mesh {
     mesh(at, normals, vec![Vec2::ZERO; count], colors, indices)
 }
 
-/// A square for [`blot_image`], a metre wide.
-pub fn blot_mesh() -> Mesh {
-    Rectangle::new(1.0, 1.0).into()
+/// The corners of a spot each way.
+const SPOT: u32 = 9;
+
+/// A spot for [`blot_image`] that lies on the sheet and is bent as it is, so long and broad and turned
+/// so far anticlockwise. What would hang over the edge is pushed in from it.
+pub fn spot_mesh(uv: Vec2, size: Vec2, turn: f32) -> Mesh {
+    let (at, out) = spot(uv, size, turn);
+    let uvs = corners_of_a_spot().map(|corner| corner + 0.5).collect();
+    let white = vec![[1.0; 4]; at.len()];
+    mesh(at, out, uvs, white, net(SPOT, SPOT))
+}
+
+/// Moves a [`spot_mesh`] there.
+pub fn lay_spot(mesh: &mut Mesh, uv: Vec2, size: Vec2, turn: f32) {
+    let (at, out) = spot(uv, size, turn);
+    let flat = |v: Vec<Vec3>| v.into_iter().map(|v| v.to_array()).collect::<Vec<_>>();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, flat(at));
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, flat(out));
+}
+
+fn corners_of_a_spot() -> impl Iterator<Item = Vec2> {
+    let share = |k: u32| k as f32 / (SPOT - 1) as f32 - 0.5;
+    (0..SPOT * SPOT).map(move |k| Vec2::new(share(k % SPOT), -share(k / SPOT)))
+}
+
+fn spot(uv: Vec2, size: Vec2, turn: f32) -> (Vec<Vec3>, Vec<Vec3>) {
+    let way = Vec2::from_angle(turn);
+    let corners = corners_of_a_spot().map(|corner| {
+        let aside = way.rotate(corner * size) / SHEET * Vec2::new(1.0, -1.0);
+        let uv = (uv + aside).clamp(Vec2::splat(0.006), Vec2::splat(0.994));
+        let out = out_of_sheet(uv);
+        (on_sheet(uv) + out * 0.0014, out)
+    });
+    corners.unzip()
 }
 
 /// A soft round spot: a shadow, or a stain.

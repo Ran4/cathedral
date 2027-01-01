@@ -286,6 +286,17 @@ const NAPE: [f32; 3] = [0.993, 0.948, 0.885];
 /// The grey that stands for undyed cloth in the pictures (`NEUTRAL` in cloth_paint.py).
 const NEUTRAL: u8 = 182;
 
+/// The colour of somebody's sleeve.
+pub(super) fn coat(appearance: &AppearanceSnapshot) -> Color {
+    let [r, g, b] = match appearance.bespoke.as_deref() {
+        Some("sven") => SVEN,
+        Some("conny") => CONNY,
+        Some("ilse") => ILSE,
+        _ => COATS[class_index(appearance.outfit)][tint_index(appearance.palette_seed)],
+    };
+    Color::srgb_u8(r, g, b)
+}
+
 /// Coat, legs, skin and linen of one person, eight bits each.
 pub(super) fn dyes(appearance: &AppearanceSnapshot) -> MeshTag {
     let class = class_index(appearance.outfit);

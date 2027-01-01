@@ -848,6 +848,8 @@ pub struct MeetingView {
     pub point: Vec3,
     /// "Lamplight", "Dayspring, day 3", "now".
     pub when: String,
+    /// The bell it is set at, or when they said that they would come at once, in game days.
+    pub due: f64,
 }
 
 /// The map as the player sees it. Empty where there is nothing to show.
@@ -888,6 +890,7 @@ pub fn view(world: &World, player: &ActorId) -> CityMapView {
                     Some(office) => ringing(office, meeting.due, world.current_time),
                     None => "now".to_string(),
                 },
+                due: meeting.due,
             })
             .collect(),
     }

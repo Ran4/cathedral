@@ -29,6 +29,7 @@ use cathedral_sim::{StatusKind, WeatherKind};
 
 use crate::controller::{EYE_OFFSET, PlayerController, TeleportPlayer};
 use crate::ground::Land;
+use crate::map::PointOnMap;
 use crate::opening::Opening;
 use crate::session_log;
 use crate::smart_actors::SmartActorRuntime;
@@ -152,6 +153,7 @@ impl Plugin for DrivePlugin {
         // cast disabled still parses and logs `save` and `load`.
         app.add_message::<SaveRequest>();
         app.add_message::<LoadRequest>();
+        app.add_message::<PointOnMap>();
         app.insert_resource(DriveState {
             last_framed: None,
             scheduler: Scheduler::new(self.actions.clone()),
@@ -215,6 +217,9 @@ enum Action {
     Click(String),
     Shot(String),
     Sleep(f64),
+    /// Lay the player's finger on the map in their hands, on a place by its name
+    /// or its `x z` in the plan, or lift it. Takes the map up if it is not.
+    Map(Option<String>),
     /// Wait on the existing virtual clock; never advance or unpause it.
     SleepSim(f64),
     WaitOnline,
@@ -377,6 +382,8 @@ impl Action {
                 distance,
                 bearing_degrees,
             } => format!("frame {handle} {distance} {bearing_degrees}"),
+            Self::Map(Some(place)) => format!("map point {place}"),
+            Self::Map(None) => "map lift".into(),
             Self::Save(slot) => format!("save {slot}"),
             Self::Load(slot) => format!("load {slot}"),
             Self::Quit => "quit".into(),
@@ -480,6 +487,13 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
                 ))
             }
         }
+        "map" => match argument.split_once(char::is_whitespace) {
+            Some(("point", place)) => Ok(Action::Map(Some(place.trim().into()))),
+            None if argument == "lift" => Ok(Action::Map(None)),
+            _ => Err(format!(
+                "`map` needs `point <place>`, `point <x> <z>` or `lift`, got `{statement}`"
+            )),
+        },
         "bell" => parse_bell(argument, statement),
         "status" => parse_status(argument, statement),
         "seize" => parse_seize(argument, statement),
@@ -809,6 +823,7 @@ enum Directive {
     Type(String),
     Click(String),
     Shot(String),
+    Map(Option<String>),
     Sound(String),
     Bell(BellPattern),
     Status {
@@ -1027,6 +1042,7 @@ impl Scheduler {
                 distance,
                 bearing_degrees,
             }),
+            Action::Map(place) => Some(Directive::Map(place)),
             Action::Save(slot) => Some(Directive::Save(slot)),
             Action::Load(slot) => Some(Directive::Load(slot)),
             Action::Quit => {
@@ -1192,10 +1208,11 @@ fn run_drive_script(
     actors: Query<(&Name, &ActorId, &Transform), With<ActorView>>,
     mut interactions: Query<(&Name, &mut Interaction)>,
     mut teleports: MessageWriter<TeleportPlayer>,
-    (mut cues, mut saves, mut loads): (
+    (mut cues, mut saves, mut loads, mut points): (
         MessageWriter<SoundscapeCue>,
         MessageWriter<SaveRequest>,
         MessageWriter<LoadRequest>,
+        MessageWriter<PointOnMap>,
     ),
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -1498,6 +1515,9 @@ fn run_drive_script(
                 "[drive] {now:.1}s warning: `weather` needs the actor engine"
             )),
         },
+        Some(Directive::Map(place)) => {
+            points.write(PointOnMap(place));
+        }
         Some(Directive::Save(slot)) => {
             saves.write(SaveRequest { slot });
         }

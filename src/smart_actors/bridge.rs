@@ -254,6 +254,14 @@ pub enum BridgeCommand {
         actor_id: ActorId,
         sighting: cathedral_sim::things::Sighting,
     },
+    /// The player takes their map up, or puts it away (`features/fysisk_karta.md`).
+    /// Fire-and-forget, like the finger on it, which is at a place of the plan.
+    PlayerMap {
+        held: bool,
+    },
+    PlayerMapFinger(Option<(f64, f64)>),
+    /// The finger is over the map and not on it. The name of the place comes back.
+    PlayerMapOver(Option<(f64, f64)>),
     /// The caster and the paving are visible to the same sun. None on loss.
     PlayerShadow(Option<cathedral_sim::round::one_shadow::Shadow>),
     /// Fire-and-forget deliberate player noise (the F key). No request_id and
