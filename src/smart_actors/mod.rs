@@ -5185,6 +5185,108 @@ mod tests {
         assert_eq!(mirrored_doors(&app)[2], Locked);
     }
 
+    /// The E key over the scratched board (`features/kvarnspelet.md`), from the
+    /// eye to the engine and back: a tile that is not for taking stays where it
+    /// is and the toast says no rule, the stone is swept, a pebble is laid from
+    /// the heap, and a load puts back the game that was saved.
+    #[test]
+    fn the_e_key_plays_on_the_scratched_board() {
+        use crate::city::MerelsBoard;
+        use cathedral_sim::merels::{MerelsView, Now, Place, Point};
+        let saves = test_saves_dir();
+        let mut app = ready_fake_plugin_app_saving_to(saves.clone());
+        crate::city::lay_the_scratched_board(&mut app);
+        let view = |app: &App| app.world().resource::<MerelsBoard>().0.clone();
+        let hint = |app: &App| {
+            app.world()
+                .resource::<hud::SmartActorHudState>()
+                .focus_hint
+                .clone()
+        };
+        let look = |app: &mut App, what: &str| {
+            let (body, yaw, pitch) = crate::city::over_the_stone(what).unwrap();
+            stand_player_at(app, body, 0.0);
+            let world = app.world_mut();
+            let mut cameras =
+                world.query_filtered::<&mut Transform, With<crate::controller::PlayerCamera>>();
+            cameras.single_mut(world).unwrap().rotation = Quat::from_euler(
+                EulerRot::YXZ,
+                yaw.to_radians(),
+                pitch.to_radians(),
+                0.0,
+            );
+            app.update();
+            app.update();
+        };
+        let on = |view: &MerelsView, side: usize| -> Vec<Point> {
+            let men = view.men.iter().skip(side).step_by(2);
+            men.filter_map(|man| match man {
+                Place::On(point) => Some(*point),
+                _ => None,
+            })
+            .collect()
+        };
+
+        update_until(&mut app, "the game of the street", |app| {
+            view(app).is_some()
+        });
+        let street = view(&app).unwrap();
+        assert_eq!(street.now, Now::Pebbles);
+        let tile = on(&street, 1)[0];
+        look(&mut app, &format!("{tile:?}"));
+        assert_eq!(hint(&app), "E: take the tile");
+        tap_overlay_key(&mut app, KeyCode::KeyE);
+        update_until(&mut app, "the refusal", |app| {
+            toast(app).as_deref()
+                == Some(
+                    "That is no move in this game. Somebody hereabouts can tell you how it goes.",
+                )
+        });
+        assert_eq!(view(&app), Some(street));
+
+        look(&mut app, "middle");
+        assert!(hint(&app).ends_with("Hold E to sweep the stone"));
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyE);
+        update_until(&mut app, "a bare stone", |app| {
+            view(app).unwrap().men == [Place::Hand; 18]
+        });
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+
+        look(&mut app, "D6");
+        assert_eq!(hint(&app), "E: lay a pebble");
+        tap_overlay_key(&mut app, KeyCode::KeyE);
+        update_until(&mut app, "the pebble on its point", |app| {
+            on(&view(app).unwrap(), 0) == [Point::D6]
+        });
+        app.update();
+        assert_eq!(view(&app).unwrap().now, Now::Tiles);
+        assert_eq!(
+            hint(&app),
+            "It is the tiles' turn, and nobody answers while you stand here."
+        );
+
+        save(&mut app, "pebble");
+        look(&mut app, "middle");
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyE);
+        update_until(&mut app, "a bare stone again", |app| {
+            view(app).unwrap().men == [Place::Hand; 18]
+        });
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        load(&mut app, "pebble");
+        update_until(&mut app, "the saved game", |app| {
+            view(app).is_some_and(|view| on(&view, 0) == [Point::D6])
+        });
+        let _ = std::fs::remove_dir_all(&saves);
+    }
+
     /// A shut leaf hides who stands behind it, as a wall does. From the hall a
     /// metre short of the locked inner door, a body just inside the inner room
     /// is not in focus, for a name or for an item, and the focus line keeps

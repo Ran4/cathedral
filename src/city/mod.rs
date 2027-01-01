@@ -42,6 +42,8 @@ mod maren;
 mod market_stalls;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
+#[cfg(test)]
+pub(crate) use morris::install as lay_the_scratched_board;
 pub use morris::{MerelsBoard, MerelsHand, over_the_stone};
 mod missing_hen;
 mod monuments;

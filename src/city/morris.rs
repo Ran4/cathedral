@@ -48,7 +48,7 @@ struct Man(usize);
 #[derive(Component)]
 struct Ring;
 
-pub(super) fn install(app: &mut App) {
+pub(crate) fn install(app: &mut App) {
     app.init_resource::<MerelsBoard>()
         .init_resource::<MerelsHand>()
         .insert_resource(Flag(centre()))
