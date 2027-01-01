@@ -779,7 +779,8 @@ fn dream(
             (wish, pulls) = night.by_itself(goal, dt);
         }
         night.step(dt, wish, pulls, &around.air, &draughts, &mut sounds);
-        if std::mem::take(&mut night.alights) {
+        let on = night.raven.feet() - Vec3::Y * (night.church + 0.07);
+        if std::mem::take(&mut night.alights) && !night.tower.is_solid(on) {
             around.air.stand(&mut night.raven, &around.meshes);
         }
     }
