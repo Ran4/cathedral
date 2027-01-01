@@ -361,10 +361,11 @@ fn did(hand: Hand, why: Refusal) -> String {
             "tried to move the man on {} to {}{}",
             from.in_words(),
             to.in_words(),
-            if why == Refusal::StillLaying {
-                " while there were men still to lay"
-            } else {
-                ""
+            match why {
+                Refusal::StillLaying => " while there were men still to lay",
+                Refusal::NoLine => ", which is not the next point on any line from there",
+                Refusal::NotYourMan => ", and it is no pebble",
+                _ => "",
             }
         ),
         Hand::Take(point) => format!(
@@ -566,6 +567,7 @@ fn salt(id: &ActorId, game: &Match) -> u64 {
 pub struct MerelsStrings {
     /// The parenthesis after `**the_scratched_board**`.
     pub note: String,
+    pub board: String,
     pub lay: String,
     pub slide: String,
     pub hop: String,
@@ -581,9 +583,10 @@ pub struct MerelsStrings {
 }
 
 impl MerelsStrings {
-    /// The rules, in the order in which one would tell them.
-    pub fn rules(&self) -> [&str; 8] {
+    /// All the rules, for whoever has them to explain as they like.
+    pub fn rules(&self) -> [&str; 9] {
         [
+            &self.board,
             &self.lay,
             &self.slide,
             &self.hop,
@@ -593,19 +596,6 @@ impl MerelsStrings {
             &self.end,
             &self.fair,
         ]
-    }
-
-    /// The rule that a try broke: what whoever saw it has to say about it.
-    pub fn broken(&self, why: Refusal) -> &str {
-        match why {
-            Refusal::NotYourTurn => &self.fair,
-            Refusal::Over => &self.end,
-            Refusal::Occupied | Refusal::NoneToLay => &self.lay,
-            Refusal::StillLaying | Refusal::NoLine | Refusal::NotYourMan => &self.slide,
-            Refusal::NoMill => &self.apart,
-            Refusal::InAMill => &self.spare,
-            Refusal::OwesATake | Refusal::NobodyThere => &self.mill,
-        }
     }
 }
 
@@ -677,10 +667,9 @@ pub(crate) fn sheet_lines(
             && (0.0..NEWS_DAYS).contains(&(time.game_days() - tried.days))
         {
             lines.push(format!(
-                "Just now {} {}. That is no move: {}",
+                "Just now {} {}. It did not count.",
                 identify_ids(world, actor.id(), player),
-                did(tried.hand, tried.why),
-                strings.broken(tried.why)
+                did(tried.hand, tried.why)
             ));
         }
     }
@@ -750,8 +739,9 @@ fn how_it_stands(game: &Match) -> String {
     )
 }
 
-/// Whose turn it is, and for the pebbles a move that is as good as most, so
-/// that whoever is asked for advice has some to give.
+/// Whose turn it is. For the pebbles there is a move that is as good as most,
+/// so that whoever is asked for advice has some to give, or else the tiles that
+/// may be taken, which are hard to make out from words.
 fn whose_turn(game: &Match) -> String {
     match now(game) {
         Now::Over(Outcome::Won(Side::White)) => "The game is over, and the pebbles won.".into(),
@@ -759,21 +749,34 @@ fn whose_turn(game: &Match) -> String {
         Now::Over(Outcome::Nobody) => "The game is over, and nobody won.".into(),
         Now::Tiles => "It is the tiles' turn, and nobody has answered yet.".into(),
         Now::PebblesOwed => {
-            "The pebbles have just made a mill, and a tile is still to be taken for it.".into()
+            let free: Vec<String> = Point::ALL
+                .into_iter()
+                .filter(|&point| game.pos().may_be_taken(Side::White, point))
+                .map(Point::in_words)
+                .collect();
+            format!(
+                "The pebbles have closed a mill, and their turn lasts until a tile is taken for it. Free to take: {}.",
+                free.join("; ")
+            )
         }
         Now::Pebbles => {
             let advice = mind::choose(game, Side::White, 2, 0).map(|turn| match turn.from {
                 Some(from) => format!(
-                    " If you are asked for advice: you would move the pebble on {} to {}.",
+                    " The best they can do, in your view: the one on {} to {}.",
                     from.in_words(),
                     turn.to.in_words()
                 ),
                 None => format!(
-                    " If you are asked for advice: you would lay a pebble on {}.",
+                    " The best they can do, in your view: one from the heap on {}.",
                     turn.to.in_words()
                 ),
             });
-            format!("It is the pebbles' turn.{}", advice.unwrap_or_default())
+            let part = match game.pos().in_hand(Side::White) {
+                0 => "the second part, moving",
+                _ => "the first part, laying",
+            };
+            let advice = advice.unwrap_or_default();
+            format!("This game is in {part}. It is the pebbles' turn.{advice}")
         }
     }
 }

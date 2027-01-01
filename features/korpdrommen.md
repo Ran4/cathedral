@@ -1,5 +1,6 @@
-Status: 2027-01-01 · **I develop.** Rasmus valde vad man gör i drömmen, fick se filmen och sa ja den 1 januari 17:04. Inte sedd i
-spelet än, och mätningen från luften väntar på datorn.
+Status: 2027-01-01 · **I develop.** Första formen gick in efter Rasmus ja 17:04. Hen flög den samma kväll och bad om fyra saker: tyngd i
+flygandet, en snyggare korp, lättare kilar och krockar som stämmer. De gick in efter hens ja 23:56, se etapp D7. Den nya formen är inte sedd i
+spelet, och mätningen från luften väntar på datorn.
 
 # Korpdrömmen
 
@@ -25,8 +26,10 @@ Och så har man typ så här kanske 3-4 minuter på sig som korp att göra någo
 
 1. **Man somnar i sin säng.** Det blir mörkt. Man hör klor mot trä, och sitter på räcket högst upp på ställningen runt det norra tornet, där
    korparna bor.
-2. **Man flyger.** Musen styr, W slår med vingarna, och släpper man glider man. Man dyker fort och stiger långsamt. Röken ur skorstenarna
-   lyfter den som flyger genom den. Man ser sin näbb och sina vingspetsar i bildens kanter.
+2. **Man flyger, och korpen väger något.** Musen styr, W slår med vingarna, och släpper man glider man. Man kommer långt på en glidning,
+   elva meter fram för varje meter ner. En dykning ger fart, som man har kvar till nästa stigning, och i hög fart svänger man i vida bågar. Siktar man
+   rakt uppåt tar farten slut: vingarna skakar, luften släpper och man faller tills man har fart igen. Röken ur skorstenarna lyfter den som
+   flyger genom den. Man ser sin näbb och sina vingspetsar i bildens kanter.
 3. **Det syns direkt att det är en dröm**, på ljuset, färgerna och tystnaden. Gatorna ligger under en vit dimma så att bara tak och torn sticker
    upp, och bilden är som målat glas. Man hör bara vinden och vingarna. Inga mätare syns. Text finns bara
    i den allra första drömmen: en rad om tangenterna, som går bort när man lyfter. Det som händer är sådant som kan hända.
@@ -42,8 +45,8 @@ Och så har man typ så här kanske 3-4 minuter på sig som korp att göra någo
 ### Riv tornet innan klockan slår
 
 I drömmen är det norra tornet skadat. En stor spricka går genom murverket högst upp, och kronan hålls uppe av stöttor och av ställningen, där
-korparna bor. Stöttorna sitter med kilar och rep. Med näbben drar man ut kilarna och repar upp knutarna, en i taget. Det som satt fast där
-lossnar och faller. Det knakar, sprickan öppnar sig, och kronan lutar mer och mer. När tillräckligt är borta ger ställningen vika och tar med
+korparna bor. Stöttorna sitter med kilar och rep, och det är så nära att de släpper att det räcker att hacka med näbben i närheten, inom
+knappt fyra meter, sittande eller i farten. Då faller repet, sedan kilen, och stöttan far ner. Det knakar, sprickan öppnar sig, och kronan lutar mer och mer. När tillräckligt är borta ger ställningen vika och tar med
 sig det spruckna murverket, så att tornets topp rasar ner över torget. Hinner man inte innan klockan slår står det kvar.
 
 Rasmus ville att ett torn verkligen rasar ("det hade ju varit väldigt coolt om det var verkligen en scen där liksom ett torn rasar") och svarade
@@ -82,11 +85,14 @@ Läst i koden i bygge 59 (`037416e1`), inte provkört i spelet.
 
 * **Korparna** (`src/city/ravens.rs`): tio stycken på tornets yttersta räcke (34; 54; 81). Åtta flyger till slaktarna när morgonklockan har
   slagit, 32 sekunder till Shambles, och hem klockan 18. Boet kan ligga bredvid dem. Ljudet av dem finns (`snd_241`).
-* **Flygningen.** Spelet har ett flygläge, men det är byggt för att se sig om: 8 m/s och ingen tyngd. Korpen behöver ett eget, räknat 15 m/s i
-  vanlig flykt och 25 i en dykning. Staden är 840 × 700 m. Tre saker på i snitt 250 m håll blir sex vägar, omkring 1 min 40 s i luften, och 3
+* **Flygningen.** Spelet har ett flygläge, men det är byggt för att se sig om: 8 m/s och ingen tyngd. Korpen har ett eget, räknat i
+  lyftkraft, luftmotstånd och tyngd (`src/dream/flight.rs`): 15 m/s med vingslag, 10 i en glidning och 36 i en lång dykning. Staden är 840 × 700 m. Tre saker på i snitt 250 m håll blir sex vägar, omkring 1 min 40 s i luften, och 3
   till 3,5 minuter med start, letande och dykningar. Det ryms.
-* **Taken stoppar för mycket.** Ett hus stoppar en kropp som en låda ända upp till nocken, så korpen skulle stanna i luften ovanför
-  takfallet. Regnet känner redan takens riktiga form (`roofs::Rain`), och korpen kan använda samma form för att flyga tätt och landa.
+* **Korpen känner varje yta som ritas** (`src/dream/shell.rs`). Ett hus stoppar en gående som en låda upp till nocken, regnet känner bara takens
+  högsta punkt, och katedralens höjder stod i en lista för hand. Där listan hade fel for korpen rakt igenom, eller stannade i luften. Nu läggs allt som
+  ritas, omkring nio miljoner trianglar, i rutor som är 25 cm breda och 12,5 cm höga, medan det är mörkt när man somnar. Det tar 46
+  bildrutor och omkring 100 MB, som lämnas tillbaka när man vaknar. Den som landar får fötterna på ytan som ritas. Det som faller från tornet frågar
+  regnet, som förut.
 * **Staden står stilla medan man drömmer.** Bakom bilden som spelet öppnar med går ingen tid och ingen rör sig
   (`local_engine::stand_still`). Drömmen kan göra likadant: simuleringen vilar, och natten går först efteråt. Då behövs inga svar från
   språkmodellen, och drömmen kostar inga pengar.
@@ -125,9 +131,27 @@ i rad. Den som lägger sig mellan 04:30 och 20:00 drömmer inte. Man kan inte sp
 | D1 | Korpens flygning och kamera, taken som den kan landa på | Byggd. I prov flyger den från tornet till Wickmarket och landar på ett tak där, och kommer ur trånga gårdar och ut under takfoten |
 | D2 | Drömmens utseende och ljud, somna och vakna, det ljusa fönstret | Byggd. Sedd på ritade bilder utanför spelet (`scripts/dream/README.md`). Ljuden är gjorda, men ingen har lyssnat på dem i spelet |
 | D3 | Flocken och rosfönstret | Byggd. I prov följer den med till slutet, slår i, faller och vaknar |
-| D4 | Det spruckna tornet, stöttorna och kilarna | Byggd. I prov rasar det 30 sekunder efter starten om man går raka vägen, och står kvar om två stöttor är kvar |
+| D4 | Det spruckna tornet, stöttorna och kilarna | Byggd. I prov rasar det 15 sekunder efter starten om man flyger raka vägen från kil till kil, och står kvar om två stöttor är kvar |
 | D5 | Boet och de tre sakerna | Byggd. I prov bärs alla tre hem i tolv drömmar efter varandra, i båda städerna, och de ligger kvar nästa natt |
 | D6 | **Fråga Rasmus igen**, med film av raset, och en mätning från luften | Hen fick filmen och frågan 2027-01-01 (`korpdrommen/korpdrommen.mp4` i projektets filer, ritad utanför spelet) och sa ja, in i develop. Mätningen väntar på datorn |
+| D7 | **Rasmus fyra önskemål** (1 januari 20:34), se nedan | Byggda och provade i båda städerna. Sedda på ritade bilder utanför spelet, inte i spelet |
+
+### D7: efter den första flygturen
+
+Rasmus: "Flygandet saknar 'vikt'; borde vara lite mer skill också, så man lätt 'stallar' osv. om man siktar rakt uppåt. Och lite mer glidflygande
+fokus liksom." · "Det ser... skitfult ut när man ser på korpen, gör det snyggare." · "Det är för svårt att hacka ner träbitarna vid tornet, borde
+räcka med att hacka i närheten av dem så ramlar de av" · "Kollisionen med saker på hustaken verkar lite mid, t.ex. på katedralen kan man åka
+igenom vissa delar - fixa det."
+
+* **Tyngden** (`src/dream/flight.rs`). Vingarna bär efter farten i kvadrat, och det kostar fart att bli buren. En glidning går elva meter fram per
+  meter ner, en dykning når 36 m/s, och med vingslag stiger man 3,5 m/s som bäst vid 23 grader. Rakt uppåt släpper luften efter två, tre sekunder
+  med vingslag och drygt en utan. Det känns innan, för vingarna och bilden skakar. Flocken saktar in i stigningarna och väntar på den som kommer efter.
+* **Korpen** (`src/city/ravens/model.rs` och `plumage.rs`) är omgjord fjäder för fjäder, för alla korpar i spelet: de på tornet om dagen, flocken och
+  en själv. Nära har den 17 700 hörn, på håll mindre. En oberoende granskare dömde bilderna varv för varv och godkände dem i det
+  sjätte. De egna vingarna hålls lägre än på en riktig korp, annars skymmer de vägen.
+* **Kilarna** (`src/dream/tower.rs`): ett hack inom 3,8 meter från stöttan räcker, också i farten.
+* **Krockarna** (`src/dream/shell.rs`): korpen känner varje yta som ritas. Provet `nothing_is_flown_through` dyker 1 500 gånger mot det som ritas, i upp till 36 m/s
+  och i båda städerna, och ingen får komma igenom.
 
 ## Att prova själv
 

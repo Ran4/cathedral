@@ -98,6 +98,17 @@ impl BatchScratch {
         self.positions.is_empty()
     }
 
+    /// Takes all that is in the other, which comes back empty with its buffers.
+    pub fn append(&mut self, other: &mut Self) {
+        let first = self.positions.len() as u32;
+        self.positions.append(&mut other.positions);
+        self.normals.append(&mut other.normals);
+        self.uvs.append(&mut other.uvs);
+        self.colors.append(&mut other.colors);
+        self.indices
+            .extend(other.indices.drain(..).map(|corner| corner + first));
+    }
+
     fn clear(&mut self) {
         self.positions.clear();
         self.normals.clear();

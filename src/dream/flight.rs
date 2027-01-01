@@ -1,26 +1,50 @@
-//! How the raven flies. It has weight, so it gains speed in a dive and pays for a climb. It
-//! holds its height only while the wings beat. Nothing here knows of the game around it.
+//! How the raven flies. It has weight: what it gains in a dive it has to spend in a climb, it goes on
+//! the way it was going until its wings have turned it, and wings that are too slow carry nothing.
+//! Nothing here knows of the game around it.
 
 use bevy::{math::vec3, prelude::*};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 const GRAVITY: f32 = 9.8;
-/// What the wings push with from a standstill, in m/s², and the speed at which they no longer
-/// push at all.
-const PUSH: f32 = 9.0;
-const PUSH_ENDS: f32 = 20.0;
-/// The air against the bird, in 1/m: with the wings out, and with them spread to stop.
-const DRAG: f32 = 0.0085;
-const BRAKE: f32 = 0.075;
-/// Under this speed wings that do not beat carry less and less.
-const CARRIES: f32 = 8.5;
-/// How fast it sinks when they carry nothing.
-const SINKS: f32 = 6.0;
-/// Seconds until the way of the flight has come most of the way to where the bird looks.
-const TURNS_IN: f32 = 0.28;
+/// What the wings push with from a standstill, in m/s², the most they can, and the speed at which
+/// they no longer push at all.
+const PUSH: f32 = 10.0;
+const MOST_PUSH: f32 = 7.0;
+const PUSH_ENDS: f32 = 17.0;
+/// The air against the bird, in 1/m, and what it costs to be carried, in m³/s⁴: twice as much lift
+/// costs four times as much, and the slower the dearer. Together they make a glide of one in eleven.
+const DRAG: f32 = 0.00368;
+const CARRYING: f32 = 53.9;
+/// Faster than this the folded wings shake, and every m/s costs more.
+const FAST: f32 = 22.0;
+const SHAKES: f32 = 0.0257;
+/// The air against wings that are spread to stop.
+const BRAKE: f32 = 0.060;
+/// Under this speed still wings cannot carry the bird, in m/s. At twice as much they carry it four
+/// times over, but it never turns harder than `HARDEST`.
+const CARRIES: f32 = 6.2;
+const HARDEST: f32 = 2.8 * GRAVITY;
+/// Under this share of it the air lets go of them, when they are still. Wings that beat only lose it
+/// when the bird wants almost straight up, at `STEEP`.
+const LETS_GO: f32 = 0.84;
+const BEATING: f32 = 0.74;
+const STEEP: f32 = 0.64;
+/// It has them back at this share, and until then the head is pulled down to here.
+const HOLDS: f32 = 1.30;
+const HANGS: f32 = -1.0;
+/// Seconds until it has turned most of the way to where it looks, if its wings are able to.
+const TURNS_IN: f32 = 0.40;
+/// Radians that it looks round at a time, in a turn.
+const ROUNDS: f32 = 1.2;
+/// A glide goes down a little from where the bird looks, and more when it is slow.
+const GLIDES: f32 = 0.088;
+const SLOWS: f32 = 0.30;
+const AT_EASE: f32 = 9.5;
 const STEEPEST: f32 = FRAC_PI_2 - 0.08;
 /// Off the rail, before the first beat.
-const LEAP: f32 = 5.5;
+const LEAP: f32 = 6.6;
+/// A blow as hard as this, in m/s, takes the air from its wings.
+const STUNS: f32 = 9.0;
 /// Out to the sides of the body. The wings fold before they touch.
 pub(super) const GIRTH: f32 = 0.34;
 /// From the feet to the eyes of a bird that stands.
@@ -76,9 +100,13 @@ pub(super) struct Raven {
     pub pitch: f32,
     /// How far it leans, positive to the left.
     pub roll: f32,
-    /// Where it is going, which follows the look.
-    course: Vec2,
+    /// Where it is going, in m/s through the air, and how fast.
+    going: Vec3,
     pub speed: f32,
+    /// The air has let go of its wings, and it falls until it is fast enough again.
+    pub falls: bool,
+    /// How near that is, from 0 to 1.
+    pub shudders: f32,
     pub sits: bool,
     /// Where the wings are in their beat, in turns.
     pub stroke: f32,
@@ -123,8 +151,10 @@ impl Raven {
             yaw,
             pitch,
             roll: 0.0,
-            course: vec2(yaw, pitch),
+            going: Vec3::ZERO,
             speed: 0.0,
+            falls: false,
+            shudders: 0.0,
             sits: true,
             stroke: 0.0,
             effort: 0.0,
@@ -142,10 +172,16 @@ impl Raven {
         Self {
             at: eyes,
             sits: false,
+            going: way(yaw, pitch) * 11.0,
             speed: 11.0,
             spread: 1.0,
             ..Self::on(eyes, yaw, pitch)
         }
+    }
+
+    #[cfg(test)]
+    pub fn throw(&mut self, going: Vec3) {
+        self.goes(going);
     }
 
     /// Comes down on a perch nearby, by itself from here on.
@@ -163,23 +199,19 @@ impl Raven {
     pub fn drop_off(&mut self) {
         if self.sits {
             self.sits = false;
-            self.speed = 1.0;
-            self.course = vec2(self.yaw, -0.6);
+            self.goes(way(self.yaw, -0.6));
         }
         self.lands = None;
     }
 
     fn come_down(&mut self, perch: Perch, dt: f32) -> Met {
         let goal = perch.feet + Vec3::Y * TALL;
-        let going = self.velocity();
+        let going = self.going;
         let pull = (goal - self.at) * STEERS * STEERS - going * 2.0 * STEERS;
         let going = going + pull * dt;
         self.at += going * dt;
-        self.speed = going.length();
-        if self.speed > 0.01 {
-            let up = (going.y / self.speed).clamp(-1.0, 1.0).asin();
-            self.course = vec2((-going.x).atan2(-going.z), up);
-        }
+        self.goes(going);
+        (self.falls, self.shudders) = (false, 0.0);
         let to = perch.looks - goal;
         let aside = ((-to.x).atan2(-to.z) - self.yaw + TAU * 1.5).rem_euclid(TAU) - TAU * 0.5;
         let up = (to.y / to.xz().length().max(0.05)).atan();
@@ -193,10 +225,7 @@ impl Raven {
             return Met::Nothing;
         }
         self.at = goal;
-        self.sits = true;
-        self.speed = 0.0;
-        self.lands = None;
-        self.course = vec2(self.yaw, self.pitch);
+        self.sit();
         Met::Perch
     }
 
@@ -210,7 +239,19 @@ impl Raven {
 
     /// Where it is going, and how fast.
     pub fn velocity(&self) -> Vec3 {
-        way(self.course.x, self.course.y) * self.speed
+        self.going
+    }
+
+    fn goes(&mut self, going: Vec3) {
+        self.going = going;
+        self.speed = going.length();
+    }
+
+    fn sit(&mut self) {
+        self.sits = true;
+        self.lands = None;
+        self.goes(Vec3::ZERO);
+        (self.falls, self.shudders) = (false, 0.0);
     }
 
     pub fn step(&mut self, wish: Wish, world: &impl Solid, dt: f32) -> Met {
@@ -236,31 +277,17 @@ impl Raven {
             }
             self.leap();
         }
-        // The short way round.
-        let aside = (self.yaw - self.course.x + TAU * 1.5).rem_euclid(TAU) - TAU * 0.5;
-        let share = 1.0 - (-dt / TURNS_IN).exp();
-        self.course += vec2(aside, self.pitch - self.course.y) * share;
-        let lean = (aside * 1.35).clamp(-0.75, 0.75);
-        self.roll = toward(self.roll, lean, 0.22, dt);
-
         self.effort = toward(self.effort, if wish.beat { 1.0 } else { 0.0 }, 0.14, dt);
         self.stroke = (self.stroke + dt * (1.1 + 2.4 * self.effort)).fract();
-        let push = if wish.beat {
-            PUSH * (1.0 - 0.45 * self.load) * (1.0 - self.speed / PUSH_ENDS).max(0.0)
-        } else {
-            0.0
-        };
-        let drag = DRAG + if wish.brake { BRAKE } else { 0.0 };
-        let along = push - GRAVITY * self.course.y.sin() - drag * self.speed * self.speed;
-        self.speed = (self.speed + along * dt).max(0.0);
+        self.feel_the_air(wish, dt);
+        self.fly(wish, dt);
 
-        // Wings that beat carry it also when it hardly moves.
-        let carries = (self.speed / CARRIES).powi(2).min(1.0);
-        let carries = carries.max(self.effort * (1.0 - 0.5 * self.load));
-        let sinks = SINKS * (1.0 - carries) + 1.3 * self.load * (1.0 - self.effort);
         self.shoves *= (-dt / 0.45).exp();
-        let air = Vec3::Y * (world.rises(self.at) - sinks) + self.shoves;
-        let met = self.glide((self.velocity() + air) * dt, world);
+        let air = Vec3::Y * world.rises(self.at) + self.shoves;
+        let met = self.glide((self.going + air) * dt, world);
+        if matches!(met, Met::Wall(hard) if hard > STUNS) {
+            self.falls = true;
+        }
         let scales = matches!(met, Met::Wall(_)) && wish.beat && self.pitch > 0.0;
         if scales {
             let higher = self.at + Vec3::Y * SCALES * dt;
@@ -283,11 +310,109 @@ impl Raven {
         met
     }
 
+    /// The speed at which wings that are still just carry it.
+    fn carries(&self, wish: Wish) -> f32 {
+        CARRIES * (1.0 + 0.1 * self.load) * if wish.brake { 0.8 } else { 1.0 }
+    }
+
+    /// Whether the air holds its wings, and what it does to the head when it does not.
+    fn feel_the_air(&mut self, wish: Wish, dt: f32) {
+        let carries = self.carries(wish);
+        let least = if wish.brake || (wish.beat && self.pitch < STEEP) {
+            0.0
+        } else if wish.beat {
+            BEATING
+        } else {
+            LETS_GO
+        };
+        let share = self.speed / carries;
+        if self.falls {
+            self.falls = share < HOLDS;
+        } else if share < least {
+            self.falls = true;
+        }
+        // One feels it coming.
+        let near = if least > 0.0 {
+            1.0 - (share - least) / 0.28
+        } else {
+            0.0
+        };
+        let near = if self.falls {
+            1.0
+        } else {
+            near.clamp(0.0, 1.0)
+        };
+        self.shudders = toward(self.shudders, near, 0.10, dt);
+        if self.falls && self.pitch > HANGS {
+            self.pitch = toward(self.pitch, HANGS, 0.42, dt);
+        }
+    }
+
+    fn fly(&mut self, wish: Wish, dt: f32) {
+        let (speed, looks) = (self.speed, way(self.yaw, self.pitch));
+        let ahead = if speed > 0.2 {
+            self.going / speed
+        } else {
+            looks
+        };
+        let carries = self.carries(wish);
+        let slow = (1.0 - speed / carries).max(0.0);
+
+        // Still wings glide down a little from where it looks, or it would lose its speed.
+        let sinks = GLIDES + SLOWS * (1.0 - speed / AT_EASE).max(0.0);
+        let pitch = (self.pitch - sinks * (1.0 - self.effort)).max(-FRAC_PI_2);
+        // When it wants the other way it goes round, and not over or under.
+        let heads = (-ahead.x).atan2(-ahead.z);
+        let round = (self.yaw - heads + TAU * 1.5).rem_euclid(TAU) - TAU * 0.5;
+        let goal = if round.abs() > ROUNDS && ahead.y.abs() < 0.9 {
+            way(heads + ROUNDS.copysign(round), pitch)
+        } else {
+            way(self.yaw, pitch)
+        };
+        let aside = (goal - ahead * goal.dot(ahead)).normalize_or_zero();
+        let off = goal.dot(ahead).clamp(-1.0, 1.0).acos();
+        let weight = Vec3::NEG_Y * GRAVITY;
+        let held = ahead * weight.dot(ahead) - weight;
+        let turns = aside * speed * off.min(1.5) / TURNS_IN;
+
+        // What the wings are able to, and no more.
+        let able = (GRAVITY * (speed / carries).powi(2)).min(HARDEST);
+        let able = if self.falls { able * 0.3 } else { able };
+        let wants = held + turns;
+        let lift = wants.clamp_length_max(able);
+        // Wings that beat hold it up also when it hardly moves, though not when it has lost the air.
+        let flaps = self.effort.max(if wish.brake { 0.8 } else { 0.0 });
+        let flaps = flaps * (1.0 - 0.25 * self.load) * if self.falls { 0.25 } else { 1.0 };
+        let flutter = (wants - lift).clamp_length_max(GRAVITY * 1.05 * flaps * slow.sqrt());
+
+        let push = if wish.beat {
+            (PUSH * (1.0 - speed / PUSH_ENDS)).clamp(0.0, MOST_PUSH) * (1.0 - 0.40 * self.load)
+        } else {
+            0.0
+        };
+        let pushes = (ahead * (speed / carries).min(1.0) + looks * slow).normalize_or(looks) * push;
+        let brake = if wish.brake { BRAKE } else { 0.0 } + if self.falls { 0.02 } else { 0.0 };
+        let drag = (DRAG + brake) * speed * speed
+            + CARRYING * (lift.length() / GRAVITY).powi(2) / (speed * speed).max(9.0)
+            + SHAKES * (speed - FAST).max(0.0).powi(2);
+        let drag = drag.min(speed / dt);
+        self.goes(self.going + (weight + lift + flutter + pushes - ahead * drag) * dt);
+
+        // It leans into the turn, as far as the turn is hard.
+        let left = vec3(ahead.z, 0.0, -ahead.x);
+        let lean = (lift.dot(left) / GRAVITY).atan() * 0.72;
+        let reels = if self.falls {
+            (self.stroke * TAU).sin() * 0.16
+        } else {
+            0.0
+        };
+        self.roll = toward(self.roll, lean + reels, 0.16, dt);
+    }
+
     /// Off whatever it sits on, upwards and out.
     fn leap(&mut self) {
         self.sits = false;
-        self.speed = self.speed.max(LEAP);
-        self.course = vec2(self.yaw, self.pitch.max(0.25));
+        self.goes(way(self.yaw, self.pitch.max(0.25)) * LEAP);
         self.at.y += 0.12;
     }
 
@@ -302,7 +427,7 @@ impl Raven {
                 self.at = next;
                 continue;
             };
-            let going = self.velocity();
+            let going = self.going;
             if out.y > FLAT && going.y <= 0.5 && self.speed <= LANDS_AT {
                 self.settle(next, world);
                 return Met::Perch;
@@ -317,23 +442,20 @@ impl Raven {
                     0.0
                 }));
                 step += out * into * 1.02;
-                let left = going + out * straight * 1.05;
-                self.speed = left.length() * SCRAPES;
-                if left.length_squared() > 0.25 {
-                    self.course = vec2(
-                        (-left.x).atan2(-left.z),
-                        (left.y / left.length()).clamp(-1.0, 1.0).asin(),
-                    );
-                }
+                let back = if straight > STUNS { 1.3 } else { 1.05 };
+                self.goes((going + out * straight * back) * SCRAPES);
             }
             if touches(world, self.at + step).is_none() {
+                self.at += step;
+            } else if into <= 0.0 && !world.is_solid(self.at + step) {
+                // Off from where it sat, with the claws still on it.
                 self.at += step;
             } else if touches(world, self.at).is_some() {
                 // Already in it, as in a corner. Out the way that is free.
                 self.at += out * STEP_M;
             } else {
                 // At an edge, where no way out is quite right. As far as it gets each way.
-                self.speed *= 0.9;
+                self.goes(self.going * 0.9);
                 for axis in [Vec3::Y, Vec3::X, Vec3::Z] {
                     let next = self.at + step * axis;
                     if touches(world, next).is_none() {
@@ -351,7 +473,8 @@ impl Raven {
         // A beam is narrower than a bird, so the feet may have to go a little to the side.
         let sides = [Vec3::ZERO, Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z];
         let sides = sides.map(|way| feet + way * GIRTH * 0.8);
-        let under = |from: &Vec3| (0..30).any(|n| world.is_solid(*from - Vec3::Y * 0.05 * n as f32));
+        let under =
+            |from: &Vec3| (0..30).any(|n| world.is_solid(*from - Vec3::Y * 0.05 * n as f32));
         feet = sides.into_iter().find(under).unwrap_or(feet);
         for _ in 0..60 {
             let lower = feet - Vec3::Y * 0.04;
@@ -361,9 +484,7 @@ impl Raven {
             feet = lower;
         }
         self.at = feet + Vec3::Y * TALL;
-        self.sits = true;
-        self.speed = 0.0;
-        self.course = vec2(self.yaw, self.pitch);
+        self.sit();
     }
 }
 
@@ -435,11 +556,9 @@ mod tests {
     }
 
     fn aloft(pitch: f32, speed: f32) -> Raven {
-        Raven {
-            sits: false,
-            speed,
-            ..Raven::on(Vec3::Y * 200.0, 0.0, pitch)
-        }
+        let mut bird = Raven::aloft(Vec3::Y * 200.0, 0.0, pitch);
+        bird.goes(way(0.0, pitch) * speed);
+        bird
     }
 
     fn fly(bird: &mut Raven, wish: Wish, seconds: f32) {
@@ -450,14 +569,14 @@ mod tests {
     }
 
     #[test]
-    fn it_rows_at_fifteen_dives_at_thirty_and_climbs_slowly() {
+    fn it_rows_at_fifteen_dives_at_thirty_five_and_climbs_slowly() {
         let mut level = aloft(0.0, 8.0);
         fly(&mut level, BEAT, 12.0);
         assert!((14.0..17.0).contains(&level.speed), "{}", level.speed);
 
         let mut dive = aloft(-1.0, 12.0);
         fly(&mut dive, GLIDE, 6.0);
-        assert!((25.0..33.0).contains(&dive.speed), "{}", dive.speed);
+        assert!((30.0..36.0).contains(&dive.speed), "{}", dive.speed);
 
         let mut climb = aloft(0.40, 12.0);
         fly(&mut climb, BEAT, 4.0);
@@ -467,16 +586,83 @@ mod tests {
         assert!((2.5..4.5).contains(&rises), "{rises} m/s");
     }
 
-    /// From the rail, 46 m over the square, to the far wall and not for ever.
+    /// With the eyes on the horizon and no beat, from the rail to far over the town.
     #[test]
-    fn a_glide_carries_it_six_to_nine_times_as_far_as_it_falls() {
-        let mut bird = aloft(-0.14, 13.0);
+    fn a_glide_carries_it_ten_times_as_far_as_it_falls() {
+        let mut bird = aloft(0.0, 13.0);
         fly(&mut bird, GLIDE, 5.0);
         let from = bird.at;
         fly(&mut bird, GLIDE, 10.0);
         let way = bird.at - from;
         let ratio = way.xz().length() / -way.y;
-        assert!((6.0..9.0).contains(&ratio), "{ratio}");
+        assert!((9.0..12.5).contains(&ratio), "{ratio}");
+        assert!((9.0..12.0).contains(&bird.speed) && !bird.falls, "{bird:?}");
+    }
+
+    /// Straight up it soon has nothing left, falls until it is fast again, and has lost height.
+    #[test]
+    fn whoever_climbs_too_steeply_loses_the_air() {
+        for (wish, pitch) in [(BEAT, 1.3), (BEAT, 0.9), (GLIDE, 1.3), (GLIDE, 0.4)] {
+            let mut bird = aloft(pitch, 14.0);
+            let mut seconds = 0.0;
+            while !bird.falls {
+                fly(&mut bird, wish, 0.05);
+                seconds += 0.05;
+                assert!(seconds < 6.0, "{pitch} {wish:?}: {bird:?}");
+            }
+            assert!(seconds > 0.8, "{seconds} s at {pitch}");
+            let mut top = bird.at.y;
+            while bird.falls {
+                fly(&mut bird, wish, 0.05);
+                top = top.max(bird.at.y);
+                seconds += 0.05;
+                assert!(seconds < 12.0, "{bird:?}");
+            }
+            assert!(
+                (0.5..12.0).contains(&(top - bird.at.y)),
+                "{}",
+                top - bird.at.y
+            );
+            assert!(bird.pitch < -0.4 && bird.speed > 7.0, "{bird:?}");
+        }
+    }
+
+    /// What it gains in a dive carries it up again, nearly as high.
+    #[test]
+    fn a_dive_is_spent_on_the_climb_after_it() {
+        let mut bird = aloft(-1.0, 11.0);
+        fly(&mut bird, GLIDE, 2.5);
+        bird.pitch = 0.7;
+        let (mut low, mut high) = (bird.at.y, 0.0_f32);
+        for _ in 0..90 {
+            fly(&mut bird, GLIDE, 0.05);
+            if bird.velocity().y < 0.0 && high == 0.0 {
+                low = bird.at.y;
+            } else {
+                high = high.max(bird.at.y);
+            }
+        }
+        let (fell, rose) = (200.0 - low, high - low);
+        assert!(rose > fell * 0.35 && rose < fell, "{rose} of {fell}");
+    }
+
+    /// The bird goes on the way it was going, and the faster it goes the wider it turns.
+    #[test]
+    fn it_turns_in_a_bow_and_leans_into_it() {
+        let wide = |speed: f32| {
+            let mut bird = aloft(0.0, speed);
+            bird.yaw = FRAC_PI_2;
+            let (mut ahead, mut lean) = (0.0_f32, 0.0_f32);
+            for _ in 0..60 {
+                fly(&mut bird, BEAT, 0.05);
+                ahead = ahead.max(-bird.at.z);
+                lean = lean.max(bird.roll);
+            }
+            assert!(lean > 0.3, "{lean}");
+            ahead
+        };
+        let (slow, fast) = (wide(9.0), wide(20.0));
+        assert!(slow > 3.0 && fast > slow * 1.6, "{slow} {fast}");
     }
 
     /// A yard three metres wide, an alley of five under eaves that reach half a metre out, and

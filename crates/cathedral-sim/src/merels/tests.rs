@@ -352,35 +352,67 @@ fn the_streets_own_games_go_on_through_the_day_with_the_pebbles_to_move() {
 #[test]
 fn every_refusal_has_its_rule_among_those_that_people_know() {
     let strings = strings();
-    let rules = strings.rules();
     let all = [
-        (Refusal::NotYourTurn, "by turns"),
-        (Refusal::Over, "has lost"),
-        (Refusal::Occupied, "empty point"),
-        (Refusal::NoneToLay, "until all eighteen are laid"),
-        (Refusal::StillLaying, "Nothing is moved before all eighteen"),
-        (Refusal::NoLine, "along a line to the next empty point"),
-        (Refusal::NotYourMan, "one of your own"),
-        (Refusal::NoMill, "only when you have just made a mill"),
-        (Refusal::InAMill, "may not be taken"),
-        (Refusal::OwesATake, "not done before you have taken"),
-        (Refusal::NobodyThere, "one of the other side's"),
+        (Refusal::NotYourTurn, &strings.fair, "One turn each"),
+        (Refusal::Over, &strings.end, "Lost:"),
+        (Refusal::Occupied, &strings.lay, "any empty point"),
+        (
+            Refusal::NoneToLay,
+            &strings.lay,
+            "Over when all 18 are laid",
+        ),
+        (
+            Refusal::StillLaying,
+            &strings.slide,
+            "not before all 18 are laid",
+        ),
+        (
+            Refusal::NoLine,
+            &strings.slide,
+            "along a line, to the neighbouring point",
+        ),
+        (Refusal::NotYourMan, &strings.slide, "1 own man"),
+        (
+            Refusal::NoMill,
+            &strings.apart,
+            "No mill closed in this turn: nobody removed",
+        ),
+        (
+            Refusal::InAMill,
+            &strings.spare,
+            "those that stand in no mill",
+        ),
+        (
+            Refusal::OwesATake,
+            &strings.mill,
+            "the end of that same turn",
+        ),
+        (
+            Refusal::NobodyThere,
+            &strings.mill,
+            "1 man of the other side",
+        ),
     ];
-    for (why, words) in all {
-        let rule = strings.broken(why);
-        assert!(rules.contains(&rule), "{why:?}");
+    for (why, rule, words) in all {
+        assert!(strings.rules().contains(&rule.as_str()), "{why:?}");
         assert!(rule.contains(words), "{why:?}: {rule}");
         // The player is never told the rule, only that there is one.
         assert!(!told(why).contains("mill") && !told(why).contains("line"));
     }
-    assert!(strings.lay.starts_with("Nine white") && MEN == 9);
+    assert!(strings.board.contains("24 points") && Point::ALL.len() == 24);
+    assert!(
+        strings
+            .lay
+            .contains("9 white pebbles, 9 red tiles. White first")
+            && MEN == 9
+    );
     assert!(
         strings
             .hop
-            .contains("down to three may put any of them on any empty point")
+            .contains("exactly 3 men left moves 1 of them to any empty point")
     );
-    assert!(strings.end.contains("down to two"));
-    assert!(strings.end.contains("third time"));
+    assert!(strings.end.contains("2 men left"));
+    assert!(strings.end.contains("3rd time: nobody wins"));
 }
 
 // ------------------------------------------------------------ in a small world
@@ -511,8 +543,8 @@ fn only_whoever_is_at_the_stone_or_hears_of_the_game_has_its_rules() {
     let there = lines(&world, "far1d", &asked);
     // The rules are the same word for word, and only whoever sees the stone
     // knows how the men stand.
-    assert_eq!(here[..8], strings().rules());
-    assert_eq!(there[..8], strings().rules());
+    assert_eq!(here[..9], strings().rules());
+    assert_eq!(there[..9], strings().rules());
     assert!(
         here.iter()
             .any(|line| line.starts_with("On the stone now."))
@@ -548,8 +580,13 @@ fn whoever_sees_a_move_that_is_none_is_told_why_and_not_too_often() {
         inbox[0].contains("before the tiles had answered"),
         "{inbox:?}"
     );
+    // What they saw is all they are given, and no rule to go with it: which
+    // one it broke, and how to say so, is for them to find.
     let line = lines(&world, "p000r", &[]).pop().unwrap();
-    assert!(line.ends_with(&strings().fair), "{line}");
+    assert!(
+        line.starts_with("Just now ") && line.ends_with("had answered. It did not count."),
+        "{line}"
+    );
     // Again at once: they have said what they had to say.
     assert_eq!(play(&mut world, &player, Hand::Lay(D7), 2.0).onlooker, None);
     assert!(
@@ -575,4 +612,51 @@ fn whoever_sees_a_move_that_is_none_is_told_why_and_not_too_often() {
         .unwrap();
     let came = play(&mut world, &player, Hand::Lay(F4), 90.0);
     assert!(came.said.is_err() && came.onlooker.is_none());
+}
+
+/// What they see is enough to find out by themselves what was wrong: how far a
+/// man went, and which tiles are free to take for a mill.
+#[test]
+fn whoever_sees_the_stone_has_what_they_need_to_explain_it() {
+    let (mut world, player) = small_world();
+    // The street's second score, with a mill to close at A1 and the tiles on
+    // F2, F4 and F6 in another.
+    world.current_time = Some(time(3, Office::Waning));
+    tick(&mut world, &mut Round::new(), &player, 0.0);
+    let has = |world: &World, words: &str| {
+        let lines = lines(world, "p000r", &[]);
+        assert!(
+            lines.iter().any(|line| line.contains(words)),
+            "{words}: {lines:?}"
+        );
+    };
+    has(
+        &world,
+        "This game is in the second part, moving. It is the pebbles' turn.",
+    );
+    assert!(
+        play(&mut world, &player, Hand::Move(D7, G4), 0.0)
+            .said
+            .is_err()
+    );
+    has(
+        &world,
+        "which is not the next point on any line from there. It did not count.",
+    );
+
+    play(&mut world, &player, Hand::Move(D1, A1), 0.0)
+        .said
+        .unwrap();
+    let free = [G1, D2, E4, D3].map(Point::in_words).join("; ");
+    let mut given = lines(&world, "p000r", &[]);
+    given.retain(|line| line.contains("Free to take: "));
+    assert!(
+        given[0].ends_with(&format!("Free to take: {free}.")),
+        "{given:?}"
+    );
+    assert!(play(&mut world, &player, Hand::Take(F6), 0.0).said.is_err());
+    has(
+        &world,
+        "which stands in a mill, though others do not. It did not count.",
+    );
 }

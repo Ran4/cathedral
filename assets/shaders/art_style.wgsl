@@ -208,8 +208,16 @@ fn stained_glass(frag: FullscreenVertexOutput) -> @location(0) vec4f {
 }
 
 fn glazed(frag: FullscreenVertexOutput, s: Surface) -> vec4f {
+#ifdef DREAM
+    // The glare of the sky lies over a small dark thing before it. This takes it away, so that a
+    // raven is black far off too.
+    let dark = 1.0 - smoothstep(0.09, 0.27, value(s.colour));
+    let c = s.colour * (1.0 - 0.58 * dark * smoothstep(2.0, 4.5, s.metres));
+    let light = smoothstep(0.085, 0.235, value(c));
+#else
     let c = s.colour;
     let light = daylight(c);
+#endif
     let st = select(s.tile * vec2f(0.183, 0.208), s.tile, s.sky);
     // Blend to a second, coarser sheet as the small panes approach pixel
     // size. Both are anchored to the masonry throughout the transition.
@@ -227,10 +235,21 @@ fn glazed(frag: FullscreenVertexOutput, s: Surface) -> vec4f {
         return paint(glass_air(c, height, wet, wash), s.alpha);
     }
 
+#ifdef DREAM
+    // The panes lie still in the town, so they would run over the wings of whoever flies.
+    let coverage = pane_coverage(vec2i(frag.position.xy), s) * smoothstep(0.95, 1.35, s.metres);
+#else
     let coverage = pane_coverage(vec2i(frag.position.xy), s);
+#endif
     let glass = mix(fine, coarse, smoothstep(12.0, 29.0, s.metres));
     let temper = dot(glass.gb - 0.5, vec2f(0.318, 0.583)) + (cloud - 0.5) * 0.318;
+#ifdef DREAM
+    var glazed = s;
+    glazed.colour = c;
+    let jewel = pigment(glazed, 1.62);
+#else
     let jewel = pigment(s, 1.62);
+#endif
     let y = value(jewel);
     let warm = smoothstep(0.35, 0.74, y);
     let neutral = 1.0 - smoothstep(0.060, 0.32, length(jewel - y));

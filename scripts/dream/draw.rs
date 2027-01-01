@@ -374,8 +374,12 @@ impl Stage {
         self.app.world_mut().spawn(Screenshot::image(self.target.clone())).observe(
             move |shot: On<ScreenshotCaptured>| *gives.lock().unwrap() = Some(shot.image.clone()),
         );
-        for _ in 0..50 {
+        for n in 0..300 {
             self.app.update();
+            if n > 10 {
+                // Somebody else has the machine.
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
             if let Some(image) = taken.lock().unwrap().take() {
                 image.try_into_dynamic().unwrap().to_rgb8().save(to).unwrap();
                 return;

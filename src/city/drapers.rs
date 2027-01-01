@@ -12,7 +12,7 @@
 //!
 //! Whoever plays can go up into the tenter loft over the last two (`loft.rs`).
 
-pub(super) mod loft;
+pub(crate) mod loft;
 pub(super) mod pack;
 #[cfg(test)]
 pub(super) mod tests;

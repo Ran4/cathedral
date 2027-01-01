@@ -115,7 +115,7 @@ pub(super) fn roof(at: Vec2, climbs: bool) -> Option<f32> {
 
 /// What only those see who are up there.
 #[derive(Component)]
-struct UpThere;
+pub(crate) struct UpThere;
 
 #[derive(Resource)]
 struct Climbs(bool);

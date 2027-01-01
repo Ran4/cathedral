@@ -309,6 +309,31 @@ fn write_the_film() {
     }
     end(&mut app);
 
+    // High over the dome: down without a beat, up again on the speed, and along the roofs.
+    begin(&mut app, None);
+    let up = church + 92.0;
+    app.world_mut().write_message(DreamPoke::Put {
+        at: vec3(-58.0, up, 118.0),
+        yaw: 0.0,
+        pitch: -10.0,
+    });
+    for (goal, near) in [
+        (vec3(-30.0, church + 52.0, 40.0), 14.0),
+        (vec3(-24.0, church + 78.0, -24.0), 12.0),
+        (vec3(-40.0, church + 46.0, -110.0), 16.0),
+        (vec3(-120.0, church + 24.0, -150.0), 16.0),
+    ] {
+        app.world_mut()
+            .write_message(DreamPoke::Fly(Goal::To(goal)));
+        let mut gone = 0;
+        while now(&app).raven.at.distance(goal) > near && gone < 450 {
+            on(&mut app, steps);
+            gone += steps;
+            film.take(&mut app, "dives", None);
+        }
+    }
+    end(&mut app);
+
     // The tower, both as the raven sees it and from the square before the church.
     begin(&mut app, Some(Goal::Shores));
     let square = Transform::from_xyz(6.0, church + 12.0, 139.0)

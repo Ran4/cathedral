@@ -78,8 +78,8 @@ const REPLY_RAISE_WORD: &str = concat!(
 /// Rules, in order (any parse failure falls through to the no-op):
 /// 1. Ilse, asked her name → she introduces herself.
 /// 2. Ilse, asked to offer her coin → she says so and offers `c0prs`.
-/// 3. anyone asked about the game scratched by the Cut → they say the rule that
-///    bears on it, verbatim off the sheet.
+/// 3. anyone asked about the game scratched by the Cut → they say a line of what
+///    they know of it, verbatim off the sheet.
 /// 4. anyone asked `… fetch the reeve?` → they say they will, and do nothing.
 ///    With a map before them, anyone asked `where …?` of a place they know
 ///    points at it, and anyone asked to `meet …?` promises to come to where
@@ -108,8 +108,8 @@ pub fn fake_reply(prompt: &str) -> String {
     if name == "Ilse" && history.contains("offer") && history.contains("coin") {
         return REPLY_OFFER_COIN.to_string();
     }
-    // Whoever saw a move that is none says the rule that it broke, and whoever
-    // is asked says the first one, in the words of the sheet.
+    // Whoever saw a move that is none says what it was, and whoever is asked
+    // says the first rule, in the words of the sheet.
     if (history.contains("game") && history.contains('?') || history.contains("that is no move"))
         && let Some(rule) = scratched_board_rule(prompt)
     {
@@ -308,14 +308,13 @@ fn known_bullets(prompt: &str) -> impl Iterator<Item = &str> {
         .map(str::trim)
 }
 
-/// What whoever knows the game scratched by the Cut has to say of it: the rule
-/// that the last move broke, when the sheet has one, and else the first rule.
+/// What the fake has to say of the game scratched by the Cut: what the player
+/// just tried that did not count, when the sheet has it, and else the first of
+/// the rules. Only a real model explains them.
 fn scratched_board_rule(prompt: &str) -> Option<&str> {
     let lines: Vec<&str> = section_bullets(prompt, "**the_scratched_board**").collect();
-    lines
-        .iter()
-        .find_map(|line| line.split_once("That is no move: ").map(|(_, rule)| rule))
-        .or(lines.first().copied())
+    let tried = lines.iter().find(|line| line.starts_with("Just now "));
+    tried.or(lines.first()).copied()
 }
 
 /// The `- ` bullets under one markdown section header, empty when the section

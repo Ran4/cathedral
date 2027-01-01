@@ -510,9 +510,9 @@ fn the_game_the_map_and_the_lantern_are_on_one_sheet_and_leave_nothing_behind() 
     let all = sheet(&world);
     for (word, times) in [
         ("**the_scratched_board**", 1),
-        ("Nine white pebbles play against nine chips", 1),
+        ("Board: three squares, one inside the other", 1),
         ("the_scratched_board is no news and no secret", 1),
-        ("That is no move:", 1),
+        ("It did not count.", 1),
         ("map_before_you says", 1),
         ("point_on_map {", 1),
         ("agree_to_meet {", 1),

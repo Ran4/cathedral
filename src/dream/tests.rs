@@ -198,9 +198,145 @@ fn the_church_is_as_high_as_it_is_drawn(app: &mut App) {
     assert!(wrong[0] + wrong[1] < all / 10, "{wrong:?} of {all}");
 }
 
+/// Tells the raven all of the city at once, as the dark does when it falls asleep.
+fn know_the_city(app: &mut App) {
+    let world = app.world_mut();
+    world.insert_resource(Shell::default());
+    let began = std::time::Instant::now();
+    let mut frames = 0;
+    let lay = world.register_system(shell::lay);
+    while !world.resource::<Shell>().is_laid() {
+        world.run_system(lay).unwrap();
+        frames += 1;
+    }
+    let took = began.elapsed().as_secs_f32();
+    println!("the city is laid in {frames} frames, {took:.2} s");
+    let dark = DARK_S / STEP.as_secs_f32();
+    assert!((frames as f32) < dark, "the eyes wait for the city");
+}
+
+/// Everywhere in the city a raven dives at something that is drawn, and never comes out on the other
+/// side of it. Where it can sit it has its feet on what is drawn.
+fn nothing_is_flown_through(app: &mut App) {
+    fn crosses([a, b, c]: [Vec3; 3], from: Vec3, to: Vec3) -> Option<f32> {
+        let way = to - from;
+        let (one, other) = (b - a, c - a);
+        let side = way.cross(other);
+        let whole = one.dot(side);
+        let u = (from - a).dot(side) / whole;
+        let back = (from - a).cross(one);
+        let v = way.dot(back) / whole;
+        let share = other.dot(back) / whole;
+        let hit = u >= 0.0 && v >= 0.0 && u + v <= 1.0 && (0.0..=1.0).contains(&share);
+        hit.then_some(share)
+    }
+    let world = app.world_mut();
+    world
+        .run_system_once(|air: Air, shell: Res<Shell>, meshes: Res<Assets<Mesh>>| {
+            let up = Vec3::Y * air.church();
+            let tower = Tower::new(&[], &[]);
+            let sky = air.with(&tower, |_| 0.0);
+            let faces: Vec<[Vec3; 3]> = shell.faces(&meshes).collect();
+            // Which faces come near each block of eight metres.
+            let mut by_place = bevy::platform::collections::HashMap::<IVec3, Vec<u32>>::default();
+            let block = |at: Vec3| (at / 8.0).floor().as_ivec3();
+            let mut wide = Vec::new();
+            for (n, [a, b, c]) in faces.iter().enumerate() {
+                let [low, high] = [a.min(*b).min(*c), a.max(*b).max(*c)].map(block);
+                if (high - low).max_element() > 40 {
+                    wide.push(n as u32);
+                    continue;
+                }
+                for x in low.x..=high.x {
+                    for y in low.y..=high.y {
+                        for z in low.z..=high.z {
+                            by_place.entry(ivec3(x, y, z)).or_default().push(n as u32);
+                        }
+                    }
+                }
+            }
+            let first = |from: Vec3, to: Vec3| {
+                let steps = (from.distance(to) / 4.0).ceil().max(1.0);
+                let mut near: Vec<u32> = (0..=steps as u32)
+                    .flat_map(|n| by_place.get(&block(from.lerp(to, n as f32 / steps))))
+                    .flatten()
+                    .chain(&wide)
+                    .copied()
+                    .collect();
+                near.sort_unstable();
+                near.dedup();
+                let hits = near.into_iter();
+                let hits = hits.filter_map(|n| crosses(faces[n as usize], from, to));
+                hits.reduce(f32::min)
+            };
+            let chance =
+                |n: usize, of: f32| ((n as f32 * 12.9898 + of).sin() * 43_758.547).rem_euclid(1.0);
+            let (mut dives, mut churches, mut sat, mut stood) = (0, 0, 0, 0);
+            let mut through = Vec::new();
+            for n in 0..40_000 {
+                // Most of them at the cathedral.
+                let face =
+                    faces[(f64::from(chance(n, 1.0)) * faces.len() as f64) as usize % faces.len()];
+                let goal = (face[0] + face[1] + face[2]) / 3.0;
+                let at_the_church = goal.x.abs() < 72.0 && (-110.0..84.0).contains(&goal.z);
+                if dives > 1_500 || !at_the_church && n % 8 != 0 {
+                    continue;
+                }
+                let (round, pitch) = (chance(n, 2.0) * TAU, -0.15 - 1.3 * chance(n, 3.0));
+                let look = Quat::from_euler(EulerRot::YXZ, round, pitch, 0.0) * Vec3::NEG_Z;
+                let from = goal - look * 14.0;
+                // From where it sees what it dives at.
+                if first(from, goal - look * 0.05).is_some()
+                    || sky.is_solid(from)
+                    || goal.distance(air::ROSE + up) < 10.0
+                {
+                    continue;
+                }
+                dives += 1;
+                churches += u32::from(at_the_church);
+                let mut bird = Raven::aloft(from, round, pitch);
+                let fast = 6.0 + 30.0 * chance(n, 4.0);
+                bird.throw(look * fast);
+                for _ in 0..90 {
+                    let before = bird.at;
+                    let met = bird.step(Wish::default(), &sky, 1.0 / 60.0);
+                    // On to a beam it hops.
+                    if let Some(share) = first(before, bird.at).filter(|_| met != Met::Perch) {
+                        through.push((before.lerp(bird.at, share), fast));
+                        break;
+                    }
+                    if met == Met::Perch {
+                        air.stand(&mut bird, &meshes);
+                        sat += 1;
+                        let feet = bird.feet();
+                        let near = Vec3::Y * 0.03;
+                        stood += u32::from(first(feet + near, feet - near).is_some());
+                        break;
+                    }
+                }
+            }
+            println!(
+                "{dives} dives, {churches} of them at the cathedral, and {} faces: {} through, \
+                 {sat} sit and {stood} of them on a face",
+                faces.len(),
+                through.len()
+            );
+            assert!(dives > 1_000, "{dives}");
+            assert!(
+                through.is_empty(),
+                "{:.1?}",
+                &through[..through.len().min(12)]
+            );
+            assert!(stood * 10 > sat * 9, "{stood} of {sat}");
+        })
+        .unwrap();
+}
+
 fn a_whole_dream(climbs: bool) {
     let mut app = town(climbs);
     the_church_is_as_high_as_it_is_drawn(&mut app);
+    know_the_city(&mut app);
+    nothing_is_flown_through(&mut app);
     let before = eyes(&mut app);
 
     // Nothing stands in the way of the flock but the glass.
@@ -535,6 +671,7 @@ mod slow {
     #[ignore = "slow: builds the city"]
     fn it_flies_to_the_wickmarket_and_lands_there() {
         let mut app = town(true);
+        know_the_city(&mut app);
         app.world_mut()
             .run_system_once(|air: Air| {
                 let up = Vec3::Y * air.church();
