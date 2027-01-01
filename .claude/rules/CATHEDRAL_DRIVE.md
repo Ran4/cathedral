@@ -616,7 +616,9 @@ that there is to do: fetch one's things after the lock was turned, or ask who ow
 does and what it costs. He answers with lines of his own, also without a model. Whoever owes him is asked with P too, and so is Nan (`e9nan`).
 
 By the bed P lies down, the wheel or the brackets choose the bell to wake at, and P again shuts the eyes. The night then goes by in some seconds of
-real time, whatever the pace of the clock: give it `sleep 20`.
+real time, whatever the pace of the clock: give it `sleep 20`. But the first night in the room has the dream of the raven before it
+(`dream` above), and so has about every third after that, for up to 210 s. `sleep 8; key Escape; sleep 3; key KeyP` wakes from the
+dream, still on the pillow, and goes to sleep again without one.
 On waking the city is saved in the slot `room`. In the room, a digit key holds something out, the crosshair says where it would stand,
 `mouse Right` sets it down, `wheel 1` turns it, U takes it up again, and P lights or blows out a candle.
 
@@ -628,7 +630,8 @@ CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=300 \
   tp -233.76 4.81 -332.60 -97 -2; key Quote; sleep 1; shot red_door; tp -231.10 4.81 -333.09 -175 -12; key Quote; sleep 1; key KeyO; sleep 2; shot door_open; \
   tp -230.54 4.81 -331.28 -168 -11; key Quote; sleep 1; shot room_day; tp -229.21 4.81 -329.89 -124 -44; key Quote; sleep 1; shot linen; \
   key KeyT; key KeyT; sleep-sim 38; key KeyT; tp -230.54 4.81 -331.28 -168 -11; key Quote; sleep 1; shot room_night; \
-  tp -229.80 4.81 -328.03 114 -38; key Quote; sleep 1; shot by_the_bed; key KeyP; sleep 3; shot on_the_pillow; key KeyP; sleep 20; shot morning; quit' cargo run
+  tp -229.80 4.81 -328.03 114 -38; key Quote; sleep 1; shot by_the_bed; key KeyP; sleep 3; shot on_the_pillow; key KeyP; \
+  sleep 8; key Escape; sleep 3; key KeyP; sleep 20; shot morning; quit' cargo run
 ```
 
 The four who sleep up there come up the stair at two in the morning and are out in the street again by half past seven. Between those, `tp -230.77 4.81 -340.89 -135 -34` looks down on Gude Mere (`p001l`) in her bed.
