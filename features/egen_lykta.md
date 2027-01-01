@@ -10,12 +10,12 @@ ber någon om eld när den slocknat. Andra i staden bär redan lyktor, men inte 
 ## Så spelar man det
 
 1. **Q** tar fram lyktan. Den hänger i vänster hand, en hornlykta av samma sort som folk bär. Första gången är den släckt.
-2. **Eld** får man på två sätt. Håll lyktan nära något som brinner, en eldkorg vid en port, en lykta i ett stånd, ljuset på en trappstolpe, så står det `Q: light it`.
+2. **Eld** får man på två sätt. Håll lyktan nära något som brinner, en eldkorg vid en port, en lykta i ett stånd, ljuset på en trappstolpe, så står det `Q  light the lantern`.
    Eller **be någon**: "Har du eld?" Den som själv har en lykta öppnar den och tänder din, om hen vill.
 3. Tänd lyser den upp gränden runt en. Skuggorna av folk, pelare och kärror går över väggarna när man går, och svänger när lyktan svänger.
 4. **Q** igen ställer ner den framför fötterna. Där står den och brinner, och kastar långa skuggor uppåt väggarna. Q bredvid den tar upp den.
 5. **Håll Q** blåser ut den och hänger den i bältet.
-6. **Spring inte med den.** Lågan trycks ner, flämtar, och efter några sekunder slocknar den. Går man i tid repar den sig. I storm gör vinden samma sak i byarna, utom
+6. **Spring inte med den.** Lågan trycks ner, flämtar, och efter fyra till fem sekunder slocknar den. Går man i tid repar den sig. I storm gör vinden samma sak i byarna, utom
    under tak. Man ser på ljuset att det är på väg att slockna, innan det gör det.
 7. Kartan tar båda händerna. Tar man fram den med lyktan i handen ställs lyktan ner av sig själv vid fötterna, och pergamentet lyses av den. Lägger man undan kartan
    och står kvar tar man upp lyktan igen.
@@ -33,7 +33,8 @@ Det är det viktigaste i hela saken, och därför görs det först.
 | **Mörkt under lyktan och ovanför den.** Botten och taket skärmar av, och stolparna ger svaga strimmor som vandrar över väggarna | Stommen kastar skugga i sin egen skuggkarta |
 | **Dis och regn lyser runt den** | En mjuk gloria, starkare ju tätare dimman är, och droppar som glimtar till nära lyktan |
 | **Tänds och slocknar** mjukt: gnistan, den lilla blå lågan, och sedan växer ljuset över väggarna. Veken glöder en stund efter att den slocknat | En kurva på en och en halv sekund |
-| **Nära en vägg** bländar den inte | Ögat vänjer sig: ljuset dras ner lite när närmaste vägg är nära |
+| **Nära en vägg** bländar den inte | Ögat vänjer sig: ljuset dras ner när närmaste vägg är nära, och lyktan dras in mot kroppen så att ljuset aldrig hamnar i väggen |
+| **Bakom en** är det inte kolsvart | Ett andra, svagt ljus utan skugga, sex och en halv procent, för det som studsar från väggarna |
 
 Styrkan väljs så att man ser ungefär tio meter av en gränd, ansiktet på den man talar med, och att det bortom är mörkt. Den ska vara svagare än gatlyktorna tillsammans,
 så att man ser skillnaden när de släcks. Båda städerna och alla tre stilarna på Ö.
@@ -66,8 +67,10 @@ Prompten är annars byte för byte den gamla.
 |---|---|
 | Var lyktan är, om den brinner, vem som ser den, `give_light` | `crates/cathedral-sim/src/player_lantern.rs`, fältet `World.player_lantern` |
 | Handlingen och prompten | `actions.rs`, `assets/prompts/turn.j2` |
-| Lyktan i handen, Q, ställa ner, pendeln, lågan | `src/lantern.rs` |
-| Formerna och ljusets kurvor | `src/lantern/rig.rs`, `src/lantern/flame.rs` |
+| Q, vad som är eld, var den går att ställa, vinden, kartan | `src/lantern.rs` |
+| Lågan och pendeln | `src/lantern/flame.rs` |
+| Formerna, ljusets styrka och räckvidd, glorian | `src/lantern/rig.rs` |
+| Det som ritas, och regnet i ljuset | `src/lantern/show.rs` |
 | Handen | `scripts/figures/lantern_hand.py` till `assets/figures/lantern_hand.bin` |
 | Prova i spelet | `lantern up`, `lantern lit`, `lantern down`, `lantern out`, `lantern away` i `CATHEDRAL_DRIVE` |
 
