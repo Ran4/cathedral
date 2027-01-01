@@ -1,13 +1,2402 @@
-"""The kitchen of the Hungry Ox. Only its shell so far."""
-from loft import lantern
+"""The kitchen of the Hungry Ox: a great hearth with a bread oven beside it against the outer wall, one long table in the
+middle, and round the other walls the dresser, the counter under the hatch, the place to wash up and the benches for bread and roots.
+
+What is made here is made for this room. `put` lays a surface into the mesh of a material, and `turned`, `tube`, `skin` and `loft` make
+surfaces: what was thrown or turned, what is long and bent, what is thin, and what has another shape at each end. The food and the ware
+have their pictures on two sheets (`paint_kitchen.py`), and `FOOD` and `WARE` say where each of them lies there.
+"""
+from math import cos, sin
+
 from shell import *  # noqa: F403
+
+import pictures
+
+# Where each small picture lies on the two sheets of paint_kitchen.py: x, y, and how wide and high it is, of 1024.
+FOOD = dict(
+    fish=(0, 0, 384, 192), herring=(0, 192, 384, 128), ham=(384, 0, 256, 256), hamcut=(640, 0, 128, 128), crumb=(640, 128, 128, 128), loaf=(768, 0, 256, 256),
+    bacon=(0, 320, 256, 192), cheese=(256, 320, 256, 128), cheesecut=(256, 448, 128, 64), sausage=(384, 448, 128, 64), roast=(512, 256, 256, 128),
+    fowl=(512, 384, 128, 128), stew=(640, 384, 128, 128), cabbage=(768, 256, 256, 256), onion=(0, 512, 128, 128), turnip=(128, 512, 128, 128),
+    carrot=(256, 512, 128, 128), leek=(384, 512, 128, 256), apple=(512, 512, 128, 128), dough=(640, 512, 128, 128), bark=(768, 512, 256, 256),
+    split=(0, 640, 256, 128), endgrain=(256, 640, 128, 128), garlic=(512, 640, 128, 128), herb=(640, 640, 128, 128), birch=(0, 768, 256, 256),
+    block=(256, 768, 256, 256), stock=(512, 768, 256, 128), ash=(512, 896, 256, 128), straw=(768, 768, 256, 256),
+)
+WARE = dict(
+    glaze=(0, 0, 256, 256), soot=(256, 0, 256, 256), buff=(512, 0, 256, 256), slip=(768, 0, 256, 256), wood=(0, 256, 256, 256), pewter=(256, 256, 256, 256),
+    wicker=(512, 256, 256, 128), border=(512, 384, 256, 64), towel=(768, 256, 256, 256), apron=(0, 512, 256, 256), sacking=(256, 512, 256, 256),
+    leather=(512, 512, 128, 128), rope=(640, 512, 64, 128), blade=(704, 512, 64, 128), steel=(768, 512, 128, 128), tinned=(896, 512, 128, 128),
+    green=(0, 768, 256, 256), stave=(256, 768, 256, 256), brick=(512, 768, 512, 256),
+)
+pictures.add("kitfood", 1.0)
+pictures.add("kitware", 1.0)
+pictures.add("kitlime", 2.3)
+SHEETS = {name: ("kitfood", cell) for name, cell in FOOD.items()} | {name: ("kitware", cell) for name, cell in WARE.items()}
+# The light is worked out closer than in other rooms: much stands on the tables and the floor, and has its shade there.
+# A kitchen with a fire that always burns and white walls is lighter than a room with two dips.
+TONE = dict(always=2.0, day=25.0)
+FILL = [((u, 1.5, v), much) for u, much in ((12.5, 125_000), (15.0, 95_000), (17.5, 75_000)) for v in (12.9, 15.9)]
+FINE = dict(stone=0.17, plaster=0.24, oak=0.32)
+# What a brush of 1 gives back in the materials that are older than these rooms.
+on_stone = lambda c: np.asarray(c, float) / vec(0.319, 0.285, 0.232)
+# The fire, the two windows, and where most people stand: metal shines towards them.
+SHINE = ((18.45, 0.75, 14.75, 1.0), (19.3, 2.05, 11.75, 0.8), (19.3, 2.05, 16.64, 0.8), (16.45, 2.1, 14.4, 0.6))
+EYE = (15.0, 1.6, 14.6)
+STEEL, DARK = vec(0.10, 0.095, 0.088), vec(0.040, 0.034, 0.030)
+COPPER, BRASS, TIN = vec(0.42, 0.165, 0.075), vec(0.36, 0.215, 0.065), vec(0.27, 0.265, 0.25)
+
+
+def world(f, p):
+    p = np.asarray(p, float)
+    return f.o + p[..., :1] * f.x + p[..., 1:2] * f.y + p[..., 2:] * f.z
+
+
+def bent(points, n):
+    """A soft line through some points, in n pieces between each two."""
+    p = np.asarray(points, float)
+    q = np.concatenate([2 * p[:1] - p[1:2], p, 2 * p[-1:] - p[-2:-1]])
+    out = []
+    for a, b, c, d in zip(q, q[1:], q[2:], q[3:]):
+        for t in np.arange(n) / n:
+            out.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t**2 + (3 * b - a - 3 * c + d) * t**3))
+    return np.array([*out, p[-1]])
+
+
+class Cook:
+    """The hands that make this room: `k` is its kit, and `r` its dice."""
+
+    def __init__(self, room):
+        self.room, self.k, self.r = room, room.k, room.k.r
+
+    # --------------------------------------------------------------------------------------------- surfaces
+    def brush(self, what, tint=1.0, spread=0.0):
+        """The mesh of a picture of ours or of a material, and the colour for it. With a picture of ours `tint` is laid over
+        it, and with a material it is the share of the light that it gives back."""
+        tint = np.broadcast_to(np.asarray(tint, float), 3) * (1 + self.r.uniform(-spread, spread))
+        if what in SHEETS:
+            name = SHEETS[what][0]
+            return self.k.batches[name], pictures.even(name) * tint
+        by = {"oak": on_oak, "stone": on_stone, "plaster": on_lime}.get(what, lambda c: c)
+        return self.k.batches[what], by(tint)
+
+    def put(self, what, p, faces, uv, tint=1.0, tones=None, up=None, shine=0.0, spread=0.0, flat=False):
+        """Corners in space and faces of three or four of them. It looks the way `up`, or out of itself. `tones` are for each corner."""
+        m, colour = self.brush(what, tint, spread)
+        p = np.asarray(p, float).reshape(-1, 3)
+        faces = np.asarray(faces, int)
+        tri = faces if faces.shape[1] == 3 else np.concatenate([faces[:, (0, 1, 2)], faces[:, (0, 2, 3)]])
+        uv = np.asarray(uv, float).reshape(-1, 2)
+        if flat:
+            p, uv = p[tri.ravel()], uv[tri.ravel()]
+            tones = None if tones is None else np.broadcast_to(np.asarray(tones, float).reshape(len(tones), -1), (len(tones), 3))[tri.ravel()]
+            tri = np.arange(len(p)).reshape(-1, 3)
+        a, b, c = (p[tri[:, k]] for k in range(3))
+        n = np.cross(b - a, c - a)
+        ok = np.linalg.norm(n, axis=1) > 1e-10
+        tri, n, a = tri[ok], n[ok], a[ok]
+        if not len(tri):
+            return
+        way = (n @ np.asarray(up, float)).sum() if up is not None else ((a - p.mean(0)) * n).sum()
+        if way < 0:
+            tri, n = tri[:, ::-1], -n
+        _, same = np.unique(np.round(p / 2e-5), axis=0, return_inverse=True)
+        same = np.arange(len(p)) if flat else same.ravel()
+        out = np.zeros((same.max() + 1, 3))
+        for k in range(3):
+            np.add.at(out, same[tri[:, k]], n)
+        out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+        out = out[same]
+        c = np.broadcast_to(colour, p.shape).copy()
+        if tones is not None:
+            tones = np.asarray(tones, float)
+            c *= tones.reshape(len(p), -1)
+        if shine:
+            c *= self.gloss(p, out, shine)[:, None]
+        first = len(m.p)
+        m.p += list(p)
+        m.n += list(out)
+        m.uv += list(uv)
+        m.c += list(c)
+        m.i += [tuple(t) for t in (tri + first).tolist()]
+        m.w += [self.k.piece] * len(p)
+
+    def gloss(self, p, n, much):
+        """How the light lies on metal: bright where it throws a lamp to most eyes, and dark beside that."""
+        eye = HOUSE.at(*EYE) - p
+        eye /= np.linalg.norm(eye, axis=1, keepdims=True)
+        out = np.full(len(p), 1 - 0.28 * min(much, 1.0))
+        for *at, strong in SHINE:
+            way = HOUSE.at(*at) - p
+            way /= np.linalg.norm(way, axis=1, keepdims=True)
+            half = way + eye
+            half /= np.maximum(np.linalg.norm(half, axis=1, keepdims=True), 1e-9)
+            d = np.clip((n * half).sum(1), 0, 1)
+            out += much * strong * (1.5 * d**26 + 0.45 * d**5)
+        return out
+
+    def spot(self, what, s, t):
+        """Where a place in a picture of ours lies on its sheet, from 0 to 1 across and down."""
+        x, y, w, h = SHEETS[what][1]
+        edge = 3.0
+        s, t = np.clip(s, 0, 1), np.clip(t, 0, 1)
+        return np.stack([x + edge + (w - 2 * edge) * s, y + edge + (h - 2 * edge) * t], -1) / 1024
+
+    def lay(self, what, s, t, size, shift=None):
+        """The same for a material whose picture repeats: `size` are the metres across and down."""
+        if what in SHEETS:
+            return self.spot(what, s, t)
+        tile = self.k.batches[what].tile
+        shift = self.r.uniform(0, 1, 2) if shift is None else shift
+        return np.stack([np.asarray(s) * size[0] / tile + shift[0], np.asarray(t) * size[1] / tile + shift[1]], -1)
+
+    def grid(self, what, p, s, t, size=(1, 1), **more):
+        """A net of corners, `p[row][column]`."""
+        p = np.asarray(p, float)
+        rows, cols = p.shape[:2]
+        k = np.arange(rows * cols).reshape(rows, cols)
+        faces = np.stack([k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]], -1).reshape(-1, 4)
+        if "tones" in more and more["tones"] is not None:
+            e = np.asarray(more["tones"], float)
+            more["tones"] = (np.broadcast_to(e, (rows, cols)) if e.ndim == 2 or e.ndim == 0 else np.broadcast_to(e, (rows, cols, 3))).reshape(rows * cols, -1)
+        self.put(what, p.reshape(-1, 3), faces, self.lay(what, np.broadcast_to(s, (rows, cols)), np.broadcast_to(t, (rows, cols)), size), **more)
+
+    def turned(self, what, f, rings, n=16, rough=0.0, top=False, by=None, times=1, tones=None, turn=None, oval=1.0, **more):
+        """Rings of (radius, height) about the Y of a frame, from below on the outside over the brim and down within. With `top` its picture is seen
+        from above; otherwise it goes round it `times` times, back and forth, and from the top down. `rough` is how far off the round it is. `by` has for
+        each ring how far down in the picture it is, if it is not its height."""
+        rings = np.asarray(rings, float)
+        turn = self.r.uniform(0, 2 * pi) if turn is None else turn
+        a = np.linspace(0, 2 * pi, n + 1)
+        c, s = np.cos(a), np.sin(a)
+        rad = np.broadcast_to(rings[:, :1], (len(rings), n + 1)).copy()
+        if rough:
+            seed = int(self.r.integers(1 << 20))
+            q = np.stack([np.broadcast_to(c * 1.3, rad.shape), rings[:, 1:] * 9 + 0 * rad, np.broadcast_to(s * 1.3, rad.shape)], -1)
+            rad *= 1 + rough * noise(q.reshape(-1, 3), seed).reshape(rad.shape)
+        rad[:, -1] = rad[:, 0]
+        p = np.stack([rad * c, rings[:, 1:] + 0 * rad, rad * s * oval], -1)
+        long = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(rings, axis=0).T))])
+        if top:
+            most = rings[:, 0].max()
+            x, z = rad / most * np.cos(a + turn), rad / most * np.sin(a + turn)
+            s_, t_, size = 0.5 + 0.492 * x, 0.5 + 0.492 * z, (1, 1)
+        else:
+            s_ = np.broadcast_to((a / (2 * pi) + (0 if what in SHEETS else turn)), rad.shape)
+            if what in SHEETS:
+                s_ = np.abs((s_ * times + 1) % 2 - 1) if times != 1 else s_
+            lo, hi = rings[:, 1].min(), rings[:, 1].max()
+            v = (hi - rings[:, 1]) / max(hi - lo, 1e-9) if by is None else np.asarray(by, float)
+            t_ = np.broadcast_to((v if what in SHEETS else -long)[:, None], rad.shape)
+            size = (2 * pi * rings[:, 0].max() * max(times, 1), 1)
+        if tones is not None:
+            tones = np.broadcast_to(np.asarray(tones, float)[:, None], rad.shape) if np.ndim(tones) == 1 else tones
+        self.grid(what, world(f, p), s_, t_, size, tones=tones, **more)
+
+    def tube(self, what, points, r, n=6, each=False, ends=True, oval=1.0, side=None, times=1, tones=None, **more):
+        """Something long and bent, in the world. `r` is how thick, for the whole or for each point. With `each` its picture comes anew in each
+        piece. `oval` is how much thinner it is across `side`."""
+        p = np.asarray(points, float)
+        r = np.broadcast_to(np.asarray(r, float), len(p)).copy()
+        way = np.gradient(p, axis=0)
+        way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-12)
+        x = np.asarray(side, float) if side is not None else np.cross(way[0], UP if abs(way[0][1]) < 0.9 else HOUSE.x)
+        xs, zs = [], []
+        for w in way:
+            x = x - w * (x @ w)
+            x = x / max(np.linalg.norm(x), 1e-9)
+            xs.append(x)
+            zs.append(np.cross(w, x))
+        xs, zs = np.array(xs), np.array(zs)
+        if ends:
+            # It closes round its two ends.
+            p = np.concatenate([p[:1] - way[:1] * r[0] * 0.35, p, p[-1:] + way[-1:] * r[-1] * 0.35])
+            xs, zs, r = np.concatenate([xs[:1], xs, xs[-1:]]), np.concatenate([zs[:1], zs, zs[-1:]]), np.concatenate([[0], r, [0]])
+        a = np.linspace(0, 2 * pi, n + 1)
+        ring = p[:, None] + r[:, None, None] * (np.cos(a)[:, None] * oval * xs[:, None] + np.sin(a)[:, None] * zs[:, None])
+        ring[:, -1] = ring[:, 0]
+        long = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+        s = np.broadcast_to(a / (2 * pi), ring.shape[:2])
+        if what in SHEETS:
+            s = np.abs((s * times + 1) % 2 - 1) if times != 1 else s
+        t = np.broadcast_to((long / long[-1] if what in SHEETS else long)[:, None], ring.shape[:2])
+        if tones is not None and ends:
+            tones = np.concatenate([tones[:1], tones, tones[-1:]])
+        tones = None if tones is None else np.broadcast_to(np.asarray(tones, float)[:, None], ring.shape[:2])
+        size = (2 * pi * r.max(), 1.0)
+        if not each:
+            return self.grid(what, ring, s, t, size, tones=tones, **more)
+        rows = len(ring)
+        q = np.stack([ring[:-1], ring[1:]], 1).reshape(-1, n + 1, 3)
+        k = np.arange(2 * (rows - 1) * (n + 1)).reshape(rows - 1, 2, n + 1)
+        faces = np.stack([k[:, 0, :-1], k[:, 0, 1:], k[:, 1, 1:], k[:, 1, :-1]], -1).reshape(-1, 4)
+        t = np.tile(np.array([0.0, 1.0])[:, None], (rows - 1, n + 1))
+        s = np.broadcast_to(a / (2 * pi), t.shape)
+        self.put(what, q, faces, self.lay(what, s, t, size), **more)
+
+    def skin(self, what, f, fn, n=(8, 8), across=(0, 1), down=(0, 1), size=(0.5, 0.5), up=(0, 0, 1), tone=None, both=0.0, **more):
+        """Something thin: `fn(s, t)` tells where it is, for s and t from 0 to 1. It looks `up`, and with `both` also the other way, so far behind."""
+        s, t = np.meshgrid(np.linspace(0, 1, n[0] + 1), np.linspace(0, 1, n[1] + 1))
+        p = world(f, np.stack(np.broadcast_arrays(*fn(s, t)), -1))
+        u, v = across[0] + (across[1] - across[0]) * s, down[0] + (down[1] - down[0]) * t
+        way = f.way(*up)
+        tones = None if tone is None else np.broadcast_to(tone(s, t), s.shape)
+        self.grid(what, p, u, v, size, up=way, tones=tones, **more)
+        if both:
+            self.grid(what, p - way * both, u, v, size, up=-way, tones=tones, **more)
+
+    def loft(self, what, f, rings, s=None, t=None, size=(0.5, 0.5), caps=True, **more):
+        """From ring to ring of corners, in a frame. Each goes round and ends where it began."""
+        p = np.asarray(rings, float)
+        if caps:
+            first, last = (np.broadcast_to(q[:-1].mean(0), q.shape)[None] for q in (p[0], p[-1]))
+            p = np.concatenate([first, p, last])
+        rows, cols = p.shape[:2]
+        s = np.linspace(0, 1, cols)[None] if s is None else s
+        t = np.linspace(0, 1, rows)[:, None] if t is None else t
+        self.grid(what, world(f, p), s, t, size, **more)
+
+    # --------------------------------------------------------------------------------------------- iron, rope and wood
+    def rope(self, points, r=0.006, soft=5, n=5, tint=1.0):
+        """Cord, in world places. Each piece has the whole picture, so that its strands stay as they are."""
+        p = np.asarray(points, float)
+        long = np.linalg.norm(np.diff(p, axis=0), axis=1).sum()
+        p = bent(p, soft) if soft else p
+        if r >= 0.008:
+            # As many pieces as the strands ask for.
+            run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+            count = max(1, int(min(40, round(long / (r * 9)))))
+            p = np.stack([np.interp(np.linspace(0, run[-1], count + 1), run, p[:, k]) for k in range(3)], 1)
+        self.tube("rope", p, r, n, each=True, ends=False, tint=tint)
+
+    def iron(self, points, r=0.006, n=5, soft=0, tint=DARK * 1.6, **more):
+        p = bent(points, soft) if soft else points
+        self.tube("forged", p, r, n, tint=tint, **{"shine": 0.5, **more})
+
+    def hook(self, p, size=0.05, r=0.004, way=None):
+        """A hook shaped like an S, that hangs from the place p."""
+        x = HOUSE.x if way is None else way
+        a = np.array([(-0.5, -0.30), (-0.30, 0.02), (0.05, -0.05), (0.05, -0.5), (-0.02, -1.0), (0.25, -1.28), (0.55, -1.05), (0.60, -0.85)]) * size
+        self.iron([p + x * q + UP * (h + 0.0) for q, h in a], r, 5, 2)
+        return p + x * size * 0.22 - UP * size * 1.2
+
+    def chain(self, a, b, link=0.045, r=0.0032):
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        long = np.linalg.norm(b - a)
+        count = max(1, round(long / (link * 0.78)))
+        way = (b - a) / long
+        x = unit(np.cross(way, HOUSE.x + 0.01 * UP))
+        z = np.cross(way, x)
+        for j in range(count):
+            side = x if j % 2 else z
+            mid = a + (b - a) * (j + 0.5) / count
+            q = [mid + side * link * 0.24 * cos(e) + way * link * 0.5 * sin(e) for e in np.linspace(0, 2 * pi, 7)]
+            self.tube("forged", q, r, 3, ends=False, tint=DARK * 1.5)
+
+    def nail(self, f, x, y, z=0.0, size=0.009):
+        self.k.tint(self.k.clay, DARK, 0.1)
+        self.k.lathe(self.k.clay, f.on(x, y, z, pitch=90), [(size, 0.0), (size * 0.7, size * 0.6), (0, size * 0.8)], 6)
+
+    def plank(self, f, x, y, z, tint=WORN, along="x", chip=0.006, cut=0.5, spread=0.14, **more):
+        """A board or a post between these places in a frame, with its grain along one of its axes."""
+        mid = [(a + b) / 2 for a, b in (x, y, z)]
+        size = [b - a for a, b in (x, y, z)]
+        axis = "xyz".index(along)
+        a, b = list(mid), list(mid)
+        a[axis], b[axis] = (x, y, z)[axis]
+        # `wide` lies across `up`.
+        up, wide, high = {0: (f.y, size[2], size[1]), 1: (f.z, size[0], size[2]), 2: (f.y, size[0], size[1])}[axis]
+        self.k.beam(f.at(*a), f.at(*b), wide, high, tint, up=up, chip=chip, cut=cut, spread=spread, **more)
+
+    def bracket(self, f, x, y, deep, drop=None, thick=0.032, tint=TIMBER * 0.75):
+        """A piece of board sawn round, under a shelf whose board lies on y."""
+        drop = deep * 0.95 if drop is None else drop
+        a = np.linspace(0, pi / 2, 5)
+        ring = [(0.0, y), (deep, y), (deep, y - 0.022), *((deep - (deep - 0.028) * sin(e) , y - 0.022 - (drop - 0.022) * (1 - cos(e))) for e in a[1:]), (0.0, y - drop)]
+        tint = tint * self.r.uniform(0.85, 1.1)
+        for s in (-1, 1):
+            self.k.tint(self.k.oak, tint, 0)
+            q = [f.at(x + s * thick / 2, v, u) for u, v in ring]
+            for j in range(1, len(ring) - 1):
+                self.k.oak.face([q[0], q[j], q[j + 1]], f.x * s, [(ring[m][0], ring[m][1]) for m in (0, j, j + 1)])
+        self.k.tint(self.k.oak, tint * 0.9, 0)
+        for (u0, v0), (u1, v1) in zip(ring[1:], ring[2:]):
+            self.k.oak.face([f.at(x - thick / 2, v0, u0), f.at(x + thick / 2, v0, u0), f.at(x + thick / 2, v1, u1), f.at(x - thick / 2, v1, u1)], f.way(0, -(u0 - u1) if u0 != u1 else 0, 1.0 if u0 == u1 else v0 - v1 + 1e-6), [(0, -v0 - u0), (thick, -v0 - u0), (thick, -v1 - u1), (0, -v1 - u1)])
+
+    def brace(self, a, b, out, bow, wide=0.13, high=0.15, tint=TIMBER * 0.62, n=8):
+        """A strut that grew bent, in one piece. Its belly looks along `out`."""
+        a, b, out = np.asarray(a, float), np.asarray(b, float), np.asarray(out, float)
+        t = np.linspace(0, 1, n + 1)
+        mid = a + (b - a) * t[:, None] + out * (bow * 4 * t * (1 - t))[:, None]
+        way = np.gradient(mid, axis=0)
+        way /= np.linalg.norm(way, axis=1, keepdims=True)
+        x = unit(np.cross(b - a, out))
+        y = np.cross(way, x)
+        w, h, e = wide / 2, high / 2, 0.016
+        ring = [(-w + e, -h), (w - e, -h), (w, -h + e), (w, h - e), (w - e, h), (-w + e, h), (-w, h - e), (-w, -h + e), (-w + e, -h)]
+        p = np.array([[m + x * u + q * v for u, v in ring] for m, q in zip(mid, y)])
+        run = np.concatenate([[0], np.cumsum([np.hypot(c[0] - d[0], c[1] - d[1]) for c, d in zip(ring[1:], ring)])])
+        long = np.linalg.norm(b - a)
+        self.grid("oak", p, run[None] / run[-1], t[:, None], (run[-1], long), tint=np.asarray(tint) * vec(0.319, 0.247, 0.180), spread=0.05)
+
+    def top(self, f, x, z, high, thick=0.05, planks=3, tint=vec(0.95, 0.74, 0.50), tone=None, fine=0.075, along="x", gap=0.004):
+        """A top of planks where much stands and much has been cut: its corners lie so close that each thing throws its shade on it. `tone(x, z)`
+        makes it lighter or darker."""
+        k, r = self.k, self.r
+        long, across = (x, z) if along == "x" else (z, x)
+        cuts = np.linspace(0, 1, planks + 1)
+        cuts[1:-1] += r.uniform(-0.12, 0.12, planks - 1) / planks
+        for a, b in zip(cuts, cuts[1:]):
+            a, b = across[0] + (across[1] - across[0]) * a + gap / 2, across[0] + (across[1] - across[0]) * b - gap / 2
+            e0, e1 = long[0] - r.uniform(0, 0.012), long[1] + r.uniform(0, 0.012)
+            n, m = max(1, round((e1 - e0) / fine)), max(2, round((b - a) / fine))
+            s, t = np.meshgrid(np.linspace(e0, e1, n + 1), np.linspace(a, b, m + 1))
+            seed, dy = int(r.integers(1 << 20)), r.uniform(-0.002, 0.002)
+            hollow = 0.004 * noise(np.stack([s * 2.2, t * 5, 0 * s], -1).reshape(-1, 3), seed).reshape(s.shape) + dy
+            edge = np.minimum(np.minimum(s - e0, e1 - s), np.minimum(t - a, b - t))
+            y = high + hollow - 0.006 * (edge < 1e-6)
+            px, pz = (s, t) if along == "x" else (t, s)
+            much = 1 + 0.16 * noise(np.stack([s * 3.1, t * 11, 0 * s + 7], -1).reshape(-1, 3), seed).reshape(s.shape)
+            much = much * (1 - 0.35 * (edge < 1e-6))
+            c = much[..., None] * (tone(px, pz) if tone else np.ones(3))
+            shift = r.uniform(0, 1, 2)
+            tile = k.oak.tile
+            uv = np.stack([t / tile + shift[0], s / tile + shift[1]], -1)
+            p = world(f, np.stack([px, y, pz], -1))
+            rows, cols = s.shape
+            q = np.arange(rows * cols).reshape(rows, cols)
+            self.put("oak", p, np.stack([q[:-1, :-1], q[:-1, 1:], q[1:, 1:], q[1:, :-1]], -1).reshape(-1, 4), uv, tint * r.uniform(0.9, 1.08) * vec(0.319, 0.247, 0.180), tones=c.reshape(-1, 3), up=UP)
+            # Its edges, and below.
+            lo, hi = high - thick, high - 0.006
+            q0, q1 = (e0, e1), (a, b)
+            mix_ = lambda u, v, w: f.at(u, w, v) if along == "x" else f.at(v, w, u)
+            k.tint(k.oak, tint * 0.62, 0.08)
+            for v, way in ((a, -1), (b, 1)):
+                for u0, u1 in zip(np.linspace(*q0, 7), np.linspace(*q0, 7)[1:]):
+                    k.oak.face([mix_(u0, v, lo), mix_(u1, v, lo), mix_(u1, v, hi), mix_(u0, v, hi)], (f.z if along == "x" else f.x) * way, [(0, -u0), (0, -u1), (thick, -u1), (thick, -u0)])
+            for u, way in ((e0, -1), (e1, 1)):
+                k.oak.face([mix_(u, a, lo), mix_(u, b, lo), mix_(u, b, hi), mix_(u, a, hi)], (f.x if along == "x" else f.z) * way, [(a, 0), (b, 0), (b, thick * 0.3), (a, thick * 0.3)])
+            k.tint(k.oak, tint * 0.4, 0.08)
+            k.oak.face([mix_(e0, a, lo), mix_(e1, a, lo), mix_(e1, b, lo), mix_(e0, b, lo)], -UP, [(a, -e0), (a, -e1), (b, -e1), (b, -e0)])
+
+    # --------------------------------------------------------------------------------------------- pots and pans
+    def jug(self, f, r=0.09, high=0.24, kind="glaze", n=12, spout=True, tint=1.0, handle=True):
+        """Thrown, with a handle that was pulled and pressed on, and a lip that a thumb bent."""
+        b = self.r.uniform(0.92, 1.06)
+        out = [(r * 0.60, 0.0), (r * 0.66, high * 0.02), (r * 0.90 * b, high * 0.20), (r * 1.0 * b, high * 0.40), (r * 0.93 * b, high * 0.56), (r * 0.66, high * 0.75), (r * 0.56, high * 0.86), (r * 0.645, high)]
+        rough = self.r.uniform(0.008, 0.02)
+        turn = self.r.uniform(0, 2 * pi)
+        self.turned(kind, f, [*out, (r * 0.57, high * 0.995), (r * 0.48, high * 0.84), (0, high * 0.70)], n, rough, tint=tint, turn=turn, spread=0.10, tones=[0.8] + [1.0] * 7 + [0.9, 0.5, 0.15])
+        if spout:
+            # The lip is drawn out over what was there.
+            self.skin(kind, f, lambda s, t: (-r * (0.60 + 0.30 * (1 - t) * (1 - (2 * s - 1) ** 2)), high * (1.005 - 0.16 * t + 0.02 * np.abs(2 * s - 1)), r * 0.30 * (2 * s - 1) * (1 - 0.35 * t)), (4, 2), (0.1, 0.3), (0.02, 0.2), up=(-1, 0, 0), both=0.004, tint=tint)
+        if handle:
+            a = [(r * 0.55, high * 0.93, 0), (r * 1.05, high * 0.96, 0), (r * 1.50, high * 0.78, 0), (r * 1.42, high * 0.55, 0), (r * 0.98, high * 0.40, 0)]
+            self.tube(kind, world(f, bent(a, 2)), np.linspace(0.105, 0.08, 9) * r * 1.15, 5, oval=1.7, side=f.z, tint=np.asarray(tint) * 0.85)
+
+    def pipkin(self, f, r=0.09, high=0.15, kind="soot", lid=False, n=14):
+        """A pot on three feet that stands in the embers, with a hollow handle."""
+        rings = [(0, 0.030), (r * 0.5, 0.032), (r * 0.9, high * 0.38), (r, high * 0.58), (r * 0.86, high * 0.82), (r * 0.72, high * 0.90), (r * 0.82, high), (r * 0.76, high), (r * 0.66, high * 0.88), (r * 0.9, high * 0.6), (0, high * 0.5)]
+        self.turned(kind, f, rings, n, 0.015, spread=0.1, tones=[0.8] * 7 + [0.8, 0.5, 0.3, 0.15])
+        for a in round_about(3, self.r.uniform(0, 2)):
+            self.tube(kind, [f.at(r * 0.62 * cos(a), high * 0.25, r * 0.62 * sin(a)), f.at(r * 0.80 * cos(a), 0.0, r * 0.80 * sin(a))], [0.013, 0.008], 5, tint=0.7)
+        self.tube(kind, [f.at(r * 0.9, high * 0.66, 0), f.at(r * 1.9, high * 0.86, 0)], [0.013, 0.017], 7, tint=0.9)
+        if lid:
+            self.turned("buff", f.on(0, high * 0.99, 0, roll=self.r.uniform(-3, 3)), [(r * 0.84, 0), (r * 0.80, 0.010), (r * 0.25, 0.022), (r * 0.12, 0.030), (r * 0.17, 0.045), (0, 0.050)], 12, 0.01)
+
+    def bowl(self, f, r=0.10, high=0.055, kind="wood", n=13, full=None, tint=1.0, nested=False):
+        """Turned or thrown. `full` is what is in it. Of one that is `nested` another stands in it, and only its edge shows."""
+        inside = kind if kind in ("slip", "wood", "pewter") else None
+        round_, tint = ("buff" if kind == "slip" else kind), np.asarray(tint) * self.r.uniform(0.82, 1.12)
+        out = [(r * 0.42, 0.0), (r * 0.46, high * 0.10), (r * 0.78, high * 0.48), (r * 0.97, high * 0.92), (r, high)][2 if nested else 0:]
+        within = [(r, high), (r * 0.93, high * 0.97), (r * 0.72, high * 0.50), (r * 0.40, high * 0.20), (0, high * 0.15)]
+        within = within[:3] if nested else within[:2] + [(r * 0.80, high * 0.62)] if full else within
+        wob = self.r.uniform(0.006, 0.018)
+        if kind in ("wood", "pewter"):
+            self.turned(kind, f, out, n, wob, tint=tint * 0.8, by=[0.45, 0.5, 0.6, 0.8, 0.9][-len(out):], turn=0.0)
+        else:
+            self.turned(round_, f, out, n, wob, tint=tint)
+        self.turned(inside or round_, f, within, n, wob, top=inside is not None, tint=tint, tones=[1.05, 1.0, 0.92, 0.88, 0.88][:len(within)])
+        if full:
+            self.turned(full, f.on(0, high * 0.62, 0), [(r * 0.80, 0), (r * 0.45, 0.004), (0, 0.005)], n, top=True)
+
+    def pile(self, f, kind, r, count, step=0.0225, high=0.055, n=12):
+        """Bowls in each other, as they were set down."""
+        g = self.r
+        for j in range(count):
+            self.bowl(f.on(g.uniform(-0.006, 0.006), step * j, g.uniform(-0.006, 0.006), turn=g.uniform(0, 360), roll=g.uniform(-2, 2)), r * g.uniform(0.97, 1.03), high, kind, n, nested=j < count - 1)
+
+    def dish(self, f, r=0.15, kind="slip", n=16, tint=1.0, back=True):
+        """A wide flat one. Its `back` is left out where it lies against something."""
+        h = r * 0.20
+        tint = np.asarray(tint) * self.r.uniform(0.88, 1.1)
+        if back:
+            self.turned("buff" if kind == "slip" else kind, f, [(0, 0.0), (r * 0.62, 0.0), (r * 0.99, h * 0.88), (r, h)], n, 0.008, tint=tint * 0.8)
+        self.turned(kind, f, [(r, h), (r * 0.97, h), (r * 0.72, h * 0.45), (r * 0.64, h * 0.28), (0, h * 0.26)], n, 0.008, top=True, tint=tint, tones=[1.1, 1.0, 0.95, 0.9, 1], shine=0.25 if kind != "wood" else 0)
+
+    def mug(self, f, r=0.042, high=0.10, kind="buff", tint=1.0):
+        self.turned(kind, f, [(0, 0.0), (r * 0.92, 0), (r * 1.0, high * 0.35), (r * 0.95, high), (r * 0.86, high), (r * 0.85, high * 0.6), (0, high * 0.55)], 10, 0.012, tint=tint, spread=0.12, tones=[0.8] * 4 + [0.9, 0.35, 0.2])
+        a = [(r * 0.90, high * 0.84, 0), (r * 1.45, high * 0.84, 0), (r * 1.62, high * 0.55, 0), (r * 1.35, high * 0.28, 0), (r * 0.95, high * 0.22, 0)]
+        self.tube(kind, world(f, a), r * 0.15, 4, oval=1.5, side=f.z, tint=np.asarray(tint) * 0.85)
+
+    def crock(self, f, r=0.13, high=0.30, kind="buff", cloth=False, tint=1.0):
+        """A tall pot for lard, salt or pickles. With `cloth` it has one tied over it."""
+        rings = [(r * 0.80, 0), (r * 0.86, high * 0.04), (r * 1.0, high * 0.42), (r * 0.97, high * 0.78), (r * 0.80, high * 0.92), (r * 0.88, high)]
+        if not cloth:
+            rings += [(r * 0.80, high), (r * 0.74, high * 0.9), (0, high * 0.74)]
+        self.turned(kind, f, rings, 14, 0.014, tint=tint, spread=0.08, tones=([0.8] * 6 + [0.8, 0.45, 0.15])[:len(rings)])
+        if cloth:
+            a = lambda s: 2 * pi * s
+            frill = lambda s, t: r * np.where(t < 0.55, 0.90 * t / 0.55, 0.90 + 0.10 * (t - 0.55) / 0.45 * (1 + 0.8 * np.sin(a(s) * 9)))
+            self.skin("apron", f, lambda s, t: (frill(s, t) * np.cos(a(s)), high * 1.012 + 0.010 * (1 - (t / 0.55) ** 2).clip(0) - np.where(t > 0.55, (t - 0.55) / 0.45 * 0.075, 0), frill(s, t) * np.sin(a(s))), (24, 4), (0, 1), (0, 1), up=(0, 1, 0), both=0.0, tint=0.95)
+            self.rope([f.at(r * 0.935 * cos(e), high * 0.955, r * 0.935 * sin(e)) for e in np.linspace(0, 2 * pi, 15)], 0.0035, 0, 4)
+
+    def pan(self, f, r=0.15, high=0.045, long=0.34, metal="copper", within="tinned", rise=0.12, n=18, tint=None):
+        """A pan with a long handle along X, that ends in an eye."""
+        tint = {"copper": COPPER, "forged": DARK * 1.7}[metal] if tint is None else tint
+        self.turned(metal, f, [(0, 0), (r * 0.80, 0), (r * 0.90, 0.006), (r * 0.985, high * 0.9), (r * 1.01, high)], n, 0.006, tint=tint, shine=1.0 if metal == "copper" else 0.5, spread=0.1)
+        self.turned(within, f, [(r * 1.01, high), (r * 0.985, high), (r * 0.90, 0.010), (r * 0.78, 0.004), (0, 0.004)], n, 0.006, top=True, shine=0.6, spread=0.06)
+        a, b = r * 0.94, r + long
+        bar = [(a, high * 0.75, 0), (r * 1.15, high * 1.05, 0), (r + long * 0.5, high + rise * 0.6, 0), (b, high + rise, 0)]
+        self.iron(world(f, bent(bar, 2)), [0.011] * 2 + [0.0085] * 3 + [0.008] + [0.010], 5, oval=1.5, side=f.z)
+        q = f.at(b + 0.018, high + rise + 0.003, 0)
+        self.iron([q + f.x * 0.018 * cos(e) + f.z * 0.018 * sin(e) for e in np.linspace(0, 2 * pi, 9)], 0.0045, 4, ends=False)
+        for dx, dz in ((0.0, 0.012), (0.0, -0.012), (0.022, 0.0)):
+            self.turned("forged", f.on(r * 0.955 + dx * 0, high * 0.55 + dx, dz, roll=-90), [(0.0055, 0), (0, 0.0045)], 5, tint=DARK * 2)
+        return q
+
+    def kettle(self, f, r=0.20, high=0.26, metal="copper", full="stew", bail=True, n=21, feet=False, tint=None, lean=0.0):
+        """A deep one that hangs over the fire, or stands on three feet."""
+        tint = {"copper": COPPER * 0.55, "forged": DARK * 1.3}[metal] if tint is None else tint
+        y = 0.05 if feet else 0.0
+        sooty = np.array([0.12, 0.12, 0.16, 0.30, 0.60, 0.85, 1.0, 1.0, 1.0])
+        self.turned(metal, f, [(0, y), (r * 0.5, y + 0.008), (r * 0.82, y + high * 0.16), (r * 0.98, y + high * 0.42), (r * 0.97, y + high * 0.66), (r * 0.90, y + high * 0.88), (r * 0.94, y + high * 0.95), (r * 1.01, y + high * 0.985), (r * 1.0, y + high)], n, 0.007, tint=tint, tones=sooty, shine=0.9)
+        self.turned("tinned" if metal == "copper" else "steel", f, [(r * 1.0, y + high), (r * 0.94, y + high * 0.985), (r * 0.87, y + high * 0.87), (r * 0.93, y + high * 0.70), (r * 0.90, y + high * 0.4), (0, y + high * 0.10)], n, 0.0, top=True, tones=[0.9, 0.8, 0.55, 0.45, 0.35, 0.3], tint=0.8)
+        if full:
+            self.turned(full, f.on(0, y + high * 0.72, 0), [(r * 0.94, 0), (r * 0.5, 0.004), (0, 0.006)], n, top=True)
+        if feet:
+            for a in round_about(3, 0.5):
+                self.iron([f.at(r * 0.62 * cos(a), y + high * 0.10, r * 0.62 * sin(a)), f.at(r * 0.78 * cos(a), 0, r * 0.78 * sin(a))], [0.016, 0.011], 6)
+        if bail:
+            for s in (-1, 1):
+                self.iron([f.at(s * r * 0.95, y + high * 0.93, 0.018), f.at(s * r * 1.07, y + high * 1.0, 0.012), f.at(s * r * 1.07, y + high * 1.0, -0.012), f.at(s * r * 0.95, y + high * 0.93, -0.018)], 0.006, 5)
+            arc = [f.at(r * 1.06 * cos(e), y + high * 0.99 + r * 0.95 * sin(e) * (1 if not lean else cos(lean)), r * 0.95 * sin(e) * sin(lean)) for e in np.linspace(0, pi, 13)]
+            self.iron(arc, 0.0068, 6)
+        return f.at(0, y + high * 0.99 + r * 0.95, 0)
+
+    def lid(self, f, r=0.14, metal="copper", tint=None):
+        tint = COPPER * 0.8 if tint is None else tint
+        self.turned(metal, f, [(r, 0), (r * 1.0, 0.008), (r * 0.9, 0.012), (0, 0.022)], 18, tint=tint, shine=0.9)
+        self.iron(world(f, bent([(-0.035, 0.018, 0), (-0.03, 0.045, 0), (0.03, 0.045, 0), (0.035, 0.018, 0)], 2)), 0.005, 5)
+
+    def ladle(self, p, long=0.38, r=0.04, kind="ladle", way=None, tint=DARK * 1.7):
+        """It hangs by its eye from the place p, flat against what is behind it, which looks along `way`."""
+        z = HOUSE.z if way is None else way
+        x = np.cross(UP, z)
+        f = HOUSE.on()
+        f.o, f.x, f.y, f.z = p, x, UP, z
+        self.iron([f.at(0.010 * cos(e), 0.010 * sin(e) - 0.008, 0.004) for e in np.linspace(0, 2 * pi, 9)], 0.0028, 4, ends=False, tint=tint)
+        foot = -long
+        self.iron([f.at(0, -0.018, 0.004), f.at(0.001, foot * 0.55, 0.004), f.at(0, foot + r * 0.6, 0.006)], [0.0045, 0.0038, 0.0058], 5, oval=1.5, side=x, tint=tint)
+        if kind == "ladle":
+            g = f.on(0, foot - r * 0.2, 0.018, pitch=90)
+            self.turned("forged", g, [(0, -0.030), (r * 0.6, -0.022), (r * 0.94, -0.004), (r, 0.004)], 12, tint=tint, shine=0.5)
+            self.turned("steel", g, [(r, 0.004), (r * 0.90, -0.002), (r * 0.55, -0.018), (0, -0.025)], 12, top=True, shine=0.5)
+        elif kind == "skimmer":
+            g = f.on(0, foot - r * 0.5, 0.008, pitch=90)
+            self.turned("tinned", g, [(r * 1.45, 0.004), (r * 1.35, 0.0), (0, -0.006)], 14, top=True, shine=0.8)
+            self.turned("forged", g, [(0, -0.008), (r * 1.4, -0.002), (r * 1.45, 0.004)], 14, tint=tint)
+            self.k.tint(self.k.clay, SOOT * 0.6, 0)
+            for q, m in ((0.35, 5), (0.75, 9), (1.1, 13)):
+                for a in round_about(m):
+                    c = g.at(r * q * cos(a), 0.0045, r * q * sin(a))
+                    self.k.clay.face([c + (g.x * cos(e) + g.z * sin(e)) * 0.0035 for e in np.linspace(0, 2 * pi, 6)[:-1]], g.y, [(0, 0)] * 5)
+        elif kind == "fork":
+            for s in (-1, 1):
+                self.iron([f.at(0, foot + 0.05, 0.006), f.at(s * 0.016, foot + 0.02, 0.006), f.at(s * 0.016, foot - 0.07, 0.012)], [0.005, 0.0045, 0.002], 5, tint=tint)
+        elif kind == "turner":
+            self.skin("steel", f, lambda s, t: ((s - 0.5) * 0.075 * (0.75 + 0.35 * t), foot + 0.03 - 0.10 * t, 0.008 + 0.010 * t), (2, 3), (0.2, 0.8), (0.1, 0.9), both=0.003, shine=0.6)
+
+    def knife(self, f, long=0.20, wide=0.032, cleaver=False):
+        """It lies along X, with its edge to +Z."""
+        if cleaver:
+            long, wide = 0.20, 0.095
+        blade = lambda s, t: (long * s, 0.006 + 0 * s, wide * (t - 0.4) * (1 if cleaver else np.where(t > 0.4, np.sqrt(np.clip(1 - (s * 0.985) ** 5, 0, 1)), 1 - 0.1 * s)))
+        # Its picture goes up, with the edge at the right.
+        s, t = np.meshgrid(np.linspace(0, 1, 7), np.linspace(0, 1, 3))
+        p = world(f, np.stack(np.broadcast_arrays(*blade(s, t)), -1))
+        self.grid("blade", p, t, s, up=f.y, shine=0.5)
+        self.grid("blade", p - f.y * 0.003, t, s, up=-f.y)
+        self.tube("split", [f.at(-0.002, 0.008, -wide * 0.05), f.at(-0.055, 0.010, -wide * 0.06), f.at(-0.115, 0.009, 0.002)], [0.0095, 0.0115, 0.0105], 6, oval=1.3, side=f.z, tint=0.45)
+        for x in (-0.025, -0.075):
+            self.nail(f.on(0, 0, 0, pitch=-90), x, 0.002, 0.020, 0.004)
+
+    def spoon(self, f, long=0.26, tint=0.7):
+        """Of wood, along X."""
+        self.tube("split", [f.at(0, 0.008, 0), f.at(long * 0.5, 0.012, 0.004), f.at(long, 0.010, 0)], [0.006, 0.0055, 0.008], 6, tint=tint)
+        g = f.on(long + 0.025, 0.004, 0)
+        self.turned("wood", g, [(0, 0), (0.016, 0.002), (0.026, 0.012), (0.021, 0.012), (0, 0.006)], 10, top=True, tint=tint, oval=0.75)
+
+    # --------------------------------------------------------------------------------------------- wood and willow
+    def tub(self, f, r=0.20, high=0.28, wide=1.12, water=None, hoops=(0.14, 0.80), tint=1.0, ears=False, n=20, level=0.72):
+        """Staves in hoops. It is `wide` times as wide at the brim."""
+        at = lambda t: r * (1 + (wide - 1) * t)
+        self.turned("stave", f, [(0, 0.015), (at(0) * 0.9, 0.015), (at(0), 0.0), (at(0.35), high * 0.35), (at(0.7), high * 0.7), (at(1), high)], n, 0.0, tint=tint, by=[1, 1, 1, 0.65, 0.3, 0], spread=0.06)
+        t_ = 0.020
+        self.turned("stave", f, [(at(1), high), (at(1) - t_, high), (at(0.7) - t_, high * 0.7), (at(0.2) - t_, high * 0.2), (0, high * 0.14)], n, 0.0, tint=np.asarray(tint) * 0.7, by=[0, 0.02, 0.3, 0.8, 0.5], tones=[1.15, 1.1, 0.8, 0.5, 0.4])
+        for h in hoops:
+            self.turned("forged", f, [(at(h) + 0.006, high * h - 0.014), (at(h) + 0.006, high * h + 0.013), (at(h) + 0.001, high * h + 0.014)], n, tint=DARK * 1.8)
+        if ears:
+            for s in (-1, 1):
+                self.plank(f, (s * at(1) - 0.012, s * at(1) + 0.012), (high * 0.7, high + 0.09), (-0.04, 0.04), WORN * 0.7, "y")
+        if water is not None:
+            rr = at(level) - t_ - 0.001
+            self.turned("clay", f.on(0, high * level, 0), [(rr, 0), (rr * 0.66, 0.002), (rr * 0.33, 0.0), (0, 0.001)], n, tint=water, shine=1.0)
+
+    def pail(self, f, r=0.13, high=0.24, water=None, down=True, tint=1.0):
+        """A bucket with its iron handle."""
+        self.tub(f, r, high, 1.2, water, (0.15, 0.78), tint, n=16)
+        R = r * 1.2
+        for s in (-1, 1):
+            self.plank(f, (s * R - 0.010, s * R + 0.010), (high * 0.72, high + 0.045), (-0.025, 0.025), WORN * 0.7, "y", chip=0.004)
+        e = 1.25 if down else 0.15
+        q = [(R * 1.03 * cos(a), high + 0.02 + R * 1.05 * sin(a) * cos(e), R * 1.05 * sin(a) * sin(e)) for a in np.linspace(0, pi, 13)]
+        self.iron(world(f, q), 0.005, 5)
+
+    def cask(self, f, r=0.28, high=0.72, lid=True, tint=1.0, n=18):
+        """It stands on its end."""
+        belly = lambda t: r * (0.84 + 0.16 * sin(pi * t))
+        ts = np.linspace(0, 1, 7)
+        self.turned("stave", f, [(belly(t), high * t) for t in ts] + [(belly(1) - 0.018, high), (belly(1) - 0.022, high - 0.03)], n, tint=tint, tones=[0.8] + [1] * 6 + [1.1, 0.6], spread=0.06)
+        for t in (0.05, 0.17, 0.33, 0.68, 0.83, 0.95):
+            self.turned("forged", f, [(belly(t) + 0.006, high * t - 0.016), (belly(t) + 0.006, high * t + 0.015), (belly(t) + 0.001, high * t + 0.016)], n, tint=DARK * 1.8)
+        if lid:
+            self.turned("wood", f, [(belly(1) - 0.022, high - 0.028), (0, high - 0.027)], n, top=True, tint=0.75)
+        self.k.drum(f, r, (0, high))
+
+    def basket(self, f, r=0.20, high=0.16, wide=1.2, handle=None, oval=1.0, tint=1.0, n=16, times=2):
+        """Willow. `handle` is over the middle, or ears at both ends."""
+        R = r * wide
+        turn = self.r.uniform(0, 3)
+        self.turned("wicker", f, [(r * 0.95, 0.0), (r, 0.012), (r * (1 + (wide - 1) * 0.6), high * 0.55), (R, high)], n, 0.012, times=times, by=[1, 0.95, 0.45, 0.0], oval=oval, tint=tint, turn=turn, spread=0.08)
+        self.turned("wicker", f, [(R * 0.97, high), (r * (1 + (wide - 1) * 0.6) * 0.95, high * 0.55), (r * 0.93, high * 0.10), (0, high * 0.08)], n, 0.012, times=times, by=[0, 0.45, 0.95, 0.9], oval=oval, tint=np.asarray(tint) * 0.75, turn=turn, tones=[0.95, 0.65, 0.45, 0.45])
+        ring = [f.at(R * 0.985 * cos(a), high + 0.006, R * 0.985 * sin(a) * oval) for a in np.linspace(0, 2 * pi, n + 1)]
+        # The border goes round, and its plait along it.
+        self.braid(ring, 0.014, 2 * pi * R, tint)
+        if handle == "over":
+            self.braid([f.at(R * 0.98 * cos(a), high + R * 1.02 * sin(a), 0) for a in np.linspace(0, pi, 13)], 0.010, 3 * R, tint)
+        elif handle == "ears":
+            for s in (-1, 1):
+                self.braid([f.at(s * (R * 0.99 + 0.035 * sin(a)), high + 0.055 * sin(a), 0.065 * cos(a)) for a in np.linspace(0, pi, 8)], 0.008, 0.25, tint)
+
+    def braid(self, points, r, long, tint=1.0):
+        p = np.asarray(points, float)
+        n = len(p)
+        count = max(1, round(long / 0.30))
+        way = np.gradient(p, axis=0)
+        if np.allclose(p[0], p[-1]):
+            way[0] = way[-1] = p[1] - p[-2]
+        way /= np.linalg.norm(way, axis=1, keepdims=True)
+        x = np.cross(way, UP + 0.02 * HOUSE.x)
+        x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-9)
+        z = np.cross(way, x)
+        a = np.linspace(0, 2 * pi, 6)
+        ring = p[:, None] + r * (np.cos(a)[:, None] * x[:, None] + np.sin(a)[:, None] * z[:, None])
+        s = np.abs((np.linspace(0, count, n) + 1) % 2 - 1)
+        self.grid("border", ring, np.broadcast_to(s[:, None], ring.shape[:2]), np.broadcast_to(a / (2 * pi), ring.shape[:2]), tint=tint)
+
+    def sack(self, f, r=0.22, high=0.55, open_=False, full=None, tint=1.0, n=18, lean=0.05):
+        """It has sunk into itself. Tied at its neck, or `open_` with its edge rolled down."""
+        r_ = self.r
+        seed, a = int(r_.integers(1 << 20)), np.linspace(0, 2 * pi, n + 1)
+        if open_:
+            rows = [(0.0, 0.0), (0.92, 0.0), (1.04, 0.10), (1.06, 0.35), (0.98, 0.65), (0.90, 0.90), (0.93, 0.97), (0.98, 0.99), (1.02, 0.94), (1.0, 0.86)]
+        else:
+            rows = [(0.0, 0.0), (0.90, 0.0), (1.05, 0.10), (1.08, 0.32), (0.98, 0.58), (0.72, 0.78), (0.34, 0.90), (0.17, 0.935), (0.22, 0.97), (0.34, 1.03), (0.30, 1.05), (0.0, 0.99)]
+        ring, turn = [], r_.uniform(0, 6)
+        for s, h in rows:
+            q = np.stack([np.cos(a) * 1.5, np.full_like(a, h * 2.2), np.sin(a) * 1.5], 1)
+            lump = 1 + 0.10 * noise(q, seed) + 0.030 * np.cos(a * 7 + turn) * (h > 0.5)
+            if not open_ and h > 0.75:
+                lump = lump + 0.22 * np.cos(a * 6 + turn) * (h > 0.8)
+            lump[-1] = lump[0]
+            d = vec(lean * sin(turn), 0, lean * cos(turn)) * h
+            ring.append(np.stack([r * s * lump * np.cos(a) + d[0], np.full_like(a, high * h) + 0.01 * noise(q + 5, seed) * (h > 0.05), r * s * lump * np.sin(a) * 0.86 + d[2]], 1))
+        s = np.abs((a / (2 * pi) * 2 + 1) % 2 - 1)[None]
+        t = np.linspace(1, 0, len(rows))[:, None]
+        self.loft("sacking", f, ring, s, t, caps=False, tint=tint, spread=0.08)
+        if open_ and full:
+            self.turned(full, f.on(lean * sin(turn) * 0.9, high * 0.84, lean * cos(turn) * 0.9), [(r * 0.93, 0), (r * 0.5, 0.035), (0, 0.05)], 14, 0.05, top=True, oval=0.86)
+        if not open_:
+            d = f.at(lean * sin(turn) * 0.93, high * 0.935, lean * cos(turn) * 0.93)
+            for y in (-0.004, 0.008):
+                self.rope([d + UP * y + r * 0.185 * (f.x * cos(e) + f.z * 0.86 * sin(e)) for e in np.linspace(0, 2 * pi, 9)], 0.005, 0, 4)
+        self.k.drum(f, r * 0.95, (0, high * 0.9))
+
+    def cloth(self, f, wide=0.42, front=0.45, back=0.30, kind="towel", folds=3.0, r=0.012, tint=1.0, n=(15, 13)):
+        """It hangs over a rail, which goes along the X of the frame, and falls in folds on both sides of it."""
+        turn, skew = self.r.uniform(0, 6), self.r.uniform(-0.05, 0.05)
+        whole = front + back + pi * r
+
+        def at(s, t):
+            d = t * whole
+            over = (d - back) / r
+            y = np.where(d < back, d - back, np.where(over < pi, r * np.sin(np.clip(over, 0, pi)), -(d - back - pi * r)))
+            z = np.where(d < back, -r, np.where(over < pi, -r * np.cos(np.clip(over, 0, pi)), r))
+            fall = np.clip(-y / 0.25, 0, 1) * np.sign(z)
+            fold = 0.5 + 0.5 * np.sin(2 * pi * folds * (s + 0.05 * np.sin(y * 7)) + turn)
+            x = (s - 0.5) * wide * (1 - 0.10 * np.abs(fall)) + skew * y
+            return x, y * (1 + 0.05 * np.sin(s * 5 + turn)), z + fall * (0.030 * fold * np.abs(fall) + 0.004)
+
+        self.skin(kind, f, at, n, (0, 1), (0, 1), up=(0, 1, 0.3), tone=lambda s, t: 0.86 + 0.18 * np.sin(2 * pi * folds * s + turn), tint=tint)
+
+    def hung(self, f, wide=0.42, long=0.8, kind="apron", folds=4, tint=1.0, top=0.25, deep=0.07):
+        """A cloth or an apron on a peg at the head of the frame, which looks along Z."""
+        turn = self.r.uniform(0, 6)
+
+        def at(s, t):
+            w = wide * (top + (1 - top) * np.clip(t * 1.6, 0, 1) ** 0.7)
+            fold = np.sin(2 * pi * folds * (s - 0.5) + turn + 0.8 * t)
+            return (s - 0.5) * w + 0.015 * np.sin(4 * t + turn), -long * t * (1 + 0.06 * np.sin(s * 6 + turn)) - 0.03 * (2 * s - 1) ** 2 * (1 - t), deep * (0.35 + 0.65 * np.sin(pi * s)) * (1 - 0.35 * t) + 0.020 * fold * (0.5 + 0.5 * t)
+
+        self.skin(kind, f, at, (18, 9), (0, 1), (0, 1), up=(0, 0, 1), tone=lambda s, t: 0.84 + 0.20 * np.sin(2 * pi * folds * (s - 0.5) + turn + 0.8 * t + 0.9), tint=tint)
+
+    def broom(self, a, b, long=0.42, tint=1.0):
+        """Birch twigs on a stick, from the end of the stick to that of the twigs."""
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        way = unit(b - a)
+        x = unit(np.cross(way, HOUSE.x + 0.3 * HOUSE.z))
+        z = np.cross(way, x)
+        m = b - way * long
+        self.tube("split", bent([a, (a + m) / 2 + x * 0.006, m + way * 0.1], 3), 0.0135, 7, tint=0.55)
+        r = self.r
+        f = HOUSE.on()
+        f.o, f.x, f.y, f.z = m, x, way, z
+        self.turned("straw", f, [(0.016, 0.0), (0.036, 0.05), (0.040, 0.12), (0.060, 0.24), (0.072, long * 0.86), (0.0, long * 0.80)], 12, 0.10, by=[1, 0.85, 0.7, 0.4, 0, 0.1], tint=0.9 * tint)
+        for _ in range(46):
+            e, q = r.uniform(0, 2 * pi), r.uniform(0.3, 1)
+            p0, p1 = f.at(0.05 * q * cos(e), long * 0.45, 0.05 * q * sin(e)), f.at(0.092 * q * cos(e + 0.2), long * r.uniform(0.86, 1.06), 0.092 * q * sin(e + 0.2))
+            self.k.pole(p0, p1, 0.0021, vec(0.16, 0.10, 0.05) * r.uniform(0.6, 1.8), self.k.clay, 3, 0.6, ends=False)
+        for y in (0.045, 0.075, 0.11):
+            self.rope([f.at((0.040 + 0.02 * y) * cos(e), y, (0.040 + 0.02 * y) * sin(e)) for e in np.linspace(0, 2 * pi, 9)], 0.004, 0, 4)
+
+    def log(self, a, b, r=0.05, bark="bark", n=9, tint=1.0, burnt=0.0):
+        """Round wood with its ends sawn."""
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        x = unit(np.cross(b - a, UP + 0.01 * HOUSE.x))
+        mid = (a + b) / 2 + x * self.r.uniform(-0.02, 0.02) + UP * self.r.uniform(-0.006, 0.01)
+        p = bent([a, mid, b], 2)
+        self.tube(bark, p, r * np.array([1.0, 0.95, 1.03, 0.97, 0.92])[:len(p)], n, ends=False, tint=np.asarray(tint) * (1 - 0.8 * burnt), spread=0.12)
+        for e, way, s in ((a, a - b, 1.0), (b, b - a, 0.92)):
+            f = HOUSE.on()
+            way = unit(way)
+            f.o, f.y = e, way
+            f.x = unit(np.cross(way, UP + 0.02 * HOUSE.x))
+            f.z = np.cross(f.x, f.y)
+            self.turned("endgrain", f, [(r * s, 0), (0, 0.001)], n, top=True, tint=(1 - 0.9 * burnt) * self.r.uniform(0.65, 1.05), turn=0.0)
+
+    def billet(self, a, b, r=0.055, tint=1.0):
+        """A piece that was split off: two flat sides and one with bark."""
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        way = unit(b - a)
+        x = unit(np.cross(way, UP + 0.01 * HOUSE.x))
+        z = np.cross(way, x)
+        turn, open_ = self.r.uniform(0, 2 * pi), self.r.uniform(1.3, 2.1)
+        arc = [turn + open_ * (e - 0.5) for e in np.linspace(0, 1, 4)]
+        tip = -vec(cos(turn), sin(turn)) * r * 0.35
+        ring = [tip, *(tip + vec(cos(e), sin(e)) * r * 1.2 for e in arc)]
+        ends = [[e + x * q[0] * s + z * q[1] * s for q in ring] for e, s in ((a, 1.0), (b, self.r.uniform(0.85, 1.0)))]
+        tone = self.r.uniform(0.7, 1.1) * tint
+        mid = (a + b) / 2
+        for j, k in ((0, 1), (4, 0)):
+            q = [ends[0][j], ends[1][j], ends[1][k], ends[0][k]]
+            self.put("split", q, [(0, 1, 2, 3)], self.spot("split", np.array([0, 1, 1, 0]), np.array([0, 0, 1, 1]) * 0.45 + self.r.uniform(0, 0.5)), tone, up=(q[0] + q[1] + q[2] + q[3]) / 4 - mid)
+        q = np.array([ends[0][1:], ends[1][1:]])
+        self.grid("bark", q, np.broadcast_to(np.linspace(0, 0.5, 4), (2, 4)), np.broadcast_to(np.array([0.0, 1.0])[:, None], (2, 4)), up=q.reshape(-1, 3).mean(0) - mid, tint=tone)
+        for e, w in ((0, -way), (1, way)):
+            u = np.array([0.5 + 0.45 * vec(q[0], q[1]) / (r * 1.3) for q in ring])
+            self.put("split", ends[e], [(0, 1, 2), (0, 2, 3), (0, 3, 4)], self.spot("endgrain", u[:, 0] * 0.5 + 0.4, u[:, 1] * 0.5 + 0.3), tone * 1.02, up=w)
+
+    # --------------------------------------------------------------------------------------------- what one eats
+    def fish(self, f, long=0.30, kind="fish", bend=0.02, tint=1.0, fat=1.0, n=10):
+        """It lies on its right side along X, head first, with its belly to +Z. `f` is under it."""
+        ts = np.array([0, 0.03, 0.09, 0.18, 0.30, 0.45, 0.60, 0.74, 0.85, 0.90])
+        tall = np.array([0.012, 0.045, 0.085, 0.118, 0.135, 0.128, 0.100, 0.064, 0.036, 0.040]) * fat
+        a = np.linspace(0, 2 * pi, n + 1)
+        rows, ss, tt = [], [], []
+        for t, h in zip(ts, tall):
+            y, z = 0.42 * h * np.sin(a), -h * np.cos(a)
+            rows.append(np.stack([np.full_like(a, t), y + 0.42 * tall.max() * 0.82, z + bend * 4 * (t - 0.4) ** 2], 1) * long)
+            ss.append(np.full_like(a, t))
+            tt.append(0.5 - 0.5 * np.cos(a))
+        self.loft(kind, f, rows, np.array(ss), np.array(tt), caps=False, tint=tint, spread=0.07, shine=0.35)
+        y = 0.35 * tall.max() * long
+        q = lambda *p: [f.at(a * long, y if len(e) < 1 else y, (b + bend * 4 * (a - 0.4) ** 2) * long) for (a, b), e in zip(p, [()] * len(p))]
+        fin = lambda p, s0, s1, t0, t1: [self.put(kind, q(*p), [(0, 1, 2, 3)], self.spot(kind, np.array([s0, s1, s1, s0]), np.array([t0, t0, t1, t1])), np.asarray(tint) * 0.9, up=f.y * w) for w in (1, -1)]
+        fin(((0.88, -0.035), (1.05, -0.115 * fat), (1.0, 0.0), (0.90, 0.0)), 0.90, 0.99, 0.1, 0.5)
+        fin(((0.90, 0.0), (1.0, 0.0), (1.05, 0.115 * fat), (0.88, 0.035)), 0.90, 0.99, 0.5, 0.9)
+        fin(((0.34, -0.128 * fat), (0.42, -0.19 * fat), (0.60, -0.14 * fat), (0.60, -0.095 * fat)), 0.90, 0.99, 0.2, 0.7)
+        fin(((0.62, 0.09 * fat), (0.74, 0.060 * fat), (0.75, 0.10 * fat), (0.67, 0.13 * fat)), 0.90, 0.99, 0.3, 0.8)
+
+    def loaf(self, f, r=0.13, high=0.085, tint=1.0, long=1.0, n=14):
+        self.turned("loaf", f, [(r * 0.80, 0.0), (r * 0.97, high * 0.18), (r, high * 0.38), (r * 0.90, high * 0.66), (r * 0.66, high * 0.87), (r * 0.35, high * 0.97), (0, high)], n, 0.035, top=True, tint=tint, oval=1 / long, tones=[0.55, 0.8, 1, 1, 1, 1, 1], spread=0.12)
+
+    def half_loaf(self, f, r=0.13, high=0.085, tint=1.0):
+        """Cut through: the crumb looks along Z."""
+        rings = np.array([(r * 0.80, 0.0), (r * 0.97, high * 0.18), (r, high * 0.38), (r * 0.90, high * 0.66), (r * 0.66, high * 0.87), (r * 0.35, high * 0.97), (0, high)])
+        a = np.linspace(pi, 2 * pi, 10)
+        p = np.stack([rings[:, :1] * np.cos(a), rings[:, 1:] + 0 * a, rings[:, :1] * np.sin(a)], -1)
+        self.grid("loaf", world(f, p), 0.5 + 0.49 * p[..., 0] / r, 0.5 + 0.49 * p[..., 2] / r, up=UP, tint=tint)
+        edge = [(-x, y) for x, y in rings] + [(x, y) for x, y in rings[::-1][1:]]
+        self.put("crumb", [f.at(x, y, 0.0) for x, y in edge], [(0, k, k + 1) for k in range(1, len(edge) - 1)], self.spot("crumb", np.array([0.5 + 0.48 * x / r for x, _ in edge]), np.array([0.98 - 0.96 * y / high for _, y in edge])), up=f.z)
+
+    def slice(self, f, r=0.10, thick=0.014, tint=1.0):
+        """A slice of bread that lies flat."""
+        rings = [(-r * 0.8, 0), (-r, -0.03), (-r * 0.9, -0.06), (-r * 0.4, -0.082), (r * 0.4, -0.082), (r * 0.9, -0.06), (r, -0.03), (r * 0.8, 0)]
+        uv = self.spot("crumb", np.array([0.5 + 0.48 * x / r for x, _ in rings]), np.array([0.98 + 0.96 * z / 0.085 for _, z in rings]))
+        for y, way in ((thick, f.y), (0.0, -f.y)):
+            self.put("crumb", [f.at(x, y, z) for x, z in rings], [(0, k, k + 1) for k in range(1, 7)], uv, tint, up=way)
+        p = np.array([[f.at(x, y, z) for x, z in rings + rings[:1]] for y in (0.0, thick)])
+        self.grid("crumb", p, np.broadcast_to(np.linspace(0.02, 0.9, 9), (2, 9)), np.array([[0.0], [0.03]]), tint=tint)
+
+    def ham(self, p, long=0.46, r=0.115, tint=1.0, cut=False, turn=0.0):
+        """It hangs by its hock from the place p."""
+        f = HOUSE.on(turn=turn)
+        f.o = np.asarray(p, float) - UP * (long + 0.05)
+        ts = [(1.0, 0.24, 0.0), (0.93, 0.27, 0.0), (0.84, 0.25, 0.01), (0.74, 0.34, 0.03), (0.62, 0.60, 0.07), (0.48, 0.88, 0.10), (0.32, 1.02, 0.08), (0.16, 0.94, 0.03), (0.06, 0.66, 0.0), (0.0, 0.25, 0.0)]
+        a = np.linspace(0, 2 * pi, 15)
+        seed = int(self.r.integers(1 << 20))
+        rows = []
+        for h, s, off in ts:
+            lump = 1 + 0.07 * noise(np.stack([np.cos(a) * 1.4, np.full_like(a, h * 5), np.sin(a) * 1.4], 1), seed)
+            lump[-1] = lump[0]
+            rows.append(np.stack([r * s * lump * np.cos(a) + off * r * 2, np.full_like(a, h * long), r * s * 0.66 * lump * np.sin(a)], 1))
+        self.loft("ham", f, rows, tint=tint, spread=0.1, shine=0.2)
+        self.turned("garlic", f.on(0.0, long * 0.985, 0), [(r * 0.13, 0), (r * 0.15, 0.030), (0, 0.036)], 8, tint=0.7)
+        self.rope([f.at(-r * 0.27, long * 0.90, 0), f.at(-0.01, long * 0.95, r * 0.19), f.at(r * 0.27, long * 0.90, 0), f.at(0, long * 0.95, -r * 0.19), f.at(-r * 0.27, long * 0.90, 0)], 0.004, 2, 4)
+        self.rope([f.at(-r * 0.2, long * 0.92, 0), p], 0.004, 0, 4)
+
+    def flitch(self, p, wide=0.34, long=0.62, turn=0.0, tint=1.0):
+        """A side of bacon on its hook. Its rind is behind."""
+        f = HOUSE.on(turn=turn)
+        f.o = np.asarray(p, float)
+        fn = lambda s, t: ((s - 0.5) * wide * (0.82 + 0.25 * np.sin(pi * np.clip(t, 0.02, 0.98)) ** 0.4) + 0.02 * np.sin(5 * t), -0.03 - long * t - 0.03 * np.sin(pi * s) * (1 - t), 0.022 * np.sin(pi * s) + 0.014 * np.sin(3 * t + 2 * s))
+        self.skin("bacon", f, fn, (8, 10), (0, 1), (0, 1), tint=tint, both=0.0)
+        self.skin("ham", f, lambda s, t: tuple(q - d for q, d in zip(fn(s, t), (0, 0, 0.045 * np.sin(pi * np.clip(s, 0, 1)) ** 0.5))), (8, 10), up=(0, 0, -1), tint=tint)
+        q = [fn(np.array(s), np.array(t)) for s, t in ((0.3, 0.02), (0.5, 0.0), (0.7, 0.02))]
+        self.iron([f.at(q[1][0], -0.07, 0.03), f.at(0, -0.045, 0.03), f.at(0, 0, 0)], 0.004, 5, 2)
+
+    def sausages(self, a, b, drop=0.28, count=7, r=0.017, tint=1.0):
+        """A string of them over two hooks."""
+        t = np.linspace(0, 1, 60)
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        line = a + (b - a) * t[:, None] - UP * drop * np.sin(pi * t)[:, None] ** 0.8
+        run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+        at = lambda d: np.array([np.interp(d, run, line[:, k]) for k in range(3)])
+        for j in range(count):
+            lo, hi = run[-1] * j / count, run[-1] * (j + 1) / count
+            q = [at(lo + (hi - lo) * e) for e in np.linspace(0.03, 0.97, 7)]
+            side = unit(np.cross(q[-1] - q[0], UP + 0.1 * HOUSE.x)) * self.r.uniform(-0.012, 0.012)
+            q = [p + side * sin(pi * e / 6) - UP * 0.006 * sin(pi * e / 6) for e, p in enumerate(q)]
+            self.tube("sausage", q, np.array([0.30, 0.86, 1, 1.02, 1, 0.86, 0.30]) * r, 7, tint=tint, spread=0.1, shine=0.3)
+
+    def bulb(self, f, r=0.035, kind="onion", tall=1.0, tint=1.0, n=9, neck=True):
+        """An onion, a turnip, an apple or garlic. It stands on `f`."""
+        h = r * 1.8 * tall
+        if kind == "apple":
+            rings = [(0, h * 0.08), (r * 0.35, 0), (r * 0.85, h * 0.25), (r, h * 0.55), (r * 0.80, h * 0.90), (r * 0.35, h * 0.98), (0, h * 0.86)]
+        else:
+            rings = [(0, 0), (r * 0.72, h * 0.13), (r, h * 0.46), (r * 0.78, h * 0.78), (r * 0.17, h * 1.0), (0, h * (1.28 if neck else 1.1))]
+        self.turned(kind, f, rings, n, 0.03, tint=tint, spread=0.16, shine=0.25)
+
+    def heap_of(self, f, kind, count, wide, r=0.035, high=0.0, tall=1.0, tint=1.0, oval=1.0):
+        """Round things that lie as they fell, in layers."""
+        g, done, tries = self.r, [], 0
+        while len(done) < count and tries < 4000:
+            tries += 1
+            a, d = g.uniform(0, 2 * pi), (wide - r * 0.8) * g.random() ** 0.5
+            x, z, rr = d * cos(a), d * sin(a) * oval, r * g.uniform(0.82, 1.15)
+            y = 0.0
+            for q in done:
+                e = np.hypot(x - q[0], z - q[2])
+                if e < (rr + q[3]) * 0.96:
+                    y = max(y, q[1] + np.sqrt(max((rr + q[3]) ** 2 * 0.92 - e * e, 0)))
+            if y < high + 1e-9:
+                done.append((x, y, z, rr))
+        for x, y, z, rr in done:
+            if any(q[1] > y + 0.6 * rr and np.hypot(q[0] - x, q[2] - z) < 0.45 * rr for q in done):
+                continue  # It lies under another, and nobody sees it.
+            self.bulb(f.on(x, y + rr * 0.85, z, turn=g.uniform(0, 360), pitch=g.uniform(-70, 70), roll=g.uniform(-70, 70)).on(0, -rr * 0.85, 0), rr, kind, tall, tint, 8)
+
+    def carrot(self, f, long=0.17, r=0.016, tint=1.0, green=False, kind="carrot"):
+        """It lies along X."""
+        b = self.r.uniform(-0.01, 0.01)
+        p = [f.at(long * t, r * (1 - 0.6 * t) * 0.95, b * sin(3 * t)) for t in (0, 0.08, 0.3, 0.6, 0.85, 1)]
+        self.tube(kind, p, np.array([0.6, 1, 0.92, 0.66, 0.36, 0.12]) * r, 7, tint=tint, spread=0.12)
+        if green:
+            for _ in range(5):
+                q = [f.at(0, r, 0), f.at(-0.04, r * self.r.uniform(1.0, 2.2), self.r.uniform(-0.015, 0.015)), f.at(-0.09, r * 0.4, self.r.uniform(-0.04, 0.04))]
+                self.tube("leek", bent(q, 2), [0.0028, 0.0024, 0.002, 0.0016, 0.001], 4, tint=0.6)
+
+    def leek(self, f, long=0.42, r=0.016, tint=1.0):
+        """Along X, its white end first."""
+        g = self.r
+        q = [f.at(long * t, r * 0.95 + 0.004 * t, 0.012 * sin(3 * t + g.uniform(0, 1))) for t in (0, 0.05, 0.25, 0.45)]
+        p = np.asarray(q)
+        self.grid_tube_leek(p, r, tint)
+        for j in range(5):
+            a = g.uniform(-0.05, 0.05)
+            fn = lambda s, t, a=a, j=j: (long * (0.42 + (0.58 - 0.06 * j) * t), r * (0.5 + 0.3 * j) * (1 - 0.6 * t) + 0.004 + 0.012 * np.sin(pi * t), (s - 0.5) * r * (1.8 - 1.5 * t**2) + a * t)
+            self.skin("leek", f, fn, (2, 5), (0.1 * j, 0.1 * j + 0.3), (0.55, 0.02), up=(0, 1, 0), both=0.002, tint=tint)
+        for _ in range(7):
+            e = g.uniform(-1, 1, 2)
+            self.k.pole(f.at(0, r * 0.9, 0), f.at(-0.022, r * (0.9 + e[0] * 0.7), e[1] * 0.014), 0.0007, vec(0.45, 0.36, 0.22), self.k.clay, 3, ends=False)
+
+    def grid_tube_leek(self, p, r, tint):
+        way = unit(p[-1] - p[0])
+        x = unit(np.cross(way, UP))
+        a = np.linspace(0, 2 * pi, 8)
+        ring = np.array([q + r * s * (np.cos(a)[:, None] * x + np.sin(a)[:, None] * UP) for q, s in zip(p, (0.7, 1.1, 0.95, 0.95))])
+        self.grid("leek", ring, np.broadcast_to(a / (2 * pi), ring.shape[:2]), np.broadcast_to(np.array([0.98, 0.94, 0.75, 0.5])[:, None], ring.shape[:2]), tint=tint)
+
+    def cabbage(self, f, r=0.095, leaves=6, tint=1.0):
+        """Leaves over leaves. The outermost stand off and curl."""
+        g = self.r
+        self.turned("cabbage", f, [(0, 0.0), (r * 0.5, r * 0.08), (r * 0.9, r * 0.5), (r * 0.98, r * 0.95), (r * 0.80, r * 1.45), (r * 0.42, r * 1.74), (0, r * 1.82)], 12, 0.05, top=True, tint=np.asarray(tint) * vec(1.25, 1.2, 1.15))
+        for j in range(leaves):
+            e = 360 * j / leaves + g.uniform(-15, 15)
+            h = f.on(0, 0.004, 0, turn=e)
+            open_ = g.uniform(0.0, 0.5) * (1 if j % 2 else 0.35)
+
+            def fn(s, t, open_=open_):
+                u = (s - 0.5) * 2
+                b = -0.5 + 2.0 * t * (1 - 0.35 * open_)
+                rr = r * (1.03 + 0.05 * (j % 3) + 0.55 * open_ * t**2)
+                w = u * 0.95 * np.sin(np.clip(0.25 + 2.5 * t, 0, pi) * 0.9 + 0.1) ** 0.7
+                wave = 0.06 * r * np.sin(9 * s + 5 * t) * (np.abs(u) ** 2 + t**3)
+                return (rr + wave) * np.sin(w) * np.cos(b * 0.75), r * 0.88 + (rr + wave) * np.sin(b * 0.95) * 0.98, (rr + wave) * np.cos(w) * np.cos(b)
+
+            self.skin("cabbage", h, fn, (6, 5), (0, 1), (1, 0), up=(0, 0.4, 1), tint=np.asarray(tint) * g.uniform(0.75, 1.05), both=0.0025)
+
+    def herbs(self, p, long=0.34, kind="herb", count=58, wide=0.085, tint=1.0):
+        """A bunch that hangs with its heads down, tied at the stalks."""
+        g = self.r
+        p = np.asarray(p, float)
+        self.rope([p, p - UP * 0.07], 0.0025, 0, 4)
+        q = p - UP * 0.06
+        for _ in range(16):
+            e, d = g.uniform(0, 2 * pi), g.uniform(0.1, 0.9)
+            out = (HOUSE.x * cos(e) + HOUSE.z * sin(e))
+            self.k.pole(q + out * 0.008, q - UP * long * g.uniform(0.6, 0.95) + out * wide * d, 0.0016, vec(0.17, 0.13, 0.06) * g.uniform(0.6, 1.3), self.k.clay, 3, ends=False)
+        pts, faces, uv, tones = [], [], [], []
+        for _ in range(count):
+            e, t = g.uniform(0, 2 * pi), g.uniform(0.22, 1.0)
+            out = HOUSE.x * cos(e) + HOUSE.z * sin(e)
+            c = q - UP * long * t + out * wide * g.random() ** 0.5 * (0.25 + 0.9 * sin(pi * min(1, t * 1.0)) ** 0.6)
+            way = unit(-UP * g.uniform(0.3, 1.0) + out * g.uniform(-0.2, 0.9) + HOUSE.x * g.uniform(-0.4, 0.4))
+            side = unit(np.cross(way, out + HOUSE.z * g.uniform(-0.8, 0.8) + 0.01 * UP))
+            l, w = g.uniform(0.035, 0.075), g.uniform(0.010, 0.020)
+            k = len(pts)
+            pts += [c, c + way * l * 0.5 + side * w, c + way * l, c + way * l * 0.5 - side * w]
+            faces.append((k, k + 1, k + 2, k + 3))
+            a, b = g.uniform(0, 0.7, 2)
+            uv += [(a, b), (a + 0.28, b), (a + 0.28, b + 0.28), (a, b + 0.28)]
+            tones += [g.uniform(0.55, 1.35)] * 4
+        uv, pts = np.array(uv), np.array(pts)
+        for s in (1, -1):
+            f_ = np.array(faces) if s > 0 else np.array(faces)[:, ::-1]
+            m, colour = self.brush(kind, tint)
+            a, b, c = (pts[f_[:, k]] for k in range(3))
+            n = np.cross(b - a, c - a)
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+            first = len(m.p)
+            for quad, way in zip(f_, n):
+                i = len(m.p)
+                for k in quad:
+                    m.p.append(pts[k] + way * 0.0004)
+                    m.n.append(way)
+                    m.uv.append(self.spot(kind, *uv[k]))
+                    m.c.append(colour * tones[k])
+                m.i += [(i, i + 1, i + 2), (i, i + 2, i + 3)]
+            m.w += [self.k.piece] * (len(m.p) - first)
+
+    def strung(self, p, long=0.55, kind="onion", count=18, r=0.032, tint=1.0):
+        """Onions or garlic, plaited by their stalks."""
+        g, p = self.r, np.asarray(p, float)
+        self.rope([p, p - UP * 0.08], 0.003, 0, 4)
+        for s in (-1, 0, 1):
+            self.tube("straw", [p - UP * (0.05 + (long - 0.02) * t) + HOUSE.x * (0.012 * s + 0.010 * sin(9 * t + 2 * s)) + HOUSE.z * 0.010 * cos(9 * t + 2 * s) for t in np.linspace(0, 1, 7)], 0.011, 5, tint=1.35)
+        for j in range(count):
+            t, e = 0.10 + 0.90 * j / count, j * 2.4 + g.uniform(-0.4, 0.4)
+            f = HOUSE.on(turn=np.degrees(e))
+            f.o = p - UP * (0.07 + long * t)
+            h = f.on(r * 0.80, -r * 0.6, 0, roll=-130 + g.uniform(-16, 16))
+            self.bulb(h.on(0, -r, 0), r * g.uniform(0.85, 1.15), kind, 1.0, tint, 6)
+
+    def dried(self, p, long=0.42, turn=0.0, tint=1.0):
+        """A dried fish, split and hung by its tail."""
+        f = HOUSE.on(turn=turn)
+        f.o = np.asarray(p, float)
+        fn = lambda s, t: ((s - 0.5) * 0.17 * (0.12 + np.sin(pi * np.clip(t * 0.86 + 0.02, 0, 1)) ** 0.8) * 1.0 + 0.01 * np.sin(6 * t), -0.04 - long * t, 0.018 * np.cos(2 * pi * (s - 0.5)) + 0.012 * np.sin(5 * t))
+        s, t = np.meshgrid(np.linspace(0, 1, 7), np.linspace(0, 1, 9))
+        q = world(f, np.stack(np.broadcast_arrays(*fn(s, t)), -1))
+        for w in (1, -1):
+            self.grid("stock", q + f.z * 0.003 * w, t, s, up=f.z * w, tint=np.asarray(tint) * (1 if w > 0 else 0.8), spread=0.1)
+        self.rope([f.at(0, -0.06, 0.005), p], 0.003, 0, 4)
+
+    def fowl(self, f, long=0.26, tint=1.0, kind="fowl", legs=True):
+        """Plucked and drawn. It lies on its back along X, with its breast up."""
+        ts = [(0.0, 0.10, 0.45), (0.08, 0.52, 0.50), (0.25, 0.92, 0.55), (0.45, 1.0, 0.60), (0.65, 0.92, 0.60), (0.82, 0.62, 0.55), (0.95, 0.30, 0.50), (1.0, 0.1, 0.48)]
+        r = long * 0.30
+        a = np.linspace(0, 2 * pi, 13)
+        rows = []
+        for t, s, h in ts:
+            y = r * s * np.sin(a) * 0.95
+            y = y + 0.10 * r * s * np.exp(-((a - pi / 2) * 3) ** 2)
+            rows.append(np.stack([np.full_like(a, t * long), np.maximum(y + r * h * 1.55, 0.003), r * s * np.cos(a)], 1))
+        self.loft(kind, f, rows, tint=tint, spread=0.05, shine=0.25)
+        if legs:
+            for s in (-1, 1):
+                self.tube(kind, bent([f.at(long * 0.62, r * 0.85, s * r * 0.62), f.at(long * 0.82, r * 1.3, s * r * 0.75), f.at(long * 1.06, r * 0.9, s * r * 0.45)], 3), np.array([0.9, 1.0, 0.85, 0.55, 0.36, 0.26, 0.22]) * r * 0.42, 8, tint=tint)
+                self.tube("straw", [f.at(long * 1.06, r * 0.9, s * r * 0.45), f.at(long * 1.28, r * 0.75, s * r * 0.35)], 0.0045, 5, tint=1.4)
+                self.tube(kind, bent([f.at(long * 0.18, r * 0.95, s * r * 0.75), f.at(long * 0.38, r * 0.75, s * r * 1.12), f.at(long * 0.16, r * 0.55, s * r * 1.05)], 3), np.array([0.9, 0.9, 0.8, 0.7, 0.6, 0.5, 0.35]) * r * 0.27, 7, tint=tint)
+
+    def cheese(self, f, r=0.14, high=0.09, cut=None, tint=1.0):
+        """A whole one, or one with a piece out of it, from `cut[0]` to `cut[1]` in turns."""
+        n = 24
+        lo, hi = (cut[1], cut[0] + 1) if cut else (0, 1)
+        a = np.linspace(lo, hi, n + 1) * 2 * pi
+        rings = np.array([(r * 0.97, 0.0), (r * 1.02, high * 0.3), (r * 1.02, high * 0.72), (r * 0.95, high), (0, high * 1.01)])
+        p = np.stack([rings[:, :1] * np.cos(a), rings[:, 1:] + 0 * a, rings[:, :1] * np.sin(a)], -1)
+        s = np.abs((a / (2 * pi) * 2 + 1) % 2 - 1)
+        self.grid("cheese", world(f, p[:4]), np.broadcast_to(s, (4, n + 1)), np.array([1, 0.7, 0.3, 0])[:, None], tint=tint)
+        self.grid("cheese", world(f, p[3:]), 0.5 + 0.48 * p[3:, :, 0] / r, 0.5 + 0.48 * p[3:, :, 2] / r, up=UP, tint=tint)
+        for e, s in (((a[0], 1), (a[-1], -1)) if cut else ()):
+            q = [f.at(0, 0, 0), f.at(r * cos(e), 0, r * sin(e)), f.at(r * cos(e), high, r * sin(e)), f.at(0, high, 0)]
+            self.put("cheesecut", q, [(0, 1, 2, 3)], self.spot("cheesecut", np.array([0, 1, 1, 0]), np.array([1, 1, 0, 0])), tint, up=f.way(sin(e) * s, 0, -cos(e) * s))
+
+    def egg(self, f, tint=1.0):
+        self.turned("dough", f, [(0, 0), (0.013, 0.003), (0.021, 0.018), (0.018, 0.036), (0.008, 0.049), (0, 0.052)], 8, top=True, tint=np.asarray(tint) * self.r.uniform(0.8, 1.15) * vec(1.05, 0.93, 0.82))
+
+    def dip(self, f, high=0.10, r=0.013, lit=True, kind="iron"):
+        """A tallow dip in its dish, which has a ring to carry it by."""
+        if kind == "iron":
+            self.turned("forged", f, [(0, 0), (0.055, 0.0), (0.072, 0.016), (0.069, 0.017), (0.052, 0.005), (0, 0.005)], 14, tint=DARK * 2, shine=0.4)
+            self.iron([f.at(0.072 + 0.018 + 0.018 * cos(a), 0.016 + 0.018 * sin(a), 0) for a in np.linspace(0, 2 * pi, 9)], 0.003, 4, ends=False)
+            self.turned("forged", f, [(0.017, 0.004), (0.017, 0.032), (0.013, 0.032)], 8, tint=DARK * 2)
+        self.k.tint(self.k.clay, vec(0.56, 0.47, 0.31), 0.05)
+        self.turned("clay", f, [(0.040, 0.006), (0.026, 0.010), (r * 1.25, 0.014), (r * 1.1, high * 0.5), (r * 0.95, high), (r * 0.5, high - 0.004), (0, high - 0.003)], 9, 0.10, tint=vec(0.62, 0.52, 0.34), tones=[1, 1, 1, 1.15, 1.5, 1.6, 1.6] if lit else None)
+        for a in self.r.uniform(0, 2 * pi, 3):
+            h = self.r.uniform(0.3, 0.8) * high
+            self.tube("clay", [f.at(r * 1.0 * cos(a), high * 0.97, r * 1.0 * sin(a)), f.at(r * 1.12 * cos(a), h, r * 1.12 * sin(a))], [0.0025, 0.0038], 5, tint=vec(0.60, 0.51, 0.34))
+        self.k.pole(f.at(0, high - 0.006, 0), f.at(0.002, high + 0.010, 0), 0.0014, SOOT, self.k.clay, 4)
+        if lit:
+            g = f.on(0, high + 0.006, 0)
+            self.k.ribbons(self.k.batches["flame"], g, 0.011, 0.062, 4, (0.3, 0.3 + pi / 2), lambda u: vec(2.4, 0.55 + 0.95 * (1 - u), 0.10 + 0.32 * (1 - u) ** 2) * (1 - u**3) * 0.9)
+            self.k.light(g.at(0, 0.03, 0), 0.02, lit, True)
+
+
+# ------------------------------------------------------------------------------------------------- walls, floor and roof
+def walls(c):
+    """Lime over clay, whitewashed every other spring and brown again by Michaelmas. Each bay between two posts has its own wash."""
+    r, k = c.room, c.k
+    posts = dict(front=(0.10, 0.80, 3.60, 7.0, 8.33), east=(0.09, 6.61), end=(0.09, 1.75, 5.95, 8.34), west=(0.09, 1.9, 5.22, 6.61))
+    hot, wet = HOUSE.at(18.9, 0, 14.7), HOUSE.at(19.0, 0, 17.3)
+    for side, w in r.w.items():
+        ps = sorted(posts[side])
+        bays = [0.0, *ps[1:-1], w.long]
+        for b0, b1 in zip(bays, bays[1:]):
+            wash = r.r.uniform(0.90, 1.10)
+            xs, ys = {b0, b1}, {0.0, r.high + LAP}
+            for a, b, lo, hi in w.gaps:
+                xs |= {e for e in (a, b) if b0 < e < b1}
+                ys |= {lo, hi}
+            fill = lambda s, d: np.array(sorted({round(v, 5) for a, b in zip(sorted(s), sorted(s)[1:]) for v in np.linspace(a, b, max(1, ceil((b - a) / d)) + 1)}))
+            xs, ys = fill(xs, 0.20), fill(ys, 0.20)
+            x, y = np.meshgrid(xs, ys)
+            p = world(w.f, np.stack([x, y, 0 * x], -1))
+            q = p.reshape(-1, 3)
+            much = lambda scale, seed: noise(q * scale, seed).reshape(x.shape)
+            bump = 0.007 + 0.006 * much(1.3, 5) + 0.004 * much(4.2, 6)
+            for a, b, lo, hi in w.gaps:
+                near = (x > a - 0.02) & (x < b + 0.02) & (y > lo - 0.02) & (y < hi + 0.02)
+                bump = np.where(near, 0.0, bump)
+            bump = np.where((y < 0.02) | (y > r.high - 0.1), 0.0, bump)
+            p = p + w.f.z * np.clip(bump, 0, 0.016)[..., None]
+            tone = np.full((*x.shape, 3), wash)
+            # Smoke lies under the boards and comes down in tongues; feet and mops have been at the foot.
+            smoke = np.clip((y - 1.35 - 0.55 * much(1.1, 8)) / 1.5, 0, 1) ** 1.2
+            tone *= 1 - smoke[..., None] * vec(0.44, 0.56, 0.70)
+            foot = np.clip(1 - y / (0.55 + 0.22 * much(2.0, 9)), 0, 1) ** 1.5
+            tone *= 1 - foot[..., None] * vec(0.42, 0.45, 0.48)
+            # Near the hearth it is brown, and by the sink green with damp.
+            d = np.hypot(p[..., 0] - hot[0], p[..., 2] - hot[2])
+            tone *= 1 - np.clip(1 - d / 4.2, 0, 1)[..., None] * vec(0.24, 0.40, 0.56) * (0.7 + 0.6 * much(1.7, 10))[..., None]
+            d = np.hypot(p[..., 0] - wet[0], p[..., 2] - wet[2])
+            tone *= 1 - (np.clip(1 - d / 1.8, 0, 1) * np.clip(1.3 - y, 0, 1))[..., None] * vec(0.50, 0.36, 0.48) * (0.6 + 0.6 * much(2.6, 11))[..., None]
+            for key, a, b, lo, hi, _ in w.holes:
+                # Hands by the doors, and rain that has come in by the windows.
+                if key != "window":
+                    out = np.maximum(np.maximum(a - x, x - b), 0)
+                    tone *= 1 - (np.exp(-((out / 0.20) ** 2)) * np.exp(-(((y - 1.15) / 0.42) ** 2)))[..., None] * vec(0.34, 0.40, 0.46)
+                else:
+                    inside = np.exp(-(((x - (a + b) / 2) / 0.42) ** 4)) * (y < lo) * np.clip(1 - (lo - y) / 1.1, 0, 1)
+                    tone *= 1 - inside[..., None] * vec(0.26, 0.30, 0.34) * (0.7 + 0.5 * much(5.0, 12))[..., None]
+            tone *= (1 + 0.10 * much(0.9, 13) + 0.07 * much(3.1, 14))[..., None]
+            # Grease and damp in patches, browner than the rest.
+            old = np.clip(much(1.45, 15) * 1.5 - 0.35, 0, 1) + 0.5 * np.clip(much(4.0, 16) * 1.4 - 0.5, 0, 1)
+            tone *= 1 - np.clip(old, 0, 1)[..., None] * vec(0.16, 0.26, 0.38)
+            rows, cols = x.shape
+            n = np.arange(rows * cols).reshape(rows, cols)
+            mx, my = (x[:-1, :-1] + x[1:, 1:]) / 2, (y[:-1, :-1] + y[1:, 1:]) / 2
+            keep = np.ones(mx.shape, bool)
+            for a, b, lo, hi in w.gaps:
+                keep &= ~((mx > a) & (mx < b) & (my > lo) & (my < hi))
+            faces = np.stack([n[:-1, :-1], n[:-1, 1:], n[1:, 1:], n[1:, :-1]], -1)[keep]
+            turn = 1 if r.r.random() < 0.5 else -1
+            tile = 2.3
+            uv = np.stack([turn * x / tile + r.r.uniform(), -y / tile + r.r.uniform()], -1)
+            c.put("kitlime", p, faces, uv, vec(0.66, 0.585, 0.46), tones=tone.reshape(-1, 3), up=w.f.z)
+        r.hem(side)
+        for a, b in r.clear(side, 0.0, 0.14):
+            k.batten(w.f, (a, 0.055), (b, 0.055), 0.17, TIMBER * 0.42, thick=0.05, cut=1.1)
+        k.batten(w.f, (0, r.high - 0.25), (w.long, r.high - 0.25), 0.16, TIMBER * 0.62, thick=0.08, cut=1.2)
+        for x in ps:
+            wide = 0.18 if x in (ps[0], ps[-1]) else r.r.uniform(0.15, 0.20)
+            k.batten(w.f, (x, 0.0), (x + r.r.uniform(-0.012, 0.012), r.high - 0.1), wide, TIMBER * r.r.uniform(0.62, 0.82), thick=0.09, cut=0.8)
+            for y in (r.high - 0.22, r.high - 0.29):
+                # The pegs that hold it.
+                k.tint(k.clay, vec(0.05, 0.034, 0.02), 0.1)
+                k.lathe(k.clay, w.f.on(x + 0.02 * (1 if y > r.high - 0.25 else -1.6), y, 0.055, pitch=90), [(0.011, -0.01), (0.010, 0.010), (0, 0.012)], 6)
+
+
+def floor(c):
+    """Flags from the quay, no two alike, sunk where people walk. What fell between them has stayed there."""
+    r, k = c.room, c.k
+    m, g = k.stone, r.r
+    u0, u1, v0, v1 = r.spec.box
+    way = lambda u, v: np.exp(-(((u - 14.75) / 0.75) ** 2))  # From the larder to the tavern.
+    fire, sink = np.array((18.0, 14.7)), np.array((18.3, 16.9))
+    v, row = v0, 0
+    while v < v1 - 1e-6:
+        deep = g.uniform(0.40, 0.72)
+        e = v1 if v1 - v - deep < 0.34 else v + deep
+        u = u0
+        while u < u1 - 1e-6:
+            wide = g.uniform(0.42, 1.02)
+            f = u1 if u1 - u - wide < 0.36 else u + wide
+            pieces = [(u, f, v, e)]
+            if f - u > 0.85 and g.random() < 0.35:
+                # It broke once, and lies in two.
+                x = u + (f - u) * g.uniform(0.35, 0.65)
+                pieces = [(u, x - 0.001, v, e), (x + 0.001, f, v, e)]
+            for a, b, p, q in pieces:
+                mid = np.array(((a + b) / 2, (p + q) / 2))
+                gap, low, tilt = g.uniform(0.004, 0.009), g.uniform(0, 0.006), g.uniform(-0.004, 0.004, 2)
+                base = vec(0.205, 0.180, 0.146) * g.uniform(0.78, 1.25) * vec(1 + g.uniform(-0.04, 0.05), 1, 1 + g.uniform(-0.07, 0.05))
+                nu, nv = max(2, round((b - a) / 0.21)), max(2, round((q - p) / 0.21))
+                su, sv = np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1)
+                edge = 0.018
+                su = np.concatenate([[0], [edge / (b - a)], su[1:-1], [1 - edge / (b - a)], [1]])
+                sv = np.concatenate([[0], [edge / (q - p)], sv[1:-1], [1 - edge / (q - p)], [1]])
+                s, t = np.meshgrid(su, sv)
+                x, z = a + gap + (b - a - 2 * gap) * s, p + gap + (q - p - 2 * gap) * t
+                # Corners that went.
+                rim = (s == 0) | (s == 1) | (t == 0) | (t == 1)
+                corner = ((s == 0) | (s == 1)) & ((t == 0) | (t == 1))
+                x = x + np.where(corner, (0.5 - s) * g.uniform(0.01, 0.07), 0) + np.where(rim, 0.004 * noise(np.stack([x * 14, z * 14, 0 * x], -1).reshape(-1, 3), 3).reshape(x.shape), 0)
+                z = z + np.where(corner, (0.5 - t) * g.uniform(0.01, 0.07), 0)
+                n = lambda d, seed: noise(np.stack([x * d, z * d, 0 * x + row], -1).reshape(-1, 3), seed).reshape(x.shape)
+                y = -low - 0.006 * way(x, z) * np.sin(pi * s) * np.sin(pi * t) + 0.0022 * n(5, 4) + tilt[0] * (s - 0.5) + tilt[1] * (t - 0.5)
+                y = np.where(rim, y - 0.008, y)
+                near = lambda at, d: np.exp(-((np.hypot(x - at[0], z - at[1]) / d) ** 2))
+                tone = np.ones((*x.shape, 3)) * (1 + 0.16 * n(2.3, 5) + 0.10 * n(7.0, 6))[..., None]
+                tone *= 1 + (0.30 * way(x, z) * (0.6 + 0.4 * n(1.7, 7)))[..., None]
+                tone *= 1 - (near(fire, 1.1) * (0.45 + 0.35 * n(2.5, 8)))[..., None] * vec(0.9, 1, 1.1)
+                tone *= 1 - (near(sink, 1.0) * (0.45 + 0.25 * n(2.1, 9)))[..., None] * vec(1, 0.94, 0.86)
+                tone *= np.where(rim, 0.55, 1.0)[..., None]
+                tile, sh = m.tile, g.uniform(0, 1, 2)
+                turn = g.random() < 0.5
+                uv = np.stack([(x if turn else z) / tile + sh[0], (z if turn else x) / tile + sh[1]], -1)
+                rows, cols = x.shape
+                i = np.arange(rows * cols).reshape(rows, cols)
+                c.put("stone", world(HOUSE, np.stack([x, y, z], -1)), np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4), uv, base, tones=tone.reshape(-1, 3), up=UP)
+            u = f
+        v, row = e, row + 1
+    r.under(u0, u1, v0, v1, -0.0165, vec(0.062, 0.050, 0.036))
+
+
+def roof(c):
+    """The joists with what hangs from them, and under them one great beam over the table."""
+    r, k = c.room, c.k
+    r.joists(base=TIMBER * 0.85, step=0.70, boards=vec(0.125, 0.092, 0.062))
+    u = 16.45
+    lo, hi = 2.62, 2.90
+    a, b = HOUSE.at(u, (lo + hi) / 2, r.v0), HOUSE.at(u, (lo + hi) / 2, r.v1)
+    k.beam(a, b, 0.25, hi - lo, TIMBER * 0.82, chip=0.03, cut=0.6, ends=False)
+    for side, v, s in (("front", r.v0, 1), ("end", r.v1, -1)):
+        w = r.w[side]
+        x = w.at(u)
+        k.batten(w.f, (x, 0.0), (x, lo), 0.20, TIMBER * 0.68, thick=0.16, cut=0.7)
+        c.brace(HOUSE.at(u, 1.92, v + s * 0.06), HOUSE.at(u, lo + 0.05, v + s * 0.74), unit(vec(0, 1, -s)), 0.085)
+    return u, lo
+
+
+# ------------------------------------------------------------------------------------------------- the hearth and the oven
+def bricks(c, f, x, y, z, soot=None, hole=None, tint=vec(1, 1, 1), size=(0.245, 0.068), rough=0.006, plain=False):
+    """A face of bricks, one by one, in a frame whose Z comes out of it. `soot(x, y)` is how much of their colour is left, and `hole(y)` from
+    where to where a row is open. Those that are `plain` have no edges, for where it is dark."""
+    k, g = c.k, c.r
+    rows = max(1, round((y[1] - y[0]) / size[1]))
+    high = (y[1] - y[0]) / rows
+    # The lime between them, in pieces so that soot can lie on it.
+    n, m = max(1, ceil((x[1] - x[0]) / 0.14)), max(1, ceil((y[1] - y[0]) / 0.14))
+    for i in range(n):
+        for j in range(m):
+            a, b = (x[0] + (x[1] - x[0]) * (i + e) / n for e in (0, 1))
+            lo, hi = (y[0] + (y[1] - y[0]) * (j + e) / m for e in (0, 1))
+            gap = hole((lo + hi) / 2) if hole else None
+            if gap:
+                # The lime ends where the opening does.
+                if a >= gap[0] and b <= gap[1]:
+                    continue
+                a, b = (a, min(b, gap[0])) if a < gap[0] else (max(a, gap[1]), b)
+            q = [(a, lo), (b, lo), (b, hi), (a, hi)]
+            tones = [(soot(*e) if soot else 1.0) for e in q]
+            c.put("clay", [f.at(*e, z - 0.010) for e in q], [(0, 1, 2, 3)], np.zeros((4, 2)), vec(0.26, 0.225, 0.175), tones=np.array([np.broadcast_to(t, 3) for t in tones]), up=f.z)
+    for j in range(rows):
+        at = x[0] - (size[0] / 2 if j % 2 else 0) + g.uniform(-0.01, 0.01)
+        while at < x[1] - 0.01:
+            a, b = max(at, x[0]), min(at + size[0], x[1])
+            at += size[0]
+            lo, hi = y[0] + high * j, y[0] + high * (j + 1)
+            gap = hole((lo + hi) / 2) if hole else None
+            for a, b in ((a, min(b, gap[0])), (max(a, gap[1]), b)) if gap else ((a, b),):
+                if b - a > 0.022:
+                    brick(c, f, (a + 0.005, b - 0.005), (lo + 0.005, hi - 0.005), z + g.uniform(-rough, rough), tint * g.uniform(0.72, 1.22) * vec(1, g.uniform(0.92, 1.12), g.uniform(0.9, 1.15)), soot, plain=plain)
+
+
+def brick(c, f, x, y, z, tint, soot=None, deep=0.012, plain=False):
+    """One, whose edges have gone. There are sixteen of them on the sheet."""
+    g, e = c.r, c.r.uniform(0.004, 0.009, 4)
+    left, top = SHEETS["brick"][1][:2]
+    row, col, wide = int(g.integers(4)), int(g.integers(4)), min(1.0, (x[1] - x[0]) / 0.235)
+    u0, turn = g.uniform(0, 1 - wide), g.random() < 0.5
+    along = lambda a: u0 + wide * (a - x[0]) / (x[1] - x[0])
+    lay = lambda a, b: ((left + 128 * col + 4 + 120 * (1 - along(a) if turn else along(a))) / 1024, (top + 64 * row + 4 + 56 * (y[1] - b) / (y[1] - y[0])) / 1024)
+    out = [(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])]
+    within = [(x[0] + e[0], y[0] + e[1]), (x[1] - e[2], y[0] + e[1]), (x[1] - e[2], y[1] - e[3]), (x[0] + e[0], y[1] - e[3])]
+    at = f.at
+    p = [at(a, b, z) for a, b in within] + [at(a, b, z - deep) for a, b in out]
+    uv = [lay(a, b) for a, b in within + out]
+    tones = np.array([np.broadcast_to(soot(a, b), 3) if soot else vec(1, 1, 1) for a, b in within + out])
+    tones[4:] *= 0.75
+    faces = [(0, 1, 2, 3)] if plain else [(0, 1, 2, 3), (4, 5, 1, 0), (5, 6, 2, 1), (6, 7, 3, 2), (7, 4, 0, 3)]
+    c.put("brick", p, faces, uv, tint, tones=tones, up=at(0, 0, 1) - at(0, 0, 0))
+
+
+def stones(c, f, x, y, z, tint=vec(0.25, 0.215, 0.165), size=0.30, soot=None, jut=0.006):
+    """Dressed stones over each other, in a pier, with lime between them."""
+    g, k = c.r, c.k
+    at, j = y[0], 0
+    while at < y[1] - 0.02:
+        h = min(g.uniform(0.75, 1.3) * size, y[1] - at)
+        if y[1] - at - h < 0.12:
+            h = y[1] - at
+        wide = x[1] - x[0]
+        cuts = [x[0], x[1]] if wide < size * 1.5 or j % 3 == 0 and wide < size * 2.2 else [x[0], x[0] + wide * g.uniform(0.36, 0.64), x[1]]
+        for a, b in zip(cuts, cuts[1:]):
+            t = tint * g.uniform(0.80, 1.16) * vec(1 + g.uniform(-0.04, 0.05), 1, 1 + g.uniform(-0.08, 0.05)) * (soot((a + b) / 2, at + h / 2) if soot else 1)
+            k.block(f, (a + 0.003 + g.uniform(-jut, 0) * (a == x[0]), b - 0.003 + g.uniform(0, jut) * (b == x[1])), (at + 0.003, at + h - 0.003), (z[0], z[1] + g.uniform(-jut, jut)), on_stone(t), 0.014, spread=0.05, worn=0.22, skip="b")
+        at, j = at + h, j + 1
+    k.tint(k.clay, tint, 0.0)
+    k.plain(k.clay, f, (x[0] + 0.013, x[1] - 0.013), y, (z[0], z[1] - 0.013), tint * vec(0.72, 0.70, 0.66), skip="bdu", spread=0)
+
+
+def hearth(c):
+    """The great hearth and the oven stand against the outer wall between the two windows, as one piece of stone and brick that has
+    been mended by three masons. X goes along the wall, from north to south."""
+    r, k, g = c.room, c.k, c.r
+    f = r.w["east"].f
+    at = lambda v: v - r.v0
+    # The oven, the pier between, the opening, and the other pier.
+    o0, o1, a0, a1, e1 = 1.215, 2.28, 2.70, 4.62, 4.985
+    deep, head, bed = 1.22, 1.70, 0.13
+    mid = (a0 + a1) / 2
+    # --- what is burnt and what is black
+    def soot(x, y):
+        d = np.hypot((x - mid) / 0.62, (y - 0.30) / 0.62)
+        clean = np.exp(-(d**2) * 1.1)
+        return vec(0.13, 0.12, 0.115) + clean * vec(0.75, 0.62, 0.50)
+
+    back, side = 0.13, 0.10
+    w = f.on(0, 0, back)
+    bricks(c, w, (a0 + side, a1 - side), (bed, 1.62), 0.0, soot, plain=True)
+    # Above the flames the flue draws in, and there is only black.
+    for (y0, z0, s0), (y1, z1, s1) in zip(((1.60, back, side), (2.1, back + 0.15, 0.16), (2.75, back + 0.45, 0.35)), ((2.1, back + 0.15, 0.16), (2.75, back + 0.45, 0.35), (3.05, back + 0.5, 0.4))):
+        k.tint(k.clay, SOOT * 0.55, 0.0)
+        q = lambda x, y, z: f.at(x, y, z)
+        k.clay.face([q(a0 + s0, y0, z0), q(a1 - s0, y0, z0), q(a1 - s1, y1, z1), q(a0 + s1, y1, z1)], f.z, [(0, 0)] * 4)
+        for s, x0, x1 in ((1, a0 + s0, a0 + s1), (-1, a1 - s0, a1 - s1)):
+            out = lambda y: deep - 0.10 if y < 2.0 else deep - 0.22 - 0.30 * (y - 2.08)
+            k.clay.face([q(x0, y0, z0), q(x0, y0, out(y0)), q(x1, y1, out(y1)), q(x1, y1, z1)], f.x * s, [(0, 0)] * 4)
+    k.clay.face([f.at(a0, 2.9, 0), f.at(a1, 2.9, 0), f.at(a1, 2.9, deep - 0.5), f.at(a0, 2.9, deep - 0.5)], -UP, [(0, 0)] * 4)
+    k.clay.face([f.at(a0, 1.70, deep - 0.24), f.at(a1, 1.70, deep - 0.24), f.at(a1, 2.92, deep - 0.50), f.at(a0, 2.92, deep - 0.50)], -f.z, [(0, 0)] * 4)
+    # The cheeks, which splay a little.
+    for s, x in ((1, a0), (-1, a1)):
+        long = deep - back - 0.33
+        h = f.on(x + s * side, 0, back, turn=s * (90 - np.degrees(np.arctan2(side - 0.01, long))))
+        flue = lambda u, y, s=s: soot(mid + 0.95, y) * (0.5 + 0.4 * np.clip(1 - y / 1.4, 0, 1)) + 0.05
+        bricks(c, h, (-long, 0) if s > 0 else (0, long), (bed, 1.72), 0.0, flue, plain=True)
+    # The piers and the stones of the front.
+    warm = lambda x, y: vec(1, 1, 1) * (1 - 0.45 * np.exp(-(((min(abs(x - a0), abs(x - a1))) / 0.22) ** 2)) * np.clip((y - 0.2) / 1.3, 0.15, 1))
+    stones(c, f, (o1 + 0.03, a0), (0.0, head), (deep - 0.34, deep), soot=warm)
+    stones(c, f, (a1, e1), (0.0, head), (deep - 0.34, deep), soot=warm)
+    h = f.on(e1, 0, 0, turn=90)
+    stones(c, h, (-deep + 0.335, 0.0), (0.0, head + 0.40), (-0.2, 0.0), tint=vec(0.21, 0.185, 0.145))
+    h = f.on(o1 + 0.03, 0, 0, turn=-90)
+    stones(c, h, (0.0, deep - 0.335), (1.50, head + 0.40), (-0.2, 0.0), tint=vec(0.19, 0.165, 0.13))
+    stones(c, f, (o1 + 0.03, a0 - 0.02), (head, head + 0.40), (deep - 0.60, deep - 0.28), tint=vec(0.19, 0.165, 0.13))
+    stones(c, f, (a1 + 0.02, e1), (head, head + 0.40), (deep - 0.60, deep - 0.28), tint=vec(0.21, 0.185, 0.145))
+    # The bed of the fire, and a kerb of worn slabs.
+    x = a0
+    while x < a1 - 0.01:
+        b = a1 if a1 - x < 0.55 else x + g.uniform(0.38, 0.62)
+        k.block(f, (x + 0.004, b - 0.004), (-0.02, bed), (deep - 0.42, deep + 0.16 + g.uniform(-0.012, 0.012)), on_stone(vec(0.17, 0.145, 0.115) * g.uniform(0.85, 1.12)), 0.026, spread=0.05, worn=0.25, skip="db")
+        x = b
+    s, t = np.meshgrid(np.linspace(0, 1, 25), np.linspace(0, 1, 13))
+    px, pz = a0 + 0.02 + (a1 - a0 - 0.04) * s, back + (deep - 0.36 - back) * t
+    lump = noise(np.stack([px * 6, pz * 6, 0 * px], -1).reshape(-1, 3), 3).reshape(px.shape)
+    pile = np.exp(-(((px - mid) / 0.62) ** 4) - ((pz - 0.60) / 0.30) ** 2)
+    y = bed - 0.012 + 0.055 * pile * (1 + 0.5 * lump) + 0.012 * np.clip(lump, 0, 1) + 0.02 * (pz < 0.3)
+    c.grid("ash", world(f, np.stack([px, y, pz], -1)), np.abs((s * 2 + 1) % 2 - 1), t, up=UP, tint=vec(0.8, 0.78, 0.76), tones=0.9 + 0.35 * lump)
+    k.solid(f, (a0, a1), (0.0, deep + 0.12), (0, 1.0))
+    k.solid(f, (a1, e1), (0, deep), (0, 3.0))
+    k.solid(f, (o0, a0), (0, deep), (0, 3.0))
+    # --- the timber over it: it was the keel of something
+    y0 = head
+    k.beam(f.at(o1 - 0.10, y0 + 0.17, deep - 0.12), f.at(e1 + 0.02, y0 + 0.17, deep - 0.12), 0.33, 0.34, TIMBER * 0.62, chip=0.045, cut=0.28, spread=0.05)
+    for x in np.arange(o1 + 0.06, e1 - 0.05, 0.31):
+        h = f.on(x + g.uniform(-0.03, 0.03), y0 + 0.17 + g.choice([-0.09, 0.08]) + g.uniform(-0.01, 0.01), deep + 0.0455, pitch=90)
+        k.tint(k.clay, SOOT * 0.6, 0.1)
+        k.lathe(k.clay, h, [(0.018, 0.001), (0, 0.001)], 9)
+    for x in (a0 + 0.02, mid - 0.25, a1 - 0.45):
+        # Iron cramps, where it split.
+        k.beam(f.at(x, y0 + 0.10, deep + 0.050), f.at(x + 0.02, y0 + 0.27, deep + 0.050), 0.035, 0.008, IRON * 3, up=f.z, m=k.iron, chip=0)
+    c.top(f, (o1 - 0.14, e1 + 0.05), (deep - 0.30, deep + 0.10), y0 + 0.385, 0.045, 1, vec(0.52, 0.38, 0.25), fine=0.09)
+    shelf = y0 + 0.386
+    # --- the hood
+    s, t = np.meshgrid(np.linspace(0, 1, 15), np.linspace(0, 1, 7))
+    lo, hi = shelf - 0.02, r.high + 0.02
+    x0, x1 = o1 - 0.06 + 0.16 * t, e1 - 0.02 - 0.10 * t
+    px = x0 + (x1 - x0) * s
+    bulge = noise(np.stack([px * 2, t * 3, 0 * s], -1).reshape(-1, 3), 9).reshape(s.shape)
+    pz = deep - 0.19 - 0.30 * t + 0.012 * bulge
+    p = np.stack([px, lo + (hi - lo) * t, pz], -1)
+    lick = np.exp(-(((px - mid) / 0.75) ** 2)) * (1 - 0.5 * t) * (0.8 + 0.4 * bulge)
+    tone = (0.86 + 0.10 * bulge)[..., None] * (1 - np.clip(0.30 + 0.55 * lick + 0.25 * t, 0, 0.88)[..., None] * vec(0.80, 0.90, 1.0))
+    c.grid("kitlime", world(f, p), s, t, (x1[0, 0] - x0[0, 0], lo - hi), tint=vec(0.62, 0.52, 0.38), tones=tone, up=f.z)
+    for x, way, col in ((x0, -1, 0), (x1, 1, -1)):
+        q = np.stack([np.stack([x[:, 0], p[:, 0, 1], 0 * x[:, 0]], -1), np.stack([x[:, 0], p[:, 0, 1], p[:, col, 2] * 0.5], -1), p[:, col]], 1)
+        c.grid("kitlime", world(f, q), np.array([[0, 0.5, 1]]), np.linspace(0, 1, 7)[:, None], (0.9, lo - hi), tint=vec(0.50, 0.41, 0.29), tones=(1 - 0.5 * np.linspace(0, 1, 7))[:, None] * np.ones((7, 3)), up=f.x * way)
+    # --- the oven
+    ox, sill, wide, rise = (o0 + o1) / 2 + 0.01, 0.84, 0.27, 0.235
+    arch = lambda x: sill + rise + np.sqrt(np.maximum(0.0, 1 - ((x - ox) / wide) ** 2)) * 0.17
+    low = lambda x: 0.40 + np.sqrt(np.maximum(0.0, 1 - ((x - ox) / 0.33) ** 2)) * 0.19
+
+    def hole(y):
+        """How wide the front is open at a height: the mouth, or the arch below it, with the bricks that stand round them."""
+        for half, foot, up, low_ in ((wide, sill + rise, 0.17, sill - 0.075), (0.33, 0.40, 0.19, 0.0)):
+            if low_ <= y < foot:
+                return ox - half - 0.085, ox + half + 0.085
+            if foot <= y < foot + up + 0.085:
+                d = (half + 0.085) * np.sqrt(1 - ((y - foot) / (up + 0.085)) ** 2) - 0.012
+                return ox - d, ox + d
+
+    black = lambda x, y: 1 - 0.80 * np.exp(-(((x - ox) / 0.30) ** 2)) * np.clip(1.25 - abs(y - 1.42) / 0.42, 0, 1) * (1 if y > 1.1 else 0) * vec(0.9, 1, 1.05)
+    front = f.on(0, 0, deep)
+    bricks(c, front, (o0, o1 + 0.03), (0.0, 1.56), 0.0, black, hole)
+    bricks(c, f.on(o0, 0, 0, turn=-90), (0.0, deep), (0.0, 1.56), 0.0, plain=True)
+    # Its two arches, of bricks on edge.
+    for half, foot, up, count, hot in ((wide, sill + rise, 0.17, 11, True), (0.33, 0.40, 0.19, 12, False)):
+        for j in range(count):
+            a, b = (pi - pi * (j + e) / count for e in (0.06, 0.94))
+            ring = [(ox + (half + d) * cos(t), foot + (up + d) * sin(t)) for t, d in ((a, 0.0), (b, 0.0), (b, 0.085), (a, 0.085))]
+            t = g.uniform(0.7, 1.15) * (0.30 if hot else 0.95)
+            z = deep + g.uniform(0.008, 0.016)
+            left, over = SHEETS["brick"][1][0] + 128 * int(g.integers(4)), SHEETS["brick"][1][1] + 64 * int(g.integers(4))
+            uv = np.array([(left + 6, over + 6), (left + 6, over + 58), (left + 50, over + 58), (left + 50, over + 6)]) / 1024
+            q = [f.at(*e, z) for e in ring] + [f.at(*e, deep - 0.12) for e in ring]
+            c.put("brick", q, [(0, 1, 2, 3)], np.concatenate([uv, uv]), t, up=f.z)
+            c.put("brick", q, [(0, 1, 5, 4)], np.concatenate([uv, uv]), t * 0.6, up=f.at(ox, foot, 0) - f.at(*ring[0], 0))
+    for s in (-1, 1):
+        for y0_, y1_, half in ((sill, sill + rise, wide), (0.0, 0.40, 0.33)):
+            n = max(1, round((y1_ - y0_) / 0.068))
+            for j in range(n):
+                lo_, hi_ = (y0_ + (y1_ - y0_) * (j + e) / n for e in (0, 1))
+                a, b = sorted((ox + s * half, ox + s * (half + 0.085)))
+                if half == wide or abs(s * (half + 0.085)) > 0:
+                    brick(c, front, (a + 0.003, b - 0.003), (lo_ + 0.004, hi_ - 0.004), 0.004, g.uniform(0.7, 1.15) * (0.55 if half == wide else 1), None)
+    # Its mouth: the sill, the throat and the vault behind it, where the embers were raked out an hour ago.
+    k.block(f, (ox - wide - 0.10, ox + wide + 0.10), (sill - 0.075, sill), (deep - 0.45, deep + 0.10), on_stone(vec(0.19, 0.155, 0.12)), 0.016, worn=0.2, spread=0.03)
+    vault = lambda half, foot, up, z0, z1, tint, top: [
+        c.grid("stone", world(f, np.array([[(ox + half * cos(t), foot + up * sin(t), z) for t in np.linspace(pi, 0, 9)] for z in (z0, (z0 + z1) / 2, z1)])), np.linspace(0, 1, 9)[None], np.array([[0], [0.5], [1]]), (half * 3, z0 - z1), tint=tint, up=-UP),
+        *[c.grid("stone", world(f, np.array([[(ox + s * half, y, z) for y in (top, foot)] for z in (z0, (z0 + z1) / 2, z1)])), np.array([[0, 1]]), np.array([[0], [0.5], [1]]), (foot - top, z0 - z1), tint=tint, up=f.x * -s) for s in (-1, 1)],
+        c.put("clay", [f.at(ox + half * cos(t), foot + up * sin(t), z1) for t in np.linspace(pi, 0, 9)] + [f.at(ox + half, top, z1), f.at(ox - half, top, z1)], [(0, j, j + 1) for j in range(1, 10)], np.zeros((11, 2)), SOOT * 0.7, up=f.z)]
+    vault(wide, sill + rise, 0.17, deep, 0.42, vec(0.060, 0.040, 0.032), sill)
+    vault(0.33, 0.40, 0.19, deep, 0.45, vec(0.16, 0.085, 0.06), 0.0)
+    k.tint(k.clay, vec(0.06, 0.05, 0.042), 0.0)
+    k.clay.face([f.at(ox - wide, sill + 0.002, 0.42), f.at(ox + wide, sill + 0.002, 0.42), f.at(ox + wide, sill + 0.002, deep - 0.4), f.at(ox - wide, sill + 0.002, deep - 0.4)], UP, [(0, 0)] * 4)
+    for _ in range(34):
+        x, z, s = ox + g.uniform(-0.22, 0.22), g.uniform(0.48, 0.72), g.uniform(0.008, 0.022)
+        hot = g.random() < 0.6
+        k.glow.brush = vec(0.85, 0.20, 0.045) * g.uniform(0.25, 0.9) if hot else vec(0.02, 0.015, 0.012)
+        k.lathe(k.glow, f.on(x, sill, z), [(s, 0), (s * 0.9, s * 0.7), (0, s)], 5)
+    k.light(f.at(ox, sill + 0.14, 0.62), 0.10, 60_000, True)
+    for j, x in enumerate((ox - 0.11, ox + 0.13)):
+        c.loaf(f.on(x, sill + 0.004, deep - 0.30 + 0.09 * j), 0.085, 0.07, 0.9)
+    # Its shoulder is clay over the bricks, and warm: what has to rise stands on it.
+    top = 1.56
+    s, t = np.meshgrid(np.linspace(0, 1, 13), np.linspace(0, 1, 11))
+    px, pz = o0 + (o1 - 0.04 - o0) * s, deep - deep * t
+    lump = noise(np.stack([px * 3, pz * 3, 0 * px], -1).reshape(-1, 3), 19).reshape(s.shape)
+    y = top + 0.05 * np.sin(pi * np.clip(t * 1.3, 0, 1)) ** 0.6 + 0.008 * lump - 0.03 * (s < 0.01) - 0.01 * (t < 0.01)
+    c.grid("kitlime", world(f, np.stack([px, y, pz], -1)), s, t, (1.0, 1.1), tint=vec(0.40, 0.31, 0.21), tones=0.9 + 0.2 * lump, up=UP)
+    # The split wood that waits below it.
+    for j in range(13):
+        x, y = ox - 0.25 + 0.125 * (j % 5) + (0.06 if j // 5 == 1 else 0), 0.062 + 0.108 * (j // 5)
+        if abs(x - ox) < 0.30 and y < low(x) - 0.06:
+            c.billet(f.at(x, y, deep - 0.05 + g.uniform(-0.05, 0.03)), f.at(x + g.uniform(-0.02, 0.02), y, 0.5), g.uniform(0.050, 0.060), 0.85)
+    # Its door of iron leans beside the mouth.
+    d = f.on(o0 + 0.13, 0.0, deep + 0.11, pitch=-9)
+    rim = [(x * 0.245, y) for x, y in ((-1, 0), (1, 0), (1, 0.25), (0.92, 0.33), (0.70, 0.39), (0.36, 0.425), (0, 0.435), (-0.36, 0.425), (-0.70, 0.39), (-0.92, 0.33), (-1, 0.25))]
+    d = f.on(ox + 0.36, 0.0, deep + 0.10, pitch=-8, turn=6)
+    for z, way in ((0.0, -1), (0.008, 1)):
+        c.put("forged", [d.at(x, y, z) for x, y in rim], [(0, j, j + 1) for j in range(1, len(rim) - 1)], c.lay("forged", np.array([x for x, _ in rim]), np.array([-y for _, y in rim]), (1, 1)), DARK * 1.5, up=d.z * way)
+    c.grid("forged", np.array([[d.at(x, y, z) for x, y in rim + rim[:1]] for z in (0.0, 0.008)]), np.linspace(0, 1, 12)[None], np.array([[0], [0.01]]), tint=DARK * 2)
+    for y in (0.10, 0.29):
+        c.iron([d.at(-0.23, y, 0.012), d.at(0.23, y, 0.012)], 0.007, 5, oval=0.5)
+    c.iron(world(d, bent([(-0.05, 0.20, 0.01), (-0.045, 0.20, 0.045), (0.045, 0.20, 0.045), (0.05, 0.20, 0.01)], 2)), 0.006, 5)
+    return dict(f=f, a0=a0, a1=a1, mid=mid, deep=deep, bed=bed, head=head, shelf=shelf, o0=o0, o1=o1, ox=ox, top=top, e1=e1)
+
+
+def fire(c, h):
+    """What burns, what hangs over it, and what one works it with."""
+    r, k, g = c.room, c.k, c.r
+    f, mid, bed, deep = h["f"], h["mid"], h["bed"], h["deep"]
+    z = 0.58
+    k.fire(f.on(mid, bed + 0.03, z), 1.05, 0.34, 0.10, 46)
+    # The logs on their dogs: burnt in the middle, still wood at the ends.
+    for x0, x1, y, dz, rr, kind in ((-0.72, 0.62, 0.17, -0.10, 0.078, "bark"), (-0.55, 0.74, 0.165, 0.10, 0.070, "birch"), (-0.50, 0.40, 0.30, 0.0, 0.062, "bark"), (-0.20, 0.58, 0.285, 0.085, 0.045, "bark")):
+        a, b = f.at(mid + x0, bed + y, z + dz), f.at(mid + x1, bed + y + g.uniform(-0.02, 0.04), z + dz + g.uniform(-0.05, 0.05))
+        x = unit(np.cross(b - a, UP))
+        n, rows = 9, 9
+        ts = np.linspace(0, 1, rows)
+        p = a + (b - a) * ts[:, None]
+        e = np.linspace(0, 2 * pi, n + 1)
+        lump = 1 + 0.10 * noise(np.stack([np.cos(e) * 2, 0 * e + y * 50, np.sin(e) * 2], 1), 4)
+        lump[-1] = lump[0]
+        burnt = np.clip(1.15 - np.abs((ts - 0.5) * 2) ** 3 * 1.3, 0, 1)
+        ring = p[:, None] + rr * (1 - 0.14 * burnt)[:, None, None] * lump[None, :, None] * (np.cos(e)[:, None] * x + np.sin(e)[:, None] * UP)
+        tone = np.broadcast_to((1 - 0.86 * burnt)[:, None], ring.shape[:2])
+        c.grid(kind, ring, np.broadcast_to(np.abs((e / (2 * pi) * 2 + 1) % 2 - 1), ring.shape[:2]), np.broadcast_to(ts[:, None], ring.shape[:2]), tones=tone)
+        for q, way in ((a, a - b), (b, b - a)):
+            m = HOUSE.on()
+            way = unit(way)
+            m.o, m.y, m.x = q, way, x
+            m.z = np.cross(m.x, m.y)
+            c.turned("endgrain", m, [(rr, 0), (0, 0.001)], n, top=True, tint=0.55, turn=0.0)
+    for s in (-1, 1):
+        x = mid + s * 0.44
+        c.iron([f.at(x, bed + 0.10, 0.34), f.at(x, bed + 0.105, 0.60), f.at(x, bed + 0.10, deep - 0.42)], 0.013, 6)
+        c.iron([f.at(x, bed, 0.34), f.at(x, bed + 0.10, 0.34)], 0.013, 6)
+        foot = deep - 0.42
+        c.iron([f.at(x, bed + 0.03, foot), f.at(x, bed + 0.44, foot), f.at(x, bed + 0.58, foot)], [0.016, 0.013, 0.011], 7)
+        for q in (-1, 1):
+            c.iron(world(f, bent([(x, bed + 0.10, foot), (x + q * 0.06, bed + 0.09, foot + 0.02), (x + q * 0.10, bed + 0.0, foot + 0.03)], 2)), 0.011, 6)
+        # The hooks for the spit.
+        for y in (0.30, 0.44):
+            c.iron(world(f, bent([(x, bed + y, foot), (x, bed + y - 0.02, foot + 0.035), (x, bed + y + 0.015, foot + 0.055), (x, bed + y + 0.04, foot + 0.050)], 2)), 0.0065, 5)
+        c.turned("forged", f.on(x, bed + 0.58, foot), [(0.010, 0), (0.021, 0.012), (0.021, 0.028), (0.008, 0.042), (0, 0.044)], 9, tint=DARK * 2.6, shine=0.6)
+    at, wide, high = f.at(mid + 0.02, bed + 0.14, z), 0.43, 0.52
+    k.fires.append((at, wide, high))
+    k.blaze(at, wide, high)
+    k.light(f.at(mid, bed + 0.42, z + 0.26), 0.24, 2_350_000, True)
+    # --- the spit with a loin of pork and two hens on it, and the pan that takes what drips
+    y, sz = bed + 0.318, deep - 0.42 + 0.030
+    c.iron([f.at(mid - 0.72, y, sz), f.at(mid + 0.80, y, sz)], 0.0075, 6)
+    c.iron(world(f, [(mid + 0.80, y, sz), (mid + 0.83, y, sz), (mid + 0.83, y + 0.13, sz + 0.03), (mid + 0.93, y + 0.13, sz + 0.03)]), 0.0075, 6)
+    a = np.linspace(0, 2 * pi, 14)
+    rows = []
+    for t, s in ((0, 0.45), (0.04, 0.80), (0.16, 1.0), (0.34, 0.95), (0.52, 1.03), (0.72, 0.97), (0.90, 0.86), (0.97, 0.66), (1.0, 0.35)):
+        lump = 1 + 0.10 * noise(np.stack([np.cos(a) * 1.8, 0 * a + t * 6, np.sin(a) * 1.8], 1), 31)
+        lump[-1] = lump[0]
+        rows.append(np.stack([np.full_like(a, mid - 0.40 + 0.40 * t), y + 0.072 * s * lump * np.cos(a), sz + 0.086 * s * lump * np.sin(a)], 1))
+    c.loft("roast", f, rows, tint=vec(1.1, 1.0, 0.95), shine=0.7)
+    for t in (0.2, 0.4, 0.6, 0.8):
+        c.rope([f.at(mid - 0.40 + 0.40 * t, y + 0.078 * cos(e), sz + 0.092 * sin(e)) for e in np.linspace(0, 2 * pi, 11)], 0.0022, 0, 4, tint=0.6)
+    for x in (mid + 0.05, mid + 0.30):
+        c.fowl(f.on(x, y - 0.062, sz, roll=0), 0.21, vec(0.62, 0.36, 0.17), "fowl")
+    pan = f.on(mid - 0.02, bed + 0.02, deep - 0.28)
+    for dx, dz, lx, lz in ((0, 0, 0.44, 0.10),):
+        q = lambda a, b, y_: (a * lx, y_, b * lz)
+        ring = lambda s, y_: [q(a * s, b * s, y_) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
+        c.loft("forged", pan, [ring(0.90, 0.0), ring(1.0, 0.055), ring(1.02, 0.055), ring(0.97, 0.052), ring(0.89, 0.008)], caps=True, tint=DARK * 1.6, flat=False)
+        c.put("stew", [pan.at(*q(a * 0.94, b * 0.94, 0.026)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], c.spot("stew", np.array([0.1, 0.2, 0.2, 0.1]), np.array([0.1, 0.1, 0.2, 0.2])), vec(0.55, 0.42, 0.30), up=UP, shine=1.2)
+    for s in (-1, 1):
+        c.iron(world(pan, bent([(s * 0.44, 0.05, -0.03), (s * 0.50, 0.07, -0.02), (s * 0.50, 0.07, 0.02), (s * 0.44, 0.05, 0.03)], 2)), 0.006, 5)
+    # --- the crane with its two kettles on hooks that one can set higher and lower
+    px, pz = h["a1"] - 0.16, 0.34
+    c.iron([f.at(px, bed, pz), f.at(px, 1.62, pz)], 0.019, 8)
+    arm = [(px, 1.48, pz), (mid + 0.30, 1.50, pz + 0.16), (mid - 0.62, 1.50, pz + 0.30)]
+    c.iron(world(f, arm), [0.016, 0.014, 0.011], 7)
+    c.iron([f.at(px, 1.02, pz), f.at(mid + 0.20, 1.49, pz + 0.17)], 0.010, 6)
+    c.iron(world(f, bent([(mid - 0.62, 1.50, pz + 0.30), (mid - 0.66, 1.52, pz + 0.305), (mid - 0.67, 1.56, pz + 0.31)], 2)), 0.010, 6)
+    for x, zz, rr, hh, metal, full, lift in ((mid - 0.36, pz + 0.262, 0.215, 0.27, "copper", "stew", 0.83), (mid + 0.22, pz + 0.18, 0.15, 0.21, "forged", None, 0.94)):
+        ring = [f.at(x, 1.50 + 0.022 * sin(e), zz + 0.022 * cos(e)) for e in np.linspace(0, 2 * pi, 10)]
+        c.iron(ring, 0.0045, 5, ends=False)
+        kettle = f.on(x, lift, zz, turn=g.uniform(-25, 25))
+        q = c.kettle(kettle, rr, hh, metal, full)
+        hang = f.at(x, 1.478, zz)
+        low = q + UP * 0.03
+        # A ratchet: a flat iron with teeth, and a hook below it.
+        c.chain(hang, low + UP * (0.14 if hang[1] - low[1] > 0.2 else 0.05))
+        c.hook(low + UP * (0.14 if hang[1] - low[1] > 0.2 else 0.05), 0.045 if hang[1] - low[1] <= 0.2 else 0.13, 0.0052, f.x)
+        if full is None:
+            c.lid(kettle.on(0, hh * 1.0, 0), rr * 0.97, "forged", DARK * 1.4)
+    # --- in the ashes at the sides
+    c.pipkin(f.on(mid - 0.70, bed + 0.005, deep - 0.34, turn=150), 0.085, 0.16, "soot", True)
+    c.pipkin(f.on(mid + 0.60, bed + 0.01, deep - 0.28, turn=-40), 0.075, 0.13, "soot", False)
+    c.pipkin(f.on(mid + 0.80, bed + 0.005, deep - 0.50, turn=-80), 0.095, 0.17, "soot", True)
+    t = f.on(mid - 0.72, bed + 0.005, deep - 0.06, turn=30)
+    for e in round_about(3):
+        c.iron([t.at(0.09 * cos(e), 0.095, 0.09 * sin(e)), t.at(0.12 * cos(e), 0.0, 0.12 * sin(e))], 0.007, 5)
+    c.iron([t.at(0.095 * cos(e), 0.095, 0.095 * sin(e)) for e in np.linspace(0, 2 * pi, 15)], 0.007, 5, ends=False)
+    c.pan(t.on(0, 0.104, 0, turn=-75), 0.135, 0.04, 0.42, "forged", "steel", 0.10)
+    # A gridiron, pushed aside.
+    t = f.on(mid + 0.42, bed + 0.004, deep + 0.045, turn=8)
+    for j in range(7):
+        c.iron([t.at(-0.15 + 0.05 * j, 0.05, -0.10), t.at(-0.15 + 0.05 * j, 0.05, 0.10)], 0.0042, 4)
+    for s in (-1, 1):
+        c.iron([t.at(-0.16, 0.046, s * 0.10), t.at(0.16, 0.046, s * 0.10)], 0.0055, 5)
+        for q in (-1, 1):
+            c.iron([t.at(q * 0.14, 0.046, s * 0.10), t.at(q * 0.15, 0.0, s * 0.11)], 0.0055, 5)
+    c.iron([t.at(0.16, 0.046, 0.0), t.at(0.38, 0.055, 0.0)], [0.006, 0.007], 5)
+    # --- on the mantel
+    y = h["shelf"]
+    sh = deep - 0.06
+    c.jug(f.on(h["o1"] + 0.10, y, sh, turn=200), 0.085, 0.24, "green")
+    c.crock(f.on(h["o1"] + 0.34, y, sh - 0.01), 0.075, 0.15, "buff", True)
+    c.pipkin(f.on(h["o1"] + 0.58, y, sh + 0.01, turn=170), 0.075, 0.12, "soot")
+    c.bowl(f.on(mid - 0.42, y, sh), 0.095, 0.055, "wood")
+    c.bowl(f.on(mid - 0.42, y + 0.022, sh), 0.092, 0.055, "wood", tint=0.8)
+    c.bowl(f.on(mid - 0.415, y + 0.044, sh + 0.004), 0.088, 0.055, "wood", tint=1.1)
+    c.dip(f.on(mid - 0.20, y, sh + 0.03), 0.07, lit=False)
+    c.turned("garlic", f.on(mid + 0.02, y, sh - 0.01), [(0, 0), (0.055, 0), (0.060, 0.07), (0.060, 0.10), (0.05, 0.10), (0.05, 0.05), (0, 0.045)], 12, top=False, tint=0.5)
+    for j in range(6):
+        c.spoon(f.on(mid + 0.02 + g.uniform(-0.025, 0.025), y + 0.05, sh - 0.01 + g.uniform(-0.02, 0.02), turn=g.uniform(0, 360)).on(0, 0, 0, roll=g.uniform(68, 84)), g.uniform(0.15, 0.19), g.uniform(0.5, 0.9))
+    c.jug(f.on(mid + 0.30, y, sh, turn=20), 0.075, 0.21, "glaze")
+    c.jug(f.on(mid + 0.50, y, sh - 0.02, turn=70), 0.065, 0.17, "buff", handle=True)
+    c.kettle(f.on(mid + 0.80, y, sh - 0.005, turn=10), 0.085, 0.10, "copper", None, n=16, tint=COPPER)
+    c.strung(f.at(h["a1"] + 0.22, 1.93, deep + 0.10), 0.40, "garlic", 12, 0.026)
+    # A box for the salt hangs on the pier, where it stays dry, and the bellows, the tongs and the shovel beside it.
+    b = f.on(h["o1"] + 0.22, 1.20, deep + 0.012)
+    pale = WORN * vec(0.95, 0.86, 0.74)
+    ring = [(-0.10, 0.0), (0.10, 0.0), (0.10, 0.27), (0.06, 0.335), (0.0, 0.355), (-0.06, 0.335), (-0.10, 0.27)]
+    for z, way in ((0.014, 1),):
+        k.tint(k.oak, pale, 0)
+        for j in range(1, len(ring) - 1):
+            k.oak.face([b.at(*ring[m], z) for m in (0, j, j + 1)], b.z * way, [(ring[m][0], -ring[m][1]) for m in (0, j, j + 1)])
+    c.nail(b, 0.0, 0.315, 0.016, 0.010)
+    c.plank(b, (-0.10, 0.10), (0.0, 0.014), (0.0, 0.135), pale * 0.8)
+    c.plank(b, (-0.10, 0.10), (0.0, 0.135), (0.120, 0.134), pale * 1.05)
+    for s in (-1, 1):
+        # Its sides slope up to the back.
+        q = [(0.0, 0.014), (0.0, 0.120), (0.135, 0.120), (0.215, 0.014)]
+        for x_, way in ((s * 0.10, s), (s * 0.088, -s)):
+            k.tint(k.oak, pale * 0.9, 0)
+            k.oak.face([b.at(x_, y_, z_) for y_, z_ in q], b.x * way, [(z_, -y_) for y_, z_ in q])
+    lid = b.on(0, 0.212, 0.016, pitch=34)
+    c.plank(lid, (-0.108, 0.108), (0.0, 0.012), (0.0, 0.150), pale, chip=0.003)
+    b = f.on(h["a1"] + 0.19, 1.36, deep + 0.03)
+    for s, zz in ((1, 0.0), (1, 0.052)):
+        outline = [(0.013, 0.14), (0.020, 0.10), (0.015, 0.03), (0.050, -0.03), (0.088, -0.15), (0.082, -0.25), (0.045, -0.33), (0.022, -0.36)]
+        q = [(x, y_) for x, y_ in outline] + [(-x, y_) for x, y_ in outline[::-1]]
+        for dz, way in ((0.0, -1), (0.012, 1)):
+            c.put("wood", [b.at(x, y_, zz + dz) for x, y_ in q], [(0, j, j + 1) for j in range(1, len(q) - 1)], c.spot("wood", np.array([0.5 + x * 2.5 for x, _ in q]), np.array([0.2 - y_ * 1.6 for _, y_ in q])), 0.6, up=b.z * way)
+        c.grid("wood", np.array([[b.at(x, y_, zz + dz) for x, y_ in q + q[:1]] for dz in (0.0, 0.012)]), np.linspace(0, 1, len(q) + 1)[None], np.array([[0.4], [0.45]]), tint=0.5)
+    fold = [(0.050, -0.06), (0.080, -0.15), (0.074, -0.25), (0.040, -0.33), (-0.040, -0.33), (-0.074, -0.25), (-0.080, -0.15), (-0.050, -0.06), (0.050, -0.06)]
+    c.grid("leather", np.array([[b.at(x * s, y_, zz) for x, y_ in fold] for zz, s in ((0.012, 1.0), (0.022, 0.86), (0.032, 1.02), (0.042, 0.86), (0.052, 1.0))]), np.linspace(0, 1, 9)[None], np.linspace(0, 1, 5)[:, None])
+    c.iron([b.at(0, -0.35, 0.03), b.at(0, -0.50, 0.03)], [0.013, 0.007], 7)
+    c.nail(f, h["a1"] + 0.19, 1.475, deep + 0.03, 0.012)
+    c.rope([b.at(0, 0.12, 0.05), b.at(0.012, 0.15, 0.03), b.at(0, 0.165, 0.0)], 0.003, 2, 4)
+    for x_, y_ in [(x_ * 0.88, y_) for x_, y_ in ((0.055, -0.06), (0.084, -0.15), (0.078, -0.24), (0.045, -0.31), (-0.045, -0.31), (-0.078, -0.24), (-0.084, -0.15), (-0.055, -0.06))]:
+        c.nail(b, x_, y_, 0.064, 0.006)
+
+
+def oven(c, h):
+    """What belongs to the oven: what rises on its shoulder, the peel and the rake, and the wood in the corner."""
+    r, k, g = c.room, c.k, c.r
+    f, top, deep = h["f"], h["top"] + 0.045, h["deep"]
+    # A bowl of dough under a cloth, a stack of bread baskets, and a folded sack.
+    b = f.on(h["o0"] + 0.33, top, 0.72)
+    c.turned("buff", b, [(0, 0), (0.12, 0.0), (0.19, 0.09), (0.215, 0.145), (0.205, 0.150), (0.18, 0.12), (0, 0.12)], 18, 0.012, tint=1.1)
+    lump = lambda s, t: 0.155 + 0.055 * np.exp(-(((s - 0.5) / 0.26) ** 2 + ((t - 0.5) / 0.26) ** 2)) - 0.20 * np.clip(np.hypot(s - 0.5, t - 0.5) * 2 - 0.86, 0, 1) ** 1.1 + 0.006 * np.sin(14 * s + 9 * t)
+    c.skin("towel", b, lambda s, t: ((s - 0.5) * 0.50 * (1 - 0.10 * np.clip(np.hypot(s - 0.5, t - 0.5) * 2 - 0.86, 0, 1)), lump(s, t), (t - 0.5) * 0.48), (16, 16), up=(0, 1, 0), tint=1.0)
+    for j in range(3):
+        c.basket(f.on(h["o0"] + 0.80 + 0.008 * j, top - 0.01 + 0.036 * j, 0.86 - 0.01 * j, turn=40 * j), 0.105, 0.065, 1.22, tint=0.95 + 0.1 * (j % 2))
+    c.loaf(f.on(h["o0"] + 0.80, top + 0.105, 0.845), 0.10, 0.075, 1.0)
+    c.crock(f.on(h["o0"] + 0.66, top - 0.01, 0.36), 0.095, 0.21, "green", True)
+    # The peel and the rake lean in the corner.
+    w = r.w["front"]
+    x = w.at(18.80)
+    a, b_ = w.f.at(x, 0.02, 0.44), w.f.at(x + 0.07, 2.28, 0.035)
+    way = unit(b_ - a)
+    c.tube("split", [a, a + way * 0.9, a + way * 1.80], [0.017, 0.016, 0.017], 7, tint=0.62)
+    side, out = w.f.x, unit(np.cross(w.f.x, way))
+    e = [(0.018, 0.0), (0.05, 0.06), (0.135, 0.12), (0.15, 0.20), (0.15, 0.48), (0.12, 0.52)]
+    q = e + [(-x_, y_) for x_, y_ in e[::-1]]
+    p = lambda x_, y_, z_: a + way * (1.76 + y_) + side * x_ + out * z_
+    for z_, s in ((-0.007, -1), (0.007, 1)):
+        c.put("wood", [p(x_, y_, z_) for x_, y_ in q], [(0, j, j + 1) for j in range(1, len(q) - 1)], c.spot("wood", np.array([0.5 + x_ * 2.6 for x_, _ in q]), np.array([0.95 - y_ * 1.7 for _, y_ in q])), vec(0.95, 0.92, 0.88), up=out * s)
+    c.grid("wood", np.array([[p(x_, y_, z_) for x_, y_ in q + q[:1]] for z_ in (-0.007, 0.007)]), np.linspace(0, 1, len(q) + 1)[None], np.array([[0.4], [0.44]]), tint=0.55)
+    a, b_ = w.f.at(x - 0.16, 0.02, 0.36), w.f.at(x - 0.12, 2.05, 0.04)
+    c.tube("split", [a, (a + b_) / 2, b_], 0.0125, 6, tint=0.4)
+    way = unit(b_ - a)
+    k.beam(b_ - side * 0.13, b_ + side * 0.13, 0.024, 0.085, BLACK * 0.5, up=out, chip=0.004)
+    # Split wood, stacked under the window as far as the sill lets it.
+    n = f.on(0, 0, 0)
+    for row in range(8):
+        y = 0.062 + 0.103 * row
+        for j in range(5):
+            x = 0.10 + 0.118 * j + (0.055 if row % 2 else 0.0) + 0.52 + g.uniform(-0.012, 0.012)
+            if x > 1.17 or (row == 7 and j in (0, 3)):
+                continue
+            z1 = 0.50 + g.uniform(-0.05, 0.05)
+            a, b_ = f.at(x, y + g.uniform(-0.006, 0.006), 0.05), f.at(x + g.uniform(-0.01, 0.01), y + g.uniform(-0.006, 0.006), z1)
+            if g.random() < 0.30:
+                c.log(a, b_, g.uniform(0.042, 0.052), g.choice(["bark", "birch"]), 8)
+            else:
+                c.billet(a, b_, g.uniform(0.050, 0.060))
+    c.plank(f, (0.545, 0.60), (0.0, 0.98), (0.10, 0.155), WORN * 0.45, "y")
+    c.plank(f, (0.545, 0.60), (0.0, 0.95), (0.38, 0.435), WORN * 0.45, "y")
+    k.solid(f, (0.54, 1.21), (0.0, 0.55), (0, 0.9))
+    return h
+
+
+def table(c, beam):
+    """Where all the work is done. It has been scrubbed with sand every night for forty years."""
+    r, k, g = c.room, c.k, c.r
+    f = HOUSE.on(16.46, 0, 14.40)
+    wide, long, high = 0.96, 3.30, 0.84
+    x, z = (-wide / 2, wide / 2), (-long / 2, long / 2)
+
+    def tone(px, pz):
+        n = lambda d, s: noise(np.stack([px * d, pz * d, 0 * px], -1).reshape(-1, 3), s).reshape(px.shape)
+        out = np.ones((*px.shape, 3))
+        flour = np.exp(-(((px - 0.10) / 0.36) ** 4) - ((pz + 1.06) / 0.42) ** 4) * np.clip(0.75 + 0.9 * n(5, 1), 0, 1.2)
+        wet = np.exp(-(((px + 0.02) / 0.40) ** 4) - ((pz - 1.10) / 0.40) ** 4) * np.clip(0.8 + 0.6 * n(3, 2), 0, 1)
+        beet = np.exp(-(((px + 0.25) / 0.15) ** 2) - ((pz - 0.25) / 0.2) ** 2) * np.clip(0.4 + n(6, 3), 0, 1)
+        out = out * (1 - wet[..., None] * vec(0.42, 0.46, 0.50)) * (1 - beet[..., None] * vec(0.2, 0.5, 0.45))
+        out = out + flour[..., None] * vec(1.15, 1.5, 2.1)
+        rim = np.clip((np.abs(px) - 0.34) / 0.14, 0, 1)
+        return out * (1 - 0.22 * rim[..., None])
+
+    c.top(f, x, z, high, 0.065, 4, vec(1.02, 0.80, 0.56), tone, 0.065, "z")
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            px, pz = sx * (wide / 2 - 0.085), sz * (long / 2 - 0.20)
+            k.beam(f.at(px, 0, pz), f.at(px, high - 0.06, pz), 0.115, 0.115, WORN * 0.55, up=f.z, chip=0.014, cut=0.3)
+        c.plank(f, (sx * (wide / 2 - 0.085) - 0.022, sx * (wide / 2 - 0.085) + 0.022), (high - 0.20, high - 0.066), (-long / 2 + 0.2, long / 2 - 0.2), WORN * 0.5, "z")
+        c.plank(f, (sx * (wide / 2 - 0.085) - 0.025, sx * (wide / 2 - 0.085) + 0.025), (0.13, 0.21), (-long / 2 + 0.2, long / 2 - 0.2), WORN * 0.45, "z")
+    for sz in (-1, 1):
+        c.plank(f, (-wide / 2 + 0.1, wide / 2 - 0.1), (high - 0.20, high - 0.066), (sz * (long / 2 - 0.20) - 0.02, sz * (long / 2 - 0.20) + 0.02), WORN * 0.5)
+    # One leg has a splint, bound with cord.
+    lx, lz = -(wide / 2 - 0.085), long / 2 - 0.20
+    c.plank(f, (lx - 0.075, lx - 0.058), (0.20, 0.62), (lz - 0.045, lz + 0.045), WORN * 0.95, "y")
+    for y in (0.27, 0.285, 0.30, 0.52, 0.535, 0.55):
+        c.rope([f.at(lx + a * 0.066 - 0.012 * (a < 0), y, lz + b * 0.064) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))], 0.006, 0, 5)
+    # The shelf under it.
+    n = 9
+    for j in range(n):
+        if j == 6:
+            continue
+        a = -long / 2 + 0.28 + (long - 0.56) * j / n
+        c.plank(f, (-wide / 2 + 0.05, wide / 2 - 0.05), (0.21, 0.235), (a + 0.006, a + (long - 0.56) / n - 0.006), WORN * g.uniform(0.42, 0.62))
+    k.solid(f, x, z, (0, high))
+    y = high + 0.002
+    # --- north: the dough
+    d = f.on(0.08, y, -1.10)
+    c.turned("dough", d, [(0, 0), (0.10, 0.0), (0.150, 0.022), (0.158, 0.050), (0.125, 0.085), (0.06, 0.104), (0, 0.106)], 16, 0.07, top=True)
+    for j, (a, b) in enumerate(((0.33, -1.36), (0.35, -1.17), (0.31, -0.97))):
+        c.turned("dough", f.on(a, y, b), [(0, 0), (0.05, 0), (0.073, 0.018), (0.065, 0.042), (0.03, 0.056), (0, 0.057)], 12, 0.05, top=True, tint=g.uniform(0.92, 1.04))
+    c.tube("split", [f.at(-0.10, y + 0.026, -0.84), f.at(0.10, y + 0.026, -0.80), f.at(0.30, y + 0.026, -0.76)], 0.026, 10, tint=0.85)
+    for s, e in ((-1, -0.10), (1, 0.30)):
+        q = f.at(e, y + 0.026, -0.80 + s * 0.04)
+        c.tube("split", [q, q + f.x * s * 0.075 + f.z * s * 0.015], [0.011, 0.014], 7, tint=0.6)
+    c.bowl(f.on(-0.28, y, -1.38), 0.145, 0.085, "wood", 18, "dough")
+    c.turned("dough", f.on(-0.28, y + 0.05, -1.38), [(0.115, 0), (0.07, 0.026), (0, 0.040)], 12, 0.1, top=True, tint=1.1)
+    c.spoon(f.on(-0.24, y + 0.075, -1.35, turn=50, roll=-14), 0.20, 0.8)
+    c.jug(f.on(-0.33, y, -1.06, turn=130), 0.075, 0.19, "green")
+    for _ in range(9):
+        c.turned("dough", f.on(g.uniform(-0.1, 0.4), y, g.uniform(-1.5, -0.8)), [(0, 0), (0.008, 0), (0.007, 0.006), (0, 0.008)], 5, top=True)
+    # --- the middle: what goes in the pot
+    b = f.on(-0.14, y, -0.28, turn=7)
+    c.plank(b, (-0.19, 0.19), (0.0, 0.026), (-0.27, 0.27), WORN * vec(1.1, 1.0, 0.9), "z", chip=0.008)
+    by = 0.027
+    c.knife(b.on(0.10, by, 0.10, turn=70), 0.21, 0.036)
+    for j in range(26):
+        # Rounds of carrot, as the knife left them.
+        a = j * 0.011 if j < 11 else g.uniform(0.0, 0.17)
+        q = b.on(-0.09 + a, by, -0.13 + (0.0 if j < 11 else g.uniform(-0.09, 0.06)), turn=g.uniform(0, 360))
+        rr = 0.014 * g.uniform(0.7, 1.1)
+        if j < 11:
+            q = b.on(-0.10 + a, by + rr, -0.15, roll=-62)
+            rr *= 1 - 0.03 * j
+        c.turned("carrot", q, [(0, 0), (rr, 0.0), (rr, 0.005), (0, 0.0052)], 9, tint=vec(1.25, 1.2, 1.0), spread=0.1)
+    c.carrot(b.on(0.035, by, -0.15), 0.12, 0.015)
+    c.bulb(b.on(-0.11, by, 0.05, pitch=80), 0.034)
+    for s in (0.0, 0.095):
+        # An onion cut in two.
+        q = b.on(-0.02 + s, by, 0.20 - s * 0.3, turn=g.uniform(0, 180))
+        c.turned("onion", q, [(0.035, 0.0), (0.033, 0.015), (0.020, 0.031), (0, 0.036)] if s else [(0.0, 0.0), (0.02, 0.004), (0.033, 0.021), (0.035, 0.034), (0.0, 0.0345)], 12, 0.02)
+        if not s:
+            for rr in (0.032, 0.025, 0.018, 0.010):
+                c.turned("garlic", q.on(0, 0.0348 + 0.0003 * (0.032 - rr) * 50, 0), [(rr, 0), (0, 0.0002)], 12, tint=vec(1.05, 1.05, 0.95) * (1.0 if rr in (0.032, 0.018) else 0.78))
+    for _ in range(16):
+        q = f.on(g.uniform(-0.40, 0.25), y, g.uniform(-0.55, 0.25), turn=g.uniform(0, 360))
+        c.skin("onion", q, lambda s, t: ((s - 0.5) * 0.04, 0.003 + 0.010 * np.sin(pi * s), (t - 0.5) * 0.028), (3, 1), (0, 0.3), (0.3, 0.6), up=(0, 1, 0), tint=1.1)
+    c.basket(f.on(0.26, y, -0.38, turn=20), 0.135, 0.10, 1.2, "over")
+    c.heap_of(f.on(0.26, y + 0.055, -0.38), "onion", 14, 0.14, 0.034, 0.09)
+    c.cabbage(f.on(-0.28, y, 0.30), 0.088, 5)
+    c.leek(f.on(0.10, y, 0.05, turn=-100), 0.44)
+    c.leek(f.on(0.145, y, 0.07, turn=-94), 0.40)
+    c.leek(f.on(0.118, y + 0.026, 0.06, turn=-97), 0.42, tint=0.9)
+    # A mortar with its pestle, a dish of salt, and a light.
+    m = f.on(0.36, y, 0.02)
+    c.turned("copper", m, [(0, 0), (0.060, 0.0), (0.055, 0.015), (0.045, 0.030), (0.060, 0.075), (0.078, 0.125), (0.082, 0.130), (0.070, 0.130), (0.055, 0.085), (0, 0.045)], 16, tint=BRASS * 0.75, shine=1.0, tones=[1, 1, 1, 1, 1, 1, 1.1, 0.8, 0.45, 0.3])
+    c.tube("copper", [m.at(0.0, 0.055, 0.0), m.at(0.05, 0.15, 0.03), m.at(0.085, 0.215, 0.052)], [0.016, 0.009, 0.012], 8, tint=BRASS * 0.9, shine=1.0)
+    c.bowl(f.on(0.20, y, 0.17), 0.055, 0.035, "buff", 12, "dough")
+    c.dip(f.on(0.02, y, 0.40, turn=40), 0.085, lit=72_000)
+    c.bowl(f.on(0.30, y, 0.42), 0.15, 0.085, "slip", 18, "stew")
+    c.spoon(f.on(0.30, y + 0.062, 0.42, turn=-60, roll=-16).on(-0.06, 0, 0), 0.24, 0.7)
+    # --- south: the fish from the quay
+    b = f.on(0.02, y, 1.10, turn=-4)
+    c.plank(b, (-0.36, 0.36), (0.0, 0.030), (-0.29, -0.005), WORN * 0.72, chip=0.008)
+    c.plank(b, (-0.36, 0.36), (0.0, 0.030), (0.0, 0.28), WORN * 0.66, chip=0.008)
+    for (x_, z_, t_, l_, lift, kind, tint) in ((-0.22, -0.17, 8, 0.36, 0, "fish", 1.0), (-0.24, -0.06, -3, 0.33, 0, "fish", 0.92), (-0.17, 0.055, 4, 0.38, 0, "fish", 1.05), (-0.13, -0.11, 24, 0.31, 0.040, "fish", 0.97)):
+        c.fish(b.on(x_, 0.031 + lift, z_, turn=t_), l_, kind, g.uniform(-0.03, 0.03), tint)
+    c.knife(b.on(0.04, 0.031, 0.20, turn=172), 0.17, 0.026)
+    # One is open.
+    q = b.on(-0.22, 0.031, 0.19, turn=-4)
+    c.fish(b.on(0.28, 0.031, -0.20, turn=-80), 0.27, "herring", 0.05)
+    k.tint(k.clay, vec(0.20, 0.022, 0.018), 0.1)
+    for x_, z_, rr in ((0.20, 0.10, 0.045), (0.26, 0.15, 0.028), (-0.02, 0.24, 0.03)):
+        q = [b.at(x_ + rr * (1 + 0.3 * sin(3 * e + x_ * 9)) * cos(e), 0.0312, z_ + rr * (1 + 0.25 * cos(2 * e)) * sin(e)) for e in np.linspace(0, 2 * pi, 12)[:-1]]
+        c.put("clay", q, [(0, j, j + 1) for j in range(1, 10)], np.zeros((11, 2)), vec(0.17, 0.022, 0.018), up=UP)
+    for j in range(5):
+        p = [b.at(0.20 + 0.03 * sin(j + 1.5 * e) + 0.006 * j, 0.036 + 0.004 * (e % 2), 0.10 + 0.016 * e - 0.01 * j) for e in range(5)]
+        c.tube("sausage", bent(p, 2), 0.0055, 5, tint=vec(1.3, 0.9, 0.9), shine=0.6)
+    c.bowl(f.on(0.34, y, 0.72), 0.085, 0.05, "slip")
+    for j in range(3):
+        c.dish(f.on(-0.32, y + 0.020 * j, 0.70, turn=30 * j), 0.125, "wood", 16)
+    c.cloth(f.on(-0.478, high + 0.001, 0.60, turn=90), 0.30, 0.34, 0.13, "towel", 2.0, 0.006)
+    # --- what stands under it
+    s = 0.236
+    c.kettle(f.on(-0.05, s, -1.10, turn=20), 0.21, 0.24, "forged", None, feet=True)
+    c.kettle(f.on(0.10, s, -0.55, turn=80), 0.17, 0.20, "copper", None, tint=COPPER * 0.8)
+    c.basket(f.on(0.0, s, 0.05), 0.20, 0.17, 1.2, "ears", 0.85)
+    for j, (a, b_) in enumerate(((-0.10, -0.02), (0.10, 0.06), (-0.02, 0.12), (0.0, -0.10))):
+        c.cabbage(f.on(a, s + 0.05 + 0.05 * (j > 2), 0.05 + b_, turn=g.uniform(0, 360)), 0.085, 4, 0.9)
+    c.crock(f.on(-0.20, s, 0.95), 0.12, 0.27, "buff", True)
+    c.crock(f.on(0.10, s, 1.05), 0.10, 0.23, "glaze")
+    c.pail(HOUSE.on(17.10, 0, 15.86, turn=30), 0.125, 0.23, None)
+    k.drum(HOUSE.on(17.10, 0, 15.86), 0.15, (0, 0.24))
+    # --- over it, on the great beam
+    u, lo = beam
+    for s, v, long_, kind, rr in ((1, 12.75, 0.30, "copper", 0.15), (-1, 13.05, 0.32, "copper", 0.12), (1, 13.45, 0.34, "copper", 0.18), (-1, 13.75, 0.30, "forged", 0.145), (1, 14.10, 0.28, "copper", 0.115), (-1, 14.45, 0.34, "copper", 0.165), (1, 15.05, 0.30, "forged", 0.13), (-1, 15.35, 0.28, "copper", 0.10)):
+        q = HOUSE.at(u + s * 0.135, lo + 0.10, v)
+        c.iron(world(HOUSE, bent([(u + s * 0.120, lo + 0.12, v), (u + s * 0.165, lo + 0.10, v), (u + s * 0.175, lo + 0.06, v), (u + s * 0.160, lo + 0.035, v), (u + s * 0.145, lo + 0.06, v)], 2)), 0.0045, 5)
+        # It hangs by the eye of its handle, its foot out to the room.
+        t = HOUSE.on(u + s * 0.150, lo + 0.036, v, turn=g.uniform(-14, 14))
+        hang(c, t, s, rr, long_, kind)
+
+
+def hang(c, t, s, r, long, metal="copper"):
+    """A pan on its hook: down goes its handle, and its foot looks to the side `s` along X."""
+    f = HOUSE.on()
+    high, rise = 0.045 if r < 0.17 else 0.055, 0.03
+    lean = c.r.uniform(-0.03, 0.03)
+    x, y = unit(UP + t.z * lean), t.x * -s
+    f.x, f.y = x, y
+    f.z = np.cross(f.x, f.y)
+    f.o = t.o - x * (r + long + 0.036) - y * (high + rise)
+    c.pan(f, r, high, long, metal, "tinned" if metal == "copper" else "steel", rise)
+
+
+# ------------------------------------------------------------------------------------------------- along the walls
+def boards_of(c, f, x, y, z, tint=WORN * 0.55, wide=0.17, along="x", thick=None):
+    """Boards beside each other, from a to b of a frame, with black between them: a shelf, a back or a side."""
+    axes = dict(x=x, y=y, z=z)
+    flat = min(axes, key=lambda e: axes[e][1] - axes[e][0])
+    side = next(e for e in "xyz" if e not in (flat, along))
+    a, b = axes[side]
+    n = max(1, round((b - a) / wide))
+    for j in range(n):
+        axes[side] = (a + (b - a) * j / n + 0.002, a + (b - a) * (j + 1) / n - 0.002)
+        c.plank(f, axes["x"], axes["y"], axes["z"], tint * c.r.uniform(0.85, 1.12), along, chip=0.004)
+
+
+def strap(c, f, x, y, long, z=0.0):
+    """A hinge of iron on a door of boards."""
+    c.iron([f.at(x, y, z + 0.004), f.at(x + long * 0.9, y, z + 0.004), f.at(x + long, y, z + 0.004)], [0.014, 0.010, 0.006], 4, oval=0.35, side=f.z)
+    for d in (0.12, 0.5, 0.85):
+        c.nail(f, x + long * d, y, z + 0.007, 0.007)
+
+
+def dresser(c):
+    """The pots of the house, as many as there have been left since the last wedding."""
+    r, k, g = c.room, c.k, c.r
+    w = r.w["west"]
+    x0, x1, deep, high = 2.46, 5.04, 0.50, 0.88
+    f = w.f.on(0, 0, 0.012)
+    oak = WORN * vec(0.78, 0.70, 0.60)
+    c.top(f, (x0 - 0.03, x1 + 0.03), (0.0, deep + 0.03), high, 0.045, 3, vec(0.62, 0.45, 0.29), fine=0.09)
+    cuts = (x0, x0 + 0.86, x0 + 1.72, x1)
+    for x in cuts:
+        a = min(max(x - 0.03, x0), x1 - 0.06)
+        k.beam(f.at(a + 0.03, 0, deep - 0.03), f.at(a + 0.03, high - 0.045, deep - 0.03), 0.06, 0.06, oak, up=f.z, chip=0.006, cut=0.4)
+        if x in (x0, x1):
+            boards_of(c, f, (a + 0.015, a + 0.045), (0.05, high - 0.045), (0.0, deep - 0.06), oak, along="y")
+    c.plank(f, (x0, x1), (high - 0.115, high - 0.045), (deep - 0.050, deep - 0.012), oak)
+    c.plank(f, (x0, x1), (0.05, 0.12), (deep - 0.050, deep - 0.012), oak)
+    boards_of(c, f, (x0 + 0.04, x1 - 0.04), (0.10, 0.125), (0.02, deep - 0.05), oak * 0.8)
+    boards_of(c, f, (cuts[1], cuts[2]), (0.44, 0.465), (0.02, deep - 0.06), oak * 0.8)
+    k.tint(k.clay, SOOT * 0.8, 0)
+    k.clay.face([f.at(x, y, 0.004) for x, y in ((x0, 0.1), (x1, 0.1), (x1, high - 0.04), (x0, high - 0.04))], f.z, [(0, 0)] * 4)
+    # Two doors. One has never shut since the flood.
+    for a, b, open_ in ((cuts[0] + 0.035, cuts[1] - 0.035, 0), (cuts[2] + 0.035, cuts[3] - 0.035, 24)):
+        d = f.on(b, 0, deep - 0.014, turn=-open_)
+        long = b - a
+        boards_of(c, d, (-long, 0.0), (0.125, high - 0.12), (-0.010, 0.012), oak * 1.12, 0.2, "y")
+        for y in (0.22, high - 0.22):
+            strap(c, d.on(0, 0, 0.012, roll=0), -0.01, y, -0.42)
+            c.plank(d, (-long + 0.05, -0.05), (y - 0.035, y + 0.035), (-0.030, -0.010), oak * 0.8)
+        c.turned("wood", d.on(-long + 0.06, 0.52, 0.012, pitch=90), [(0.008, 0), (0.008, 0.014), (0.019, 0.020), (0.017, 0.032), (0, 0.036)], 9, tint=0.5, top=True)
+    # The middle: what is too big for the shelves.
+    m = (cuts[1] + cuts[2]) / 2
+    c.crock(f.on(m - 0.24, 0.126, 0.24), 0.105, 0.24, "glaze")
+    c.crock(f.on(m + 0.03, 0.126, 0.25), 0.115, 0.27, "buff", True)
+    c.jug(f.on(m + 0.28, 0.126, 0.26, turn=70), 0.10, 0.27, "green")
+    c.turned("buff", f.on(m - 0.16, 0.466, 0.25), [(0, 0), (0.10, 0), (0.17, 0.10), (0.195, 0.16), (0.185, 0.162), (0.16, 0.10), (0, 0.03)], 18, 0.012, tones=[1, 1, 1, 1, 1.1, 0.7, 0.45])
+    for j in range(2):
+        c.turned("slip", f.on(m + 0.24, 0.466 + 0.035 * j, 0.24), [(0, 0), (0.08, 0), (0.14, 0.07), (0.150, 0.085), (0.143, 0.086), (0.12, 0.05), (0, 0.02)], 16, 0.012, top=True, tones=[0.6, 0.6, 0.8, 1, 1, 0.9, 0.8])
+    # --- the shelves
+    back, y0, head = 0.27, high, 2.27
+    boards_of(c, f, (x0, x1), (y0, head), (0.0, 0.014), oak * 0.75, 0.2)
+    for x in (x0, x0 + 1.29, x1):
+        a = min(max(x - 0.016, x0), x1 - 0.032)
+        c.plank(f, (a, a + 0.032), (y0, head), (0.014, back), oak * 0.95, "y")
+    ys = (1.27, 1.60, 1.93)
+    for y in ys:
+        for a, b in ((x0 + 0.032, x0 + 1.276), (x0 + 1.306, x1 - 0.032)):
+            c.top(f, (a, b), (0.014, back), y, 0.026, 1, vec(0.50, 0.36, 0.23), fine=0.085)
+            # A lath, so that what stands on its edge does not slide off.
+            c.plank(f, (a, b), (y + 0.002, y + 0.020), (back - 0.024, back - 0.008), oak * 1.1, chip=0.003)
+    c.plank(f, (x0 - 0.05, x1 + 0.05), (head, head + 0.035), (0.0, back + 0.05), oak)
+    c.plank(f, (x0 - 0.02, x1 + 0.02), (head - 0.08, head), (back - 0.004, back + 0.022), oak * 1.1)
+
+    def leaning(x, y, rad, kind):
+        """A dish on its edge against the back."""
+        h = f.on(x, y + 0.004, 0.155).on(0, 0, 0, pitch=90 - 15 + g.uniform(-2, 2))
+        c.dish(h.on(0, 0, -rad), rad, kind, tint=1.35, back=False)
+
+    # Above: what is shown, and what nobody has reached down for years.
+    x = x0 + 0.16
+    for rad, kind in ((0.118, "slip"), (0.135, "pewter"), (0.11, "wood"), (0.128, "slip")):
+        leaning(x, ys[1], rad, kind)
+        x += rad * 2 + 0.030
+    x = x0 + 1.47
+    for rad, kind in ((0.125, "slip"), (0.112, "slip"), (0.13, "pewter"), (0.118, "wood")):
+        leaning(x, ys[1], rad, kind)
+        x += rad * 2 + 0.028
+    for x, kind, rad, hh, turn in ((0.17, "glaze", 0.072, 0.20, 10), (0.36, "buff", 0.062, 0.17, 160), (0.53, "green", 0.070, 0.21, 60), (0.92, "glaze", 0.078, 0.22, 200), (1.10, "buff", 0.058, 0.15, 30)):
+        c.jug(f.on(x0 + x, ys[2], 0.135, turn=turn), rad, hh, kind)
+    c.bowl(f.on(x0 + 0.72, ys[2], 0.13), 0.09, 0.055, "buff")
+    c.bowl(f.on(x0 + 0.72, ys[2] + 0.022, 0.13), 0.088, 0.055, "buff")
+    c.turned("pewter", f.on(x0 + 1.48, ys[2], 0.13), [(0, 0), (0.055, 0), (0.058, 0.012), (0.052, 0.10), (0.040, 0.16), (0.045, 0.19), (0.046, 0.195), (0.02, 0.215), (0, 0.222)], 14, shine=0.6)
+    for j, x in enumerate((1.64, 1.75, 1.86)):
+        c.mug(f.on(x0 + x, ys[2], 0.13 + 0.02 * (j % 2), turn=g.uniform(0, 360)), 0.042, 0.105, "pewter" if j != 1 else "buff")
+    c.basket(f.on(x0 + 2.14, ys[2], 0.145), 0.10, 0.09, 1.15)
+    for j in range(4):
+        c.egg(f.on(x0 + 2.14 + 0.045 * cos(j * 1.6), ys[2] + 0.055, 0.145 + 0.045 * sin(j * 1.6), roll=70, turn=90 * j))
+    c.crock(f.on(x0 + 2.42, ys[2], 0.135), 0.072, 0.17, "slip", True)
+    # In the middle: bowls in piles, as they come from the hatch.
+    x = x0 + 0.15
+    for kind, rad, count in (("wood", 0.088, 5), ("buff", 0.085, 3), ("wood", 0.082, 6), ("slip", 0.095, 4), ("wood", 0.09, 2), ("buff", 0.088, 4), ("slip", 0.10, 2), ("wood", 0.085, 5)):
+        c.pile(f.on(x, ys[0], 0.14), kind, rad, count)
+        x += 0.265 if x < x0 + 0.9 or x > x0 + 1.3 else 0.34
+    # Mugs hang under the lowest shelf.
+    for j, x in enumerate(np.arange(x0 + 0.14, x1 - 0.1, 0.155)):
+        if abs(x - x0 - 1.29) < 0.07 or j in (4, 9, 13):
+            continue
+        q = f.at(x, ys[0] - 0.026, back - 0.05)
+        c.iron(bent([q, q - UP * 0.018 + f.z * 0.004, q - UP * 0.030 + f.z * 0.014, q - UP * 0.022 + f.z * 0.024], 2), 0.0026, 4)
+        m = f.on(x, ys[0] - 0.060, back - 0.035, turn=-90 + g.uniform(-15, 15)).on(0, 0, 0, roll=-78)
+        c.mug(m.on(-0.066, -0.055, 0), 0.040, 0.095, g.choice(["buff", "glaze", "buff"]))
+    # On its board: bread that was cut, cheese, butter under a cloth, the salt and the trenchers.
+    y = high + 0.002
+    b = f.on(x0 + 0.46, y, 0.27, turn=-5)
+    c.plank(b, (-0.22, 0.22), (0.0, 0.024), (-0.14, 0.14), WORN * vec(1.0, 0.92, 0.8), chip=0.007)
+    c.half_loaf(b.on(-0.08, 0.025, 0.02, turn=-25), 0.125, 0.09)
+    for j in range(3):
+        c.slice(b.on(0.10 + 0.018 * j, 0.025 + 0.0145 * j, 0.09 - 0.010 * j, turn=14 * j), 0.085)
+    c.knife(b.on(0.05, 0.025, 0.115, turn=-172), 0.22, 0.030)
+    c.cheese(f.on(x0 + 0.98, y + 0.018, 0.25, turn=40), 0.135, 0.085, (0.62, 0.86))
+    c.turned("wood", f.on(x0 + 0.98, y, 0.25), [(0, 0), (0.15, 0), (0.155, 0.009), (0.15, 0.018), (0, 0.018)], 16, top=True, tint=0.8)
+    for j in range(7):
+        c.turned("wood", f.on(x0 + 1.34 + g.uniform(-0.008, 0.008), y + 0.0135 * j, 0.24 + g.uniform(-0.008, 0.008), turn=g.uniform(0, 360)), [(0, 0), (0.095, 0), (0.10, 0.006), (0.098, 0.0125), (0.085, 0.0095), (0, 0.0095)], 16, top=True, tint=g.uniform(0.7, 1.05))
+    c.bowl(f.on(x0 + 1.72, y, 0.27), 0.16, 0.09, "slip", 20)
+    c.heap_of(f.on(x0 + 1.72, y + 0.020, 0.27), "apple", 11, 0.125, 0.033, 0.10)
+    c.jug(f.on(x0 + 2.02, y, 0.20, turn=150), 0.088, 0.25, "glaze")
+    c.bowl(f.on(x0 + 2.22, y, 0.33), 0.068, 0.045, "wood", 14, "dough")
+    c.dip(f.on(x0 + 2.40, y, 0.24, turn=200), 0.055, lit=False)
+    k.solid(f, (x0, x1), (0, deep), (0, 2.3))
+
+
+def under_the_hatch(c):
+    """What goes out to the room stands here, and what comes back."""
+    r, k, g = c.room, c.k, c.r
+    w = r.w["end"]
+    f = w.f
+    x0, x1, deep, high = 5.92, 8.36, 0.47, 1.018
+    c.top(f, (x0, x1), (0.0, deep), high, 0.05, 2, vec(0.80, 0.60, 0.39), fine=0.075)
+    oak = WORN * 0.52
+    for x in (x0 + 0.06, (x0 + x1) / 2, x1 - 0.05):
+        k.beam(f.at(x, 0, deep - 0.07), f.at(x, high - 0.05, deep - 0.07), 0.085, 0.085, oak, up=f.z, chip=0.010, cut=0.35)
+    c.plank(f, (x0, x1), (high - 0.16, high - 0.05), (deep - 0.088, deep - 0.055), oak * 1.1)
+    boards_of(c, f, (x0 + 0.02, x1 - 0.01), (0.43, 0.455), (0.0, deep - 0.05), oak * 0.9, 0.16)
+    boards_of(c, f, (x0 + 0.02, x1 - 0.01), (0.10, 0.125), (0.0, deep - 0.05), oak * 0.8, 0.16)
+    y = high + 0.002
+    # Four bowls of today's pot, and the spoons for them.
+    for j, (x, z) in enumerate(((7.52, 0.17), (7.30, 0.22), (7.10, 0.15), (6.86, 0.24))):
+        c.bowl(f.on(x, y, z, turn=50 * j), 0.088, 0.055, "wood" if j != 2 else "slip", 14, "stew")
+    c.turned("buff", f.on(6.72, y, 0.34), [(0.042, 0), (0.050, 0.05), (0.046, 0.115), (0.040, 0.115), (0.040, 0.05), (0, 0.045)], 12, 0.012, tones=[1, 1, 1, 0.7, 0.3, 0.2])
+    for j in range(6):
+        q = f.on(6.72 + 0.022 * cos(j * 1.05), y + 0.05, 0.34 + 0.022 * sin(j * 1.05), turn=-j * 60)
+        c.spoon(q.on(0, 0, 0, roll=g.uniform(74, 84)), g.uniform(0.13, 0.16), g.uniform(0.7, 1.1))
+    for j in range(2):
+        c.spoon(f.on(7.20 + 0.10 * j, y, 0.405 + 0.012 * j, turn=172 + 9 * j), 0.15, g.uniform(0.7, 1.0))
+    b = f.on(7.88, y, 0.23)
+    c.basket(b, 0.15, 0.075, 1.18, oval=0.8)
+    for j, (a, z, t) in enumerate(((-0.08, -0.03, 20), (0.0, 0.03, 75), (0.07, -0.02, 130), (0.02, -0.05, 10))):
+        c.slice(b.on(a, 0.030 + 0.016 * j, z + 0.03, turn=t, roll=g.uniform(-14, 14)), 0.082)
+    c.dip(f.on(6.52, y, 0.16, turn=70), 0.10, lit=78_000)
+    c.jug(f.on(6.28, y, 0.20, turn=120), 0.095, 0.26, "buff")
+    for j, x in enumerate((6.10, 6.05)):
+        c.mug(f.on(x, y, 0.13 + 0.16 * j, turn=80 * j), 0.043, 0.105, "buff")
+    c.cloth(f.on(6.44, high + 0.001, deep + 0.012), 0.30, 0.30, 0.10, "towel", 2.5, 0.006)
+    # Below.
+    for j, (x, kind) in enumerate(((8.20, "wood"), (7.97, "buff"), (7.74, "wood"))):
+        c.pile(f.on(x, 0.457, 0.20), kind, 0.090, (6, 4, 7)[j])
+    c.basket(f.on(7.36, 0.456, 0.21), 0.155, 0.13, 1.15, "ears", oval=0.85)
+    for j in range(6):
+        c.loaf(f.on(7.36 + 0.085 * cos(j * 1.3), 0.50 + 0.045 * (j // 3), 0.21 + 0.07 * sin(j * 1.3), turn=40 * j, roll=g.uniform(-15, 15)), 0.075, 0.06, g.uniform(0.85, 1.1))
+    c.crock(f.on(6.98, 0.456, 0.20), 0.10, 0.25, "buff", True)
+    for j in range(5):
+        c.dish(f.on(6.66, 0.457 + 0.018 * j, 0.22), 0.14, "wood" if j % 2 else "slip", 15)
+    c.jug(f.on(6.32, 0.456, 0.20, turn=40), 0.10, 0.29, "green")
+    c.jug(f.on(6.10, 0.456, 0.22, turn=100), 0.085, 0.24, "glaze")
+    c.cask(f.on(8.10, 0.128, 0.22), 0.145, 0.27)
+    c.crock(f.on(7.72, 0.126, 0.22), 0.12, 0.27, "glaze", True)
+    c.sack(f.on(7.34, 0.127, 0.21), 0.14, 0.30)
+    c.crock(f.on(6.98, 0.126, 0.21), 0.13, 0.26, "buff")
+    c.basket(f.on(6.52, 0.126, 0.22, turn=15), 0.17, 0.16, 1.15, "ears", oval=0.85)
+    c.heap_of(f.on(6.52, 0.18, 0.22), "turnip", 15, 0.16, 0.040, 0.12, tint=0.95)
+    k.solid(f, (x0, x1), (0, deep), (0, high))
+    # A board over the hatch.
+    y = 2.24
+    c.top(f, (6.10, 8.05), (0.0, 0.25), y, 0.032, 1, vec(0.50, 0.37, 0.24), fine=0.10)
+    for x in (6.20, 7.96):
+        c.bracket(f, x, y - 0.030, 0.20)
+    for x, what in ((6.24, "crock"), (6.47, "jug"), (6.70, "basket"), (7.02, "crock2"), (7.26, "jug2"), (7.50, "pan"), (7.84, "cask")):
+        q = f.on(x, y, 0.13, turn=g.uniform(0, 360))
+        if what == "crock":
+            c.crock(q, 0.085, 0.20, "glaze", True)
+        elif what == "crock2":
+            c.crock(q, 0.095, 0.22, "buff", True)
+        elif what == "jug":
+            c.jug(q, 0.085, 0.25, "glaze")
+        elif what == "jug2":
+            c.jug(q, 0.072, 0.20, "buff")
+        elif what == "basket":
+            c.basket(q, 0.11, 0.13, 1.1)
+        elif what == "pan":
+            c.kettle(q, 0.115, 0.13, "copper", None, n=18, tint=COPPER * 0.7)
+        else:
+            c.cask(q, 0.095, 0.22, n=16)
+
+
+def washing(c):
+    """The place to wash up, under the window in the corner: a trough of stone that the rain off the roof runs into, a tub, and a table where
+    all drips."""
+    r, k, g = c.room, c.k, c.r
+    f = r.w["east"].f
+    x0, x1, deep, high = 5.10, 6.66, 0.62, 0.84
+    s = vec(0.215, 0.190, 0.150)
+    for a, b in ((x0 + 0.06, x0 + 0.34), (x1 - 0.34, x1 - 0.06)):
+        k.block(f, (a, b), (-0.02, 0.56), (0.02, deep - 0.08), on_stone(s * 0.75), 0.02, worn=0.2, skip="db")
+    t = 0.085
+    wet = vec(0.10, 0.105, 0.085)
+    grid = lambda a, b, n: np.linspace(a, b, n)
+    for a, b, z0, z1 in ((x0, x1, deep - t, deep), (x0, x1, 0.0, t), (x0, x0 + t, t, deep - t), (x1 - t, x1, t, deep - t)):
+        k.block(f, (a, b), (0.54, high + g.uniform(-0.006, 0.0)), (z0, z1), on_stone(s * g.uniform(0.85, 1.05)), 0.018, worn=0.3, spread=0.04, skip="b")
+    k.plain(k.clay, f, (x0 + 0.02, x1 - 0.02), (0.54, 0.60), (0.02, deep - 0.02), wet * 0.6, skip="d")
+    # Green where it always drips, and the water with a skin of fat on it.
+    u, v = np.meshgrid(grid(x0 + t, x1 - t, 11), grid(t, deep - t, 6))
+    ripple = 0.002 * np.sin(17 * u + 9 * v)
+    c.grid("clay", world(f, np.stack([u, 0.745 + ripple, v], -1)), u, v, tint=vec(0.085, 0.078, 0.055), up=UP, shine=1.2)
+    for p, kind in (((5.44, 0.33), "slip"), ((5.92, 0.26), "wood"), ((6.28, 0.35), "slip")):
+        h = f.on(p[0], 0.700, p[1], turn=g.uniform(0, 360)).on(0, 0, 0, roll=g.uniform(20, 38))
+        c.dish(h, 0.12, kind, 14)
+    c.bowl(f.on(6.08, 0.725, 0.42, roll=-12), 0.085, 0.05, "wood")
+    for x, z in ((5.17, 0.20), (5.18, 0.40)):
+        c.mug(f.on(x - 0.02, high, z, turn=g.uniform(0, 360)), 0.042, 0.10, "glaze")
+    c.cloth(f.on(6.02, high + 0.002, deep - 0.035), 0.24, 0.26, 0.10, "towel", 2.0, 0.045, 0.72)
+    k.solid(f, (x0, x1), (0, deep), (0, high))
+    # A wooden spout brings the water in, below the window.
+    q = [f.at(5.56, 1.20, -0.02), f.at(5.56, 1.15, 0.30)]
+    way = unit(q[1] - q[0])
+    ring = [(-0.055, 0.035), (-0.055, -0.03), (0.055, -0.03), (0.055, 0.035), (0.035, 0.035), (0.030, -0.012), (-0.030, -0.012), (-0.035, 0.035), (-0.055, 0.035)]
+    up = np.cross(f.x, way) * (1 if np.cross(f.x, way)[1] > 0 else -1)
+    p = np.array([[e + f.x * a + up * b for a, b in ring] for e in q])
+    c.grid("split", p, np.array([[0], [1]]), np.linspace(0, 1, 9)[None], tint=0.62, up=None, flat=True)
+    c.grid("clay", np.array([[e + f.x * a + up * 0.018 for a in (-0.032, 0.032)] for e in q]), np.zeros((2, 2)), np.zeros((2, 2)), tint=vec(0.10, 0.10, 0.085), up=up, shine=1.0)
+    k.knee(f.at(5.56, 0.98, 0.01), f.at(5.56, 1.13, 0.17), WORN * 0.6, 0.045, 0.045, 0.01)
+    c.put("split", p[1], [(0, 1, 6, 7), (1, 2, 5, 6), (2, 3, 4, 5)], c.spot("split", np.linspace(0, 1, 9), np.linspace(0, 1, 9)), 0.5, up=way)
+    for dx, yy in ((0.004, 1.10), (-0.003, 1.02), (0.0, 0.90)):
+        c.turned("clay", f.on(5.56 + dx, yy, 0.305), [(0, -0.010), (0.0035, -0.004), (0.0015, 0.004), (0, 0.010)], 5, tint=vec(0.35, 0.36, 0.34))
+    # --- the tub on its stand
+    h = HOUSE.on(18.02, 0, 17.24)
+    for a in round_about(3, 0.4):
+        k.beam(h.at(0.30 * cos(a), 0, 0.30 * sin(a)), h.at(0.20 * cos(a), 0.40, 0.20 * sin(a)), 0.055, 0.055, WORN * 0.45, up=h.z, chip=0.006)
+    for a, b in ((-0.15, -0.01), (0.01, 0.16)):
+        c.plank(h, (a, b), (0.38, 0.415), (-0.26, 0.26), WORN * 0.5, "z")
+    c.tub(h.on(0, 0.415, 0), 0.285, 0.33, 1.14, vec(0.15, 0.135, 0.10), ears=True, n=26)
+    for p, turn, tip, kind in (((-0.10, -0.06), 30, 46, "slip"), ((0.06, -0.13), 100, 58, "wood"), ((0.14, 0.06), 200, 40, "slip")):
+        c.dish(h.on(p[0], 0.415 + 0.215, p[1], turn=turn).on(0, 0, 0, roll=tip), 0.12, kind, 14)
+    # A heap of suds, and a whisk of birch on the edge.
+    for j in range(20):
+        a, d = g.uniform(0, 2 * pi), 0.27 * g.random() ** 0.4
+        k.tint(k.clay, vec(0.40, 0.37, 0.30), 0.08)
+        q = g.uniform(0.014, 0.034)
+        c.turned("clay", h.on(d * cos(a), 0.415 + 0.236, d * sin(a)), [(q, -0.004), (q * 0.8, q * 0.28), (0, q * 0.42)], 7, 0.15, tint=vec(0.42, 0.39, 0.32))
+    k.drum(h, 0.34, (0, 0.8))
+    # --- the table where it drips
+    e = r.w["end"]
+    f = e.f
+    x0, x1, z0, z1, high = 2.02, 3.44, 0.17, 0.62, 0.82
+    c.top(f, (x0, x1), (z0, z1), high, 0.045, 3, vec(0.66, 0.52, 0.36), fine=0.08)
+    for x in (x0 + 0.08, x1 - 0.08):
+        for z in (z0 + 0.06, z1 - 0.06):
+            k.beam(f.at(x, 0, z), f.at(x, high - 0.045, z), 0.07, 0.07, WORN * 0.48, up=f.z, chip=0.008, cut=0.3)
+    c.plank(f, (x0 + 0.08, x1 - 0.08), (high - 0.15, high - 0.045), (z1 - 0.075, z1 - 0.045), WORN * 0.5)
+    boards_of(c, f, (x0 + 0.05, x1 - 0.05), (0.19, 0.215), (z0 + 0.02, z1 - 0.04), WORN * 0.4, 0.15)
+    k.solid(f, (x0, x1), (0.0, z1), (0, high))
+    y = high + 0.002
+    # Bowls upside down, and a rack with plates on their edges.
+    for j, (x, z, kind) in enumerate(((2.16, 0.47, "wood"), (2.38, 0.49, "buff"), (2.27, 0.28, "wood"), (2.59, 0.45, "wood"))):
+        rr = (0.092, 0.088, 0.085, 0.090)[j]
+        c.turned(kind, f.on(x, y, z), [(rr, 0), (rr * 0.98, 0.006), (rr * 0.78, 0.029), (rr * 0.46, 0.049), (rr * 0.44, 0.055), (0, 0.053)], 14, 0.012, spread=0.15, **({} if kind == "buff" else dict(top=True)))
+    for x in (2.80, 3.34):
+        c.plank(f, (x - 0.018, x + 0.018), (y, y + 0.035), (0.24, 0.54), WORN * 0.6, "z", chip=0.004)
+    for z in (0.28, 0.50):
+        k.pole(f.at(2.80, y + 0.045, z), f.at(3.34, y + 0.045, z), 0.009, WORN * 0.7, k.oak, 6)
+    for j in range(9):
+        x = 2.84 + 0.058 * j
+        for z in (0.28, 0.50):
+            k.pole(f.at(x - 0.029, y + 0.045, z), f.at(x - 0.029, y + 0.13, z), 0.005, WORN * 0.7, k.oak, 5)
+        if j not in (3, 7, 8):
+            kind = ("slip", "wood", "wood", "", "slip", "pewter", "wood")[j]
+            h = f.on(x, y + 0.045, 0.39).on(0, 0, 0, roll=78)
+            c.dish(h.on(0.108, -0.01, 0), 0.108, kind, 16)
+    # Below: kettles with their bottoms up, and the sand to scour them with.
+    c.kettle(f.on(2.33, 0.216, 0.40), 0.16, 0.20, "forged", None)
+    c.turned("copper", f.on(2.74, 0.216, 0.40), [(0.15, 0.0), (0.145, 0.02), (0.14, 0.06), (0.15, 0.12), (0.12, 0.18), (0, 0.20)], 18, 0.006, tint=COPPER * 0.4, tones=[1.2, 1.1, 1, 0.6, 0.35, 0.25], shine=0.8)
+    c.pail(f.on(3.14, 0.216, 0.40, turn=20), 0.11, 0.19, None)
+    # The shelf over it, where mugs stand on their heads, and under it a rail for the towels.
+    y = 1.58
+    c.top(f, (1.98, 2.98), (0.0, 0.22), y, 0.030, 1, vec(0.55, 0.42, 0.28), fine=0.08)
+    for x in (2.08, 2.88):
+        c.bracket(f, x, y - 0.030, 0.18)
+    for j in range(15):
+        row, col = divmod(j, 8)
+        if j in (5, 11):
+            continue
+        x, z = 2.05 + 0.118 * col + 0.05 * row + g.uniform(-0.008, 0.008), 0.155 - 0.095 * row
+        h = f.on(x, y, z, turn=g.uniform(0, 360))
+        rr, hh = g.uniform(0.038, 0.044), g.uniform(0.09, 0.115)
+        kind = g.choice(["buff", "glaze", "buff", "wood"])
+        c.turned(kind, h, [(rr * 0.96, 0), (rr * 0.93, hh * 0.1), (rr, hh * 0.65), (rr * 0.96, hh * 0.95), (rr * 0.9, hh), (0, hh * 0.985)], 11, 0.012, spread=0.14, tones=[0.8, 1, 1, 1, 1, 0.9])
+        c.tube(kind, world(h, bent([(rr * 0.92, hh * 0.2, 0), (rr * 1.45, hh * 0.2, 0), (rr * 1.6, hh * 0.48, 0), (rr * 0.98, hh * 0.78, 0)], 2)), rr * 0.15, 5, oval=1.5, side=h.z, tint=0.85)
+    rail = 1.34
+    k.pole(f.at(0.95, rail, 0.10), f.at(1.72, rail, 0.10), 0.014, WORN * 0.6, k.oak, 7)
+    for x in (1.0, 1.67):
+        c.plank(f, (x - 0.02, x + 0.02), (rail - 0.03, rail + 0.05), (0.0, 0.12), WORN * 0.5, "z")
+    c.cloth(f.on(1.18, rail + 0.002, 0.10), 0.27, 0.50, 0.32, "towel", 2.6, 0.016)
+    c.cloth(f.on(1.50, rail + 0.002, 0.10), 0.25, 0.38, 0.40, "apron", 2.0, 0.016, 0.9)
+    # Pans of iron, on nails.
+    for x, y, rr, long in ((0.34, 1.96, 0.13, 0.30), (0.66, 2.02, 0.11, 0.30)):
+        against(c, f, x, y, rr, long, "forged")
+    c.dip(f.on(2.40, high + 0.002, 0.28, turn=-60), 0.095, lit=70_000)
+    c.pail(HOUSE.on(17.30, 0, 17.02, turn=60), 0.13, 0.25, vec(0.10, 0.10, 0.085))
+    k.drum(HOUSE.on(17.30, 0, 17.02), 0.16, (0, 0.26))
+    # Slats to stand on, where the floor is never dry.
+    for j in range(6):
+        v = 16.34 + 0.082 * j
+        c.plank(HOUSE, (17.62, 18.52), (0.024, 0.046), (v, v + 0.066), WORN * g.uniform(0.38, 0.55), chip=0.006)
+    for u in (17.74, 18.40):
+        c.plank(HOUSE, (u - 0.03, u + 0.03), (0.0, 0.024), (16.34, 16.82), WORN * 0.35, "z", chip=0)
+
+
+def against(c, f, x, y, r, long, metal="forged"):
+    """A pan on a nail: its foot lies against the wall, and one looks into it."""
+    c.nail(f, x, y, 0.016, 0.008)
+    c.iron([f.at(x, y, 0.0), f.at(x, y + 0.004, 0.035)], 0.003, 4)
+    high, rise = 0.042, 0.02
+    h = f.on(x, y - r - long - 0.034, 0.012).on(0, 0, 0, roll=c.r.uniform(-3, 3))
+    q = HOUSE.on()
+    q.o, q.x, q.y = h.o, h.y, h.z
+    q.z = np.cross(q.x, q.y)
+    c.pan(q, r, high, long, metal, "steel" if metal == "forged" else "tinned", rise - high + 0.03)
+
+
+def larder_side(c):
+    """North of the table: the bench for roots and what came from the quay, the trough for the dough, and the bread."""
+    r, k, g = c.room, c.k, c.r
+    w = r.w["front"]
+    f = w.f
+    x0, x1, deep, high = 3.74, 5.20, 0.58, 0.86
+    c.top(f, (x0, x1), (0.01, deep), high, 0.05, 3, vec(0.82, 0.62, 0.42), fine=0.075)
+    for x in (x0 + 0.07, x1 - 0.07):
+        for z in (0.09, deep - 0.07):
+            k.beam(f.at(x, 0, z), f.at(x, high - 0.05, z), 0.085, 0.085, WORN * 0.5, up=f.z, chip=0.010, cut=0.3)
+    c.plank(f, (x0 + 0.07, x1 - 0.07), (high - 0.17, high - 0.05), (deep - 0.09, deep - 0.055), WORN * 0.52)
+    boards_of(c, f, (x0 + 0.04, x1 - 0.04), (0.17, 0.195), (0.03, deep - 0.05), WORN * 0.42, 0.17)
+    k.solid(f, (x0, x1), (0, deep), (0, high))
+    y = high + 0.002
+    b = f.on(x0 + 0.27, y, 0.30, turn=8)
+    c.basket(b, 0.185, 0.085, 1.15, oval=0.78)
+    for j, (x, z, t, lift) in enumerate(((-0.14, -0.06, 10, 0.03), (-0.15, 0.03, -6, 0.032), (-0.12, 0.085, 5, 0.030), (-0.13, 0.0, 22, 0.062), (-0.10, -0.03, -18, 0.066))):
+        c.fish(b.on(x, lift, z, turn=t), g.uniform(0.25, 0.30), "herring", g.uniform(-0.03, 0.03), g.uniform(0.9, 1.1))
+    c.basket(f.on(x0 + 0.72, y, 0.27), 0.15, 0.12, 1.2, "over")
+    c.heap_of(f.on(x0 + 0.72, y + 0.06, 0.27), "turnip", 15, 0.155, 0.040, 0.12)
+    for j in range(8):
+        c.carrot(f.on(x0 + 1.00 + 0.012 * j + g.uniform(-0.01, 0.01), y + (0.026 if j > 4 else 0), 0.44 - 0.01 * j, turn=84 + g.uniform(-12, 12)), g.uniform(0.15, 0.21), g.uniform(0.013, 0.018), green=True)
+    c.cabbage(f.on(x0 + 1.32, y, 0.20, turn=40), 0.090, 6)
+    c.cabbage(f.on(x0 + 1.34, y, 0.43, turn=10), 0.078, 5, 0.95)
+    c.bowl(f.on(x0 + 0.52, y, 0.47), 0.085, 0.05, "buff")
+    for j in range(4):
+        c.egg(f.on(x0 + 0.52 + 0.035 * cos(j * 1.57), y + 0.022, 0.47 + 0.035 * sin(j * 1.57), roll=74, turn=90 * j + 20))
+    # Under it.
+    c.basket(f.on(x0 + 0.33, 0.197, 0.31), 0.19, 0.20, 1.18, "ears", oval=0.9, tint=0.9)
+    c.heap_of(f.on(x0 + 0.33, 0.30, 0.31), "onion", 34, 0.20, 0.036, 0.13, oval=0.9)
+    c.sack(f.on(x0 + 0.80, 0.196, 0.31), 0.185, 0.42, open_=True)
+    c.heap_of(f.on(x0 + 0.80, 0.196 + 0.34, 0.31), "turnip", 12, 0.15, 0.040, 0.05, oval=0.85)
+    c.crock(f.on(x0 + 1.20, 0.196, 0.31), 0.135, 0.34, "glaze", True)
+    # A rail with the ladles over it, and a shelf with pots over that.
+    c.plank(f, (x0 - 0.02, x1), (1.70, 1.765), (0.0, 0.028), WORN * 0.55)
+    for j, (kind, long, rr) in enumerate((("ladle", 0.40, 0.045), ("skimmer", 0.42, 0.040), ("fork", 0.44, 0.03), ("ladle", 0.34, 0.036), ("turner", 0.40, 0.04), ("skimmer", 0.36, 0.046), ("ladle", 0.44, 0.050))):
+        x = x0 + 0.10 + 0.135 * j
+        c.iron([f.at(x, 1.735, 0.028), f.at(x, 1.735, 0.05), f.at(x, 1.75, 0.056)], 0.0032, 4)
+        c.ladle(f.at(x, 1.742, 0.048), long, rr, kind, f.z)
+    h = f.on(x0 + 1.10, 1.735, 0.03)
+    for j, (x, what) in enumerate(((0.0, 1), (0.14, 2), (0.26, 3))):
+        c.nail(f, x0 + 1.10 + x, 1.735, 0.030, 0.007)
+    c.herbs(f.at(x0 + 1.12, 1.73, 0.095), 0.30, wide=0.07)
+    c.strung(f.at(x0 + 1.33, 1.74, 0.060), 0.42, "garlic", 13, 0.027)
+    y = 2.05
+    c.top(f, (x0 - 0.04, x1 - 0.02), (0.0, 0.26), y, 0.032, 1, vec(0.48, 0.35, 0.22), fine=0.10)
+    for x in (x0 + 0.05, x1 - 0.12):
+        c.bracket(f, x, y - 0.030, 0.21)
+    c.crock(f.on(x0 + 0.10, y, 0.135), 0.095, 0.23, "buff", True)
+    c.jug(f.on(x0 + 0.34, y, 0.135, turn=40), 0.085, 0.25, "green")
+    c.crock(f.on(x0 + 0.57, y, 0.13), 0.08, 0.18, "glaze", True)
+    c.pipkin(f.on(x0 + 0.80, y, 0.13, turn=200), 0.085, 0.14, "buff")
+    c.basket(f.on(x0 + 1.06, y, 0.135), 0.095, 0.11, 1.15)
+    c.crock(f.on(x0 + 1.30, y, 0.13), 0.085, 0.21, "green", True)
+    # --- the kneading trough
+    x0, x1, z0, z1, high = 5.60, 6.84, 0.10, 0.58, 0.78
+    lean = 0.055
+    for z, s in ((z0, -1), (z1, 1)):
+        q = [f.at(x0, 0.44, z - s * lean), f.at(x1, 0.44, z - s * lean), f.at(x1, high, z), f.at(x0, high, z)]
+        k.beam((q[0] + q[3]) / 2, (q[1] + q[2]) / 2, 0.026, 0.345, WORN * 0.68, up=unit(q[3] - q[0]), chip=0.006, cut=0.25)
+    for x in (x0 + 0.05, x1 - 0.05):
+        c.plank(f, (x - 0.014, x + 0.014), (0.43, high + 0.015), (z0 + 0.035, z1 - 0.035), WORN * 0.6, "y")
+        for z in (z0 + 0.04, z1 - 0.04):
+            k.beam(f.at(x, 0, z), f.at(x, 0.46, z), 0.065, 0.065, WORN * 0.45, up=f.z, chip=0.006, cut=0.3)
+    c.plank(f, (x0 + 0.05, x1 - 0.05), (0.43, 0.455), (z0 + 0.05, z1 - 0.05), WORN * 0.55)
+    s, t = np.meshgrid(np.linspace(0, 1, 15), np.linspace(0, 1, 9))
+    px, pz = x0 + 0.07 + (x1 - x0 - 0.14) * s, z0 + 0.03 + (z1 - z0 - 0.06) * t
+    n = noise(np.stack([px * 4, pz * 6, 0 * px], -1).reshape(-1, 3), 41).reshape(px.shape)
+    c.grid("dough", world(f, np.stack([px, 0.66 + 0.030 * n + 0.055 * np.exp(-(((s - 0.34) / 0.20) ** 2) - ((t - 0.5) / 0.4) ** 2), pz], -1)), s, t, up=UP, tint=vec(0.95, 0.93, 0.90), tones=0.92 + 0.12 * n)
+    # Its lid is put half over it, and on the lid is the sieve.
+    boards_of(c, f, (x0 + 0.62, x1 + 0.03), (high + 0.016, high + 0.040), (z0 - 0.03, z1 + 0.03), WORN * vec(0.78, 0.72, 0.64), 0.16)
+    y = high + 0.041
+    h = f.on(x0 + 0.90, y, 0.33)
+    c.turned("wood", h, [(0.155, 0.0), (0.157, 0.085), (0.149, 0.085), (0.148, 0.02)], 22, tint=0.85, by=[0.6, 0.3, 0.3, 0.6], turn=0)
+    c.turned("sacking", h.on(0, 0.018, 0), [(0.150, 0), (0, -0.004)], 18, top=True, tint=0.9)
+    c.turned("dough", h.on(0.02, 0.017, 0.01), [(0.10, 0), (0.06, 0.012), (0, 0.018)], 12, 0.1, top=True)
+    c.bowl(f.on(x1 - 0.12, y, 0.22), 0.085, 0.055, "wood", 14, "dough")
+    c.cloth(f.on(x0 + 0.30, high + 0.016, z1 + 0.008), 0.34, 0.22, 0.11, "sacking", 2.0, 0.008)
+    k.solid(f, (x0, x1), (0, z1), (0, high))
+    c.sack(f.on(x0 + 0.34, 0.0, 0.33), 0.155, 0.40)
+    c.basket(f.on(x0 + 0.84, 0.0, 0.34), 0.17, 0.20, 1.12, tint=0.8)
+    # --- the bread on its two boards
+    for y, loaves in ((1.32, ((0.10, 0.125, 1.0), (0.36, 0.118, 0.9), (0.60, 0.120, 1.1), (1.06, 0.13, 0.95))), (1.70, ((0.12, 0.115, 1.05), (0.37, 0.12, 0.92), (0.63, 0.118, 1.0), (0.87, 0.11, 1.12), (1.12, 0.118, 0.95)))):
+        c.top(f, (x0 - 0.08, x1 + 0.10), (0.0, 0.29), y, 0.030, 1, vec(0.62, 0.48, 0.33), fine=0.07)
+        for x in (x0 + 0.02, (x0 + x1) / 2, x1):
+            c.bracket(f, x, y - 0.030, 0.23)
+        for x, rr, tint in loaves:
+            c.loaf(f.on(x0 + x, y, 0.15 + g.uniform(-0.01, 0.01), turn=g.uniform(0, 360)), rr, g.uniform(0.078, 0.095), tint)
+    for x, rr in ((0.24, 0.11), (0.49, 0.105)):
+        c.loaf(f.on(x0 + x, 1.32 + 0.078, 0.14, turn=g.uniform(0, 360), roll=g.uniform(-5, 5)), rr, 0.08, g.uniform(0.85, 1.05))
+    c.skin("towel", f.on(x0 + 0.80, 1.322, 0.16), lambda s, t: ((s - 0.5) * 0.26, 0.010 + 0.016 * np.sin(pi * t) + 0.004 * np.sin(12 * s), (t - 0.5) * 0.22), (8, 6), (0, 0.6), (0, 0.5), up=(0, 1, 0))
+    y = 2.10
+    c.top(f, (x0 - 0.08, x1 + 0.10), (0.0, 0.25), y, 0.030, 1, vec(0.46, 0.34, 0.22), fine=0.11)
+    for x in (x0 + 0.02, x1):
+        c.bracket(f, x, y - 0.030, 0.20)
+    for j in range(4):
+        c.basket(f.on(x0 + 0.10 + 0.004 * j, y + 0.034 * j, 0.13), 0.10, 0.07, 1.18, tint=0.85 + 0.1 * (j % 2), n=16)
+    c.cask(f.on(x0 + 0.38, y, 0.125), 0.10, 0.23, n=16)
+    c.crock(f.on(x0 + 0.66, y, 0.125), 0.095, 0.24, "buff", True)
+    c.crock(f.on(x0 + 0.92, y, 0.125), 0.085, 0.20, "glaze")
+    c.cheese(f.on(x0 + 1.20, y, 0.125), 0.11, 0.075)
+    c.cheese(f.on(x0 + 1.205, y + 0.076, 0.13), 0.10, 0.07, tint=0.9)
+    # Flour in its cask, with the lid leaning on it, and the block for the wood.
+    q = HOUSE.on(18.27, 0, 11.44)
+    c.cask(q, 0.225, 0.70, lid=False)
+    c.turned("dough", q.on(0, 0.55, 0), [(0.19, 0), (0.12, 0.03), (0, 0.035)], 16, 0.08, top=True, tint=1.08)
+    c.turned("wood", q.on(0.02, 0.58, 0.0, roll=-20), [(0, 0), (0.05, 0.0), (0.06, 0.035), (0.055, 0.035), (0, 0.008)], 10, top=True, tint=0.7)
+    b = HOUSE.on(18.64, 0, 12.03)
+    c.tube("bark", [b.at(0, 0, 0), b.at(0.005, 0.20, 0), b.at(0, 0.38, 0)], [0.165, 0.150, 0.155], 14, ends=False, tint=0.9)
+    c.turned("block", b.on(0, 0.38, 0), [(0.155, 0), (0.10, 0.004), (0, 0.002)], 14, 0.02, top=True, tint=0.9)
+    k.drum(b, 0.16, (0, 0.4))
+    # The hatchet in it.
+    a, e = b.at(-0.03, 0.43, 0.02), b.at(-0.36, 0.66, 0.10)
+    c.tube("split", bent([a, (a + e) / 2 + UP * 0.012, e], 3), [0.013, 0.014, 0.014, 0.013, 0.013, 0.014, 0.016], 7, tint=0.7, oval=1.4, side=UP)
+    way = unit(e - a)
+    down = unit(vec(0, -1, 0) + way * (-0.25))
+    side = unit(np.cross(way, UP))
+    p = lambda u, v, s: a + way * u + down * v + side * s
+    ring = [[p(-0.030, -0.025, s * 0.014), p(0.030, -0.025, s * 0.014), p(0.034, 0.030, s * 0.010), p(0.060, 0.085, 0.0), p(-0.045, 0.085, 0.0), p(-0.034, 0.030, s * 0.010)] for s in (-1, 1)]
+    for s, q in zip((-1, 1), ring):
+        c.put("forged", q, [(0, 1, 2, 5), (5, 2, 3, 4)], np.zeros((6, 2)) + np.array([(u * 0.1, v * 0.1) for u, v in ((0, 0), (1, 0), (1, 1), (1, 2), (0, 2), (0, 1))]), STEEL * 1.3, tones=[0.6, 0.6, 1, 1.8, 1.8, 1], up=side * s, shine=0.6)
+    c.put("forged", [ring[0][0], ring[0][1], ring[1][1], ring[1][0]], [(0, 1, 2, 3)], np.zeros((4, 2)), STEEL, up=-down)
+    for s, (i, j) in ((1, (1, 2)), (-1, (0, 5))):
+        c.put("forged", [ring[0][i], ring[0][j], ring[1][j], ring[1][i]], [(0, 1, 2, 3)], np.zeros((4, 2)), STEEL, up=way * s)
+
+
+def west_side(c):
+    """By the larder door the casks and the pails, and by the kitchen door what one puts on and what waits to be peeled."""
+    r, k, g = c.room, c.k, c.r
+    c.cask(HOUSE.on(11.50, 0, 11.55, turn=30), 0.29, 0.78)
+    q = HOUSE.on(11.47, 0, 12.18)
+    c.cask(q, 0.245, 0.62, lid=False)
+    c.turned("clay", q.on(0, 0.50, 0), [(0.205, 0), (0.10, 0.002), (0, 0)], 18, tint=vec(0.085, 0.085, 0.07), shine=1.2)
+    c.ladle(q.at(0.185, 0.70, 0.02), 0.28, 0.045, "ladle", HOUSE.x)
+    # On the lidded one: a jug, and a cup to taste with.
+    c.jug(HOUSE.on(11.44, 0.754, 11.47, turn=80), 0.085, 0.24, "glaze")
+    c.mug(HOUSE.on(11.63, 0.754, 11.58, turn=10), 0.042, 0.10, "wood")
+    w = r.w["west"]
+    f = w.f
+    # The yoke on its pegs, the broom and the mop beside the dresser.
+    for x in (5.60, 6.25):
+        c.tube("split", [f.at(x, 1.74, 0.0), f.at(x, 1.76, 0.11)], [0.014, 0.012], 6, tint=0.5)
+    y = lambda s: 1.80 + 0.055 * np.cos((s - 0.5) * 2 * pi) * 0.6
+    s = np.linspace(0, 1, 11)
+    c.tube("split", [f.at(5.45 + 0.98 * e, y(e), 0.075) for e in s], [0.018, 0.022, 0.028, 0.036, 0.045, 0.048, 0.045, 0.036, 0.028, 0.022, 0.018], 9, oval=1.3, side=f.z, tint=0.55)
+    for e in (0.03, 0.97):
+        c.rope([f.at(5.45 + 0.98 * e, y(e) + 0.02, 0.075), f.at(5.45 + 0.98 * e, 1.5, 0.078), f.at(5.45 + 0.98 * e, 1.22, 0.075)], 0.0055, 2, 5)
+        c.hook(f.at(5.45 + 0.98 * e, 1.23, 0.075), 0.06, 0.005, f.x)
+    c.broom(f.at(5.42, 1.48, 0.05), f.at(5.38, 0.02, 0.24))
+    # --- by the other door
+    c.plank(f, (0.22, 1.78), (1.74, 1.83), (0.0, 0.028), TIMBER * 0.75)
+    for j, x in enumerate((0.34, 0.66, 0.98, 1.30, 1.64)):
+        c.tube("split", [f.at(x, 1.78, 0.02), f.at(x, 1.80, 0.10)], [0.012, 0.011], 6, tint=0.6)
+    c.hung(f.on(0.66, 1.80, 0.045), 0.44, 0.86, "apron", tint=1.25)
+    c.hung(f.on(0.98, 1.80, 0.045), 0.36, 0.62, "towel", 3, 0.95)
+    c.hung(f.on(1.34, 1.80, 0.045), 0.46, 0.92, "apron", 4, vec(0.95, 0.95, 1.05))
+    c.hung(f.on(1.64, 1.80, 0.045), 0.20, 0.34, "sacking", 2)
+    c.sack(f.on(1.48, 0, 0.30), 0.225, 0.58)
+    c.sack(f.on(1.00, 0, 0.27, turn=40), 0.215, 0.44, open_=True, full="dough", tint=0.95)
+    b = f.on(0.62, 0, 0.66)
+    c.basket(f.on(1.30, 0, 0.72, turn=20), 0.17, 0.15, 1.2, "over")
+    c.heap_of(f.on(1.30, 0.06, 0.72), "apple", 26, 0.17, 0.034, 0.12)
+    k.drum(f.on(1.30, 0, 0.72), 0.2, (0, 0.3))
+    # A stool, and the pail for the peel.
+    k.stool(HOUSE.on(17.88, 0, 15.98, turn=20), 0.40, 0.155)
+
+
+def plucking(c):
+    """Between the dresser and the way to the door somebody sat and plucked hens until the fire had to be seen to. The churn waits for
+    whoever comes by with nothing in their hands."""
+    k, g = c.k, c.r
+    f = HOUSE.on(12.62, 0, 14.25, turn=86)
+    c.top(f, (-0.60, 0.60), (-0.135, 0.135), 0.44, 0.045, 1, vec(0.70, 0.54, 0.37), fine=0.075)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            c.tube("split", [f.at(sx * 0.46, 0.41, sz * 0.07), f.at(sx * 0.53, 0.0, sz * 0.125)], [0.021, 0.018], 7, tint=0.6)
+    k.solid(f, (-0.6, 0.6), (-0.14, 0.14), (0, 0.44))
+    y = 0.442
+    c.fowl(f.on(-0.10, y, 0.0, turn=12), 0.25, vec(1.15, 1.02, 0.90))
+    c.fowl(f.on(0.30, y, 0.02, turn=200), 0.24, vec(1.1, 0.98, 0.86))
+    c.knife(f.on(-0.24, y, 0.07, turn=150), 0.11, 0.020)
+    b = HOUSE.on(12.98, 0, 14.72, turn=30)
+    c.basket(b, 0.185, 0.24, 1.15, "ears")
+    k.drum(b, 0.2, (0, 0.26))
+
+    def feather(p, turn, long, tint, tip=0.0):
+        q = HOUSE.on(*p, turn=turn, roll=tip)
+        s = np.array([(-0.5, 0.0), (-0.2, 0.16), (0.3, 0.15), (0.5, 0.0), (0.3, -0.14), (-0.2, -0.12)]) * long
+        for way in (1, -1):
+            c.put("towel", [q.at(x, 0.12 * long * (1 - 4 * (x / long) ** 2), z) for x, z in s], [(0, i, i + 1) for i in range(1, 5)], c.spot("towel", 0.3 + s[:, 0] * 2, 0.5 + s[:, 1]), tint, up=q.y * way)
+
+    c.turned("towel", b.on(0, 0.17, 0), [(0.19, 0), (0.15, 0.035), (0.08, 0.06), (0, 0.065)], 14, 0.16, top=True, tint=vec(0.80, 0.74, 0.66))
+    for _ in range(34):
+        a, d = g.uniform(0, 2 * pi), 0.19 * g.random() ** 0.5
+        feather((12.98 + d * cos(a), 0.185 + 0.05 * (1 - (d / 0.2) ** 2) + g.uniform(0, 0.02), 14.72 + d * sin(a)), g.uniform(0, 360), g.uniform(0.05, 0.11), g.choice([1.15, 0.9, 0.45]) * vec(1, 0.9, 0.78), g.uniform(-35, 35))
+    for _ in range(30):
+        feather((g.normal(12.85, 0.22), 0.006, g.normal(14.5, 0.34)), g.uniform(0, 360), g.uniform(0.03, 0.08), g.choice([1.15, 0.9, 0.5]) * vec(1, 0.9, 0.78), g.uniform(-8, 8))
+    c.pail(HOUSE.on(12.45, 0, 15.12, turn=70), 0.125, 0.23, vec(0.16, 0.13, 0.10))
+    k.drum(HOUSE.on(12.45, 0, 15.12), 0.15, (0, 0.25))
+    # The churn.
+    q = HOUSE.on(11.98, 0, 12.84)
+    c.tub(q, 0.155, 0.70, 0.74, None, (0.06, 0.20, 0.55, 0.92), n=16)
+    c.turned("wood", q.on(0, 0.70, 0), [(0.122, 0), (0.122, 0.022), (0.030, 0.026), (0.028, 0.055), (0, 0.055)], 14, tint=0.9, top=True)
+    c.tube("split", [q.at(0, 0.70, 0), q.at(0.012, 1.02, 0.004)], [0.013, 0.014], 7, tint=0.8)
+    k.drum(q, 0.17, (0, 0.75))
+
+
+def overhead(c, beam):
+    """What hangs to dry and to smoke, over the heads of all who carry something."""
+    r, k, g = c.room, c.k, c.r
+    u, lo = beam
+    # A pole on two ropes, near the smoke but not in it.
+    y, v = 2.60, 16.12
+    a, b = HOUSE.at(11.75, y, v), HOUSE.at(14.35, y + 0.02, v - 0.03)
+    c.tube("split", [a, (a + b) / 2 - UP * 0.015, b], [0.022, 0.024, 0.020], 8, tint=0.45)
+    for s in (0.06, 0.94):
+        p = a + (b - a) * s
+        c.rope([p + UP * 0.32 + HOUSE.z * 0.015, p + HOUSE.z * 0.025, p - UP * 0.03, p - HOUSE.z * 0.025, p + UP * 0.32 - HOUSE.z * 0.015], 0.007, 0, 5)
+    on = lambda s: a + (b - a) * s - UP * 0.022
+    for s, kind in ((0.07, "ham"), (0.18, "ham"), (0.31, "flitch"), (0.68, "ham"), (0.88, "fish"), (0.94, "fish"), (0.82, "fish")):
+        p = on(s)
+        if kind == "ham":
+            c.ham(c.hook(p + UP * 0.03, 0.045), g.uniform(0.40, 0.47), g.uniform(0.100, 0.118), 1.25, turn=g.uniform(0, 360))
+        elif kind == "flitch":
+            c.flitch(p, 0.34, 0.56, g.uniform(-20, 20), vec(0.85, 0.74, 0.62))
+        else:
+            c.dried(p, g.uniform(0.36, 0.44), g.uniform(60, 120))
+    c.sausages(on(0.40), on(0.60), 0.34, 8)
+    c.sausages(on(0.43), on(0.57), 0.20, 5, 0.018, 0.9)
+    # From the joists: herbs and onions between the table and the north wall.
+    n = max(1, round((r.v1 - r.v0) / 0.70))
+    joist = lambda j: r.v0 + (r.v1 - r.v0) * (j + 0.5) / n
+    for uu, j, what in ((15.35, 1, "herb"), (15.62, 1, "onion"), (17.35, 1, "herb"), (17.62, 1, "herb"), (15.20, 3, "garlic"), (15.45, 3, "herb"), (17.25, 4, "herb"), (15.30, 5, "herb"), (12.3, 3, "herb"), (12.55, 3, "herb"), (12.8, 3, "onion"), (17.55, 7, "herb")):
+        v = joist(j) + 0.08
+        c.nail(HOUSE.on(0, 0, 0), uu, 2.94, v - 0.008, 0.008)
+        p = HOUSE.at(uu, 2.94, v + 0.006)
+        if what == "herb":
+            c.herbs(p, g.uniform(0.28, 0.38), wide=g.uniform(0.07, 0.10), tint=vec(g.uniform(0.8, 1.15), 1.0, g.uniform(0.8, 1.0)))
+        else:
+            c.strung(p, 0.50 if what == "onion" else 0.42, what, 15 if what == "onion" else 14, 0.033 if what == "onion" else 0.026)
+    # The lantern over the table.
+    q = HOUSE.on(u, lo, 14.80)
+    k.lamp(q, 0.115, strong=0)
+    k.light(HOUSE.at(u, lo - 0.33 - 0.10, 14.80), 0.03, 330_000, True)
+
+
+def litter(c):
+    """What fell, and has not been swept up since noon."""
+    r, k, g = c.room, c.k, c.r
+    def bit(kind, u, v, long, wide, lift=0.004, tint=1.0):
+        q = HOUSE.on(u, lift, v, turn=g.uniform(0, 360), roll=g.uniform(-6, 6))
+        a, b = g.uniform(0, 0.6, 2)
+        c.skin(kind, q, lambda s, t: ((s - 0.5) * long, 0.006 * np.sin(pi * s), (t - 0.5) * wide), (2, 1), (a, a + 0.35), (b, b + 0.3), up=(0, 1, 0), tint=tint * g.uniform(0.6, 1.1))
+    for _ in range(60):
+        k.pole(*(lambda q, e: (HOUSE.at(q[0], 0.006, q[1]), HOUSE.at(q[0] + 0.09 * cos(e), 0.007, q[1] + 0.09 * sin(e))))((g.uniform(11.5, 18.2), g.uniform(11.9, 17.2)), g.uniform(0, 2 * pi)), 0.0014, vec(0.20, 0.145, 0.065) * g.uniform(0.5, 1.2), k.clay, 3, 0.8, ends=False)
+    for _ in range(26):
+        bit("onion", g.normal(16.45, 0.75), g.normal(14.3, 0.9), g.uniform(0.02, 0.05), g.uniform(0.012, 0.03))
+    for _ in range(14):
+        bit("leek", g.normal(15.9, 0.35), g.normal(14.6, 0.5), g.uniform(0.03, 0.08), g.uniform(0.010, 0.022), tint=0.8)
+    for _ in range(30):
+        bit("bark", g.normal(18.5, 0.25), g.normal(12.25, 0.22), g.uniform(0.015, 0.06), g.uniform(0.006, 0.02))
+    for _ in range(22):
+        # Coals that jumped out.
+        q = g.uniform(0.004, 0.012)
+        c.turned("clay", HOUSE.on(g.normal(18.05, 0.14), 0.0, g.normal(14.75, 0.5)), [(q, 0), (q * 0.8, q), (0, q * 1.2)], 5, 0.2, tint=vec(0.018, 0.015, 0.013))
 
 
 def make(r):
-    r.shell(floor="flags", wall="smoke")
-    w = r.w["front"]
-    lantern(r, w.f, w.long * 0.5, r.high - 0.25, 400_000)
+    c = Cook(r)
+    k = c.k
+    floor(c)
+    beam = roof(c)
+    walls(c)
+    r.doorways()
+    r.windows()
+    h = hearth(c)
+    fire(c, h)
+    oven(c, h)
+    irons(c, h)
+    table(c, beam)
+    dresser(c)
+    under_the_hatch(c)
+    washing(c)
+    larder_side(c)
+    west_side(c)
+    plucking(c)
+    overhead(c, beam)
+    litter(c)
+    r.spot("work", 17.72, 14.25, 90)
+    r.spot("work", 17.72, 15.45, 90)
+    r.spot("work", 15.60, 14.90, 90)
+    r.spot("work", 17.28, 13.10, -90)
+    r.spot("work", 18.05, 16.50, 0)
+    r.spot("work", 12.50, 16.95, 0)
 
 
-# Where the eye is, where it looks, and the angle from top to bottom: U, height over the floor, V.
-VIEWS = dict()
+def irons(c, h):
+    """The poker, the tongs, the fork and the shovel lean on the pier between the fire and the oven."""
+    f, k, g = h["f"], c.k, c.r
+    x, z = h["o1"] + 0.06, h["deep"]
+    for j, (dx, long, lean) in enumerate(((0.05, 1.02, 0.03), (0.14, 0.92, -0.02), (0.22, 1.08, 0.02), (0.31, 0.98, 0.03))):
+        a, b = f.at(x + dx - 0.02, 0.01, z + 0.17 + 0.02 * (j % 2)), f.at(x + dx + lean, long, z + 0.020)
+        way = unit(b - a)
+        c.iron([a, (a + b) / 2, b], [0.0075, 0.0065, 0.008], 6)
+        c.iron([b + f.x * 0.018 * cos(e) + way * (0.018 + 0.018 * sin(e)) for e in np.linspace(0, 2 * pi, 9)], 0.004, 4, ends=False)
+        if j == 1:
+            c.iron([a + f.x * 0.045, a + f.x * 0.035 + way * 0.35, a + way * 0.72], [0.007, 0.006, 0.006], 6)
+        if j == 2:
+            out = unit(np.cross(f.x, way))
+            p = np.array([[a + f.x * s * 0.075 + way * t + out * (0.018 * s * s) for s in (-1, -0.5, 0, 0.5, 1)] for t in (-0.0, 0.09, 0.17)])
+            c.grid("forged", p, np.linspace(0, 1, 5)[None], np.linspace(0, 1, 3)[:, None], (0.15, 0.17), tint=DARK * 2, up=out, shine=0.5)
+            c.grid("forged", p - out * 0.004, np.linspace(0, 1, 5)[None], np.linspace(0, 1, 3)[:, None], (0.15, 0.17), tint=DARK * 1.5, up=-out)
+        if j == 3:
+            for s in (-1, 1):
+                c.iron([a + way * 0.16, a + way * 0.11 + f.x * s * 0.028, a + f.x * s * 0.030 - way * 0.0], [0.006, 0.006, 0.003], 5)
+
+
+VIEWS = dict(
+    hearth=((15.9, 1.62, 14.7), (18.6, 0.95, 14.55), 62),
+    fire=((17.45, 1.35, 14.95), (18.7, 0.65, 14.70), 55),
+    oven=((16.9, 1.60, 12.6), (18.6, 0.95, 12.85), 52),
+    table=((15.05, 1.68, 13.0), (16.6, 0.80, 14.35), 60),
+    chop=((15.55, 1.62, 14.35), (16.50, 0.84, 14.28), 52),
+    fish=((15.55, 1.58, 15.9), (16.55, 0.84, 15.35), 50),
+    dresser=((13.7, 1.62, 14.05), (11.3, 1.25, 14.05), 64),
+    hatch=((13.1, 1.62, 15.7), (12.35, 1.1, 17.8), 62),
+    wash=((16.7, 1.62, 15.9), (18.6, 0.9, 17.5), 60),
+    bread=((16.9, 1.62, 13.2), (17.2, 1.15, 11.1), 60),
+    roots=((15.2, 1.62, 12.9), (15.6, 1.2, 11.1), 58),
+    hams=((14.8, 1.62, 14.3), (12.9, 2.3, 16.3), 55),
+    pluck=((14.3, 1.62, 15.6), (12.3, 0.45, 13.9), 55),
+)
