@@ -102,15 +102,15 @@ def fish(w, h, seed=1, back=(0.20, 0.235, 0.215), side=(0.62, 0.62, 0.55), belly
     c = mix(mix(back, side, step(0.05, 0.42, y + 0.05 * (cloud(seed, (h, w), 6) - 0.5))), belly, step(0.58, 0.92, y))
     shade = scales(x, y, nx, ny)
     body = step(0.235, 0.27, x + 0.06 * np.abs(y - 0.5))
-    c = c * np.where(body > 0.5, 0.90 + 0.11 * shade, 1.0)[..., None]
+    c = c * np.where(body > 0.5, 0.95 + 0.05 * shade, 1.0)[..., None]
     c = mix(c, np.asarray(back) * 0.8, bars * body * step(0.55, 0.8, cloud(seed + 1, (h, w), 7, 2.0, (1, 0.2))) * (1 - step(0.3, 0.75, y)))
     c = mix(c, np.asarray(back) * 0.6, 0.6 * np.clip(1 - np.abs(y - 0.45 - 0.05 * np.sin(x * 4)) * h / 2.0, 0, 1) * body)
     # Head: the cheek, its edge with the red of the gill, the eye and the mouth.
     head = 1 - body
-    c = mix(c, mix(np.asarray(back) * 1.2, np.asarray(side) * (1.05, 0.98, 0.85), step(0.2, 0.75, y)) * (0.86 + 0.28 * clouds(seed + 4, (h, w), (6, 20)))[..., None], head)
+    c = mix(c, mix(np.asarray(back) * 1.1, np.asarray(side) * (1.02, 1.0, 0.94), step(0.12, 0.60, y)) * (0.86 + 0.28 * clouds(seed + 4, (h, w), (6, 20)))[..., None], head)
     edge = x + 0.06 * np.abs(y - 0.5) - 0.243
-    c = mix(c, (0.30, 0.10, 0.07), np.exp(-((edge * w / 2.4) ** 2)) * 0.25)
-    c = mix(c, (0.13, 0.11, 0.08), np.exp(-(((edge + 0.045) * w / 2.0) ** 2)) * 0.25 * (y > 0.3))
+    c = mix(c, (0.30, 0.10, 0.07), np.exp(-((edge * w / 3.0) ** 2)) * 0.10)
+    c = mix(c, (0.13, 0.11, 0.08), np.exp(-(((edge + 0.045) * w / 2.0) ** 2)) * 0.08 * (y > 0.3))
     d = np.hypot((x - 0.105) * w, (y - 0.36) * h)
     c = mix(c, (0.78, 0.62, 0.25), np.clip(h * 0.066 - d, 0, 1))
     c = mix(c, (0.015, 0.015, 0.015), np.clip(h * 0.042 - d, 0, 1))
@@ -316,8 +316,8 @@ def leek(w, h):
     c = mix((0.27, 0.36, 0.20), (0.54, 0.60, 0.35), step(0.10, 0.45, y))
     c = mix(c, (0.86, 0.87, 0.74), step(0.38, 0.60, y))
     rib = 0.5 + 0.5 * np.sin(x * 2 * pi * 20)
-    c = c * (0.82 + 0.22 * rib * (1 - 0.4 * y) + 0.10 * cloud(210, (h, w), 20, 1, (1, 0.1)))[..., None]
-    return mix(c, (0.48, 0.38, 0.22), step(0.95, 0.99, y) + 0.35 * step(0.7, 0.9, cloud(211, (h, w), 12)))
+    c = c * (0.93 + 0.14 * rib * (1 - y) ** 2 + 0.05 * cloud(210, (h, w), 20, 1, (1, 0.1)))[..., None]
+    return mix(c, (0.48, 0.38, 0.22), step(0.96, 0.995, y) + 0.07 * step(0.7, 0.9, cloud(211, (h, w), 12)))
 
 
 def apple(w, h):
@@ -508,12 +508,12 @@ def slip(w, h):
     """A dish from above: red clay with a glaze of lead that went brown and honey in the kiln, rings where the potter's fingers went, and worn by many spoons."""
     x, y = plane(w, h)
     d = np.hypot(x - 0.5, y - 0.5) * 2
-    c = mix((0.55, 0.33, 0.14), (0.38, 0.195, 0.085), clouds(480, (h, w), (4, 16, 50)))
+    c = mix((0.45, 0.255, 0.115), (0.37, 0.195, 0.090), clouds(480, (h, w), (4, 16, 50)))
     ring = 0.5 + 0.5 * np.sin(d * 46 + 2.0 * cloud(481, (h, w), 3))
     c = c * (0.90 + 0.16 * ring)[..., None]
-    c = mix(c, (0.38, 0.36, 0.13), step(0.50, 0.85, cloud(483, (h, w), 4)) * 0.45)
+    c = mix(c, (0.38, 0.34, 0.13), step(0.50, 0.85, cloud(483, (h, w), 4)) * 0.22)
     bare = step(0.52, 0.72, clouds(482, (h, w), (7, 30)) + 0.30 * np.clip(0.55 - d, 0, 1) + 0.5 * step(0.93, 0.97, d))
-    c = mix(c, (0.58, 0.36, 0.24), bare * 0.7)
+    c = mix(c, (0.50, 0.31, 0.20), bare * 0.40)
     c = mix(c, (0.17, 0.10, 0.06), step(0.60, 1.0, clouds(484, (h, w), (5, 14))) * 0.35)
     r = np.random.default_rng(8)
     for k in range(40):
@@ -546,14 +546,14 @@ def pewter(w, h):
     x, y = plane(w, h)
     d, a = np.hypot(x - 0.5, y - 0.5) * 2, np.arctan2(y - 0.5, x - 0.5)
     fan = np.exp(-((np.angle(np.exp(1j * (a - 0.9))) * 1.7) ** 2)) + 0.8 * np.exp(-((np.angle(np.exp(1j * (a - 0.9 - pi))) * 1.9) ** 2)) + 0.35 * np.exp(-((np.angle(np.exp(1j * (a + 0.9))) * 2.5) ** 2))
-    c = mix((0.265, 0.265, 0.255), (0.66, 0.655, 0.62), fan * (0.75 + 0.3 * np.sin(d * 130)) * 0.85)
+    c = mix((0.235, 0.222, 0.195), (0.50, 0.475, 0.415), fan * (0.80 + 0.07 * np.sin(d * 130)) * 0.80)
     c = mix(c, (0.20, 0.19, 0.17), step(0.50, 0.85, clouds(520, (h, w), (5, 18, 60))) * 0.6)
     r = np.random.default_rng(28)
     for k in range(70):
         t, b, turn, long = r.uniform(0, 2 * pi), 0.36 * r.random() ** 0.6, r.uniform(0, pi), r.uniform(0.03, 0.2)
         p = (0.5 + b * cos(t), 0.5 + b * sin(t))
         q = (p[0] + long * cos(turn), p[1] + long * sin(turn))
-        c = mix(c, (0.78, 0.77, 0.73), line(x * w, y * h, (p[0] * w, p[1] * h), (q[0] * w, q[1] * h), 0.45) * r.uniform(0.15, 0.5))
+        c = mix(c, (0.60, 0.57, 0.50), line(x * w, y * h, (p[0] * w, p[1] * h), (q[0] * w, q[1] * h), 0.45) * r.uniform(0.15, 0.5))
     return c * (1 - 0.35 * np.exp(-(((d - 0.76) * 24) ** 2)) + 0.25 * np.exp(-(((d - 0.965) * 30) ** 2)))[..., None]
 
 
