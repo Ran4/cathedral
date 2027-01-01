@@ -3,13 +3,13 @@
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_games.py [--png DIRECTORY]
 
 writes assets/textures/ox_gawood.ktx2, wood that hands and sleeves have polished, which repeats, ox_gaboard.ktx2, the boards of
-the floor and of the walls, each of which repeats along itself, and ox_games.ktx2, one
+the floor and of the walls, each of which repeats along itself, ox_galime.ktx2, the green wash over them, and ox_games.ktx2, one
 picture with a place in it for each of a dozen things: `PLACES` says where. The one that one looks at is a painted cloth, the
 poor man's tapestry: the wheel of Fortune, with the ox of the house on top of it and a crown on its head.
 """
 import argparse
 import sys
-from math import cos, pi, sin
+from math import cos, hypot, pi, sin
 from pathlib import Path
 
 import numpy as np
@@ -100,15 +100,15 @@ def boards():
             open_ = 2.0 * np.sqrt(np.clip(1 - s, 0, 1)) * (s < 1) * np.clip(s * 12, 0, 1)
             b = mix(b, (0.085, 0.062, 0.045), np.clip(open_ + 0.3 - np.abs(V - path) * high, 0, 1) * (s < 1) * 0.9)
         # Three pairs of nails, sunk, with the black that iron makes in oak drawn out along the grain.
-        for a in (0.10, 0.43, 0.77):
+        for a in (0.10 + 0.07 * k, 0.61 + 0.05 * k):
             for e in (0.20, 0.80):
                 a_, e_ = a + r.normal(0, 0.008), e + r.normal(0, 0.03)
                 dx, dy = ((X_ - a_ + 0.5) % 1 - 0.5) * n, (V - e_) * high
-                b = mix(b, (0.13, 0.095, 0.075), np.exp(-((dx / 26) ** 2 + (dy / 5.5) ** 2)) * 0.65)
+                b = mix(b, (0.13, 0.095, 0.075), np.exp(-((dx / 17) ** 2 + (dy / 3.2) ** 2)) * 0.45)
                 turn = r.uniform(0, 1.5)
                 square = np.maximum(np.abs(dx * cos(turn) - dy * sin(turn)), np.abs(dx * sin(turn) + dy * cos(turn)))
-                b = np.where((square < 4.6)[..., None], (0.115, 0.100, 0.090), b)
-                b = np.where(((square < 3.2) & (dy < 0))[..., None], (0.270, 0.255, 0.245), b)
+                b = np.where((square < 3.1)[..., None], (0.150, 0.130, 0.115), b)
+                b = np.where(((square < 2.1) & (dy < 0))[..., None], (0.290, 0.265, 0.245), b)
         for _ in range(16):
             # Chairs, boots, a cask that was rolled.
             a, e, long, turn = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.01, 0.07), r.normal(0, 0.9)
@@ -117,12 +117,12 @@ def boards():
             b[py, px] = b[py, px] * (0.80 if r.random() < 0.5 else 1.14)
         c[here] = b
     # Dirt lies against every joint, and the edge beside it has been rubbed round.
-    ragged = 7 * layers(1360, (30, 110)) + 2.0
+    ragged = 3.4 * layers(1360, (9, 60), stretch=(3, 1)) + 0.9
     joint = np.clip(1.25 - edge / ragged, 0, 1)
     floor = row < 4
     c = np.where(floor[..., None], mix(c * (1 + 0.14 * np.exp(-(((edge - ragged - 3) / 3) ** 2)))[..., None], (0.085, 0.068, 0.052), joint * 0.92), c)
     spots = np.clip(layers(1370, (9, 30, 90), stretch=(3, 1)) * 1.5 - 0.80, 0, 0.24)
-    c = np.where(floor[..., None], mix(c, (0.190, 0.150, 0.115), spots), c)
+    c = np.where(floor[..., None], mix(c, (0.215, 0.172, 0.132), spots), c)
     # ------------------------------------------------------------ the walls
     half = n // 2
     for k in range(8):
@@ -135,7 +135,7 @@ def boards():
         bare = mix(bare, (0.145, 0.105, 0.075), np.clip(own(1, 14, 1.2, 4) * 1.6 - 0.8, 0, 0.6))
         # The paint was laid on with a broad brush along the board, and shows its hairs.
         hair = 0.6 * line(seed + 2, 70, 1, 60)[here] + 0.4 * line(seed + 3, 150, 1, 40)[here]
-        green = mix((0.135, 0.285, 0.265), (0.205, 0.375, 0.345), 0.15 + 0.55 * hair + 0.35 * (own(4, 5, 1, 2) - 0.3)) * (0.96 + 0.08 * g)[..., None]
+        green = mix((0.135, 0.285, 0.265), (0.205, 0.375, 0.345), 0.20 + 0.60 * hair + 0.16 * (own(4, 5, 1, 2) - 0.3)) * (0.96 + 0.08 * g)[..., None]
         much = (0.03, 0.08, 0.13, 0.19, 0.26, 0.36, 0.50, 0.68)[k]
         rim = np.minimum(V, 1 - V) * high
         # It goes where the board has its edges, where the grain opens, and where something rubs.
@@ -158,9 +158,62 @@ def boards():
                 b = np.where((np.hypot(dx, dy) < 4.2)[..., None], (0.10, 0.10, 0.095), b)
                 b = np.where((np.hypot(dx + 1, dy + 1) < 2.0)[..., None], (0.25, 0.26, 0.25), b)
         # Soot and hands have darkened it, more in the grain than on it.
-        b = mix(b, (0.060, 0.072, 0.062), np.clip(0.10 + 0.55 * own(9, 4) * (1 - 0.6 * f) + 0.30 * np.clip(own(10, 24) * 2 - 1.1, 0, 1) - 0.14, 0, 0.5))
+        b = mix(b, (0.060, 0.072, 0.062), np.clip(0.02 + 0.42 * own(9, 3, 1, 3) * (1 - 0.6 * f), 0, 0.45))
         dark = np.clip(1.15 - rim / (2.2 + 2.5 * g), 0, 1)
         c[here] = mix(b * (1 + 0.16 * np.exp(-(((rim - 5) / 2) ** 2)))[..., None], (0.030, 0.030, 0.026), dark * 0.92)
+    paint.N = small
+    return np.clip(c, 0, 1)
+
+
+def limed():
+    """Lime on clay, laid on with a broad brush every other spring for eighty years, green the last times. One sees how the brush went to
+    and fro, hair and chaff in the plaster under it, hairline cracks, and where a scale of the last coat has come off."""
+    n = LONG
+    small = paint.N
+    paint.N = n
+    r = np.random.default_rng(1700)
+    brush = np.zeros((n, n))
+    for _ in range(620):
+        # One stroke: a bundle of bristles, a bow, and more lime where it began.
+        cx, cy, a, long, wide, bow = *r.uniform(0, n, 2), r.choice((-0.75, 0.75, 1.45)) + r.normal(0, 0.28), r.uniform(70, 170), r.uniform(20, 34), r.normal(0, 0.0016)
+        reach = int(hypot(long, wide)) + 4
+        dy, dx = np.mgrid[-reach:reach + 1, -reach:reach + 1]
+        u, v = dx * cos(a) + dy * sin(a), -dx * sin(a) + dy * cos(a)
+        v = v + bow * u * u
+        bristle = np.interp(v, np.arange(-wide - 30, wide + 31, 2.2), r.normal(0, 1, len(np.arange(-wide - 30, wide + 31, 2.2))))
+        body = np.clip((1 - np.abs(v) / wide) * 5, 0, 1) * np.clip((1 - np.abs(u) / long) * 4, 0, 1)
+        iy, ix = (int(cy) + dy) % n, (int(cx) + dx) % n
+        brush[iy, ix] = brush[iy, ix] * (1 - 0.8 * body) + 0.8 * body * (0.55 * bristle + r.normal(0, 0.55) - 0.35 * u / long)
+    hump = layers(1710, (7, 18, 60))
+    grit = field(1720, 300)
+    t = 0.5 + 0.125 * brush + 0.60 * (layers(1730, (3, 8, 24)) - 0.5) + 0.10 * (grit - 0.5)
+    c = mix((0.500, 0.505, 0.460), (0.700, 0.700, 0.650), t) * lit(hump * 0.75 + 0.010 * brush + 0.03 * grit, 1.2)[..., None]
+    # The coat under it, which is paler and warmer, in scales with an edge.
+    off = field(1740, 9) * 0.55 + field(1741, 34) * 0.30 + field(1742, 90) * 0.15
+    here = np.clip((off - 0.815) * 42, 0, 1) * 0.85
+    c = mix(c, c * (1.20, 1.12, 1.04), here)
+    rim = np.clip(here - np.roll(here, (2, 1), (0, 1)), 0, 1)
+    c = c * (1 - 0.30 * rim)[..., None]
+    for _ in range(260):
+        # Chaff and hair.
+        a, b, turn, long = *r.uniform(0, n, 2), r.uniform(0, pi), r.uniform(5, 22)
+        s = np.linspace(0, 1, int(long * 1.5))
+        px, py = (a + s * long * cos(turn)).astype(int) % n, (b + s * long * sin(turn) + 2 * np.sin(s * 3)).astype(int) % n
+        c[py, px] *= 0.86 if r.random() < 0.7 else 1.10
+    def crack(x, y, way, long, dark):
+        for j in range(int(long)):
+            way += r.normal(0, 0.16) + (0.5 * r.normal() if r.random() < 0.06 else 0)
+            x, y = x + cos(way), y + sin(way)
+            c[int(y) % n, int(x) % n] *= 1 - dark * (1 - j / long) * (0.7 + 0.3 * r.random())
+            if r.random() < 0.010 and long > 60:
+                crack(x, y, way + r.choice((-1, 1)) * r.uniform(0.6, 1.2), long * 0.4, dark * 0.8)
+    for _ in range(15):
+        crack(*r.uniform(0, n, 2), r.uniform(0, 2 * pi), r.uniform(90, 330), 0.42)
+    for _ in range(70):
+        # Where something was knocked against it.
+        a, b, e = *r.uniform(0, n, 2), r.uniform(1.0, 2.8)
+        dy, dx = np.mgrid[-5:6, -5:6]
+        c[(int(b) + dy) % n, (int(a) + dx) % n] *= (1 - 0.34 * np.exp(-(dx * dx + dy * dy) / e / e))[..., None]
     paint.N = small
     return np.clip(c, 0, 1)
 
@@ -483,7 +536,7 @@ if __name__ == "__main__":
     p.add_argument("--png", type=Path)
     p.add_argument("--only")
     a = p.parse_args()
-    for name, paint_it in (("gawood", wood), ("gaboard", boards), ("games", games)):
+    for name, paint_it in (("gawood", wood), ("gaboard", boards), ("galime", limed), ("games", games)):
         if a.only not in (None, name):
             continue
         rgb = paint_it()
