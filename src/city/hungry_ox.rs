@@ -13,13 +13,16 @@
 //!
 //! All counts from the first corner of the house, along its front and into it, and up from its
 //! floor. In the city that climbs the lane lies higher than that, and so does the room.
+//!
+//! Over it is a loft with rooms of its own, up a stair from the passage (`loft`).
 
 pub(super) mod fire;
+pub(crate) mod loft;
 #[cfg(test)]
 mod tests;
 
 use super::{
-    Building, FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind, add_footprint_colliders,
+    Building, FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind,
     add_glass, add_oriented_box,
     pack::{self, Batch},
     terrain_trial::View,
@@ -47,7 +50,8 @@ const INTO: Vec2 = vec2(0.087_155_74, 0.996_194_7);
 const SIZE: Vec2 = vec2(20.0, 28.0);
 /// How far the room lies over the floor of the house in the city that climbs.
 const RISE: f32 = 0.60;
-/// The boards over the room. From there up the house is solid.
+/// The boards over the room. From there up the house is that of the loft (`loft::solids`).
+#[cfg(test)]
 const CEILING: f32 = 3.12;
 /// How thick its walls are.
 const WALL: f32 = 0.45;
@@ -124,6 +128,7 @@ pub(super) fn wall_up(building: &Building, openings: &mut [Vec<FacadeOpening>]) 
                 || opening.along - half > along[1]
         });
     }
+    loft::wall_up(openings);
 }
 
 /// The openings of the house with the holes cut out of its walls and its base. A cut has no
@@ -153,6 +158,7 @@ pub(super) fn cut(
             kind: OpeningKind::Door,
         });
     }
+    loft::cut(&mut cut);
     Some(cut)
 }
 
@@ -179,39 +185,57 @@ pub(super) fn glaze(
         let [half, tall] = [along, y].map(|[from, to]| (to - from) * 0.5);
         let middle = (y[0] + y[1]) * 0.5 + lift;
         let wall = CORNER + ALONG * SIZE.x + INTO * ((along[0] + along[1]) * 0.5);
-        add_glass(
-            windows,
-            wall + ALONG * (OPENING_DEPTH - GLASS),
-            INTO,
-            ALONG,
-            &FacadeOpening {
-                along: 0.0,
-                center_y: middle,
-                width: half * 2.0,
-                height: tall * 2.0,
-                hash: 0,
-                kind: OpeningKind::Window { shutters: false },
-            },
-        );
-        // So far along the wall, up, and out from it.
-        let mut timber = |[right, up, out]: [f32; 3], size: Vec3| {
-            let at = wall + INTO * right + ALONG * out;
-            add_oriented_box(frames, vec3(at.x, middle + up, at.y), size, INTO);
-        };
-        for side in [-1.0, 1.0] {
-            timber([side * (half - 0.02), 0.0, -0.055], vec3(0.03, tall, 0.07));
-            timber(
-                [0.0, side * (tall - 0.02), -0.055],
-                vec3(half - 0.05, 0.03, 0.07),
-            );
-        }
-        timber([0.0, 0.0, -0.072], vec3(0.023, tall - 0.05, 0.013));
-        timber([0.0, 0.0, -0.072], vec3(half - 0.05, 0.023, 0.011));
-        // The sill and the lintel, as `add_window_module` has them.
-        timber([0.0, -tall - 0.04, 0.05], vec3(half + 0.08, 0.045, 0.09));
-        timber([0.0, tall + 0.05, 0.03], vec3(half + 0.06, 0.055, 0.07));
+        pane(windows, wall, middle, [half, tall]);
+        casing(frames, wall, middle, [half, tall]);
+        leads(frames, wall, middle, [half, tall]);
     }
     frames.reset_brush();
+}
+
+/// The glass of a window in the wall to the Cut, about its middle: half how wide and how high it is.
+fn pane(windows: &mut MeshData, wall: Vec2, middle: f32, [half, tall]: [f32; 2]) {
+    add_glass(
+        windows,
+        wall + ALONG * (OPENING_DEPTH - GLASS),
+        INTO,
+        ALONG,
+        &FacadeOpening {
+            along: 0.0,
+            center_y: middle,
+            width: half * 2.0,
+            height: tall * 2.0,
+            hash: 0,
+            kind: OpeningKind::Window { shutters: false },
+        },
+    );
+}
+
+/// A piece of its timber: so far along the wall, up, and out from it, and half its size.
+fn timber(frames: &mut MeshData, wall: Vec2, middle: f32, at: [f32; 3], size: Vec3) {
+    let [right, up, out] = at;
+    let at = wall + INTO * right + ALONG * out;
+    add_oriented_box(frames, vec3(at.x, middle + up, at.y), size, INTO);
+}
+
+/// The frame round it, with the sill and the lintel as `add_window_module` has them.
+fn casing(frames: &mut MeshData, wall: Vec2, middle: f32, [half, tall]: [f32; 2]) {
+    let mut timber = |at, size| timber(frames, wall, middle, at, size);
+    for side in [-1.0, 1.0] {
+        timber([side * (half - 0.02), 0.0, -0.055], vec3(0.03, tall, 0.07));
+        timber(
+            [0.0, side * (tall - 0.02), -0.055],
+            vec3(half - 0.05, 0.03, 0.07),
+        );
+    }
+    timber([0.0, -tall - 0.04, 0.05], vec3(half + 0.08, 0.045, 0.09));
+    timber([0.0, tall + 0.05, 0.03], vec3(half + 0.06, 0.055, 0.07));
+}
+
+/// The cross in it.
+fn leads(frames: &mut MeshData, wall: Vec2, middle: f32, [half, tall]: [f32; 2]) {
+    let mut timber = |at, size| timber(frames, wall, middle, at, size);
+    timber([0.0, 0.0, -0.072], vec3(0.023, tall - 0.05, 0.013));
+    timber([0.0, 0.0, -0.072], vec3(half - 0.05, 0.023, 0.011));
 }
 
 /// Take the glass that the room has in its windows out of a mesh of it, with the lead.
@@ -277,10 +301,9 @@ pub(super) fn add_solids(
         return false;
     }
     for (ring, low, high) in solids(climbs) {
-        world.add_convex_prism(&ring, low.max(bottom), high);
+        world.add_convex_prism(&ring, low.max(bottom), loft::lowered(&ring, high));
     }
-    let up = if climbs { RISE } else { 0.0 };
-    add_footprint_colliders(world, &building.polygon, CEILING + up, top);
+    loft::add_solids(world, &building.polygon, top, climbs);
     true
 }
 
@@ -301,10 +324,12 @@ fn across(along: f32) -> f32 {
     3.719 - 0.1227 * (SIZE.x - along)
 }
 
-/// Is this in the room or the passage? The height is over their floors.
+/// Is this in the room, the passage or the loft? The height is over their floors, and in the loft
+/// over that of the house.
 pub(crate) fn within(at: Vec3) -> bool {
     let plan = own(at.xz());
-    at.y < 4.8 && [ROOM, PASSAGE].iter().any(|part| part.contains(plan))
+    let low = at.y < loft::UP && [ROOM, PASSAGE].iter().any(|part| part.contains(plan));
+    low || loft::zone(at).is_some()
 }
 
 /// Where somebody here hears the company in the room from, at the height of the heads of those who
@@ -314,6 +339,9 @@ pub(crate) fn heard_from(at: Vec3) -> Vec3 {
     const HEADS: f32 = 1.35;
     /// So far within a door it comes from the middle of the room alone.
     const DEEP: f32 = 3.0;
+    if let Some(zone) = loft::zone(at) {
+        return loft::heard_from(at.xz(), zone, HEADS, ROOM.center());
+    }
     let plan = own(at.xz());
     let of = |hole: &Hole, along: f32| match hole.edge {
         0 => vec2(along, 0.0),
@@ -333,7 +361,7 @@ pub(crate) fn heard_from(at: Vec3) -> Vec3 {
     }
     let hole = from / all;
     let room = ROOM.center();
-    let low = at.y < 4.8;
+    let low = at.y < loft::UP;
     let from = if low && ROOM.contains(plan) {
         let [face, back] = [0, 1].map(|end| move |hole: &Hole| of(hole, hole.along[end]));
         let gap = |hole: &Hole| {
@@ -366,10 +394,14 @@ pub(crate) fn sky_goes_within() -> bool {
     *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_SKY_WITHIN").is_some())
 }
 
-/// How much of the sky somebody has before them who stands here in the room or the passage, from none
-/// of it to half. It comes in at the doors and the windows alone. Over the lane there is a roof.
-pub(crate) fn sky_within(plan: Vec2) -> Option<f32> {
-    let at = own(plan);
+/// How much of the sky somebody has before them who stands here in the house, from none of it to half.
+/// It comes in at the doors and the windows alone. Over the lane there is a roof. The height counts
+/// as in `within`.
+pub(crate) fn sky_within(place: Vec3) -> Option<f32> {
+    if let Some(zone) = loft::zone(place) {
+        return Some(loft::sky_within(zone, place.xz()));
+    }
+    let at = own(place.xz());
     if ![ROOM, PASSAGE].iter().any(|part| part.contains(at)) {
         return None;
     }
@@ -413,6 +445,7 @@ pub(super) fn install(app: &mut App) {
         Update,
         (leave_out_the_room, follow_the_sky.after(leave_out_the_room)),
     );
+    loft::install(app);
 }
 
 /// The corners of what is within have their light, and it goes down to nearly nothing. In the
@@ -464,6 +497,7 @@ pub(super) fn furnish(
         for colour in &mut mesh.colors {
             *colour = lit(*colour);
         }
+        loft::open_the_stair(&mut mesh);
         let sky = name.starts_with('+');
         let (picture, title) = match name.trim_start_matches('+') {
             "oak" => (Some("textures/coswald_oak.ktx2"), "oak"),
@@ -523,6 +557,7 @@ pub(super) fn furnish(
             ));
         }
     }
+    loft::furnish(commands, meshes, palette, assets, place, &mut skylit);
     commands.insert_resource(Skylit(skylit));
 
     let up = if trial.is_some() { RISE } else { 0.0 };
@@ -708,12 +743,20 @@ const LEAST: f32 = 0.008;
 
 fn leave_out_the_room(
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
+    house: Query<&Transform, With<Taproom>>,
     mut room: Query<&mut Visibility, With<Within>>,
 ) {
     let Ok(camera) = camera.single() else {
         return;
     };
-    let seen = glimpse(own(camera.translation().xz())) >= LEAST;
+    let eye = camera.translation();
+    let over = eye.y - house.single().map_or(0.0, |house| house.translation.y);
+    let upstairs = loft::zone(eye.with_y(over));
+    // From the loft one sees no more of it than the passage, down the stair.
+    let seen = match upstairs {
+        Some(zone) => zone == 0 && loft::sees_the_passage(own(eye.xz())),
+        None => glimpse(own(eye.xz())) >= LEAST,
+    };
     for mut visibility in &mut room {
         visibility.set_if_neq(if seen {
             Visibility::Inherited
@@ -741,7 +784,7 @@ fn follow_the_sky(
     sun: Query<&DirectionalLight, With<Sun>>,
     skylit: Option<Res<Skylit>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
-    room: Query<&Visibility, With<Within>>,
+    room: Query<&Visibility, Or<(With<Within>, With<loft::Upstairs>)>>,
     mut last: Local<Option<LinearRgba>>,
 ) {
     let (Some(ambient), Some(skylit), Some(mut materials)) = (ambient, skylit, materials) else {

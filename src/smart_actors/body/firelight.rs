@@ -12,7 +12,7 @@
 //! A twin is the same kind of material with other numbers and one more picture, so the renderer
 //! needs no new pipeline for it.
 use super::{figures::ClothesMaterial, *};
-use crate::{city::hungry_ox, smart_actors::SmartActorSet};
+use crate::{city::hungry_ox, ground::Land, smart_actors::SmartActorSet};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 #[cfg(test)]
@@ -208,6 +208,7 @@ fn light_those_within(
     clothes: Option<ResMut<Assets<ClothesMaterial>>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
     people: Query<(Entity, &Transform, Option<&Within>), With<ActorView>>,
+    land: Land,
     children: Query<&Children>,
     mut cloths: Parts<ClothesMaterial>,
     mut things: Parts<StandardMaterial>,
@@ -234,7 +235,7 @@ fn light_those_within(
     };
     for (root, at, within) in &people {
         let last = within.map(|within| within.0);
-        let sky = hungry_ox::sky_within(at.translation.xz());
+        let sky = hungry_ox::sky_within(land.level(at.translation));
         let step = sky.map(|sky| step_for(sky, last));
         if step.is_none() && last.is_none() {
             continue;

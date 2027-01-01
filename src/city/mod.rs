@@ -36,6 +36,7 @@ pub(crate) mod green;
 pub(crate) mod home_doors;
 mod hung_lanterns;
 pub(crate) mod hungry_ox;
+mod lettering;
 pub(crate) mod ilvane;
 mod laundry;
 mod maren;
@@ -328,6 +329,8 @@ struct CityMaterials {
     timber: Handle<StandardMaterial>,
     door_timber: Handle<StandardMaterial>,
     dark_wood: Handle<StandardMaterial>,
+    /// For what has its light in its corners already, as in the loft of the Hungry Ox.
+    unlit_paint: Handle<StandardMaterial>,
     sign_paint: Handle<StandardMaterial>,
     iron: Handle<StandardMaterial>,
     bronze: Handle<StandardMaterial>,
@@ -1281,6 +1284,10 @@ fn create_materials(
         ),
         timber,
         door_timber: materials.add(door_timber),
+        unlit_paint: materials.add(StandardMaterial {
+            unlit: true,
+            ..default()
+        }),
         dark_wood: materials.add(StandardMaterial {
             base_color: Color::srgb(0.075, 0.045, 0.028),
             perceptual_roughness: 0.86,
@@ -1904,6 +1911,8 @@ fn build_buildings(
         let oak = gator::Look::of(inn).oak;
         hungry_ox::glaze(&mut windows, &mut frames, trial, oak);
         candles.keep_lit(&windows);
+        hungry_ox::loft::glaze(&mut windows, &mut frames, &mut shutters, trial);
+        candles.keep_lodgers(&windows, &hungry_ox::loft::PANES);
     }
 
     for (kind, mesh) in walls {
@@ -4125,7 +4134,15 @@ fn build_named_details(
         build_wharf_cranes(commands, meshes, materials);
     }
     willow::spawn(commands, mesh_assets, materials, plan, trial);
-    dev_house::build_dev_house(commands, meshes, materials, collision_world, trial);
+    let painted = hungry_ox::loft::Leaves::new(mesh_assets, &materials.unlit_paint);
+    dev_house::build_dev_house(
+        commands,
+        meshes,
+        materials,
+        &painted,
+        collision_world,
+        trial,
+    );
     tallage::build_tallage(
         commands,
         meshes,

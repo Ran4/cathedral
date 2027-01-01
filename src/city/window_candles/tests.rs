@@ -483,7 +483,7 @@ fn generated_housemates_share_a_real_door_but_keep_their_own_hours() {
     assert!(!distinct.is_empty());
     for ((strike, early), (_, late)) in distinct {
         clock.fraction = f64::from(strike + 3.5) / MINUTES;
-        candles.project(Some(town), false, Some(&clock));
+        candles.project(Some(town), false, Some(&clock), [0.0; ZONES]);
         assert!(candles.samples[early] > 0.);
         assert_eq!(candles.samples[late], 0.);
     }
@@ -491,12 +491,12 @@ fn generated_housemates_share_a_real_door_but_keep_their_own_hours() {
     // Same clock, same-sized cast. A pause is a no-op, but replacing the
     // world must still rebind every room even if no time elapsed.
     let evening = candles.samples.clone();
-    assert!(!candles.project(Some(town), false, Some(&clock)));
-    assert!(candles.project(Some(town), true, Some(&clock)));
+    assert!(!candles.project(Some(town), false, Some(&clock), [0.0; ZONES]));
+    assert!(candles.project(Some(town), true, Some(&clock), [0.0; ZONES]));
     assert_eq!(candles.samples, evening);
     clock.fraction = Office::HighWick.start_fraction();
     clock.brightness = 1.;
-    assert!(candles.project(Some(town), false, Some(&clock)));
+    assert!(candles.project(Some(town), false, Some(&clock), [0.0; ZONES]));
     assert_eq!(candles.samples[0], 1.);
     assert!(candles.samples[1..].iter().all(|&s| s == 0.));
 }
@@ -531,7 +531,7 @@ fn the_cut_is_never_dark_for_three_gables() {
         let town = engine.world();
         let mut clock = *app.world().resource::<WorldClockState>();
         clock.fraction = 20.0 / 24.0;
-        candles.project(town, true, Some(&clock));
+        candles.project(town, true, Some(&clock), [0.0; ZONES]);
         let found = darkest(&candles);
         println!(
             "CANDLES extra={extra} clerks={} dark={found}",
@@ -541,7 +541,7 @@ fn the_cut_is_never_dark_for_three_gables() {
         // Control: without those who sit late there are too many.
         candles.clerks.clear();
         candles.last = None;
-        candles.project(town, false, Some(&clock));
+        candles.project(town, false, Some(&clock), [0.0; ZONES]);
         assert!(darkest(&candles) >= DARK_GABLES, "{extra}");
     }
 }
@@ -685,6 +685,7 @@ fn the_windows_of_the_inn_shine_all_night() {
                 brightness: clock.brightness(now),
                 ..default()
             }),
+            [0.0; ZONES],
         );
         assert_eq!(candles.samples[1..], [lit; 2], "{hour}");
         assert_eq!(candles.lit.len(), if lit > 0.0 { 2 } else { 0 }, "{hour}");

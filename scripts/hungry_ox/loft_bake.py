@@ -36,11 +36,15 @@ OUT = Path(ARGS[0])
 SAMPLES = int(ARGS[ARGS.index("--samples") + 1]) if "--samples" in ARGS else 96
 EXPOSED, WARM = 1 / (1.2 * 2**12.8), (1.0, 0.66, 0.34)
 # The eye opens in a small room with one window, more than it does in the street. So much of the day comes in.
-DAYLIGHT = 2.6
+# That close to the window takes nothing more than `MOST` of the light outside.
+DAYLIGHT, EVEN, MOST = 19.0, 0.10, 0.90
+# `EVEN` is what comes back from all sides at once and no ray is long enough for.
+# Nor does a wall beside a lantern burn out. The lamps of the rooms count for more, as the eye is used to the dark.
+GLARE, EVENING = 1.1, 2.4
 NOON = np.array([1.8, 1.7, 1.5])
 # What the walls and bodies throw about that no lamp does, for each room: where, and how many lumens.
-FILL = dict(hall=(((11.85, -1.9, 4.6), 90_000), ((11.85, 1.3, 12.6), 60_000), ((11.85, 1.3, 17.4), 110_000), ((15.0, 1.2, 20.3), 60_000)), mere=(((16.0, 1.3, 11.7), 55_000),), dunn=(((16.0, 1.3, 16.8), 55_000),),
-            pell=(((10.2, 1.3, 13.0), 45_000),), chamber=(((17.3, 1.3, 23.6), 70_000),))
+FILL = dict(hall=(((11.85, -1.9, 4.6), 160_000), ((11.85, 0.2, 7.2), 120_000), ((11.85, 1.3, 12.6), 130_000), ((11.85, 1.3, 17.4), 180_000), ((15.9, 1.2, 20.3), 130_000)), mere=(((16.0, 1.3, 11.7), 55_000),), dunn=(((16.0, 1.3, 16.8), 55_000),),
+            pell=(((10.2, 1.3, 13.0), 45_000),), chamber=(((17.3, 1.3, 23.6), 110_000), ((17.3, 1.3, 25.6), 60_000)))
 # The passage below has a lantern and two dips, which shine on the door of the stair.
 PASSAGE = (((10.0, 2.14 - FLOOR, 1.6), 700_000), ((10.62, 1.72 - FLOOR, 6.05), 62_000), ((9.3, 1.72 - FLOOR, 9.1), 62_000), ((10.0, 1.2 - FLOOR, 4.2), 90_000))
 # Which mesh each material goes into, its tint, and what the picture on that mesh gives back. As in bake.py.
@@ -178,7 +182,7 @@ def slabs(name, boxes, colour):
 # What is left of the house, a hair behind its own faces, and above it all a roof. So no light comes in where two
 # things meet.
 e = 0.03
-shell = [(a + e, b - e, c + e, d - e, v0 + e, v1 - e) for a, b, c, d, v0, v1 in loft.solid(-0.78) if b - a > 3 * e and d - c > 3 * e and v1 - v0 > 3 * e]
+shell = [(a + e, b - e, c + e, d - e, v0 + e, v1 - e) for a, b, c, d, v0, v1 in loft.solid(-0.78, 0.0) if b - a > 3 * e and d - c > 3 * e and v1 - v0 > 3 * e]
 slabs("shell", [*shell, (0, 20, HIGH + 0.03, HIGH + 3, 0, DEEP)], (0.05, 0.05, 0.05))
 h = 0.03
 for name, (which, a, b) in DOORS.items():
@@ -238,6 +242,19 @@ always += [lamp(HOUSE.at(*p), 0.4, much, (1.0, 0.86, 0.66)) for name in ("hall",
 always += [lamp(HOUSE.at(*p), 0.1, much) for p, much in PASSAGE]
 evening = [lamp(l[:3], l[3], l[4]) for zone in zones for l in zone.evening.lights]
 evening += [lamp(HOUSE.at(*p), 0.4, much, (1.0, 0.86, 0.66)) for zone in zones[1:] for p, much in FILL[zone.name]]
+# The sky in a window is a lamp as large as the hole. A few rays of the sky itself would find it, and the corners were full
+# of spots. Up to the eaves over the way it is dimmer, and so it gives a little less.
+panes = []
+for name, (a, b) in WINDOWS.items():
+    light = bpy.data.lights.new("pane", "AREA")
+    light.shape, light.size, light.size_y = "RECTANGLE", b - a, HEAD - SILL
+    light.energy = np.pi * light.size * light.size_y * 0.85
+    o = bpy.data.objects.new("pane", light)
+    p, to = (HOUSE.at(u, (SILL + HEAD) / 2, (a + b) / 2) for u in (OUTSIDE - 0.03, OUTSIDE - 1))
+    o.location = (p[0], -p[2], p[1])
+    o.rotation_euler = Vector((to[0] - p[0], -(to[2] - p[2]), to[1] - p[1])).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(o)
+    panes.append(o)
 world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
@@ -256,9 +273,9 @@ leaves.select_set(True)
 bpy.context.view_layer.objects.active = leaves
 
 
-def bake(these, samples=SAMPLES, white=0.0):
-    sky.default_value = (white, white, white, 1)
-    for o in always + evening:
+def bake(these, samples=SAMPLES):
+    sky.default_value = (0, 0, 0, 1)
+    for o in always + evening + panes:
         o.hide_render = o not in these
     scene.cycles.samples = samples
     bpy.ops.object.bake(type="DIFFUSE")
@@ -269,7 +286,9 @@ def bake(these, samples=SAMPLES, white=0.0):
 
 
 # Without the fill the lamp of a neighbour would leave their corners black.
-LIGHT = np.concatenate([bake(always), bake([], SAMPLES * 3, 1.0).mean(1, keepdims=True) * DAYLIGHT, bake(evening)], 1).astype(float)
+soft = lambda light, most: light / (1 + light.max(1, keepdims=True) / most)
+day = bake(panes).mean(1, keepdims=True)
+LIGHT = np.concatenate([soft(bake(always) * 1.7, GLARE), MOST * (1 - np.exp(-(day * DAYLIGHT + EVEN) / MOST)), soft(bake(evening) * EVENING, GLARE)], 1).astype(float)
 
 
 def covered(q, n):
