@@ -1,7 +1,7 @@
 """What the houses have that stand across the street from the places by the city wall.
 
 Each of them has one thing that one remembers, and it goes with what stands by the wall there or with who lives in the
-house (features/vertikalitet/M15C_mitt_emot_muren.md). `Street.across` says which house has what:
+house (features/implemented/vertikalitet/M15C_mitt_emot_muren.md). `Street.across` says which house has what:
 
     {"omb_i0358": ("tiled",)}
 

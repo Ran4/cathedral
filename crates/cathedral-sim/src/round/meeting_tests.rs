@@ -477,8 +477,8 @@ fn no_promise_is_made_that_cannot_be_kept() {
     );
 }
 
-/// Everything that the player can have before them at once (`features/kvarnspelet.md`,
-/// `features/fysisk_karta.md`, `features/egen_lykta.md`): at the game scratched in the stone, after dark, with
+/// Everything that the player can have before them at once (`features/implemented/kvarnspelet.md`,
+/// `features/implemented/fysisk_karta.md`, `features/implemented/egen_lykta.md`): at the game scratched in the stone, after dark, with
 /// a lantern that has gone out and a map. The sheet has all of it, says no more than it has to, and is as
 /// it was when it is gone.
 #[test]

@@ -1,4 +1,4 @@
-//! Two who come about the room above the Ox (`features/eget_rum.md`, R8): the
+//! Two who come about the room above the Ox (`features/implemented/eget_rum.md`, R8): the
 //! woman it was made for, and the one who has a licence for her own beds.
 //!
 //! Nan, Bertran's mother, comes up the stairs on the first Bellday morning

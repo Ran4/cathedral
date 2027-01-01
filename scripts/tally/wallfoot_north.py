@@ -1,4 +1,4 @@
-"""The places along the foot of the wall in the north and the east (features/vertikalitet/M15_vid_murens_fot.md), from the
+"""The places along the foot of the wall in the north and the east (features/implemented/vertikalitet/M15_vid_murens_fot.md), from the
 Stone Gate round to the Old Sluice. Each belongs to somebody who lives across the lane. The parts are in `wallfoot.py`.
 """
 from math import cos, pi, radians, sin

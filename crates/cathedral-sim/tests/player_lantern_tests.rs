@@ -1,4 +1,4 @@
-//! The player's lantern through the whole engine (`features/egen_lykta.md`): what the host does
+//! The player's lantern through the whole engine (`features/implemented/egen_lykta.md`): what the host does
 //! with it goes in, and out comes what it shows. The scripted minds read their sheets, so these
 //! fail too if the sheet stops telling of the lantern or stops listing `give_light`.
 

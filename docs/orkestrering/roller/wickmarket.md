@@ -13,7 +13,7 @@
 | `scripts/gator/plots.tsv`, raderna under `# wickmarket` | tolv ytor där gatstenen ska sluta |
 | `src/city/fronts.rs`, mina 19 rader i `YARDS` | kopplar filerna till spelet |
 | `src/city/fronts/tests.rs` | 19 rader i `PLACES` och nio vägar i `one_goes_in_at_the_gates_by_the_wall` |
-| `features/vertikalitet/M15B_murens_fot_soder.md` | specen: platserna, vem, loren, måtten, sträckorna |
+| `features/implemented/vertikalitet/M15B_murens_fot_soder.md` | specen: platserna, vem, loren, måtten, sträckorna |
 
 **Delat med bellstand, ändra inte utan att säga till:** `scripts/tally/wallfoot.py` (skjul, stängsel, trappa, strävpelare).
 **Klart sedan tidigare och i develop:** Wickmarket med torget (`scripts/wickmarket`), The Hungry Ox (`scripts/hungry_ox`), Cinder Row, Skinners' Court (`scripts/skinners`) och södra handelsgårdarna. Inget är kvar där.

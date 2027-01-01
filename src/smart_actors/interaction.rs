@@ -140,7 +140,7 @@ pub enum PlayerIntent {
         position: Vec3,
     },
     /// The E key over the game scratched in the stone by the Cut
-    /// (`features/kvarnspelet.md`).
+    /// (`features/implemented/kvarnspelet.md`).
     Merels {
         request_id: String,
         hand: cathedral_sim::merels::Hand,

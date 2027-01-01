@@ -86,7 +86,7 @@ uv run --no-project --with numpy python -B scripts/maren/spegel.py across_kiln  
 
 1. En Blenderbild visar inte allt: gatsten når 5,5 till 9 m från gatans kant (`scripts/gator/mask.py`), och jorden ligger 3,5 cm under gatan.
 2. Rita den klättrande staden först. Där faller marken upp till 0,9 m längs en vägg.
-3. Sök i `scripts/tally` och `features/vertikalitet` innan du hittar på något. Sju av mina tolv första idéer fanns redan.
+3. Sök i `scripts/tally` och `features/implemented/vertikalitet` innan du hittar på något. Sju av mina tolv första idéer fanns redan.
 4. Slå upp vem som bor i huset (`assets/world/homes.json`, `lore/characters`). Inget hus lovar ett yrke som ingen där har.
 5. Checka in `.bin` och `.ktx2` först vid leverans, för varje version laddas upp till LFS.
 6. Fältsten blir gulare och mörkare i spelet än i Blender. Döm toner på bilder ur spelet.

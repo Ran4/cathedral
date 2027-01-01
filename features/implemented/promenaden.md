@@ -1,4 +1,4 @@
-Status: 2026-12-30 · Listan är från bygge 49. Punkterna är rättade i 50, 51 och 52. En ny promenad gjordes i 53, och det som den visade står i [bostadskvarteren.md](../bostadskvarteren.md).
+Status: 2026-12-30 · Listan är från bygge 49. Punkterna är rättade i 50, 51 och 52. En ny promenad gjordes i 53, och det som den visade står i [bostadskvarteren.md](bostadskvarteren.md).
 
 # Promenaden: det som stör mest i bygge 49
 

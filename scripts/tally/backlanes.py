@@ -1,7 +1,7 @@
 """What the houses have in the back streets of the south and the west (`BACK` in `streets.py`).
 
 One or two in each street have a thing that only the one who lives there would have, and the table in
-features/vertikalitet/M5B_sodra_gardar.md says who that is. `Street.across` says which house has what, as for the
+features/implemented/vertikalitet/M5B_sodra_gardar.md says who that is. `Street.across` says which house has what, as for the
 houses across from the city wall: this module puts its things into `opposite.HUNG`.
 
 All of it hangs `CLEAR` over the street or lies flat on the wall, so nothing here stops a body. From far away it is

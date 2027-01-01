@@ -133,7 +133,7 @@ pub struct World {
     /// prompt says nothing about `how`, and a `how` that comes anyway is dropped.
     #[serde(skip)]
     pub voice_directions: bool,
-    /// What those who play are at (`features/spelman.md`). A save from before there was music has
+    /// What those who play are at (`features/implemented/spelman.md`). A save from before there was music has
     /// none.
     #[serde(default)]
     pub music: crate::music::Music,

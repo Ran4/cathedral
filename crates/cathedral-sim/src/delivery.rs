@@ -1,4 +1,4 @@
-//! The voice a line is said in (`features/roster_regi.md`).
+//! The voice a line is said in (`features/implemented/roster_regi.md`).
 //!
 //! `say` takes an optional `how`. Only the cloud voice makes anything of it: what
 //! is read on the screen, what the hearers remember and what the local voice

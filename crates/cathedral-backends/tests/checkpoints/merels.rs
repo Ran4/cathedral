@@ -1,4 +1,4 @@
-//! The board scratched by the Cut (`features/kvarnspelet.md`), in the shipped
+//! The board scratched by the Cut (`features/implemented/kvarnspelet.md`), in the shipped
 //! city with its whole cast: the player lays a pebble and goes off, and
 //! somebody who works near walks up and answers.
 use super::*;

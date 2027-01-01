@@ -1,4 +1,4 @@
-//! The player in a bed of their own (`features/eget_rum.md`, R3; the night itself is
+//! The player in a bed of their own (`features/implemented/eget_rum.md`, R3; the night itself is
 //! `cathedral_sim::sleep`).
 //!
 //! P by the bed lays the head on the pillow: the camera goes down there, and one may look about,

@@ -1,4 +1,4 @@
-//! The map in the player's hands, and what they do with it (`features/fysisk_karta.md`).
+//! The map in the player's hands, and what they do with it (`features/implemented/fysisk_karta.md`).
 //!
 //! M takes it up and puts it away, and so does Escape. While it is up the mouse moves a finger over
 //! it in place of the head, unless the right button is held. A click lays the finger down, and the

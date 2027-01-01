@@ -1,4 +1,4 @@
-//! A night lived through in bed (`features/eget_rum.md`, R3).
+//! A night lived through in bed (`features/implemented/eget_rum.md`, R3).
 //!
 //! The player lies down in a bed of their own and names the bell to be woken
 //! by. From then on the host polls the engine as fast as it can, [`STEP_SECONDS`]

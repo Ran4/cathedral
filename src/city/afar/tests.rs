@@ -452,7 +452,7 @@ fn what_is_built_finely_is_gone_far_away() {
     assert!((4..=16).contains(&left.1));
 }
 
-/// Where the frame time was measured (`features/farten_tillbaka.md`): the feet, the way the camera
+/// Where the frame time was measured (`features/implemented/farten_tillbaka.md`): the feet, the way the camera
 /// looks in degrees, and how many triangles of the city it may have to draw there.
 ///
 /// That is a little over what it was when this was written. It is the cost that counts and not how

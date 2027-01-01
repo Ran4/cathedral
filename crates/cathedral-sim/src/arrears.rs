@@ -1,4 +1,4 @@
-//! When the rent for the room above the Ox does not come (`features/eget_rum.md`,
+//! When the rent for the room above the Ox does not come (`features/implemented/eget_rum.md`,
 //! R6). It is no punishment, it is Bertran who is sad.
 //!
 //! From the rent day on, [`stage`] tells how far it has come. He says so when

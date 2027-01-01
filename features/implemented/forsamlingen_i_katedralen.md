@@ -4,7 +4,7 @@ Status: 2026-12-31 · **Klar i develop,** i båda städerna. Sedd i spelet och m
 
 På Bellday kallar klockorna hela staden till The Lanthorn, men kyrkan är tom. De omkring 320 som ber
 samtidigt trängs på 38 m² utanför muren, i hörnet vid (−44, −7), för där ligger platsens nod. När insidan
-blev klar 2026-12-24 (`features/katedralen.md`, K3) började det synas.
+blev klar 2026-12-24 (`features/implemented/katedralen.md`, K3) började det synas.
 
 De som ber ska stå inne i mittskeppet, i båda städerna, och **inga sparningar får sluta gälla**.
 
@@ -77,7 +77,7 @@ räcker fram till någon syns som vanligt. Mödrarnas barn, käpparna och proces
 fickorna och rörs inte.
 
 Den som står stilla därinne knäpper händerna och böjer huvudet. Gesten hör till figurerna
-(`features/figurerna.md`). Vilka det är står i `AtPrayer`, och `follow_nave` i `src/smart_actors/hands.rs` fyller
+(`features/implemented/figurerna.md`). Vilka det är står i `AtPrayer`, och `follow_nave` i `src/smart_actors/hands.rs` fyller
 den med alla som är inne, utom mödrarna medan de har ett barn i famnen.
 
 ## Mätt

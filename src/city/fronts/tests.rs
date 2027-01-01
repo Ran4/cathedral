@@ -655,7 +655,7 @@ const RULES: [Rules; 67] = [
         least: 4_000,
         most: [6_000, 400],
     },
-    // From the open plots inside the western wall to the Wickmarket (`features/vertikalitet/M10C_vastra_gatorna.md`).
+    // From the open plots inside the western wall to the Wickmarket (`features/implemented/vertikalitet/M10C_vastra_gatorna.md`).
     Rules {
         file: "wick_north",
         walls: 4.0,

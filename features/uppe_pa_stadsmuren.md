@@ -1,4 +1,4 @@
-Status: 2027-01-01 · **S1 och S3 byggda i molnet till bygge 61, S2 till hälften (bilder är ritade utan grafikkort, ingen har sett den i spelet och farten är inte mätt). S4 är inte påbörjad.** Den bygger på muren från M14 och trapporna från M15, som är inne i bygge 59.
+Status: 2027-01-02 · **S1 och S3 är inne i develop** sedan 2027-01-01 20:23. S2 är gjord till hälften: bilder är ritade utan grafikkort, ingen har sett den i spelet och farten är inte mätt. **Kvar att bygga: S4, resten av varvet.** Den bygger på muren från M14 och trapporna från M15.
 
 # Uppe på stadsmuren
 
@@ -116,7 +116,7 @@ kartan men på olika höjd räknas som nära varandra. Därför behöver muren e
 
 **Storlek:** medel. S1 är störst, för tornen. S3 rör simuleringen och ska inte köras samtidigt som andra ändringar i `round.rs`.
 
-**Att läsa först:** `features/implemented/vertikalitet/M14_stadsmuren.md`, `features/vertikalitet/M15_vid_murens_fot.md`, `features/reed_postern.md` (så gjordes en gång
+**Att läsa först:** `features/implemented/vertikalitet/M14_stadsmuren.md`, `features/implemented/vertikalitet/M15_vid_murens_fot.md`, `features/implemented/reed_postern.md` (så gjordes en gång
 genom ett torn), `scripts/wall/wall_plan.py` (facken och tornen), och `crates/cathedral-sim/AGENTS.md`.
 
 ## Inte i den här

@@ -1,4 +1,4 @@
-"""What the houses have in the north and the east that only those who live there would hang out (features/vertikalitet/M10A_norra_portstrak.md).
+"""What the houses have in the north and the east that only those who live there would hang out (features/implemented/vertikalitet/M10A_norra_portstrak.md).
 
 The arc from Fabric Way to the Bellstand is where people are dressed, and it shows from the caps to the shoes. Along the
 ring street in the east lives one whose house is patched as coats are, and one whose hose are out walking. In the north are the

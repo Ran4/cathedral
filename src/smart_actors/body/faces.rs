@@ -1,4 +1,4 @@
-//! Eyes that blink and mouths that move (`features/figurerna.md` F4).
+//! Eyes that blink and mouths that move (`features/implemented/figurerna.md` F4).
 //!
 //! The finest form of a head knows how its lids close and how its jaw falls
 //! ([`heads::calm`]). Whoever is near enough to show that form blinks now and then, and moves the

@@ -29,6 +29,9 @@ edit those historical records.
 - When features are fully implemented, `git mv` the feature file/folder to the features/implemented/ folder
   and in the order.json move the feature from order to the finished section (if a feature doesn't exit in
   the order field values, just write it to the finished section).
+- `features/TODO.md` is the list that the user reads: what is not built, what is in develop and not yet seen in the game,
+  and what is finished. Whoever brings something into develop moves its row and its spec in the same push.
+  `python3 scripts/orkestrering/listan.py` says where the list, `order.json` and the files disagree.
 - Feel free to update a feature if you've implemented it differently.
 - For partially updated features, update the features to clearly note what's been implemented.
   section.

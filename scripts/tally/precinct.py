@@ -1,6 +1,6 @@
 """What the houses have round the cathedral and on the way down to the Tallage (`PRECINCT` in `streets.py`).
 
-Sixteen of them have one great thing that only the one who lives there would have, and the table in features/vertikalitet/M1E_runt_katedralen.md
+Sixteen of them have one great thing that only the one who lives there would have, and the table in features/implemented/vertikalitet/M1E_runt_katedralen.md
 says who that is. `Street.across` says which house has what, as for the houses across from the city wall, and where a thing needs the wall for
 itself `Street.kept` keeps the windows away from it.
 

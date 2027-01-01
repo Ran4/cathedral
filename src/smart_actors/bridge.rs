@@ -265,7 +265,7 @@ pub enum BridgeCommand {
     /// A key in the dark. Fire-and-forget: the engine says what came of it.
     PlayerWake,
     /// The E key over the game scratched in the stone by the Cut
-    /// (`features/kvarnspelet.md`), in `PlayerDoor`'s shape and for its
+    /// (`features/implemented/kvarnspelet.md`), in `PlayerDoor`'s shape and for its
     /// reason. What lies there comes back as
     /// [`cathedral_sim::EngineMessage::Merels`].
     PlayerMerels {
@@ -281,7 +281,7 @@ pub enum BridgeCommand {
         actor_id: ActorId,
         sighting: cathedral_sim::things::Sighting,
     },
-    /// The player takes their map up, or puts it away (`features/fysisk_karta.md`).
+    /// The player takes their map up, or puts it away (`features/implemented/fysisk_karta.md`).
     /// Fire-and-forget, like the finger on it, which is at a place of the plan.
     PlayerMap {
         held: bool,
@@ -289,7 +289,7 @@ pub enum BridgeCommand {
     PlayerMapFinger(Option<(f64, f64)>),
     /// The finger is over the map and not on it. The name of the place comes back.
     PlayerMapOver(Option<(f64, f64)>),
-    /// What the player does with their lantern (`features/egen_lykta.md`).
+    /// What the player does with their lantern (`features/implemented/egen_lykta.md`).
     /// Fire-and-forget.
     PlayerLantern(cathedral_sim::player_lantern::LanternAct),
     /// The caster and the paving are visible to the same sun. None on loss.

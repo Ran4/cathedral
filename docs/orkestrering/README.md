@@ -1,10 +1,10 @@
 # Orkestreringen av Cathedralbevy
 
-Skrivet 2026-12-30 av orkestratorn som gick på användarens dator, till samordnaren i projektet på Claude Cloud. **Du tar över styrningen.** Läs den här filen helt, sedan `features/bostadskvarteren.md`, `features/TODO.md` och `docs/orkestrering/roller/`. I `docs/orkestrering/minnen/` ligger lärdomar en och en, med `MEMORY.md` som register: läs dem som rör det du ska göra.
+Skrivet 2026-12-30 av orkestratorn som gick på användarens dator, till samordnaren i projektet på Claude Cloud. **Du tar över styrningen.** Läs den här filen helt, sedan `features/implemented/bostadskvarteren.md`, `features/TODO.md` och `docs/orkestrering/roller/`. I `docs/orkestrering/minnen/` ligger lärdomar en och en, med `MEMORY.md` som register: läs dem som rör det du ska göra.
 
 ## Uppdraget
 
-Spelet är en medeltida stad i Rust och Bevy, byggd helt i kod, med omkring 500 namngivna invånare som styrs av språkmodeller. Uppdraget är **vertikalitet**: en stad som klättrar från floden till katedralen, där varje plats är värd att gå till. Användarens första klagomål: "the same houses splattered about with not much interesting between each". På de namngivna platserna är det löst. Kvar är bostadskvarteren och gatan innanför stadsmuren, bygge 54 och 55. **När 55 är i develop är uppdraget klart**, och då frågar du vad som ska göras härnäst.
+Spelet är en medeltida stad i Rust och Bevy, byggd helt i kod, med omkring 500 namngivna invånare som styrs av språkmodeller. Uppdraget är **vertikalitet**: en stad som klättrar från floden till katedralen, där varje plats är värd att gå till. Användarens första klagomål: "the same houses splattered about with not much interesting between each". **Den är klar sedan 2027-01-01,** med bostadskvarteren och gatan innanför stadsmuren (`features/implemented/vertikalitet.md`). Vad som görs nu står i `features/TODO.md` och i projektets minne.
 
 **Du delegerar, du skriver inte koden själv.** En tråd per del med en tydlig ägare. Du säger ja eller nej till förslag, håller ihop bygget och berättar för användaren.
 
@@ -18,11 +18,11 @@ Spelet är en medeltida stad i Rust och Bevy, byggd helt i kod, med omkring 500 
 - **Gamla sparningar behöver inte fungera** (2026-12-25).
 - "Feel free to change houses as you want." Men **inga högre hus** än i dag, och inga nya personer i rollistan: den är skriven för hand.
 - Hen gillar färg, former man minns och att det syns vem som bor var. Hen har klagat på hål i mönster, blekt glas och mörk sten i bottenvåningarna.
-- Nya uppgifter blir en md-fil i `features/`, en rad i `features/TODO.md` och en i `features/order.json`. Klart flyttas till `features/implemented/`.
+- Nya uppgifter blir en md-fil i `features/`, en rad i `features/TODO.md` och en i `features/order.json`. **Listan glöms inte:** den som för in något i develop flyttar raden och specen i samma framflyttning, annars går den inte in. Se steg 6 i "Vägen till develop".
 - **Fråga alltid först innan något raderas för gott,** innan något betalt används (riktiga röster hos ElevenLabs, språkmodeller) och innan något skickas någon annanstans än till repot. Fråga i klartext, sist i meddelandet, om en sak i taget.
 - Visa bilder när det finns något att se.
 
-**Besvarat 2026-12-30:** Wool Gate och Harne Gate stängs på natten (`features/portarna_pa_natten.md`). Ska den man tydligt talar till alltid svara? Det är upp till språkmodellen, och personen får vara tyst. Förslaget är borttaget 2027-01-02.
+**Besvarat 2026-12-30:** Wool Gate och Harne Gate stängs på natten (`features/implemented/portarna_pa_natten.md`). Ska den man tydligt talar till alltid svara? Det är upp till språkmodellen, och personen får vara tyst. Förslaget är borttaget 2027-01-02.
 
 ## Datorn
 
@@ -46,17 +46,13 @@ En tråd på datorn går genom Remote Control, när användaren har kopplat in d
 3. Kom inte jobbet igång: säg till, och kör det inte direkt i stället. Det som startas utanför tjänsten hålls på de åtta små kärnorna.
 4. Byt aldrig gren och ändra inga andra filer i huvudmappen. Användaren spelar därifrån.
 
-## Läget 2027-01-01
+## Läget 2027-01-02
 
-- **develop** har bygge 59 (`037416e1`) och ovanpå det kvarnspelet, kartan i handen, lyktan, det egna rummet och korpdrömmen. Rasmus sa ja till att ta in det innan allt är sett och mätt. Alla prov är gröna. **54 är det senaste som är sett i spelet och mätt** (`2d6f6d98`). Fel rättas ovanpå.
-- Mätningen och bilderna görs efteråt på datorn: resten av 55, sedan `scripts/bild/natten-59/KORPLAN.md`.
-- **Undantag:** Stone Gate kostar 0,34 ms inne i valvet, och gränsen per port är 0,2. Den släpptes in ändå. Gör den lättare i 55 om det ryms.
-- **Grenarna `vertical/t0-*` och `vertical/t3c-*` är fria.** Sessionerna på datorn är klara med dem.
-- **55** (platserna vid murens fot, tolv fronter mitt emot dem) **är ditt från nu.** Planerna är godkända. Se rollfilerna för bellstand (norr och öster), wickmarket (söder och väster) och maren (fronterna). 55 ska till slut ligga ovanpå 54.
-
-**Grenar på GitHub:** `vertical/t10-murfot-55` (bellstand), `vertical/t10-murfot-soder-55` (wickmarket), `vertical/t10-mittemot-55` (maren), `vertical/t10-vastergatan-55` (gator, gatans nya linje i väster), `vertical/t0-bild-overlamning` (granskarens måttstock) och `vertical/t0-bygge-54`. Integratörens skript, som rollfilen lägger på en egen gren, finns redan i develop under `scripts/integr`.
-
-**Också till 55, efter bilderna av 54:** The Cut känns fortfarande gles. Av de tusen extra invånarna rör sig nu alltid minst två på gatan, mot ingen i 53, men de är långt bort, och bodarna i mitten och söder står öppna utan folk. Det som gör norra delen levande är en grupp på fyra till sju som **står** vid väggen. Ställ grupper vid bodarna i mitten och söder (rollfilen folk, `arenden_mellan_klockorna.md`). Diset från tornen i klart väder är för mörkt (rollfilen bild).
+- **develop** har bygge 55 till 61: bygge 59 (`037416e1`) och ovanpå det kvarnspelet, kartan i handen, lyktan, det egna rummet, korpdrömmen i sin andra form, spelmännen, gången på stadsmuren, rättningarna i spelets kod och den snabbare simuleringen. Rasmus sa ja till att ta in det innan allt är sett och mätt. Fel rättas ovanpå.
+- **54 är det senaste som är mätt** (`2d6f6d98`). Av 55 är 413 av 531 bilder tagna och godkända och två mätvarv av fyra körda. Det som kom därefter är inte sett i spelet.
+- Bilderna och mätningen görs efteråt på datorn, på nätterna: `scripts/bild/natten-59/KORPLAN.md`, sedan `scripts/bild/natten-60/KORPLAN.md`. För gången på muren är ingen natt skriven.
+- **Undantag:** Stone Gate mättes till 0,34 ms inne i valvet, och gränsen per port är 0,2. Den släpptes in ändå.
+- Vad som är kvar av varje sak står i `features/TODO.md`.
 
 ## Börja så här
 
@@ -73,7 +69,12 @@ En tråd på datorn går genom Remote Control, när användaren har kopplat in d
 3. Ändras hinder, hus eller platser: exportera hindren, baka om gångvägarna i båda städerna (rollfilen folk), räkna om gatstenen (`scripts/gator/mask.py`), och kör sviten igen.
 4. På datorn: `scripts/provspel/prova.sh`, natprovet, och bilder dag, kväll, natt och regn i båda städerna. En annan tråd än den som byggt dömer bilderna.
 5. **Fartmätning,** release, fyra varv, med och utan ändringen i samma jobb. Gräns 0,2 ms per plats och bildruta. Släpp aldrig in något omätt: det har kostat två dygn en gång.
-6. Spola fram develop, pusha, uppdatera `features/`, berätta för användaren.
+6. **Flytta raden och specen i samma framflyttning, annars går den inte in** (användaren frågade 2027-01-02 hur vi ser till att listan inte glöms):
+   - Det som är byggt: `git mv` specen till `features/implemented/`, flytta raden i `features/TODO.md` till "Inne i develop, ska ses, höras eller mätas i spelet" med vad som är kvar att se, och flytta den i `features/order.json` till `finished`. Finns inget kvar att se går raden direkt till "Färdiga features".
+   - Är en del inte byggd ligger specen kvar, och raden säger `Kvar att bygga: …`.
+   - När något är sett, hört eller mätt flyttas raden till "Färdiga features".
+   - **Kör `python3 scripts/orkestrering/listan.py` precis före pushen.** Den tar en sekund och säger vad som inte stämmer. Den kan inte se att kod är byggd, bara vad raderna säger, så regeln behövs också.
+7. Spola fram develop, pusha, berätta för användaren.
 
 ## Så arbetar vi
 

@@ -189,7 +189,7 @@ struct Args {
     /// offer the model `how`, as the game does while the cloud voices speak
     ///
     /// Nothing is heard here: `-v` shows the prompt and what the model answers
-    /// (`features/roster_regi.md`).
+    /// (`features/implemented/roster_regi.md`).
     #[arg(long)]
     voice_directions: bool,
 

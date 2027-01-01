@@ -1,4 +1,4 @@
-//! The map in the player's hand (`features/fysisk_karta.md`).
+//! The map in the player's hand (`features/implemented/fysisk_karta.md`).
 //!
 //! The host holds it up and says where on the plan the player's finger lies;
 //! everything that follows is decided here. The finger means the named place

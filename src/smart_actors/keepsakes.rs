@@ -1,4 +1,4 @@
-//! What the lodger has set down in the room above the Ox (`features/eget_rum.md`, R4): how it lies
+//! What the lodger has set down in the room above the Ox (`features/implemented/eget_rum.md`, R4): how it lies
 //! there, and the hand that sets it down.
 //!
 //! The engine knows where each thing lies (`cathedral_sim::keepsakes`), and here it is drawn there,

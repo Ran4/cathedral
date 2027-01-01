@@ -293,7 +293,7 @@ enum Action {
     Commit {
         target: Option<String>,
     },
-    /// The room above the Ox, as it is after days (`features/eget_rum.md`): `let`,
+    /// The room above the Ox, as it is after days (`features/implemented/eget_rum.md`): `let`,
     /// `late <days>`, `licence` or `linen`.
     Room(Staged),
     /// Force the sim-owned weather authority, or clear back to its timeline.

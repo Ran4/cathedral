@@ -1,5 +1,5 @@
 """The foot of the city wall in the south, the west and the north-west corner, by those who live and work there. Whose each place is, and what
-of it is read in the lore and what is guessed, stands in features/vertikalitet/M15B_murens_fot_soder.md. The parts are those of `wallfoot.py`.
+of it is read in the lore and what is guessed, stands in features/implemented/vertikalitet/M15B_murens_fot_soder.md. The parts are those of `wallfoot.py`.
 
 `u` runs along the wall from the corner of the plan that the side begins at, and `d` from the inner face of the wall into the city.
 """

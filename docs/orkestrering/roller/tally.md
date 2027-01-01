@@ -21,7 +21,7 @@ Jag bygger husfronterna längs gatorna (utkragade våningar, gavlar, bodar, bomm
 | `clerks` i `src/city/window_candles.rs` | vem som sitter uppe sent, så att aldrig tre gavlar i rad är mörka |
 | `assets/places/*.bin` | packade fronter (LFS), en per rad i `STREETS` och `YARDS` |
 
-Specar: `features/implemented/vertikalitet/M7A_tallage_tally_cut.md`, `features/vertikalitet/M7A_the_cut.md`, och i `features/implemented/vertikalitet/` även `M5A_ostra_husrader.md` (regeln "boende före form"), `M5B`, `M5D_kyrkans_gard.md`, `M1A_husformer.md`.
+Specar: `features/implemented/vertikalitet/M7A_tallage_tally_cut.md`, `features/implemented/vertikalitet/M7A_the_cut.md`, och i `features/implemented/vertikalitet/` även `M5A_ostra_husrader.md` (regeln "boende före form"), `M5B`, `M5D_kyrkans_gard.md`, `M1A_husformer.md`.
 
 ## 2. Läget
 

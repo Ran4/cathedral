@@ -9,7 +9,7 @@
     uv run scripts/bild/bildsprak.py --logg SESSION...  # stilbytena och felen i körda sessioner
 
 Kolumnerna är desamma som i `korningar.tsv`. Varje kamera tas i Original, kalk och glas direkt efter varandra (`-o`, `-k`, `-g`),
-och tredje trycket ger Original igen. Frågorna till bilderna står i `features/bildsprak_malad_kalk_och_blyglas.md`.
+och tredje trycket ger Original igen. Frågorna till bilderna står i `features/implemented/bildsprak_malad_kalk_och_blyglas.md`.
 """
 import csv
 import json

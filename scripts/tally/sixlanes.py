@@ -1,6 +1,6 @@
 """What the houses have in the last six lanes that had bare walls (`SIXLANES` in `streets.py`).
 
-Ten of them have a thing that only the one who lives there would have, and the table in features/vertikalitet/M17_sex_grander.md says who that
+Ten of them have a thing that only the one who lives there would have, and the table in features/implemented/vertikalitet/M17_sex_grander.md says who that
 is. `Street.across` says which house has what, as for the houses across from the city wall: this module puts its things into `opposite.HUNG`.
 
 They are large and have colour, for from one end of a lane to the other one sees shapes and not details. All of it hangs `CLEAR` over the street or

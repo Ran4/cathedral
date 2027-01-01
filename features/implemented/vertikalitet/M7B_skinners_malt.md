@@ -17,7 +17,7 @@ Det skrevs innan staden fick terrasser.
 * **Gäller:** mälteriets hus, dess gavel mot Fabric Way med kranen och dess lyktor är orörda. Kärrans väg genom gården i den
   platta staden är fri. Ingen siktlinje går genom rosen, och inget bekräftar ryktet om strålen.
 * **Överspelat:** M2:s kö och gränsprov, valet mellan "logesidan" och "lastsidan", samt taket på 15,6 m.
-* **Nytt:** farten. Inga nya materialsorter, högst 0,2 ms, enkel form på håll (`features/farten_tillbaka.md`).
+* **Nytt:** farten. Inga nya materialsorter, högst 0,2 ms, enkel form på håll (`features/implemented/farten_tillbaka.md`).
 
 ## Marken
 

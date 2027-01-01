@@ -2,7 +2,7 @@
 
 **Ska inte köras förrän 55 är klart:** dess bilder och mätning först, och 55 i develop. Natten till 2027-01-01 är vikt för resten av 55.
 
-En plan i stället för sex. Den ersätter `scripts/bild/natten-tyg/KORPLAN.md`, `scripts/afar/MATPLAN.md`, körningarna i `korningar-bildsprak.tsv` och `nacke-nara.tsv`, listan "att titta på" i `features/portarna_pa_natten.md` och kamerorna i `M5C_cut_till_wickmarket.md`. Raderna är hämtade därifrån, och vad som ska synas i tygets, stilarnas och katedralens bilder står kvar i deras egna filer.
+En plan i stället för sex. Den ersätter `scripts/bild/natten-tyg/KORPLAN.md`, `scripts/afar/MATPLAN.md`, körningarna i `korningar-bildsprak.tsv` och `nacke-nara.tsv`, listan "att titta på" i `features/implemented/portarna_pa_natten.md` och kamerorna i `M5C_cut_till_wickmarket.md`. Raderna är hämtade därifrån, och vad som ska synas i tygets, stilarnas och katedralens bilder står kvar i deras egna filer.
 
 **Vad 56 är:** 55 och, ovanpå det, portarna på natten med den nya bakningen, gatan från The Cut till Wickmarket, dimma och regn i Målad kalk och Blyglas, ljus genom tunt tyg och katedralen grövre på håll.
 
@@ -108,7 +108,7 @@ Ett varv är fem körningar i release, 1920x1080, med 1 000 extra invånare, i d
 | `portar-kvall-klattrande` | gatan klockan 19:42, och fjorton bilder när klockan slår 21 (`wool-21-*`) | att gallret inte rör sig. Loggen ska ha `[gates] the grate of the Wool Gate goes down` |
 | `gatan-dag-*`, `kvall-nyckeln-*`, `kvall-tavlan` | tavlan går att läsa rättvänd, nyckeln hänger på sin krok, järnen hos ugnen | spegelvänd text |
 | `tyg-*` | tabellen i `scripts/bild/natten-tyg/KORPLAN.md` | samma |
-| `stil-*` | checklistan sist i `features/bildsprak_malad_kalk_och_blyglas.md`. Dimma och regn är samordnarens val (`2cc0897d`) och går att ta bort för sig | samma |
+| `stil-*` | checklistan sist i `features/implemented/bildsprak_malad_kalk_och_blyglas.md`. Dimma och regn är samordnarens val (`2cc0897d`) och går att ta bort för sig | samma |
 | `kyrkan-*-grov` mot `-fin` | samma bild. Listan står i `scripts/afar/MATPLAN.md` | att krönen, rosen, blindbågarna eller helgonen skiljer sig |
 | `nacke-nara` | ingen ljus kant eller springa där halsen går ner i kragen | samma |
 | `alltid-dag-*` | de 18 ställena som i 55. Bara tyget ska ha ändrats | allt annat |

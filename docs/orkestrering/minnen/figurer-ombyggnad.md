@@ -8,7 +8,7 @@ metadata:
   modified: 2026-12-29T16:49:39.435Z
 ---
 
-On 2026-12-23 the user called the characters ugly ("huvuden nu typ utdragna sfärer med påklistrade ansikten") and asked for properly modelled ones, perhaps with Blender. Spec: features/figurerna.md, parts F1 head, F2 body, F3 crowd, F4 motion. The 38 painted portraits are liked and must stay recognisable. Nothing may be downloaded.
+On 2026-12-23 the user called the characters ugly ("huvuden nu typ utdragna sfärer med påklistrade ansikten") and asked for properly modelled ones, perhaps with Blender. Spec: features/implemented/figurerna.md, parts F1 head, F2 body, F3 crowd, F4 motion. The 38 painted portraits are liked and must stay recognisable. Nothing may be downloaded.
 
 **Why:** believable and slightly simplified beats almost-real and eerie; an outside reviewer found that profile, ears, jaw and hair edges decide it, not the skin.
 

@@ -4,7 +4,7 @@ Folkets utseende: huvuden, kroppar, kläder, händer, hur de står och rör sig,
 
 ## 1. Vad rollen äger
 
-- **Specen är `features/figurerna.md`.** Där står hur allt är gjort, vad som medvetet lämnats och vad som ser sämst ut. Börja där.
+- **Specen är `features/implemented/figurerna.md`.** Där står hur allt är gjort, vad som medvetet lämnats och vad som ser sämst ut. Börja där.
 - `scripts/figures/build_heads.py` gör `assets/figures/heads.bin` och `assets/textures/npc/heads/` och `hats.ktx2`. Formen i `field.py`, `surface.py`, `hair.py`, `hats.py`, målningen i `paint.py`, `hat_paint.py`. `measures.json` är mått ur porträtten (`trace_portraits.py`).
 - `scripts/figures/build_bodies.py` gör `assets/figures/bodies.bin`, `assets/textures/npc/clothes/` och `skin.ktx2`. Snitten i `clothes.py`, målningen i `cloth_paint.py`, `skin_paint.py`, händerna i `hand.py`.
 - `scripts/figures/thing_paint.py` målar sakerna i händerna. `ox_ware.py` skriver var kärlen står i The Hungry Ox (`body/seated/ware.rs`).

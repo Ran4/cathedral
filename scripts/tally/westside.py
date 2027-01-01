@@ -1,6 +1,6 @@
 """What some houses have on the streets inside the western wall, for the ones who live there.
 
-Six houses of three streets have one thing each that one remembers (`features/vertikalitet/M10C_vastra_gatorna.md`). `Street.across` says which
+Six houses of three streets have one thing each that one remembers (`features/implemented/vertikalitet/M10C_vastra_gatorna.md`). `Street.across` says which
 house has what, as for those of `opposite.py`, and two hang in the hoist (`Street.arms`):
 
     {"omb_f0220": ("oven",)}

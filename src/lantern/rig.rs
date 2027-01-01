@@ -1,5 +1,5 @@
 //! The player's lantern: its shape, the hand that carries it, where they are before the eye, and its
-//! light (`features/egen_lykta.md`). What they do is in [`super`].
+//! light (`features/implemented/egen_lykta.md`). What they do is in [`super`].
 //!
 //! It is the horn lantern that the people of the city carry (`smart_actors::body::lanterns`), made
 //! to be seen from half a metre. Its own frame has the grip at the origin and hangs down -Y.

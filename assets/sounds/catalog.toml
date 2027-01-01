@@ -192,7 +192,7 @@ heard = "[Rats — far too many of them — are pouring through the street here.
 sfx_prompt = "A great swarm of rats pouring through a narrow medieval stone alley, dozens of small claws scrabbling over wet cobbles, overlapping high squeaks, bodies brushing past crates and cellar boards, close and dry, outdoors at night, no music, no voices"
 duration_seconds = 6.0
 
-# The house over the Hungry Ox (`features/eget_rum.md`, R5), which is synthesized
+# The house over the Hungry Ox (`features/implemented/eget_rum.md`, R5), which is synthesized
 # by `scripts/sounds/house.py`. The third step of its stair, under whoever goes up
 # or down it, is for the player alone. A hand on a neighbour's door is heard by
 # whoever is behind it as well. Neither is `actor_emittable`.

@@ -1,4 +1,4 @@
-//! The map in the player's hand through the whole engine (`features/fysisk_karta.md`): the
+//! The map in the player's hand through the whole engine (`features/implemented/fysisk_karta.md`): the
 //! host's commands go in, and out comes what it shows. The scripted minds read their sheets, so
 //! these fail too if the sheet stops telling of the map or stops listing the two verbs.
 

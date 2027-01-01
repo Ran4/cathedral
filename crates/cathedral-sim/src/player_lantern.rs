@@ -1,4 +1,4 @@
-//! The player's own lantern (`features/egen_lykta.md`).
+//! The player's own lantern (`features/implemented/egen_lykta.md`).
 //!
 //! The host swings it, blows at its flame and sets it down. What is kept here
 //! is where it is, whether it burns, and who has seen it: whoever stands

@@ -9125,7 +9125,7 @@ fn decide_with_clock(
         };
     }
 
-    // Rung 8⅜ — a promise to meet the player (`features/fysisk_karta.md`):
+    // Rung 8⅜ — a promise to meet the player (`features/implemented/fysisk_karta.md`):
     // go to the place in time for its bell, and stand there until they come
     // or the wait is over (`city_map::tick`). Below the needs, a `go_to` and a
     // dated errand, and above the lamps, the shelters and the round. A

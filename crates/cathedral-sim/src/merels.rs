@@ -1,5 +1,5 @@
 //! The game scratched in the stone where the Cut leaves the Tallage
-//! (`features/kvarnspelet.md`): nine white pebbles against nine chips of red
+//! (`features/implemented/kvarnspelet.md`): nine white pebbles against nine chips of red
 //! tile.
 //!
 //! The player has the pebbles and the street has the tiles. Whoever works or

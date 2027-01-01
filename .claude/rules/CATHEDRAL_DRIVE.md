@@ -85,7 +85,7 @@ Actions (each fires ~0.5 s after the previous):
 
 - `shot <name>` — capture a PNG to `logs/latest_session/screenshots/<name>.png`.
 - `map point <place>` / `map point <x> <z>` / `map lift` — lay the player's finger on the map in their
-  hand (`features/fysisk_karta.md`), on a named place or on a spot of the plan, or lift it. `map point`
+  hand (`features/implemented/fysisk_karta.md`), on a named place or on a spot of the plan, or lift it. `map point`
   takes the map up if it is away. `key KeyM` takes it up and puts it away, and Escape puts it away. In a headless run the real
   mouse does not move the finger, and `mouse Left` lays it where it is. The map is held and is no overlay:
   the cursor stays grabbed, so `Enter`, walking and the rest go on as before with it up.
@@ -224,7 +224,7 @@ Actions (each fires ~0.5 s after the previous):
   elevated vantage holds for a `shot`. `y` is the height over the street at that
   point, so a script fits both cities (`CATHEDRAL_CITY` below).
 - `stone <point>` / `stone middle` — hang right over the game scratched in the
-  stone where The Cut leaves The Tallage (`features/kvarnspelet.md`), with the
+  stone where The Cut leaves The Tallage (`features/implemented/kvarnspelet.md`), with the
   crosshair on that point of it. The points are named as on paper, `A7` to `G1`:
   A is towards The Cut, and 7 towards the bollard. It is a `tp` under another
   name, and the evidence line says which. The player has the pebbles: `key KeyE`
@@ -308,7 +308,7 @@ Actions (each fires ~0.5 s after the previous):
     key KeyT; key KeyT; tp 60 1 200 0; sleep 10; shot before_load; \
     load here; sleep 5; shot after_load; quit' cargo run
   ```
-- `dream` — fall asleep where the player stands and dream of being a raven (`features/korpdrommen.md`), without a
+- `dream` — fall asleep where the player stands and dream of being a raven (`features/implemented/korpdrommen.md`), without a
   bed and on any night. Black for 2.6 s, then some 210 s in the air, and the bell. The sim stands still, so `sleep-sim`
   counts none of it in the city. `dream fly flock`, `shores`, `nest`, `window` or `<x> <y> <z>` lets the raven fly by itself: after the
   other ravens and into the rose, from wedge to wedge until the tower comes down, after what glimmers and home to
@@ -608,7 +608,7 @@ off, lock the service door first, before any overlay (`tp -189.95 4.24 33.2
 off at 10:18, was turned round in the loft, and the row read `BROKEN OFF …
 they turned back before the end` at 10:23.
 
-The Hungry Ox has a loft over its taproom (`features/eget_rum.md`), and at the end of it behind a red door the room that
+The Hungry Ox has a loft over its taproom (`features/implemented/eget_rum.md`), and at the end of it behind a red door the room that
 Bertran (`g5brt`) lets. It is in the same place in both cities. Every key here wants the cursor, so press it before any
 overlay, and with the map away. On foot:
 

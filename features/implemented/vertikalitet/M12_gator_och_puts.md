@@ -1,4 +1,4 @@
-Status: 2026-12-31 · **Klar i develop.** Stenen, den ljusare marken i skugga, kanterna och färgerna på vart femte hus (39 och 42), och vecket i gatstenen, trappans fogar och skarven vid Saint Maren (51 och 52). Sett i spelet i båda städerna och mätt, se [farten_tillbaka.md](../../farten_tillbaka.md).
+Status: 2026-12-31 · **Klar i develop.** Stenen, den ljusare marken i skugga, kanterna och färgerna på vart femte hus (39 och 42), och vecket i gatstenen, trappans fogar och skarven vid Saint Maren (51 och 52). Sett i spelet i båda städerna och mätt, se [farten_tillbaka.md](../farten_tillbaka.md).
 
 # M12 · Gator och puts
 

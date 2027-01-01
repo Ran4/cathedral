@@ -4,12 +4,12 @@
 
 **Vad 60 är:** 59 och, ovanpå det:
 
-- **Kvarnspelet** på stenen där The Cut lämnar The Tallage (`features/kvarnspelet.md`)
-- **Kartan** som ett ark i handen att peka på (`features/fysisk_karta.md`)
-- **En egen lykta** på Q (`features/egen_lykta.md`)
-- **Spelmännen:** bandet på The Hungry Ox, Colm Sedges vevlira och fiolspelaren över Crookneck Lane med inspelade stråk (`features/spelman.md`)
-- **Ett eget rum att hyra** på loftet över The Hungry Ox, med trappa, grannar, säng, kista och sömn (`features/eget_rum.md`)
-- **Korpdrömmen,** som kommer första natten man sover där: riva tornet, stjäla till boet, flyga med flocken in i rosen (`features/korpdrommen.md`)
+- **Kvarnspelet** på stenen där The Cut lämnar The Tallage (`features/implemented/kvarnspelet.md`)
+- **Kartan** som ett ark i handen att peka på (`features/implemented/fysisk_karta.md`)
+- **En egen lykta** på Q (`features/implemented/egen_lykta.md`)
+- **Spelmännen:** bandet på The Hungry Ox, Colm Sedges vevlira och fiolspelaren över Crookneck Lane med inspelade stråk (`features/implemented/spelman.md`)
+- **Ett eget rum att hyra** på loftet över The Hungry Ox, med trappa, grannar, säng, kista och sömn (`features/implemented/eget_rum.md`)
+- **Korpdrömmen,** som kommer första natten man sover där: riva tornet, stjäla till boet, flyga med flocken in i rosen (`features/implemented/korpdrommen.md`)
 
 **I develop sedan 2027-01-01** (`e31abc24`) är allt i listan utom spelmännen. De väntar på Rasmus ja. Koden som mäts, `900ee048`, har dem med.
 
@@ -91,7 +91,7 @@ Release, 1920x1080, 1 000 extra invånare, den klättrande staden, vartannat var
 
 ## Vad som ska synas
 
-Inget av det är sett i spelet. Kamerorna `bradet-*` är ur `features/kvarnspelet.md`. De andra är räknade efter var folk står och inte ritade.
+Inget av det är sett i spelet. Kamerorna `bradet-*` är ur `features/implemented/kvarnspelet.md`. De andra är räknade efter var folk står och inte ritade.
 
 | Bilder | Ska synas | Fel är |
 |---|---|---|
@@ -143,7 +143,7 @@ Nattens körningar är ljudlösa och har den låtsade språkmodellen.
 - **Visa någon kartan:** pekar den andre rätt med riktig modell, och lovar den lagom ofta att komma?
 - **Rummet:** gå trappan upp och ner till fots, hör det tredje steget, sorlet genom golvet och knackningen på dörren. De två sista är uträknade ljud som ingen har hört. Bandet ska höras dovt där uppe och klart där nere.
 - **En hel natt:** P på kudden, välj klocka med hjulet. Är mörkret lagom långt, och går klockslagen jämnt?
-- **Korpdrömmen:** flyg själv (raden i `features/korpdrommen.md`), alla tre vägarna. Går den att styra, förstår man vad man ska göra, hörs vinden, vingarna och raset, och är det rätt att vakna när man slår i marken?
+- **Korpdrömmen:** flyg själv (raden i `features/implemented/korpdrommen.md`), alla tre vägarna. Går den att styra, förstår man vad man ska göra, hörs vinden, vingarna och raset, och är det rätt att vakna när man slår i marken?
 - **Ställ saker:** håll fram något i rummet, ställ det på bordet och fönsterbrädan, vrid, ta upp. Träffar siktet?
 - **Bertran och de skyldiga,** med riktig modell: prutar han lagom, och betalar de som man frågar?
 - **Lyktan:** tänd den vid en eldkorg med Q, spring så att den slocknar, och be en vakt om eld. Hörs luckan och veken?
