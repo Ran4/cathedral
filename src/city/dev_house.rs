@@ -527,6 +527,10 @@ mod tests {
         rooms.edges.retain(|&(a, _)| !loft(&nodes[a].id));
         rooms.thresholds.retain(|door| !loft(&door.id));
         rooms.furniture.retain(|piece| !loft(&piece.id));
+        // The way up on the wall is no house (`wall_walk::tests`), but its stairs begin on ground that the bake knows.
+        let of_a_house: Vec<_> = rooms.nodes.iter().map(|node| !node.is_on_the_wall()).collect();
+        let on_the_wall = |&(a, b): &(usize, usize)| !(of_a_house[a] && of_a_house[b]);
+        rooms.edges.retain(|edge| !on_the_wall(edge));
         let mut solids = dev_house_solids();
         solids.extend(tallage_solids());
         let at = |node: usize| rooms.nodes[node].at.as_vec3();

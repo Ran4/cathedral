@@ -647,7 +647,11 @@ fn say(
         .filter(|_| world.voice_directions);
 
     let origin = world.characters[actor_id].position_m();
-    let hearers = world.characters_within(origin, HEARING_RADIUS_M, Some(actor_id));
+    // A shout gets down from the wall of the city.
+    let hearers = match how {
+        Some(Delivery::Shouting) => world.characters_within_a_shout(origin, HEARING_RADIUS_M, Some(actor_id)),
+        _ => world.characters_within(origin, HEARING_RADIUS_M, Some(actor_id)),
+    };
 
     let mut target: Option<ActorId> = None;
     if let Some(value) = target_value {

@@ -302,6 +302,29 @@ fn outfields(mesh: &mut MeshData, road: Road, side: f32, town: bool) {
             a = b;
         }
     }
+    // Whoever is up on the wall sees past them at the north-east corner, where nobody looked from the ground.
+    let farther: &[f32] = match (road, side > 0.) {
+        (Road::Lantern, false) => &[292., 338., 371., 428., 466., 521., 590., 634., 711., 800.],
+        (Road::Harne, true) => &[292., 319., 352.],
+        _ => &[],
+    };
+    for (i, pair) in farther.windows(2).enumerate() {
+        let tint = FIELDS[(i * 3 + 1) % FIELDS.len()];
+        let section = |j: u32| [pair[0] + 0.3, pair[1] - 0.9].map(|w| road.at(22. + j as f32 * 24., w * side).with_y(-0.018));
+        for j in 0..21 {
+            let (a, b) = (section(j), section(j + 1));
+            let mut p = [a[0], a[1], b[1], b[0]];
+            if side < 0. {
+                p.reverse();
+            }
+            mesh.set_brush((tint * (0.94 + 0.06 * (j as f32 * 1.5).sin())).to_array());
+            if town {
+                divide(mesh, p);
+            } else {
+                mesh.quad(p, Vec3::Y, p.map(|v| v.xz() / 8.));
+            }
+        }
+    }
 }
 
 fn hedge(mesh: &mut MeshData, road: Road, side: f32, out: f32, start: f32, end: f32) {

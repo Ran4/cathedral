@@ -25,6 +25,7 @@ pub(crate) struct SolidFit {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WalkCap {
+    pub part: Part,
     pub solid: SolidId,
     pub ends: [bool; 2],
     pub bottom: [[f32; 3]; 4],
@@ -60,6 +61,7 @@ impl Masonry {
                     })
                 };
                 fit.caps.push(WalkCap {
+                    part: self.part,
                     solid: self.solid,
                     ends,
                     bottom: layer(0.0),

@@ -48,6 +48,7 @@ pub mod seated;
 pub mod spare_shadow;
 mod stand_table;
 pub mod standing;
+mod wall_guard;
 mod wagon;
 mod waiting;
 
@@ -303,6 +304,8 @@ pub enum Arrival {
     DrawWater,
     Stand,
     Rehearse,
+    /// To and fro along the top of the wall of the city ([`wall_guard`]).
+    Patrol,
 }
 
 // --------------------------------------------------------------------------- //
@@ -6243,6 +6246,7 @@ pub fn tick(
         now,
         in_conversation.contains(pie_basket::IDONEA),
     );
+    wall_guard::keep_company(round, world, nav, clock.at(now), player_id, in_conversation);
     run_ladder(round, world, nav, clock, now, in_conversation, &mut nudges);
     round.trace_cart_load_changes(world);
     nudges
@@ -8382,6 +8386,7 @@ fn run_ladder(
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
                         && !outings::is_stop(&id, *target)
+                        && !wall_guard::is_turn(nav, *target)
                         && !seated::is_pitch(&id, *target)
                         && !pie_basket::is_pitch(&id, *target)
                         && hungry_ox::stand(&id) != Some(*target)
@@ -9246,8 +9251,9 @@ fn decide_with_clock(
         && let Some(release_threshold) =
             weather_shelter_threshold(character, id, world.current_weather)
         && !round.is_called_to_the_ox(world, nav, id, time)
-        // Whoever works in a shop or a cloth hall is dry there.
+        // Whoever works in a shop or a cloth hall is dry there, and the wall has a roof of its own.
         && !round.works_under_a_roof(id, time)
+        && !round.walks_the_wall(id, time)
         && let Some(intent) =
             choose_roof(round, world, nav, id, position, office, release_threshold)
     {
@@ -9290,6 +9296,12 @@ fn decide_with_clock(
             } else {
                 (Decision::Travel(at), None)
             };
+        }
+        if wall_guard::eats(character, person.home, leg, time) {
+            return (Decision::Stay, None);
+        }
+        if let Some(to) = wall_guard::bound(world, nav, id, leg, time, person.travel_target) {
+            return (wall_guard::decide(nav, position, to), None);
         }
         if let Some(at) = seated::place(id, leg, time) {
             return if let Some(decision) = dinner {
@@ -9638,6 +9650,7 @@ fn apply_decision(
                 || pitch
                 || seated::is_pitch(id, target)
                 || hungry_ox::stand(id) == Some(target)
+                || wall_guard::is_turn(nav, target)
                 || hangman::local_walk(id, target)
             {
                 route_path_to_point(nav, id, position, target)
@@ -10201,6 +10214,10 @@ fn leg_line(leg: &RoundLeg) -> String {
         (Arrival::DrawWater, _) => format!("drawing water at {}", leg.label),
         (Arrival::Stand, _) => format!("standing at {}", leg.label),
         (Arrival::Rehearse, _) => format!("procession rehearsal at {}", leg.label),
+        (Arrival::Patrol, _) => {
+            let [from, to] = wall_guard::ENDS;
+            format!("walking the top of the city wall, from {from} to {to} and back")
+        }
     };
     let days = match &leg.only_on {
         None => String::new(),

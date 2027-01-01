@@ -19,7 +19,7 @@
 
 #[cfg(test)]
 mod tests;
-mod works;
+pub(super) mod works;
 
 pub(super) use works::{Lit, add_solids, floors, light_up, prism, stand};
 

@@ -1375,6 +1375,43 @@ fn an_escort_down_the_stair_stays_on_the_surface() {
     );
 }
 
+/// Whoever is taken on the wall of the city walks along it and down by the stair.
+#[test]
+fn an_escort_comes_down_from_the_wall_by_the_stair() {
+    let nav = Arc::new(layered_nav());
+    let rooms = nav.rooms();
+    let edges = layer_edges(&nav);
+    let [officer, prisoner] = ["sv3n1", "cb947"].map(ActorId::from_raw);
+    let mut engine = demo_engine(&nav, EngineConfig::default().clock);
+    let led = engine.world_mut().characters.get_mut(&prisoner).expect("the demo seed's Conny");
+    led.state.position_m = layer_point(rooms, "the wall by the Stone Gate");
+    led.state.movement = None;
+    let seize = EngineCommand::DebugSeize {
+        officer: officer.to_string(),
+        target: Some(prisoner.to_string()),
+    };
+    let mut now = 0.05;
+    engine.poll(now, vec![seize]);
+    let [mut on_the_walk, mut on_the_stair] = [0; 2];
+    loop {
+        let world = engine.world();
+        let bodies = [&officer, &prisoner].map(|id| world.characters[id].position_m());
+        assert!(world.custody.holds(&prisoner), "in charge at {now:.2} s, {bodies:?}");
+        for p in bodies {
+            assert!(on_surface(rooms, &edges, p), "{p:?} at {now:.2} s is off the surface");
+            on_the_walk += usize::from(p.y > 15.0);
+            on_the_stair += usize::from((2.0..14.0).contains(&p.y));
+        }
+        if on_the_stair > 0 && bodies.iter().all(|p| !off_plane(*p)) {
+            break;
+        }
+        assert!(now < 120.0, "the escort never came down the stair: {bodies:?}");
+        now += TICK;
+        engine.poll(now, Vec::new());
+    }
+    assert!(on_the_walk > 20 && on_the_stair > 20, "{on_the_walk} {on_the_stair}");
+}
+
 // ------------------------------------------------------------------ hands
 
 /// Somebody who serves the city's law: the lore occupation is all `seize`

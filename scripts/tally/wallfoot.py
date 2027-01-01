@@ -1002,10 +1002,27 @@ def crown(foot, u):
     return foot.ground(u, -THICK / 2) - EARTH + WALK
 
 
-def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False):
+def climbed(k, foot, s, x, steps, rails, posts):
+    """What a body stands on up a stair that one can go up, and what holds it there: steps as (from, to along it, from, to out from the wall, top),
+    rails as (from, to, how far out, their foot at both ends), and posts as (where along it, how far out, their foot)."""
+    if foot.afar:
+        return
+    ring = lambda a, b, c, d: [s.at(x(t), 0, e) for t, e in ((a, c), (b, c), (b, d), (a, d))]
+    # Places here count from the middle of the street, as the meshes do (`pack.on_the_map`).
+    tell = lambda low, high, place: k.told.append(("step", low, high, *(float(e) for p in place for e in (p[0], p[2]))))
+    for a, b, c, d, top, deep in steps:
+        tell(top - deep, top, ring(a, b, c, d))
+    for a, b, d, low, high in rails:
+        tell(low - 0.3, high + 1.06, ring(a, b, d - 0.05, d + 0.05))
+    for a, d, low in posts:
+        tell(low - 0.3, low + 2.4, ring(a - 0.08, a + 0.08, d - 0.08, d + 0.08))
+
+
+def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False, climb=False):
     """A stair along the wall up to the walk, that begins at `u` and goes `way`: `stone` metres of masonry with a hollow under its landing,
     and timber from there on. A gate of bars closes it at the foot, for only the watch goes up. `under` is "door", "open" or a
-    function like those within a shed. Returns where along the wall it ends."""
+    function like those within a shed. One with `climb` has rails on both sides, and the game hangs the leaf in its gate, for anybody goes up it
+    by day. Returns where along the wall it ends."""
     s, d0 = foot.side(), OVER + 0.14
     d1, tread, rise = d0 + wide, 0.27, 0.205
     g = foot.ground(u, d1)
@@ -1022,8 +1039,13 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
     # What stops a body, as the steps go.
     for i in range(4):
         a, b = land1 * i / 4, land1 * (i + 1) / 4
-        foot.stops(k, s, sorted((x(a - 0.05), x(b + (0.10 if i == 3 else 0.04)))), (0.0, d1 + 0.12), g + min(b / tread * rise + rise, stone) + 0.1 - foot.spans(s, sorted((x(a), x(b))), (0.0, d1))[1])
-    foot.stops(k, s, sorted((x(-0.25), x(0.25))), (0.0, d1 + 0.24), 2.62)
+        # Where one can go up, the steps lie on these (`climbed`), and they are as low as the first of those.
+        most = g + (int(a / tread) * rise + 0.06 if climb else min(b / tread * rise + rise, stone) + 0.1)
+        ring = sorted((x(a - 0.05), x(b + (0.10 if i == 3 else 0.04)))), (0.0, d1 + 0.12)
+        foot.stops(k, s, *ring, most - foot.spans(s, *(ring if climb else (sorted((x(a), x(b))), (0.0, d1))))[1])
+    # The gate, or the sill of one that opens.
+    ring = sorted((x(-0.25), x(0.25))), (0.0, d1 + 0.24)
+    foot.stops(k, s, *ring, g + 0.06 - foot.spans(s, *ring)[1] if climb else 2.62)
     foot.dry(s, sorted((x(land0), x(end + 1.2))), (d0, d1), top)
     f0 = s.moved(d1)
     if foot.afar:
@@ -1143,11 +1165,14 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
     for d in (d0 - 0.02, d1 + 0.02):
         k.beam(s.at(x(e), g - 0.3, d), s.at(x(e), g + 2.35, d), 0.15, 0.15, GREY * 0.95, up=s.out, chip=0.015)
     k.beam(s.at(x(e), g + 2.30, 0.05), s.at(x(e), g + 2.30, d1 + 0.18), 0.15, 0.17, GREY * 0.95, chip=0.012)
-    for d in np.arange(0.12, d1 - 0.02, 0.135):
+    # Where a leaf hangs between the posts, only what is between them and the wall stands fast.
+    last = d0 - 0.06 if climb else d1
+    for d in np.arange(0.12, last - 0.02, 0.135):
         k.pole(s.at(x(e), g + 0.10, d), s.at(x(e), g + 2.24, d), 0.013, (1.7, 1.45, 1.25), k.iron, n=4, thin=1.0, ends=False)
     for y in (0.35, 1.15, 2.0):
-        k.beam(s.at(x(e), g + y, 0.05), s.at(x(e), g + y, d1), 0.02, 0.05, (1.7, 1.45, 1.25), chip=0, m=k.iron, ends=False)
-    k.plain(k.iron, s.frame(x(e), g + 1.06, d1 - 0.28), (-0.05, 0.05), (0, 0.18), (-0.08, 0.08), (2.0, 1.6, 1.3))
+        k.beam(s.at(x(e), g + y, 0.05), s.at(x(e), g + y, last), 0.02, 0.05, (1.7, 1.45, 1.25), chip=0, m=k.iron, ends=False)
+    if not climb:
+        k.plain(k.iron, s.frame(x(e), g + 1.06, d1 - 0.28), (-0.05, 0.05), (0, 0.18), (-0.08, 0.08), (2.0, 1.6, 1.3))
     # The timber: two strings, the treads between them, a rail, and what carries it out of the wall.
     y_at = lambda t: top + (crown(foot, x(end)) - top) * (t - land1) / (end - land1)
     for d in (d0 + 0.03, d1 - 0.03):
@@ -1178,6 +1203,37 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
         rail(k, s.at(x(end + 1.08), y + y1, d1 - 0.02), s.at(x(end + 1.08), y + y1, OVER + 0.05), 0.06, 0.09, GREY * 1.15)
     for d in (d1 - 0.02, OVER + 0.05):
         k.beam(s.at(x(end + 1.08), y - 0.15, d), s.at(x(end + 1.08), y + 1.08, d), 0.09, 0.09, GREY * 1.1, up=s.out, chip=0)
+    if climb:
+        # A rail on the other side too, for there is a gap between the timber and the wall, and one beside the steps of stone.
+        for a, b in zip(posts, posts[1:]):
+            rail(k, s.at(x(a), y_at(a) + 0.98, d0 + 0.02), s.at(x(b), y_at(b) + 0.98, d0 + 0.02), 0.06, 0.09, GREY * 1.15)
+        for a in posts:
+            k.beam(s.at(x(a), y_at(a) - 0.15, d0 + 0.02), s.at(x(a), y_at(a) + 1.08, d0 + 0.02), 0.09, 0.09, GREY * 1.1, up=s.out, chip=0)
+        rail(k, s.at(x(end), y + 0.98, d0 + 0.02), s.at(x(end), y + 0.98, OVER), 0.06, 0.09, GREY * 1.15)
+        step_at = lambda t: g + min(t / tread + 1, n) * rise
+        low_posts = np.linspace(tread * 2.5, land1 - 0.05, 5)
+        for a, b in zip(low_posts, low_posts[1:]):
+            for e, high in ((0.98, 0.09), (0.52, 0.07)):
+                rail(k, s.at(x(a), step_at(a) + e, d1 - 0.02), s.at(x(b), step_at(b) + e, d1 - 0.02), 0.06, high, GREY * 1.15)
+        for a in low_posts[:-1]:
+            k.beam(s.at(x(a), step_at(a) - 0.15, d1 - 0.02), s.at(x(a), step_at(a) + 1.08, d1 - 0.02), 0.09, 0.09, GREY * 1.1, up=s.out, chip=0)
+        steps = [(i * tread, (i + 1) * tread, 0.0, d1 + 0.05, g + (i + 1) * rise, (i + 1) * rise + 0.3) for i in range(n - 1)]
+        steps.append(((n - 1) * tread, land1 + 0.05, 0.0, d1 + 0.05, top, 0.5))
+        steps += [(land1 + (end - land1) * i / m, land1 + (end - land1) * (i + 1) / m, d0, d1, y_at(land1 + (end - land1) * (i + 0.5) / m) + 0.065, 0.3) for i in range(m)]
+        steps.append((end, end + 1.14, OVER - 0.2, d1, y - 0.015, 0.3))
+        along = [e for a, b in zip(posts, posts[1:]) for e in zip(*(lambda c: (c, c[1:]))(np.linspace(a, b, 3)))]
+        rails_ = [(a, b, d, y_at(a), y_at(b)) for a, b in along for d in (d1 - 0.02, d0 + 0.02)]
+        rails_ += [(a, b, d1 - 0.02, step_at(a), step_at(b)) for a, b in zip(low_posts, low_posts[1:])]
+        rails_ += [(end, end + 1.14, d1 - 0.02, y, y)]
+        # The rail at the far end of the head, and the one that closes the gap at its near end, across it.
+        across = [(end + 1.03, end + 1.13, (OVER - 0.05, d1)), (end - 0.05, end + 0.05, (OVER - 0.05, d0 + 0.07))]
+        steps += [(a, b, *d, y + 1.06, 1.3) for a, b, d in across]
+        # The flight of timber has nothing to the wall under it, and the landing has a rail across there.
+        steps.append((land1 - 0.05, land1 + 0.05, 0.0, d0 + 0.07, top + 1.06, 1.3))
+        for h in (0.98, 0.52):
+            rail(k, s.at(x(land1 - 0.02), top + h, 0.02), s.at(x(land1 - 0.02), top + h, d0 + 0.02), 0.06, 0.09, GREY * 1.15)
+        climbed(k, foot, s, x, steps, rails_, [(0.04, d, g) for d in (d0 - 0.02, d1 + 0.02)] + [(0.04, d, g) for d in (0.15, 0.45)])
+        k.told.append(("climb", g, y, *(e for t, d in ((0.0, (d0 + d1) / 2), (land0 - tread, (d0 + d1) / 2), (land1, (d0 + d1) / 2), (end, (d0 + d1) / 2), (end + 0.57, OVER - 0.3), (0.04, d0 + 0.07)) for p in [s.at(x(t), 0, d)] for e in (float(p[0]), float(p[2])))))
     return x(end)
 
 

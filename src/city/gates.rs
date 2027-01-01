@@ -8,7 +8,8 @@
 //! cannot drift apart when the simulation clock is accelerated.
 //!
 //! The leaves wait for whoever is in their way (`leaves.rs`). The two narrow gates have grates that go up and
-//! down (`grates.rs`), and the Reed Postern has a door (`postern.rs`).
+//! down (`grates.rs`), the Reed Postern has a door (`postern.rs`), and the stairs on the wall have a leaf each
+//! (`stairs.rs`).
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -20,6 +21,7 @@ use crate::{controller::DynamicBarrier, smart_actors::WorldClockState, soundscap
 pub(super) mod grates;
 pub(super) mod leaves;
 pub(super) mod postern;
+pub(super) mod stairs;
 pub(super) mod trial;
 pub(super) mod works;
 

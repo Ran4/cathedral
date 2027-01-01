@@ -96,6 +96,7 @@ mod walking_levels;
 pub(crate) mod wall_ground;
 pub(crate) mod wall_rest;
 mod wall_stone;
+pub(crate) mod wall_walk;
 pub mod water;
 pub(crate) mod west_field;
 pub(crate) mod wickmarket;
@@ -1016,6 +1017,15 @@ fn build_city(
     }
     gates::works::spawn(&mut commands, &mut meshes, &city_materials, &bridge, trial);
     wall_stone::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &bridge,
+        &plan,
+        trial,
+    );
+    wall_walk::add_solids(&mut collision_world, &wall_stone::masonry(&plan, trial));
+    wall_walk::spawn(
         &mut commands,
         &mut meshes,
         &city_materials,
@@ -8323,6 +8333,11 @@ pub(crate) fn laid_floors(view: &terrain_trial::View) -> Vec<Vec<crate::ground::
     houses
 }
 
+/// The way along the top of the wall, for whoever is up there in the city that climbs.
+pub(crate) fn wall_slopes(view: &terrain_trial::View) -> Vec<crate::ground::Slope> {
+    wall_walk::slopes(view, &wall_stone::masonry(&plan::load(), Some(view)))
+}
+
 fn point_in_polygon(point: Vec2, polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
     for (a, b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
@@ -8362,7 +8377,8 @@ fn build_fortifications(
     {
         let start = Vec2::from_array(*start);
         let end = Vec2::from_array(*end);
-        for (segment_start, segment_end) in wall_ranges_around_gates(start, end, &WALL_OPENINGS) {
+        let runs = wall_ranges_around_gates(start, end, &WALL_OPENINGS);
+        for (run, (segment_start, segment_end)) in runs.into_iter().enumerate() {
             spawn_wall_segment(
                 commands,
                 assets,
@@ -8371,6 +8387,7 @@ fn build_fortifications(
                 segment_start,
                 segment_end,
                 bays_in_a_gate(&plan.wall_polygon_xz, edge, segment_start, segment_end),
+                [edge as u32, run as u32],
             );
         }
     }
@@ -8455,7 +8472,7 @@ fn build_fortifications(
                 [point.x, point.y - tower_reach],
             ],
             0.0,
-            height + 5.7,
+            wall_walk::whole(index as u32 + 1, height + 5.7),
         );
     }
 
@@ -8565,6 +8582,8 @@ fn spawn_wall_segment(
     end: Vec2,
     // So many bays at its start are not built.
     left_out: usize,
+    // Its side of the wall, and which run of that it is.
+    [side, run]: [u32; 2],
 ) {
     let edge = end - start;
     let length = edge.length();
@@ -8588,16 +8607,18 @@ fn spawn_wall_segment(
             "Ombreval city wall",
         );
     }
-    spawn_masonry(
-        commands,
-        assets,
-        &materials.paving,
-        4.0,
-        Vec3::new(center.x, WALL_HEIGHT + 0.12, center.y),
-        Vec3::new(length, 0.24, WALL_THICKNESS + 1.5),
-        yaw,
-        "Ombreval wall walk",
-    );
+    if !wall_walk::goes_on(side, run) {
+        spawn_masonry(
+            commands,
+            assets,
+            &materials.paving,
+            4.0,
+            Vec3::new(center.x, WALL_HEIGHT + 0.12, center.y),
+            Vec3::new(length, 0.24, WALL_THICKNESS + 1.5),
+            yaw,
+            "Ombreval wall walk",
+        );
+    }
 
     for chunk in left_out..chunks {
         let a = start.lerp(end, chunk as f32 / chunks as f32);
@@ -8606,7 +8627,7 @@ fn spawn_wall_segment(
         let [min, max] = gates::postern::beside_the_way([a.min(b) - pad, a.max(b) + pad]);
         collision_world.add_box(
             Vec3::new(min.x, 0.0, min.y),
-            Vec3::new(max.x, WALL_HEIGHT + 0.5, max.y),
+            Vec3::new(max.x, wall_walk::ledge(side, run), max.y),
         );
     }
 }

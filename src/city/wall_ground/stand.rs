@@ -8,8 +8,8 @@ use cathedral_sim::terrain::{Profile, Terrain};
 use std::f32::consts::PI;
 
 use super::super::{
-    CityMaterials, CityMeshes, MeshData, ROOF_LAP, TOWER_EAVES, TOWER_RISE, gates, hip_roof,
-    spawn_batch, spawn_mesh_named, spawn_upper_store, wall_stone,
+    CityMaterials, CityMeshes, MeshData, ROOF_LAP, TOWER_EAVES, TOWER_RISE, WALL_HEIGHT, gates, hip_roof,
+    spawn_batch, spawn_mesh_named, spawn_upper_store, wall_stone, wall_walk,
 };
 use super::{
     Barrier, CityPlan, Face, Form, Gate, GateRequest, Masonry, Part, Rect, SolidId, WallFault,
@@ -248,10 +248,12 @@ pub(in crate::city) fn build(
                     .with_rotation(Quat::from_rotation_y(PI * 0.25)),
                 format!("Wall tower {n:02} roof"),
             );
+            let datum = plan.masonry.iter().find(|body| body.part == solid.part);
+            let datum = datum.expect("a tower of the plan").datum[0] as f32;
             collision.add_convex_prism(
                 &solid.footprint.map(|p| flat(p).to_array()),
                 solid.bottom_y,
-                solid.top_y,
+                datum + wall_walk::whole(n, solid.top_y - datum),
             );
             continue;
         }
@@ -263,9 +265,13 @@ pub(in crate::city) fn build(
                 spawn_upper_store(commands, assets, materials, center, size, &name);
             }
         }
+        let mut top = solid.top_y;
+        if let Part::Curtain { edge, run, .. } = solid.part {
+            top += wall_walk::ledge(edge, run) - (WALL_HEIGHT + 0.5);
+        }
         collision.add_box(
             Vec3::new(lo.x, solid.bottom_y, lo.y),
-            Vec3::new(hi.x, solid.top_y, hi.y),
+            Vec3::new(hi.x, top, hi.y),
         );
     }
     gates::spawn_gate_mechanisms(

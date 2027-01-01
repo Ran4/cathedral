@@ -272,6 +272,7 @@ fn game() -> App {
 fn lay_the_ground() -> (city::terrain_trial::View, ground::Ground) {
     let view = city::terrain_trial::View::terraces();
     let land = ground::Ground::on(view.feet()).with_floors(city::laid_floors(&view));
+    let land = land.with_slopes(city::wall_slopes(&view));
     start::done("ground");
     (view, land)
 }

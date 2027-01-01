@@ -31,6 +31,7 @@ use crate::{
     rooms::{DoorState, Rooms, Threshold},
     snapshot::{ActorSnapshot, ItemSnapshot, OfferSnapshot, PublicSnapshot},
     sounds::SoundCatalog,
+    wall_top,
     weather::{Shelter, ShelterMap, WeatherSample},
 };
 
@@ -81,6 +82,14 @@ pub struct NeedleClaim {
     /// The holder's XZ travel direction at entry; an entrant whose direction
     /// opposes it (negative dot) waits.
     pub dir: Vec3,
+}
+
+/// What a neighbour scan asks for: who an ordinary voice gets to, who a shout does, or who is near at all.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Carries {
+    Voice,
+    Shout,
+    Anywhere,
 }
 
 /// A checkpoint carries the world's state; each `#[serde(skip)]` field is an
@@ -407,7 +416,9 @@ impl World {
         self.shelters.label_at(position).or_else(|| {
             let nav = self.nav.as_ref();
             let room = nav.and_then(|nav| nav.rooms().space_of(position));
+            let on_the_wall = nav.is_some_and(|nav| wall_top::is_under_a_roof(nav.rooms(), position));
             let roof = room.is_some()
+                || on_the_wall
                 || crate::round::ox_room::inside(position)
                 || crate::round::at_work::under_a_roof(position);
             roof.then_some("a roof")
@@ -698,7 +709,18 @@ impl World {
         radius: f64,
         exclude: Option<&ActorId>,
     ) -> Vec<ActorId> {
-        self.neighbours_by_distance(origin, radius, exclude, false)
+        self.neighbours_by_distance(origin, radius, exclude, Carries::Voice)
+            .into_iter()
+            .map(|(_, id)| id.clone())
+            .collect()
+    }
+
+    /// [`characters_within`] for what is shouted, which also gets down into the street
+    /// from the wall of the city, and up again.
+    ///
+    /// [`characters_within`]: World::characters_within
+    pub fn characters_within_a_shout(&self, origin: Vec3, radius: f64, exclude: Option<&ActorId>) -> Vec<ActorId> {
+        self.neighbours_by_distance(origin, radius, exclude, Carries::Shout)
             .into_iter()
             .map(|(_, id)| id.clone())
             .collect()
@@ -730,7 +752,7 @@ impl World {
         radius: f64,
         exclude: Option<&ActorId>,
     ) -> Vec<&ActorId> {
-        self.neighbours_by_distance(origin, radius, exclude, false)
+        self.neighbours_by_distance(origin, radius, exclude, Carries::Voice)
             .into_iter()
             .map(|(_, id)| id)
             .collect()
@@ -741,7 +763,7 @@ impl World {
     ///
     /// [`characters_within`]: World::characters_within
     pub fn characters_within_through_walls(&self, origin: Vec3, radius: f64) -> Vec<ActorId> {
-        self.neighbours_by_distance(origin, radius, None, true)
+        self.neighbours_by_distance(origin, radius, None, Carries::Anywhere)
             .into_iter()
             .map(|(_, id)| id.clone())
             .collect()
@@ -751,13 +773,15 @@ impl World {
     /// senses rule of every neighbour scan, for one pair. Across one space
     /// distance is the caller's to judge; into another, what is said goes out
     /// through the open doorways between them ([`Rooms::sound_path`]) and
-    /// carries [`HEARING_RADIUS_M`] at most that way.
+    /// carries [`HEARING_RADIUS_M`] at most that way. Nor does it get up on the
+    /// wall of the city from the street, or down.
     pub fn hears_between(&self, a: Vec3, b: Vec3) -> bool {
         self.walled().is_none_or(|rooms| {
-            rooms.space_of(a) == rooms.space_of(b)
-                || rooms
-                    .sound_path(a, b, &self.door_states)
-                    .is_some_and(|way| way <= HEARING_RADIUS_M)
+            !wall_top::is_over_the_voice(rooms, a, b)
+                && (rooms.space_of(a) == rooms.space_of(b)
+                    || rooms
+                        .sound_path(a, b, &self.door_states)
+                        .is_some_and(|way| way <= HEARING_RADIUS_M))
         })
     }
 
@@ -770,15 +794,16 @@ impl World {
 
     /// The one scan and the one comparator behind every public form: everyone
     /// in inclusive range, paired with their squared distance, ordered by
-    /// distance then id. Unless `through_walls`, nobody a floor or a shut door
+    /// distance then id. Unless it carries anywhere, nobody a floor or a shut door
     /// away is in range: a body in another space than `origin` counts only
-    /// within `radius` of it out through the open doorways between them.
+    /// within `radius` of it out through the open doorways between them. Who is far
+    /// over or under `origin` hears no voice that is not raised.
     fn neighbours_by_distance(
         &self,
         origin: Vec3,
         radius: f64,
         exclude: Option<&ActorId>,
-        through_walls: bool,
+        carries: Carries,
     ) -> Vec<(f64, &ActorId)> {
         assert!(
             radius.is_finite() && radius >= 0.0,
@@ -787,7 +812,7 @@ impl World {
         let radius_squared = radius * radius;
         let walled = self
             .walled()
-            .filter(|_| !through_walls)
+            .filter(|_| carries != Carries::Anywhere)
             .map(|rooms| (rooms, rooms.space_of(origin)));
         let mut matches: Vec<(f64, &ActorId)> = self
             .characters
@@ -799,10 +824,11 @@ impl World {
                 let distance_squared = origin.distance_squared(at);
                 (distance_squared <= radius_squared
                     && walled.is_none_or(|(rooms, space)| {
-                        rooms.space_of(at) == space
-                            || rooms
-                                .sound_path(origin, at, &self.door_states)
-                                .is_some_and(|way| way <= radius)
+                        !(carries == Carries::Voice && wall_top::is_over_the_voice(rooms, origin, at))
+                            && (rooms.space_of(at) == space
+                                || rooms
+                                    .sound_path(origin, at, &self.door_states)
+                                    .is_some_and(|way| way <= radius))
                     }))
                 .then_some((distance_squared, character.id()))
             })

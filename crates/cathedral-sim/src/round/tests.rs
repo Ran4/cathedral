@@ -328,6 +328,8 @@ fn the_round_content_parses_and_every_destination_resolves() {
         "sv3n1", "ecbrd",
         // Colm Sedge and the boy who dances to his hurdy-gurdy.
         "p009k", "p009l",
+        // Rohese Bram, who walks the top of the wall.
+        "p00a4",
     ]
     .into_iter()
     .collect();

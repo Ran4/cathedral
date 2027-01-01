@@ -1079,7 +1079,7 @@ def heap_of_pots(k, foot, u, d, wide, high, r, old):
 @place("wall_stone_gate", 1)
 def by_the_gate(k, foot, r):
     """The first stair, and behind it a garden within pales, whose shed has straw on its roof and straw in it."""
-    stair(k, foot, 45.8, r, under="door")
+    stair(k, foot, 45.8, r, under="door", climb=True)
     shed(k, foot, 72.2, 6.0, 3.1, back=3.7, front=2.25, roof="thatch", sides=("wattle", "wattle"), before="low", within=filled("hay", up=0.85), r=r)
     fence(k, foot, [(70.6, 0.5), (70.6, 11.9), (82.0, 11.9), (82.0, 0.5)], "pales", 1.2, gate=(26.6, 1.4, 92), r=r)
     beds(k, foot, 71.8, (4.6, 10.9), ("cabbage", "kale", "beans", "leek", "cabbage", "bare", "leek"), r)
@@ -1116,7 +1116,7 @@ def where_one_may_lie(k, foot, r):
             p = hung(0.12 + 0.76 * i / 6) - UP * 0.028
             k.clay.brush, k.clay.shift = vec(0.13, 0.080, 0.045) / CLAY, np.zeros(2)
             k.lathe(k.clay, f.on(*((p - f.o) @ np.stack([f.x, f.y, f.z], 1))), [(0.0, -0.026), (0.024, 0.0), (0.0, 0.026)], 6)
-    stair(k, foot, 391.0, r, under=bed)
+    stair(k, foot, 391.0, r, under=bed, climb=True)
     if not foot.afar:
         # Three stones round a hearth that is cold.
         g = foot.ground(396.4, 3.6)

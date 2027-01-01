@@ -514,6 +514,21 @@ tp -304.6 0.91 -376.2 97; key Quote  # the Reed Postern, from the street
 tp -333.4 0.91 -372.7 -83; key Quote # and from outside
 ```
 
+One can walk on the wall of the city from the Stone Gate to the tower at the Harne Gate, through seven towers
+(`features/uppe_pa_stadsmuren.md`). A stair goes up by the Stone Gate and another on the north wall. The gate at the foot of
+each is open from 07:00 to 21:00. After that, O within 8 m asks the watch, and from above it opens by itself. The wall captain
+Rohese Bram (`p00a4`) goes to and fro up there by day, and in the rain she stands under the roof in the corner. 15.15 is the
+height of a body up there, in both cities:
+
+```sh
+tp 348.2 0.91 46.5 3; key Quote       # the foot of the stair by the Stone Gate
+tp 330.5 0.91 -298.2 3; key Quote     # and of the one on the north wall
+tp 351.7 15.15 55 30 -8; key Quote    # along the wall, with the cathedral
+tp 349 15.15 -5.5 0; key Quote        # before the first tower door
+tp 283 15.15 -463.2 78; key Quote     # under the roof in the north-east corner
+tp 50 15.15 -469 100 -6; key Quote    # the end, at the tower of the Harne Gate
+```
+
 With the shipped 3600 s day a game hour is 150 s at 1×, 15 s at 10× and
 2.5 s at 60×, and `sleep-sim` counts unscaled seconds. Nobody walks faster at
 60×: a whole Lamplight passes in 7.5 s there, so watch an errand at 1×.

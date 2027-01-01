@@ -30,7 +30,7 @@ features/folk_i_de_stangda_bladen.md [rättat i bygge 56 med en ny bakning: inge
 features/korpdrommen.md [i develop sedan 2027-01-01, med Rasmus ja: en dröm när man sover i sitt eget rum, där man är en korp över staden i 3–4 minuter. Väntar på att Rasmus flyger själv, och på bilder och en mätning från luften]
 features/eget_rum.md ⟨solo⟩ [i develop sedan 2027-01-01: hyr rummet ovanför krogen The Hungry Ox, med nyckel, säng, kista, grannar, hyra som kan missas och ärenden åt krögaren. Alla åtta etapperna byggda och provade i molnet 2027-01-01, ingen sedd i spelet. Sparningar från 59 nekas]
 features/egen_lykta.md [i develop sedan 2027-01-01, ska ses i spelet: en lykta i handen med riktiga skuggor, som man ställer ner, som slocknar när man springer och som folk kan ge eld.]
-features/uppe_pa_stadsmuren.md ⟨solo⟩ [kan påbörjas: gå på muren från Stone Gate till Harne Gate, med en vakt att prata med. Specen är klar, inget är byggt. Första steget, trapporna och tornen, rör inget som byggs nu. Vakten är steg tre och rör simuleringen]
+features/uppe_pa_stadsmuren.md ⟨solo⟩ [byggd i molnet till bygge 61, ska ses i spelet: gå på muren från Stone Gate till tornet vid Harne Gate, genom sju torn, med en vakt att prata med. Resten av varvet (S4) är kvar]
 features/fysisk_karta.md [i develop sedan 2027-01-01, ska ses i spelet: kartan blir ett pergament i handen som man tittar ner på och pekar på. Folk ser vart man pekar, pekar tillbaka, och kommer till ett möte man bestämt]
 
 # Vänta med dessa tills användaren säger till

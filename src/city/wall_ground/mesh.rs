@@ -1,4 +1,4 @@
-use super::super::MeshData;
+use super::super::{MeshData, wall_walk};
 use super::{Part, WallFit};
 use bevy::prelude::{Vec2, Vec3};
 
@@ -42,6 +42,12 @@ pub(super) fn append(fit: &WallFit, limestone: &mut MeshData, paving: &mut MeshD
         }
     }
     for cap in &fit.caps {
+        // Where one can go up, `wall_walk` lays the flags.
+        if let Part::Curtain { edge, run, .. } = cap.part
+            && wall_walk::goes_on(edge, run)
+        {
+            continue;
+        }
         slab(paving, cap.top, true, PAVING_M);
         slab(paving, cap.bottom, false, PAVING_M);
         for i in 0..4 {

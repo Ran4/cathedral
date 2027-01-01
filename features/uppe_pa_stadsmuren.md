@@ -1,4 +1,4 @@
-Status: 2027-01-01 · **Beslutad, inte påbörjad.** Rasmus valde den som något man kan påbörja. Den bygger på muren från M14 och trapporna från M15, som är inne i bygge 59.
+Status: 2027-01-01 · **S1 och S3 byggda i molnet till bygge 61, S2 till hälften (bilder är ritade utan grafikkort, ingen har sett den i spelet och farten är inte mätt). S4 är inte påbörjad.** Den bygger på muren från M14 och trapporna från M15, som är inne i bygge 59.
 
 # Uppe på stadsmuren
 
@@ -6,6 +6,39 @@ Rasmus 2027-01-01: "15 uppe på stadsmuren är kul, lägg med det till features/
 
 Förslaget hen sa ja till: en trappa öppnas, och man kan gå på muren från port till port med taken på ena sidan och fälten på den andra. Där går också en vakt som
 gärna pratar.
+
+## Så blev det
+
+* **Vägen går från Stone Gate till tornet vid Harne Gate,** 870 meter, genom sju torn. Man kommer upp och ner vid Stone Gate (`wall_stone_gate`) och vid sovarens trappa
+  (`wall_sleeper`), som står på norra muren och inte vid Harne Gate. Den sista biten, från hörnet och västerut, är därför en återvändsgränd: man går ut till porten och vänder.
+  En trappa där kräver en ny trappform och en ny bakning av gångnätet, så den är inte byggd.
+* **Spjutspetsarna syns inte uppifrån.** Golvet skjuter ut över stället i mönstringens mur där de sitter. De syns från gatan. Rohese letar efter dem, så spelaren kan tala om för
+  henne var de är.
+* **Grinden vid trappans fot** står öppen 07:00 till 21:00. Efter det ber man vakten om att få gå upp (O), och inifrån öppnas den av sig själv för den som kommer ner.
+* **Rohese Bram** går hela vägen fram och tillbaka och vänder i ändarna på halvtimmen. Hon går ner för att äta och sova, och när lagen vill ha någon. När det regnar står hon under
+  taket i hörnet. Pratar man med henne går hon med så länge man går.
+* **En vanlig dag** går hon upp vid sovarens trappa på morgonen, är vid Harne Gate omkring halv tio, går ner och äter vid tolv, är uppe igen strax före tre och går hem vid nio. Så gick
+  det i båda städerna i `cathedral-headless` med hela rollistan.
+* **I staden som klättrar är trätrappan ett steg kortare** än i den platta, så överst går hon på en egen lutning (`slopes` i `src/city/wall_walk.rs`) och genom öppningen mitt emellan
+  de båda städernas (`scripts/wall/wall_nodes.py`).
+* **Det man ser uppifrån** är rättat på två ställen: de flesta gluggarna mellan tinnarna är öppna där man kan gå (förut var var tredje igenmurad), och åkrarna fortsätter runt det
+  nordöstra hörnet, där marken var en grå yta (`src/city/rye/land.rs`).
+* **Framför trappan på norra muren** ligger en vedtrave. Man går runt den från gatan.
+* **Vem som hör vem:** mer än åtta meter upp eller ner når bara den som ropar.
+* **Sparningar från 59 går inte att ladda,** och inte från 60 heller, för rummen har andra nummer (`CHECKPOINT_VERSION` 9).
+
+| Del | Fil |
+|---|---|
+| Golvet, räcket, trapporna och tornens rum | `scripts/wall/wall_walk.py` till `assets/places/wall_walk.bin`, måtten i `wall_way.py` |
+| Det som stoppar en kropp där uppe, och lutningen i staden som klättrar | `src/city/wall_walk.rs` |
+| Var det regnar och blåser | `src/city/wall_walk/rain.rs`, `src/weather/cover.rs`, `src/soundscape.rs` |
+| Grindarna vid trapporna | `src/city/gates/stairs.rs` |
+| Vakten: vägen, sällskapet, regnet | `crates/cathedral-sim/src/round/wall_guard.rs`, raden `p00a4` i `assets/world/rounds.json` |
+| Vem som hör vem, och var man är där uppe | `crates/cathedral-sim/src/wall_top.rs` |
+| Hennes väg, som rummen har sina | `scripts/wall/wall_nodes.py`, skriver sist i `assets/world/rooms.json` |
+| Vad man ser därifrån, till språkmodellen | `assets/prompts/strings.toml`, `from_the_wall` |
+
+Gångnätet är inte bakat om.
 
 ## Så spelar man det
 
@@ -76,9 +109,9 @@ kartan men på olika höjd räknas som nära varandra. Därför behöver muren e
 
 | Steg | Vad | Klart när |
 |---|---|---|
-| S1 | Upp och fram: två trappor att gå i, räcket, bröstvärnets hinder, tornens gångar, grinden vid foten | Spelaren går från Stone Gate till Harne Gate och ner igen i båda städerna, utan att flyga |
+| S1 ✓ | Upp och fram: två trappor att gå i, räcket, bröstvärnets hinder, tornens gångar, grinden vid foten | Spelaren går från Stone Gate till Harne Gate och ner igen i båda städerna, utan att flyga |
 | S2 | Det man ser: bilder i dagsljus, skymning och natt från tio punkter, och rättning av det som ser fel ut uppifrån | En granskare har dömt bilderna, och fartmätningen håller gränsen |
-| S3 | Vakten: vägen däruppe, hens dag, vem som hör vem, och vad hen ser därifrån i prompten | Man kan gå bredvid hen från ena änden till den andra och prata |
+| S3 ✓ | Vakten: vägen däruppe, hens dag, vem som hör vem, och vad hen ser därifrån i prompten | Man kan gå bredvid hen från ena änden till den andra och prata |
 | S4 | Resten av varvet: Harne Gate till Reed Postern, floden, Wool Gate och tillbaka till Stone Gate | Hela muren går att gå, utom över portarna, där man går ner och upp |
 
 **Storlek:** medel. S1 är störst, för tornen. S3 rör simuleringen och ska inte köras samtidigt som andra ändringar i `round.rs`.
@@ -89,3 +122,18 @@ genom ett torn), `scripts/wall/wall_plan.py` (facken och tornen), och `crates/ca
 ## Inte i den här
 
 Att slåss eller skjuta från muren, att larma med horn, att andra än vakten går där uppe, och bron över portarna.
+
+## Att se och mäta på datorn
+
+Till den gemensamma natten för 61. Ögonhöjd på gången är `tp x 15.15 z`, i båda städerna.
+
+| Nr | Vad | Skript efter starten | Frågan |
+|---|---|---|---|
+| 1 | Upp för trappan till fots | `tp 348.2 0.91 46.5 3; key Quote; hold KeyW 4; shot uppe` | Kommer man upp utan att fastna? |
+| 2 | Längs muren mot katedralen | `tp 351.7 15.15 55 30 -8; shot langs_muren` | Håller bilden, och ser staden hel ut uppifrån? |
+| 3 | Genom ett torn | `tp 349 15.15 -5.5 0; key Quote; hold KeyW 1.5; shot i_tornet` | Är det mörkt men går att se i? |
+| 4 | Under taket i hörnet, i regn | `weather rain 0.7; tp 283 15.15 -463.2 78; sleep 6; shot taket` | Torrt under taket, regn utanför? |
+| 5 | Kvällen över taken | 20:30 och 22:00: `tp 340 15.15 -170 78 -9; shot kvall` | Syns fönstren och lyktorna? |
+| 6 | Vakten | `frame p00a4 4; shot vakten` klockan 10 | Går hon på golvet, inte i det? |
+
+Mätningen: `CATHEDRAL_PERF=1`, femton sekunder på 2, 4 och 5 och på gatan under 2, mot bygge 59 på samma ställen. Gränsen är 0,2 ms.
