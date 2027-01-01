@@ -227,12 +227,13 @@ def sausage(w, h):
 
 
 def roast(w, h):
+    """Skin over the fire: brown and blistered, black where it came too near, and wet with its own fat."""
     x, y = plane(w, h)
-    c = mix((0.56, 0.31, 0.13), (0.27, 0.125, 0.055), clouds(140, (h, w), (4, 12, 40)) * 1.35 - 0.2)
-    c = c * lit(clouds(143, (h, w), (14, 50)), 0.9)
-    c = mix(c, (0.055, 0.028, 0.018), step(0.55, 0.90, clouds(145, (h, w), (5, 24))) * 0.7)
-    fat = step(0.66, 0.86, cloud(147, (h, w), 40))
-    return mix(c, (0.93, 0.68, 0.36), fat * 0.5)
+    c = mix((0.58, 0.345, 0.155), (0.36, 0.18, 0.08), clouds(140, (h, w), (3, 9, 30)) * 1.2 - 0.1)
+    who, d, edge = cells(141, w, h, 34, 17, 0.4)
+    c = c * (1 + 0.16 * np.clip(1 - d * 2.2, 0, 1) * (np.random.default_rng(142).random(34 * 17) < 0.4)[who])[..., None]
+    c = mix(c, (0.085, 0.045, 0.028), step(0.52, 0.88, clouds(145, (h, w), (4, 15, 50))) * 0.8)
+    return mix(c, (0.86, 0.64, 0.36), step(0.80, 0.93, cloud(147, (h, w), 30)) * 0.4)
 
 
 def fowl(w, h):
@@ -287,13 +288,14 @@ def cabbage(w, h):
 
 
 def onion(w, h):
-    """Round it goes across, and from the neck at the top to the root."""
+    """Round it goes across, and from the neck at the top to the root: dry skin, as thin as paper."""
     x, y = plane(w, h)
-    rib = 0.5 + 0.5 * np.sin(x * 2 * pi * 17 + 2.5 * np.sin(y * 3) + 3 * cloud(180, (h, w), 4))
-    c = mix((0.72, 0.47, 0.22), (0.56, 0.315, 0.13), rib * 0.6 + 0.4 * clouds(181, (h, w), (5, 20)))
-    c = mix(c, (0.84, 0.62, 0.32), step(0.62, 0.85, cloud(183, (h, w), 6, 1.5, (1, 0.4))) * 0.7)
-    c = mix(c, (0.42, 0.27, 0.13), 1 - step(0.02, 0.15, y))
-    return mix(c, (0.36, 0.26, 0.15), step(0.90, 0.98, y))
+    vein = cloud(180, (h, w), 30, 1.0, (1, 0.06))
+    c = mix((0.70, 0.50, 0.265), (0.58, 0.375, 0.18), clouds(181, (h, w), (3, 9)))
+    c = c * (0.90 + 0.18 * vein)[..., None]
+    c = mix(c, (0.80, 0.66, 0.42), step(0.60, 0.9, cloud(183, (h, w), 5, 1.2, (1, 0.5))) * 0.6)
+    c = mix(c, (0.47, 0.33, 0.18), 1 - step(0.02, 0.18, y))
+    return mix(c, (0.36, 0.27, 0.17), step(0.90, 0.98, y))
 
 
 def turnip(w, h):
@@ -325,16 +327,17 @@ def leek(w, h):
 
 def apple(w, h):
     x, y = plane(w, h)
-    c = mix((0.60, 0.55, 0.27), (0.55, 0.22, 0.13), step(0.15, 0.95, cloud(220, (h, w), 3, 0.8) * 0.8 + 0.2 * cloud(221, (h, w), 30, 1, (1, 0.15))))
-    c = mix(c, (0.76, 0.66, 0.38), step(0.80, 0.9, cloud(222, (h, w), 55)) * 0.5)
-    c = mix(c, (0.30, 0.19, 0.10), step(0.78, 0.88, clouds(223, (h, w), (6, 20))) * 0.7)
+    c = mix((0.56, 0.58, 0.27), (0.62, 0.53, 0.25), clouds(219, (h, w), (3, 9)))
+    c = mix(c, (0.50, 0.20, 0.13), step(0.50, 0.95, cloud(220, (h, w), 2, 1.0) * 0.85 + 0.15 * cloud(221, (h, w), 30, 1, (1, 0.15))) * 0.8)
+    c = mix(c, (0.72, 0.68, 0.42), step(0.82, 0.9, cloud(222, (h, w), 55)) * 0.4)
+    c = mix(c, (0.33, 0.24, 0.13), step(0.80, 0.9, clouds(223, (h, w), (6, 20))) * 0.6)
     return mix(c, (0.28, 0.22, 0.10), 1 - step(0.02, 0.10, y))
 
 
 def dough(w, h):
-    c = mix((0.84, 0.76, 0.60), (0.76, 0.66, 0.48), clouds(230, (h, w), (4, 14)))
-    c = c * lit(cloud(232, (h, w), 9), 1.2)
-    return mix(c, (0.93, 0.89, 0.80), step(0.55, 0.85, clouds(233, (h, w), (8, 50))) * 0.7)
+    c = mix((0.83, 0.77, 0.64), (0.76, 0.68, 0.53), clouds(230, (h, w), (3, 9)))
+    c = c * lit(cloud(232, (h, w), 6), 0.5)
+    return mix(c, (0.93, 0.90, 0.83), step(0.50, 0.9, clouds(233, (h, w), (6, 40))) * 0.6)
 
 
 def bark(w, h, seed=240, a=(0.33, 0.27, 0.205), b=(0.145, 0.115, 0.09)):
@@ -361,13 +364,12 @@ def birch(w, h):
 
 
 def split(w, h):
-    """Wood that was split: the fibres go along it."""
+    """Wood that was split and drawn smooth by many hands: the fibres go along it."""
     x, y = plane(w, h)
-    f = clouds(270, (h, w), (30, 90), stretch=(0.06, 1))
-    c = mix((0.74, 0.54, 0.32), (0.52, 0.33, 0.17), f * 1.2 - 0.1)
-    c = c * lit(f, 1.6)
-    c = mix(c, (0.30, 0.17, 0.09), step(0.72, 0.82, cloud(273, (h, w), 16, 1.5, (0.12, 1))) * 0.7)
-    return mix(c, (0.40, 0.34, 0.27), step(0.5, 0.9, clouds(274, (h, w), (4, 15))) * 0.5)
+    f = clouds(270, (h, w), (50, 130), stretch=(0.03, 1))
+    c = mix((0.66, 0.55, 0.41), (0.50, 0.385, 0.26), f * 1.1)
+    c = mix(c, (0.33, 0.24, 0.16), step(0.74, 0.86, cloud(273, (h, w), 26, 1.5, (0.06, 1))) * 0.5)
+    return mix(c, (0.40, 0.33, 0.25), step(0.5, 0.9, clouds(274, (h, w), (3, 9))) * 0.5)
 
 
 def endgrain(w, h):
@@ -438,13 +440,13 @@ def stock(w, h):
 
 
 def ash(w, h):
+    """White and grey and as light as flour, with what went out in it."""
     x, y = plane(w, h)
-    c = mix((0.56, 0.53, 0.49), (0.33, 0.305, 0.28), clouds(320, (h, w), (6, 24, 80)))
-    c = c * lit(clouds(323, (h, w), (18, 60)), 2.4)
+    c = mix((0.74, 0.715, 0.685), (0.52, 0.495, 0.465), clouds(320, (h, w), (4, 14, 50)))
+    c = c * lit(clouds(323, (h, w), (14, 40)), 0.9)
     who, d, edge = cells(14, w, h, 26, 13)
-    r = np.random.default_rng(3)
-    coal = (r.random(26 * 13) < 0.24)[who] & (edge > 0.14)
-    return np.where(coal[..., None], np.array((0.07, 0.062, 0.058)) * (0.7 + 0.9 * clouds(325, (h, w), (50,)))[..., None], c)
+    coal = (np.random.default_rng(3).random(26 * 13) < 0.10)[who] & (edge > 0.20)
+    return np.where(coal[..., None], np.array((0.17, 0.155, 0.145)) * (0.7 + 0.9 * clouds(325, (h, w), (50,)))[..., None], c)
 
 
 def straw(w, h):
@@ -531,21 +533,20 @@ def slip(w, h):
 
 
 def wood(w, h):
-    """A turned plate from above: the grain goes straight across it, and knives have been at it."""
+    """A turned plate from above, of beech or ash: the grain goes straight across it, and knives have been at it."""
     x, y = plane(w, h)
     d = np.hypot(x - 0.5, y - 0.5) * 2
-    grain = clouds(500, (h, w), (22, 70), stretch=(1, 0.05))
-    c = mix((0.64, 0.46, 0.275), (0.42, 0.265, 0.14), grain * 1.2 - 0.1)
-    c = mix(c, (0.26, 0.155, 0.085), step(0.48, 0.80, clouds(503, (h, w), (4, 14))) * 0.55)
-    turned = 0.5 + 0.5 * np.sin(d * 2 * pi * 24)
-    c = c * (0.94 + 0.08 * turned)[..., None]
+    grain = clouds(500, (h, w), (40, 120), stretch=(1, 0.03))
+    c = mix((0.72, 0.61, 0.45), (0.58, 0.46, 0.315), grain * 1.1)
+    c = mix(c, (0.38, 0.28, 0.185), step(0.48, 0.85, clouds(503, (h, w), (3, 11))) * 0.5)
+    c = c * (0.97 + 0.04 * np.sin(d * 2 * pi * 24))[..., None]
     r = np.random.default_rng(18)
     for k in range(90):
         t, b, turn, long = r.uniform(0, 2 * pi), 0.33 * r.random() ** 0.6, r.normal(0.7, 0.5), r.uniform(0.04, 0.22)
         p = (0.5 + b * cos(t), 0.5 + b * sin(t))
         q = (p[0] + long * cos(turn), p[1] + long * sin(turn))
-        c = c * (1 - 0.42 * line(x * w, y * h, (p[0] * w, p[1] * h), (q[0] * w, q[1] * h), 0.6) * r.uniform(0.3, 1))[..., None]
-    return c * (1 - 0.30 * np.exp(-(((d - 0.80) * 22) ** 2)))[..., None]
+        c = c * (1 - 0.25 * line(x * w, y * h, (p[0] * w, p[1] * h), (q[0] * w, q[1] * h), 0.5) * r.uniform(0.3, 1))[..., None]
+    return c * (1 - 0.22 * np.exp(-(((d - 0.80) * 22) ** 2)))[..., None]
 
 
 def pewter(w, h):
@@ -707,6 +708,14 @@ def copper(w, h):
     return mix(c, (0.36, 0.42, 0.34), step(0.80, 0.93, clouds(905, (h, w), (9, 40))) * 0.45)
 
 
+def iron(w, h):
+    """Wrought, and black with oil and smoke. It is smooth where it was held, and a little brown where it was wet."""
+    c = mix((0.60, 0.58, 0.55), (0.50, 0.475, 0.45), clouds(700, (h, w), (4, 14, 50)))
+    who, d, edge = cells(701, w, h, 24, 12, 0.4)
+    c = c * (0.95 + 0.09 * np.random.default_rng(702).random(24 * 12)[who])[..., None]
+    return mix(c, (0.50, 0.37, 0.27), step(0.58, 0.92, clouds(703, (h, w), (5, 20, 70))) * 0.45)
+
+
 def grain(w, h):
     """Boards: the grain goes up the picture, which covers a metre and repeats. What is on it in the kitchen is fine and quiet, for the marks
     of axes and the long black cracks are in the picture of the beams."""
@@ -721,7 +730,7 @@ def grain(w, h):
     def some(a, much, soft):
         lo, hi = np.quantile(a, (1 - much, 1 - much * soft))
         return step(lo, hi, a)
-    c = mix(c, (0.40, 0.29, 0.19), some(cloud(957, at, 170, 1.0, (1, 0.03)), 0.10, 0.2) * 0.55)
+    c = mix(c, (0.40, 0.29, 0.19), some(cloud(957, at, 170, 1.0, (1, 0.016)), 0.07, 0.2) * 0.38)
     c = mix(c, (0.20, 0.14, 0.09), some(cloud(958, at, 110, 1.0, (1, 0.05)), 0.008, 0.3) * 0.75)
     # A few knots, and the grain that goes round them.
     r = np.random.default_rng(959)
@@ -784,8 +793,8 @@ def limewash(w, h):
 
 
 # How much is left of the contrast of each: in the light of one fire what is strong here is far too strong there.
-CALM = dict(split=0.36, dough=0.34, loaf=0.72, roast=0.7, onion=0.72, bacon=0.85, bark=0.72, birch=0.72, endgrain=0.6, block=0.62, ham=0.8, ash=0.45, raw=0.9, copper=0.9, straw=0.7, garlic=0.7, turnip=0.8,
-            cheese=0.7, apple=0.8, cabbage=0.72, stock=0.85, crumb=0.7, hamcut=0.8, fowl=0.7, wood=0.6, stave=0.66, buff=0.72, soot=0.72, slip=0.85, pewter=0.7, tinned=0.7, steel=0.7,
+CALM = dict(split=0.6, dough=0.6, loaf=0.72, roast=0.85, onion=0.9, bacon=0.85, bark=0.72, birch=0.72, endgrain=0.6, block=0.62, ham=0.8, ash=0.7, raw=0.9, copper=0.9, straw=0.7, garlic=0.7, turnip=0.8,
+            cheese=0.7, apple=0.8, cabbage=0.72, stock=0.85, crumb=0.7, hamcut=0.8, fowl=0.7, wood=0.55, iron=0.8, stave=0.66, buff=0.72, soot=0.72, slip=0.85, pewter=0.7, tinned=0.7, steel=0.7,
             wicker=0.75, brick=0.9, apron=0.85, towel=0.9, border=0.75, sacking=0.75, glaze=0.85, green=0.85, leather=0.7, rope=0.7)
 
 
