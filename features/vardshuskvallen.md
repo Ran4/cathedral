@@ -17,6 +17,7 @@ Rasmus 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något ord):
 4. Man spelar spel med folk. Avskriften säger "prata spel med", och jag läser det som "spela spel med".
 5. Man pratar med bartendern.
 6. **Rykten väntar.** De är inte en del av det här.
+7. **Klockan går som vanligt.** En blöt utekväll får ta omkring 25 minuter på riktigt (sagt 2027-01-01 20:47). "Flera timmar" är alltså tid i spelet.
 
 Allt under rubriken "Mina förslag" är Claudes och kan strykas rad för rad.
 
@@ -40,7 +41,7 @@ Jag lät simulatorn gå tre kvällar i båda städerna och räknade vilka som va
 * Från 21 till 02 är det alltså bara de som arbetar där, samt Ewart Alder och Renn of the Slip ute vid dörren.
 * **En kväll är kort.** Från 18 till 02 går det 20 minuter på riktigt, och medan gästerna är där sju och en halv.
 
-Så länge det är så räcker inte kvällen till flera timmars prat. Det är den viktigaste saken att bestämma, se fråga 1 och 2.
+Längden är bra som den är, säger Rasmus. Det som saknas är gäster: av kvällens 20 minuter är rummet utan dem i minst tolv. Se fråga 1.
 
 ## Andra trådar bygger redan delar av det
 
@@ -137,7 +138,7 @@ Varje etapp går att spela för sig.
 
 | Etapp | Innehåll | Väntar på |
 |---|---|---|
-| V1 | Sätta sig, sällskapet vid bordet, båtfolket in i rummet, gäster efter 21, klockan | bygge 60 |
+| V1 | Sätta sig, sällskapet vid bordet, båtfolket in i rummet, gäster från klockan 18 och efter 21 | bygge 60 |
 | V2 | Dryckerna, klunken, rundan, skålen och kritan | griffeltavlan i det egna rummet |
 | V3 | Minnet av kvällen, och Bertran inne vid tunnorna | V1 |
 | V4 | Skjuta slant, sedan tärning, sedan kvarn vid bordet | V1. Kvarn väntar på kvarnspelet |
@@ -146,20 +147,17 @@ Varje etapp går att spela för sig.
 
 V1 är den största biten. Att sitta är nytt för spelaren, och med den är det mesta av Rasmus önskan redan på plats.
 
-Tre saker är osäkra och ska prövas först:
+Två saker är osäkra och ska prövas först:
 
 * **Kostnaden.** En lång kväll med flera som pratar ger många anrop till språkmodellen. Jag har inte räknat på det.
-* **Långsammare klocka.** Det är enkelt i koden, men hunger, regn, klockor och låtar kan följa med på sätt som inte syns förrän man provar.
 * **Trängseln.** Att flytta bord och dansa i ring i ett rum på 10,7 gånger 9,3 meter kan vara för trångt. Då dansar man ute i gränden.
 
 ## Frågor till Rasmus, när det blir dags
 
-1. **Hur lång ska en kväll vara?** I dag är den 20 minuter på riktigt. *Mitt förslag:* när du sitter vid ett bord går klockan tre gånger långsammare, så att
-   kvällen räcker en timme. Folk rör sig och pratar som vanligt, det är bara tiden som dröjer. Ska den räcka i flera timmar går det att sakta ned mer.
-2. **Ska gästerna få stanna efter klockan 21?** *Mitt förslag:* ja, de som sitter med dig, så länge du sitter kvar.
-3. **Ska du själv kunna bli full?** *Mitt förslag:* ja, lite, och det går att stänga av.
-4. **Ska man kunna spela om pengar?** *Mitt förslag:* nej, om nästa runda.
-5. **Vilket spel först?** *Mitt förslag:* skjuta slant.
+1. **Ska gästerna få stanna efter klockan 21?** *Mitt förslag:* ja, de som sitter med dig, så länge du sitter kvar.
+2. **Ska du själv kunna bli full?** *Mitt förslag:* ja, lite, och det går att stänga av.
+3. **Ska man kunna spela om pengar?** *Mitt förslag:* nej, om nästa runda.
+4. **Vilket spel först?** *Mitt förslag:* skjuta slant.
 
 ## Senare, inte en del av det här
 

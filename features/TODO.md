@@ -28,7 +28,7 @@ features/folk_i_de_stangda_bladen.md [rättat i bygge 56 med en ny bakning: inge
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 features/alltid_ett_tecken.md ⟨solo⟩ [den man tydligt talar till svarar alltid med ord eller en gest. Tidigast efter 53, prompten delas av alla]
-features/vardshuskvallen.md ⟨solo⟩ [en lång kväll på värdshuset: sitta med folk, dricka, spela, dansa och prata med bartendern. Bara nedskrivet 2027-01-01, tidigast efter bygge 60. Fem frågor till Rasmus i filen]
+features/vardshuskvallen.md ⟨solo⟩ [en lång kväll på värdshuset: sitta med folk, dricka, spela, dansa och prata med bartendern. Bara nedskrivet 2027-01-01, tidigast efter bygge 60. Fyra frågor till Rasmus i filen]
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
 features/implemented/roster_strommat_svar.md [färdig: 2027-01-01 09:55, går in efter 58. Svaren kommer på 0,9 s i stället för 1,9. Väntar på att någon lyssnar i spelet]
