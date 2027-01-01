@@ -54,38 +54,38 @@ def brmalt():
 
 
 def brbarm():
-    """Foam: bubbles of every size pressed against each other, over a cream with lumps, and yeast that has dried in streaks."""
+    """Barm: a thick cream full of pores as fine as in a crumpet, with larger bubbles in nests, and smooth where it has run together."""
     r = np.random.default_rng(302)
     x, y = np.meshgrid(np.arange(N) + 0.5, np.arange(N) + 0.5)
-    # Many small ones, and here and there a cluster of large ones: each takes the ground that is nearest by its size.
-    n = 7000
-    where = r.uniform(0, N, (n, 2))
-    coarse = layers(350, (5, 14))[where[:, 1].astype(int), where[:, 0].astype(int)]
-    size = np.clip(1.6 + 9.0 * r.random(n) ** 7 * (coarse > 0.5) + 2.0 * r.random(n) ** 3, 1.5, 11)
-    near, second, who = np.full((N, N), 1e9), np.full((N, N), 1e9), np.zeros((N, N), int)
-    for k in range(n):
-        half = int(size[k] * 2 + 7)
-        b, a = np.mgrid[-half:half + 1, -half:half + 1]
-        i, j = (int(where[k, 1]) + b) % N, (int(where[k, 0]) + a) % N
-        d = (a + 0.5 - where[k, 0] % 1) ** 2 + (b + 0.5 - where[k, 1] % 1) ** 2 - size[k] ** 2
-        old = near[i, j]
-        less = d < old
-        second[i, j] = np.where(less, old, np.minimum(second[i, j], d))
-        near[i, j] = np.where(less, d, old)
-        who[i, j] = np.where(less, k, who[i, j])
-    wall = np.clip((second - near) / (2.2 * size[who] + 5), 0, 1)
-    dx, dy = ((x - where[who, 0] + N / 2) % N - N / 2) / size[who], ((y - where[who, 1] + N / 2) % N - N / 2) / size[who]
-    glint = np.exp(-((dx + 0.35) ** 2 + (dy + 0.35) ** 2) / 0.06) * np.clip((size[who] - 1.8) / 2, 0, 1)
-    thin = np.clip((size[who] - 2.5) / 5, 0, 1)
-    light = (0.72 + 0.28 * wall ** 0.5) * (1 - 0.30 * thin * wall) * (1 - 0.10 * (dx + dy)) + 0.30 * glint
-    lump = layers(330, (5, 13, 30))
-    shade = np.clip(1 + 9 * (np.roll(lump, -3, 0) - np.roll(lump, 3, 0) + np.roll(lump, -3, 1) - np.roll(lump, 3, 1)) * 0.13, 0.78, 1.15)
-    out = mix((0.72, 0.63, 0.48), (0.93, 0.88, 0.77), layers(320, (4, 11, 34))) * (np.clip(light, 0.3, 1.15) * shade)[..., None]
-    streak = np.clip(layers(340, (3, 9, 40, 90)) * 2.6 - 1.45, 0, 0.5)
-    out = mix(out, out * (0.62, 0.45, 0.28), streak)
-    # It is cream, and the bubbles are only its skin.
-    smooth = out.mean((0, 1)) * (0.86 + 0.28 * layers(360, (3, 7, 16)))[..., None]
-    return np.clip(mix(smooth, out, np.full((N, N), 0.42)), 0, 1)
+    lump = layers(330, (4, 9, 20))
+    out = mix((0.80, 0.715, 0.56), (0.92, 0.86, 0.735), layers(320, (4, 11, 34))) * (0.62 + 0.38 * lit(lump, 0.9))[..., None]
+    # Where the pores are: thick here, and hardly any there.
+    where = np.clip((layers(350, (4, 9, 22)) - 0.36) * 3.2, 0, 1)
+    shade = np.ones((N, N))
+    for k in range(9000):
+        a, b = r.uniform(0, N, 2)
+        if r.random() > where[int(b), int(a)]:
+            continue
+        size = 0.55 + 1.5 * r.random() ** 4
+        h = int(size + 2)
+        j, i = np.mgrid[-h:h + 1, -h:h + 1]
+        d = np.hypot(i - a % 1 + 0.5, j - b % 1 + 0.5) / size
+        q, w = (int(b) + j) % N, (int(a) + i) % N
+        shade[q, w] *= 1 - r.uniform(0.18, 0.46) * np.clip(1.5 - d, 0, 1)
+    # Nests of bubbles that one can count, each with a bright rim and a dark heart.
+    for k in range(34):
+        a0, b0 = r.uniform(0, N, 2)
+        for _ in range(int(r.integers(4, 16))):
+            a, b, size = a0 + r.normal(0, 11), b0 + r.normal(0, 11), r.uniform(2.0, 5.5)
+            h = int(size + 3)
+            j, i = np.mgrid[-h:h + 1, -h:h + 1]
+            dx, dy = i - a % 1 + 0.5, j - b % 1 + 0.5
+            d = np.hypot(dx, dy) / size
+            q, w = (int(b) + j) % N, (int(a) + i) % N
+            shade[q, w] *= np.where(d < 1, 0.80 + 0.16 * d**3, 1) * (1 + 0.16 * np.exp(-((d - 1) / 0.16) ** 2)) * (1 + 0.25 * np.exp(-((dx / size + 0.35) ** 2 + (dy / size + 0.35) ** 2) / 0.05))
+    out = out * np.clip(shade, 0.35, 1.25)[..., None]
+    dry = np.clip(layers(340, (3, 7, 18)) * 2.4 - 1.25, 0, 0.40)
+    return np.clip(mix(out, out * (0.74, 0.58, 0.40), dry), 0, 1)
 
 
 def brwood():
