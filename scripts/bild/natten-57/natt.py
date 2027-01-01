@@ -12,7 +12,7 @@ Alla utom `vila` körs i byggtjänsten. Varje jobb väntar tills ingen sitter vi
 hela tiden. Kommer någon stängs det som går genast. Det som är färdigt görs aldrig om: skickas samma steg igen under ett nytt namn
 fortsätter det där det slutade. En fil som heter STOPP bredvid det här skriptet stänger det som går och allt som väntar. Allt skrivs under `/home/ran/tmp/cathedralbevy/natt57`, inget i huvudmappen.
 
-Samma skript som natten med bygge 56, utan stadsportarnas egen mätning, och med det som ändrades på datorn 2026-12-31 (`claude/natten-55-bilder`, `ebc8bfc6`).
+Samma skript som natten med bygge 56 (`claude/project-thread-1pt3pg`, `20500287`), utan stadsportarnas egen mätning.
 """
 import csv
 import ctypes
@@ -36,7 +36,7 @@ OUT = NIGHT / "ut"
 UNIT = Path(os.environ.get("NATT_TJANST", "/sys/fs/cgroup/system.slice/cathedral-alibi-build.service"))
 SERVICE = UNIT.name
 FROM, UNTIL = (int(t[:2]) * 60 + int(t[2:]) for t in os.environ.get("NATT_TIDER", "0100-0825").split("-"))
-RESUME_MIN = int(os.environ.get("NATT_FORTSATT", "0"))  # ett brutet varv som började för högst så här många minuter sedan görs klart, inte om
+RESUME_MIN = int(os.environ.get("NATT_FORTSATT", "0060"))  # ett brutet varv som började för högst så här många minuter sedan görs klart, inte om. 0000: görs om
 LAST_LAP = (lambda t: int(t[:2]) * 60 + int(t[2:]))(os.environ.get("NATT_SISTA_VARV", "0605"))  # senare börjar inget varv av mätningen, för bilderna ska hinnas
 STILL_MIN = float(os.environ.get("NATT_STILLA_MIN", "10"))  # så länge ska ingen ha rört datorn
 WAIT_MIN = float(os.environ.get("NATT_VANTA_MIN", "240"))  # så länge väntar ett jobb på att datorn blir ledig
@@ -516,7 +516,7 @@ def pictures(part):
 
 
 def timing(name, laps, where, office, day, last=None):
-    """Alla körningar i ett varv, och vartannat varv baklänges. Ett varv som bryts görs om från början."""
+    """Alla körningar i ett varv, och vartannat varv baklänges. Ett varv som bryts görs klart om det började för mindre än RESUME_MIN minuter sedan, annars om."""
     runs, watch, fell = table(name), Watch(), 0
     made = {"57": program("57")}
     if (NIGHT / "program-56.json").exists():
@@ -536,7 +536,7 @@ def timing(name, laps, where, office, day, last=None):
                 say(f"HINNER INTE varv {lap} ({seconds / 60:.0f} min)")
                 return 1 if fell else 0
             whole = True
-            ready = [out for out in outs.values() if finished(out)]
+            ready = [out for out in outs.values() if finished(out) and frame_ms(out) <= 100]  # inte den som gick med släckt skärm
             if not ready or time.time() - min((out / "KLAR").stat().st_mtime for out in ready) > RESUME_MIN * 60:
                 ready = []
             for run in runs[::1 if lap % 2 else -1]:
