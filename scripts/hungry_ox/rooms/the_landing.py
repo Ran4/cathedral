@@ -32,7 +32,7 @@ SIGNS = dict(orange=(0.01, 0.01, 0.39, 0.39), lilac=(0.41, 0.01, 0.79, 0.39), wh
 TONE = dict(always=3.1, day=330.0, evening=3.0, glare=1.6, even=0.045)
 FILL = [((u, 1.3, 16.60), much) for u, much in ((1.3, 4_500), (4.0, 4_000), (7.0, 4_500), (9.9, 4_500))]
 # By day some light comes in from the head of the stair, as a share of what the sky gives.
-DAYSPILL = dict(landing=0.085)
+DAYSPILL = dict(landing=0.065)
 # What the wood here looks like in the light. It is not all of one tree: the frame of the house is oak that has gone grey, the boards
 # are paler where people walk, smoke has been at what is overhead, and whatever has a handle is ash.
 TIMBER, BOARDS, WORN = on_oak(vec(0.138, 0.107, 0.079)), on_oak(vec(0.270, 0.192, 0.122)), on_oak(vec(0.225, 0.156, 0.094))
@@ -112,11 +112,9 @@ def rod(k, points, r0, r1, base, n=12, rough=0.03, ends=True):
     for row, out in ((rows[0], -way[0]), (rows[-1], way[-1])) if ends else ():
         # Round its heart lie the rings, and it cracked from there.
         mid = sum(row) / n
-        for c, d, tone in ((1.0, 0.72, 0.72), (0.72, 0.42, 1.15), (0.42, 0.0, 0.8)):
-            k.tint(k.oak, base * 1.15 * tone, 0.04)
-            for j in range(n):
-                four = [mid + (row[j] - mid) * c, mid + (row[(j + 1) % n] - mid) * c, mid + (row[(j + 1) % n] - mid) * d, mid + (row[j] - mid) * d]
-                k.oak.face(four if d else four[:3], out, [(0.002 * j, 0.0), (0.002 * j + 0.002, 0.0), (0.002 * j + 0.002, 0.004), (0.002 * j, 0.004)][: 4 if d else 3])
+        k.tint(k.clay, base * 1.05, 0.0)
+        far, crack = np.linspace(1, 0.03, 11), int(k.r.integers(n))
+        skin(k.clay, [[mid + (p - mid) * c for p in row + row[:1]] for c in far], out, np.array([[vec(1, 1, 1) * (0.80 if i % 2 else 1.06) * (0.80 if i == 0 else 1.0) * (0.35 if j % n == crack and i > 2 else 1.0) for j in range(n + 1)] for i in range(11)]))
 
 
 def oval(f, x, y, z, a, b, n=10, pitch=0.0):
@@ -1079,7 +1077,8 @@ def doorways(r):
             reveal(k, w.f, (a, b, lo, hi), deep=deep, base=on_lime(LIMED * 0.7), sill=False)
             wide = min(0.14, a - 0.005, w.long - b - 0.005)
             strip = key if key in STRIPS else None
-            for x, flip in ((a - wide / 2, False), (b + wide / 2, True)) if wide > 0.04 else ():
+            # It stands a little into the opening, so that the lime in there ends behind it all the way up.
+            for x, flip in ((a - wide / 2 + 0.008, False), (b + wide / 2 - 0.008, True)) if wide > 0.04 else ():
                 bent(k, w.f, [(x + 0.003 * sin(5 * y + x), y) for y in np.linspace(lo, hi + wide, 21)], wide, TIMBER, 0.072, strip, 0.0, flip)
             top = min(0.16, r.high - hi - 0.02)
             bent(k, w.f, [(x, hi + top / 2) for x in np.linspace(a - wide * 1.3, b + wide * 1.3, 9)], top, TIMBER, 0.085, strip, 0.84)
@@ -1454,9 +1453,7 @@ def who_waits(r):
         else:
             k.pole(end.f.at(x, y - 0.004, 0.02), end.f.at(x, y + 0.004, 0.042), 0.0112, WORN * 1.2, n=7, thin=1.0)
     rail = (-0.068, 0.030, 0.028)
-    mantle(k, end.f.on(xs[0], y + 0.018, 0), pleated(3, 1.12, 0.185, 3.6, 0.090, thrown=0.03), vec(0.190, 0.124, 0.076), vec(0.30, 0.235, 0.140), 3, mud=0.16)
-    for s in (-1, 1):
-        sleeve(k, end.f.on(xs[0], y + 0.018, 0.018), s, vec(0.178, 0.115, 0.070), 0.55 if s < 0 else 0.50)
+    mantle(k, end.f.on(xs[0], y + 0.018, 0), pleated(3, 1.12, 0.185, 3.6, 0.090, thrown=0.03), vec(0.190, 0.124, 0.076), vec(0.215, 0.155, 0.092), 3, mud=0.16)
     mantle(k, end.f.on(xs[3], y + 0.018, 0), pleated(4, 0.90, 0.165, 3.1, 0.075, thrown=-0.02), vec(0.088, 0.118, 0.160), vec(0.17, 0.17, 0.16), 11, mud=0.10, band=vec(0.42, 0.27, 0.075))
     hood(k, end.f.on(xs[2], y + 0.018, 0), rail, vec(0.235, 0.062, 0.044))
     hat(k, end.f.on(xs[4], y + 0.035, 0.085), vec(0.135, 0.092, 0.058))
@@ -1515,8 +1512,22 @@ def weave_basket(k, f, r_, high, n=26, rounds=23):
             k.tint(m, tone * (1.05 if (i + j) % 2 else 0.80) * hue[i], 0.10)
             mid = (a + b) / 2
             for e0, e1, o0, o1 in ((a, mid, 0.0, bulge), (mid, b, bulge, 0.0)):
-                q = [at(e0, y0, o0), at(e1, y0, o1), at(e1, y1, o1), at(e0, y1, o0)]
-                m.face(q, f.way(cos(mid), 0, sin(mid)), [(0, 0)] * 4, tones=[0.72, 0.72, 1.08, 1.08])
+                # A withy is round: it is lightest along its middle, and where it goes in under an upright it is dark.
+                d0, d1 = (1.0 if o > 0 else 0.62 if o < 0 else 0.80 for o in (o0, o1))
+                half, full = (y0 + y1) / 2, 0.0022
+                for lo, hi, a0, a1, t0, t1 in ((y0, half, 0.0, full, 0.55, 1.12), (half, y1, full, 0.0, 1.12, 0.70)):
+                    q = [at(e0, lo, o0 + a0), at(e1, lo, o1 + a0), at(e1, hi, o1 + a1), at(e0, hi, o0 + a1)]
+                    m.face(q, f.way(cos(mid), 0.35 if lo == half else -0.35, sin(mid)), [(0, 0)] * 4, tones=[t0 * d0, t0 * d1, t1 * d1, t1 * d0])
+    # One does not see through it, and its bottom is woven like the rest.
+    k.tint(m, tone * 0.30, 0.0)
+    skin(m, [[at(2 * pi * j / 14, t, -0.009) for j in range(14)] for t in (0.0, 0.94)])
+    for i in range(5):
+        for j in range(n):
+            a, b = 2 * pi * j / n, 2 * pi * (j + 1) / n
+            s0, s1 = 0.02 + 0.98 * i / 5, 0.02 + 0.98 * (i + 1) / 5
+            on = lambda q, s: f.at(0.80 * r_ * s * cos(q), 0.003 - 0.004 * ((i + j) % 2) + 0.012 * (1 - s), 0.80 * r_ * s * sin(q) * 0.88)
+            k.tint(m, tone * (1.0 if (i + j) % 2 else 0.62) * hue[i % rounds], 0.10)
+            m.face([on(a, s0), on(b, s0), on(b, s1), on(a, s1)], -f.y, [(0, 0)] * 4, tones=[0.7, 0.7, 1.05, 1.05])
     for j in range(n * 2):
         a, b = pi * j / n, pi * (j + 1.6) / n
         k.pole(at(a, 1.0, 0.004) + UP * 0.002, at(b, 1.0, -0.002) + UP * 0.012, 0.0062, tone * 1.1, m, 5, 1.0, ends=False, spread=0.2)
@@ -1583,7 +1594,7 @@ def mantle(k, f, rows, colour, inside, seed=0, mud=0.13, band=None):
         dirt = smooth((t - (1 - mud) + 0.09 * float(noise([(s * 5, 0.3, seed)], 5)[0]) + 0.05 * float(noise([(s * 17, t * 9, seed)], 6)[0])) / (mud * 0.7)) if mud else 0.0
         if c is inside:
             # One looks into the folds from below and from the side, and there it is the same wool, in its own shade.
-            c = inside if abs(s) > 0.94 else colour * 0.80
+            c = inside if abs(s) > 0.975 else colour * 0.80
         c = c * (1 + 0.10 * float(noise([(s * 4, t * 5, seed + 0.5)], 7)[0]))
         # It is darker where the nap is worn off by the knees and where hands took hold of it.
         if band is not None and (0.935 < t < 0.985 or 0.955 < abs(s) < 0.99):
@@ -1599,29 +1610,6 @@ def mantle(k, f, rows, colour, inside, seed=0, mud=0.13, band=None):
     for line, tone_ in ((p[-1], wet), (p[:, 0], colour), (p[:, -1], colour)):
         for a, b in zip(line, line[1:]):
             k.pole(f.at(*a), f.at(*b), 0.0042, tone_ * 0.9, k.clay, 4, 1.0, ends=False, spread=0.0)
-
-
-def sleeve(k, f, side, colour, long=0.52, wide=0.062):
-    """An empty sleeve, bent a little where the elbow was for so many years."""
-    way = np.array([(0.070, -0.085, 0.080), (0.118, -0.150, 0.098), (0.150, -0.26, 0.108), (0.158, -0.38, 0.104), (0.146, -0.085 - long, 0.088)])
-    way = drape.finer(way[:, None].repeat(2, 1), 17, 2)[:, 0]
-    rows, tones = [], []
-    for i, (x, y, z) in enumerate(way):
-        t = i / (len(way) - 1)
-        a, b = wide * (0.72 + 0.42 * t), 0.030 - 0.006 * t
-        fold = lambda q: 1 + 0.10 * sin(3 * q + 2.5 * t * side + 5 * t) + 0.16 * exp(-((t - 0.50) / 0.13) ** 2) * sin(26 * t + 1.5 * sin(q))
-        ring = np.linspace(0, 2 * pi, 19)[:-1]
-        rows.append([f.at(side * (x + a * cos(q) * fold(q)), y + 0.018 * cos(q) * t, z + b * sin(q) * fold(q) + 0.012 * sin(2 * cos(q) + side) * t) for q in ring])
-        tones.append([vec(1, 1, 1) * (0.94 + 0.14 * sin(2 * q + 5 * t) - 0.22 * (t < 0.06)) for q in ring])
-    k.tint(k.linen, colour, 0.0)
-    skin(k.linen, rows, tones=np.array(tones))
-    last = rows[-1]
-    mid = sum(last) / len(last)
-    for p, q in zip(last, last[1:] + last[:1]):
-        k.pole(p, q, 0.0042, colour * 0.9, k.clay, 4, 1.0, ends=False, spread=0.0)
-    k.tint(k.linen, colour * 0.30, 0.0)
-    last = last + last[:1]
-    skin(k.linen, [last, [mid + (p - mid) * 0.8 + UP * 0.03 for p in last], [mid + (p - mid) * 0.05 + UP * 0.05 for p in last]], -UP)
 
 
 def hood(k, f, rail, colour):

@@ -94,9 +94,9 @@ def daub():
     c = c * relief(high, 0.80)[..., None] * relief(sand, 0.30)[..., None]
     c = c * (0.965 + 0.07 * field(52, 820))[..., None]
     # Small holes, where a grain of sand came out or a bubble burst.
-    some = np.clip(field(72, 6) * 6 - 3.9, 0, 1)
-    hole = np.maximum(np.clip(field(71, 190, 1.3) * 20 - 18.6, 0, 1), np.clip(field(73, 420, 1.3) * 16 - 14.6, 0, 1)) * some
-    c = mix(c, (0.44, 0.38, 0.30), 0.62 * hole)
+    some = np.clip(field(72, 7) * 5 - 3.2, 0, 1)
+    hole = np.maximum(np.clip(field(71, 190, 1.3) * 20 - 19.6, 0, 1), 0.7 * np.clip(field(73, 420, 1.3) * 16 - 15.5, 0, 1)) * some
+    c = mix(c, (0.50, 0.44, 0.35), 0.42 * hole)
     r = np.random.default_rng(8)
     for _ in range(90):
         cx, cy, long, turn = r.uniform(), r.uniform(), r.uniform(0.0008, 0.0032), r.uniform(0, np.pi)
