@@ -436,7 +436,7 @@ pub(super) fn furnish(
         let own = if evening { zone } else { ZONES };
         let material = made.entry((layer, what, own)).or_insert_with(|| {
             let picture = match what {
-                "oak" => Some("textures/coswald_oak.ktx2"),
+                "oak" => Some("textures/ox_oak.ktx2"),
                 "lime" => Some("textures/wickmarket_plaster.ktx2"),
                 "plain" | "glow" | "flame" => None,
                 other => panic!("no material for {other}"),

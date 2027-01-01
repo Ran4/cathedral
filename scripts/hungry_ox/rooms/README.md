@@ -21,7 +21,7 @@ blender --background --threads 4 --python ox_look.py -- kitchen /tmp/ox/kitchen.
 blender --background --threads 4 --python ox_bake.py -- kitchen /tmp/ox/kitchen.npz --write      # the whole light, for the game
 ```
 
-It needs Blender 5.3 and the pictures: `git lfs pull --include "assets/textures/ox_*.ktx2,assets/textures/coswald_oak.ktx2,assets/textures/coswald_stone.ktx2,assets/textures/wickmarket_*.ktx2,assets/textures/tally_sacking.ktx2"`.
+It needs Blender 5.3 and the pictures: `git lfs pull --include "assets/textures/ox_*.ktx2,assets/textures/coswald_stone.ktx2,assets/textures/wickmarket_*.ktx2,assets/textures/tally_sacking.ktx2"`.
 No Rust has to be built. The game reads `assets/places/ox_rooms/ROOM.bin` and `.tsv`, which `--write` makes.
 
 ## To make a room

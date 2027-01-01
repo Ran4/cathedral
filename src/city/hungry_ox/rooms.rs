@@ -825,7 +825,7 @@ pub(super) fn install(app: &mut App) {
 /// The picture of a material, if it has one. Whatever is not one of the city's is one of the house's own.
 fn picture(what: &str) -> Option<String> {
     Some(match what {
-        "oak" => "textures/coswald_oak.ktx2".into(),
+        "oak" => "textures/ox_oak.ktx2".into(),
         "lime" => "textures/wickmarket_plaster.ktx2".into(),
         "stone" => "textures/coswald_stone.ktx2".into(),
         "tile" => "textures/wickmarket_tile.ktx2".into(),

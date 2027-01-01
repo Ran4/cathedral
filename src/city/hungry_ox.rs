@@ -609,7 +609,7 @@ pub(super) fn furnish(
         loft::open_the_stair(&mut mesh);
         let sky = name.starts_with('+');
         let (picture, title) = match name.trim_start_matches('+') {
-            "oak" => (Some("textures/coswald_oak.ktx2"), "oak"),
+            "oak" => (Some("textures/ox_oak.ktx2"), "oak"),
             "stone" => (Some("textures/coswald_stone.ktx2"), "stone"),
             "plaster" => (Some("textures/wickmarket_plaster.ktx2"), "plaster"),
             "plain" => (None, "ware"),

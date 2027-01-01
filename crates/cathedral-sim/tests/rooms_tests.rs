@@ -214,6 +214,24 @@ fn street_links(nav: &NavData, layered: usize) -> Vec<usize> {
     links.filter(|&to| to < nav.baked_node_count()).collect()
 }
 
+/// Whether one comes from the layered node `from` to a street node without leaving the walk plane.
+fn leads_out(nav: &NavData, from: usize) -> bool {
+    let (mut seen, mut next) = (vec![from], vec![from]);
+    while let Some(here) = next.pop() {
+        for edge in &nav.adjacency()[here] {
+            if edge.to < nav.baked_node_count() {
+                return true;
+            }
+            let clear = nav.segment_walkable_exact(nav.node_point(here), nav.node_point(edge.to));
+            if clear && !off_plane(nav.node_point(edge.to)) && !seen.contains(&edge.to) {
+                seen.push(edge.to);
+                next.push(edge.to);
+            }
+        }
+    }
+    false
+}
+
 #[test]
 fn with_rooms_appends_after_the_baked_nodes_and_links_each_foot() {
     let street = streets();
@@ -230,6 +248,11 @@ fn with_rooms_appends_after_the_baked_nodes_and_links_each_foot() {
         let links = street_links(&nav, baked + i);
         if off_plane(node.at) {
             assert!(links.is_empty(), "{} touches the streets", node.id);
+            continue;
+        }
+        if links.is_empty() {
+            // It is in a large room, and clear ground leads from it to one that has.
+            assert!(leads_out(&nav, baked + i), "{} leads nowhere", node.id);
             continue;
         }
         assert_eq!(links.len(), 1, "{} hangs off one street node", node.id);

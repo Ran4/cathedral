@@ -509,8 +509,8 @@ fn only_what_was_in_the_way_is_walled_up() {
         let holes: usize = cut.iter().zip(&new).map(|(a, b)| a.len() - b.len()).sum();
         assert_eq!(holes, HOLES.len() + loft::PANES.len() - 2 + rooms::panes().len());
         for hole in cut.iter().flatten().filter(|hole| hole.hash == 0) {
-            // Its wall is stone up to there, with the first floor on it.
-            let low = hole.max_y() < 3.0 && hole.min_y() > -0.01;
+            // Its wall is stone up to there, with the first floor on it. The kitchen goes up with the lane.
+            let low = hole.max_y() < 3.0 + if climbs { RISE } else { 0.0 } && hole.min_y() > -0.01;
             let high = hole.min_y() > loft::FLOOR && hole.max_y() < loft::FLOOR + 2.0;
             assert!(low || high);
         }

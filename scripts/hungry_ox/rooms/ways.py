@@ -29,7 +29,7 @@ FREE, ROOMY = 0.27, 0.55
 # Who waits before a door stands this far from the middle of its wall.
 BEFORE = 0.95
 # Where one waits in the passage and in the public room, along the front and into the house.
-FEET = dict(store=(10.1, 1.825), games=(9.95, 10.65), brew=(9.95, 5.85), kitchen=(15.26, 19.0), dance_north=(9.75, 19.9), dance_south=(9.75, 26.0))
+FEET = dict(store=(10.1, 1.825), games=(10.04, 10.65), brew=(10.02, 5.85), kitchen=(15.26, 19.0), dance_north=(9.75, 19.9), dance_south=(9.75, 26.0))
 # In the public room nobody sees the street, and the streets of the city do not go in there. These lead from the end of the passage,
 # between the tables, to the feet there.
 TAP = dict(ox_tap_in=(10.06, 18.9), ox_tap_middle=(11.55, 21.9), ox_tap_low=(11.5, 24.3))
