@@ -235,7 +235,7 @@ def lime():
     lean = lambda seed, size, way: f(seed, size, 1.0, stretch=(9, 1) if way else (1, 9)) - 0.5
     which = np.clip((f(305, 9, 1.4) - 0.5) * 2.4 + 0.5, 0, 1)
     brush = (lean(301, 150, 1) + 0.6 * lean(302, 60, 1)) * which + (lean(303, 150, 0) + 0.6 * lean(304, 60, 0)) * (1 - which)
-    daub = paint.layers(310, (4, 9, 20, 45))
+    daub = paint.layers(310, (3, 7, 15, 34))
     grit = f(315, 260) - 0.5
     pit = np.clip(f(316, 120, 1.2) - 0.80, 0, 1) / 0.2
     coat = f(321, 24, 1.3) * 0.6 + f(322, 70) * 0.4
@@ -245,7 +245,7 @@ def lime():
     c = paint.mix(c, np.array((0.74, 0.70, 0.61)) * shade[..., None], off * 0.8)
     high = daub + 0.028 * brush - 0.05 * off
     dx, dy = np.roll(high, -2, 1) - np.roll(high, 2, 1), np.roll(high, -2, 0) - np.roll(high, 2, 0)
-    c = c * np.clip(1 - 2.0 * (0.5 * dx + dy), 0.75, 1.22)[..., None]
+    c = c * np.clip(1 - 1.45 * (0.5 * dx + dy), 0.78, 1.20)[..., None]
     return np.clip(c, 0.02, 1) ** (1 / 2.2)
 
 
