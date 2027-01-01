@@ -20,14 +20,14 @@ def clolin():
     """Linen that has been boiled and beaten some two hundred times: thin threads, slubs, and here and there a faint crease of the press."""
     warp, weft = field(601, 210, stretch=(1, 11)), field(602, 210, stretch=(11, 1))
     fine = np.sin(2 * np.pi * X * 256) * 0.5 + np.sin(2 * np.pi * Y * 256) * 0.5
-    c = mix((0.80, 0.755, 0.665), (0.875, 0.845, 0.775), layers(610, (3, 9, 30)))
+    c = mix((0.80, 0.755, 0.665), (0.875, 0.845, 0.775), layers(610, (2, 5)))
     c = c * (1 + 0.085 * (warp - 0.5) + 0.095 * (weft - 0.5) + 0.02 * fine * (0.5 + field(603, 20)))[..., None]
     for seed, way in ((620, (22, 1)), (621, (1, 22))):
         slub = np.clip(field(seed, 90, 1.6, stretch=way) * 6 - 5.1, 0, 1)
         c = c * (1 + 0.06 * slub)[..., None]
     soft = layers(630, (8, 17, 34))
-    c = c * np.clip(lit(soft, 0.55), 0.9, 1.08)[..., None]
-    c = mix(c, c * (0.95, 0.87, 0.71), np.clip(layers(640, (5, 14)) * 2.4 - 1.5, 0, 0.2))
+    c = c * np.clip(lit(soft, 0.32), 0.92, 1.07)[..., None]
+    c = mix(c, c * (0.96, 0.90, 0.78), np.clip(layers(640, (3, 7)) * 2.0 - 1.1, 0, 0.16))
     return np.clip(c, 0, 1)
 
 
@@ -60,41 +60,51 @@ def cloash():
 
 def clooak():
     """Oak that has been a shelf for eighty years: brown to the heart, with the silver in it, and rubbed pale where things are drawn over it."""
-    c, dark = grain(680, 16, (0.58, 0.455, 0.325), (0.43, 0.315, 0.21), 0.30, 0.8, 0.5)
+    c, dark = grain(680, 16, (0.58, 0.455, 0.325), (0.43, 0.315, 0.21), 0.20, 0.5, 0.34)
     silver = np.clip(field(690, 42, 1.3, stretch=(1.0, 3.5)) * 5 - 3.9, 0, 1) * (1 - dark)
     c = mix(c, (0.68, 0.56, 0.41), silver * 0.30)
     c = c * (0.91 + 0.18 * layers(691, (2, 6, 15), stretch=(1, 3.5)))[..., None]
     c = mix(c, (0.20, 0.135, 0.085), np.clip(layers(695, (4, 11), stretch=(1, 5)) * 1.2 - 0.62, 0, 0.24))
     check = np.clip(field(697, 90, 2.0, stretch=(1, 34)) * 12 - 11.35, 0, 1)
-    c = mix(c, (0.115, 0.075, 0.045), check * 0.75)
+    c = mix(c, (0.115, 0.075, 0.045), check * 0.6)
     worn = np.clip(field(698, 150, 1.1, stretch=(1.5, 9)) * 9 - 8.3, 0, 1)
     return np.clip(mix(c, (0.72, 0.58, 0.42), worn * 0.25), 0, 1)
 
 
 def clolim():
-    """Lime on daub, laid on with a wooden float and washed every other spring: swells and hollows, hairs of the brush, sand, and fine cracks."""
-    swell = layers(700, (4, 9, 21, 48))
-    brush = (field(705, 130, stretch=(13, 1)) - 0.5) * np.clip(field(706, 4) * 2 - 0.5, 0, 1) + (field(707, 130, stretch=(1, 13)) - 0.5) * np.clip(field(708, 4) * 2 - 0.7, 0, 1)
-    sand = field(709, 210) - 0.5
-    c = mix((0.80, 0.745, 0.635), (0.875, 0.835, 0.745), layers(710, (2, 6, 18)))
-    c = c * (np.clip(lit(swell, 0.95), 0.80, 1.17) * (1 + 0.10 * brush + 0.07 * sand))[..., None]
-    # Cracks run where three flakes of it would part, and most of them stop half way.
-    r = np.random.default_rng(711)
-    n = 5
-    g = (np.stack(np.meshgrid(np.arange(n), np.arange(n)), -1).reshape(-1, 2) + 0.5 + r.uniform(-0.45, 0.45, (n * n, 2))) / n
-    x, y = X + (field(712, 9) - 0.5) * 0.06 + (field(714, 45) - 0.5) * 0.004, Y + (field(713, 9) - 0.5) * 0.06 + (field(715, 45) - 0.5) * 0.004
-    best, second = np.full((N, N), 9.0), np.full((N, N), 9.0)
-    for a, b in g:
-        dx, dy = np.abs(x - a) % 1, np.abs(y - b) % 1
-        d = np.hypot(np.minimum(dx, 1 - dx), np.minimum(dy, 1 - dy))
-        second = np.where(d < best, best, np.minimum(second, d))
-        best = np.minimum(best, d)
-    part = np.clip(field(716, 3.2, 1.4) * 4 - 2.5, 0, 1)
-    line = np.clip(1 - (second - best) / 0.0042, 0, 1) * part
-    c = mix(c, c * (0.50, 0.44, 0.36), line * 0.75)
-    pit = np.clip(field(717, 95, 1.2) * 9 - 8.5, 0, 1)
-    c = mix(c, c * (0.72, 0.66, 0.57), pit * 0.8)
-    return np.clip(mix(c, c * (0.93, 0.85, 0.70), np.clip(layers(720, (3, 9, 30)) * 1.8 - 0.95, 0, 0.35)), 0, 1)
+    """Lime on daub, washed every other spring with a brush of bristle: coat on coat, sand, pits, hair-cracks, and what has rubbed off."""
+    r = np.random.default_rng(700)
+    # The daub under it is uneven the width of a hand, and the lime has the sand in it.
+    swell = layers(701, (3, 7, 15))
+    sand, grit = field(709, 240) - 0.5, field(703, 130) - 0.5
+    c = mix((0.800, 0.765, 0.690), (0.850, 0.825, 0.760), layers(710, (2, 5)))
+    # The brush: short strokes this way and that, each with the marks of its bristles, and thinner where it ran dry.
+    brush = np.zeros((N, N))
+    for _ in range(210):
+        cx, cy, a = r.uniform(0, 1), r.uniform(0, 1), r.normal(0, 0.42) + (np.pi / 2 if r.random() < 0.3 else 0)
+        long, wide = r.uniform(0.07, 0.16), r.uniform(0.022, 0.040)
+        dx, dy = (X - cx + 0.5) % 1 - 0.5, (Y - cy + 0.5) % 1 - 0.5
+        u, v = (dx * np.sin(a) + dy * np.cos(a)) / long, (dx * np.cos(a) - dy * np.sin(a)) / wide
+        v = v + 0.35 * u * u * r.uniform(-1, 1)
+        inside = np.clip((1 - np.abs(v)) / 0.25, 0, 1) * np.clip((1 - np.abs(u)) / 0.5, 0, 1)
+        hairs = np.interp(v, np.linspace(-1, 1, 24), r.uniform(0.25, 1, 24))
+        brush += inside * hairs * r.uniform(-0.6, 1.0)
+    brush = np.tanh(brush * 0.8)
+    c = c * (np.clip(lit(swell * 0.85 + grit * 0.03 + brush * 0.012, 0.75), 0.86, 1.10) * (1 + 0.07 * sand + 0.030 * brush))[..., None]
+    pit = np.clip(field(717, 150, 1.2) * 11 - 10.45, 0, 1)
+    c = mix(c, c * (0.70, 0.65, 0.57), pit * 0.5)
+    # Where the last wash has rubbed off one sees the one before it, which smoke and hands have made yellow.
+    old = np.clip(layers(721, (3, 7, 24), sharp=1.1) * 3.4 - 2.05 + 0.25 * grit, 0, 1)
+    c = mix(c, c * (0.955, 0.925, 0.865), old * 0.75)
+    # Cracks as thin as a hair, where it dried too fast.
+    w = 0.02 * (layers(730, (9, 27)) - 0.5) * 2
+    for _ in range(5):
+        cx, cy, a, bend = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0, np.pi), r.uniform(-3, 3)
+        dx, dy = (X - cx + 0.5) % 1 - 0.5, (Y - cy + 0.5) % 1 - 0.5
+        u, v = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a)
+        line = np.clip(1 - np.abs(v + w - bend * u * u) * N / 0.9, 0, 1) * np.clip((r.uniform(0.05, 0.13) - np.abs(u)) / 0.04, 0, 1)
+        c = c * (1 - 0.20 * line)[..., None]
+    return np.clip(c, 0, 1)
 
 
 if __name__ == "__main__":
