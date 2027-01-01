@@ -1,6 +1,6 @@
-Status: 2027-01-01 · **I develop** i sin första form, efter Rasmus ja 17:04. Hen flög den samma kväll och bad om fyra saker: tyngd i flygandet,
-en snyggare korp, lättare kilar och krockar som stämmer. **De är byggda men inte i develop än**, se etapp D7. Mätningen från luften väntar på
-datorn.
+Status: 2027-01-01 · **I develop.** Första formen gick in efter Rasmus ja 17:04. Hen flög den samma kväll och bad om fyra saker: tyngd i
+flygandet, en snyggare korp, lättare kilar och krockar som stämmer. De gick in efter hens ja 23:56, se etapp D7. Den nya formen är inte sedd i
+spelet, och mätningen från luften väntar på datorn.
 
 # Korpdrömmen
 
