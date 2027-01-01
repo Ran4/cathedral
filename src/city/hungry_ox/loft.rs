@@ -287,7 +287,7 @@ pub(super) fn add_solids(world: &mut CollisionWorld, polygon: &[[f32; 2]], top: 
 }
 
 /// The outline in the plan of the city, the foot and the top over the floor of the house.
-fn solids(climbs: bool) -> impl Iterator<Item = (Vec<[f32; 2]>, f32, f32)> {
+pub(super) fn solids(climbs: bool) -> impl Iterator<Item = (Vec<[f32; 2]>, f32, f32)> {
     let at = |u: f32, v: f32| (CORNER + ALONG * u + INTO * v).to_array();
     let walls = told(if climbs { "terraces" } else { "level" }).map(move |n| {
         let ring = vec![

@@ -1475,7 +1475,7 @@ fn run_drive_script(
         },
         Some(Directive::Room(what)) => match bridge.as_deref() {
             Some(bridge) => {
-                if let Err(error) = bridge.try_send(BridgeCommand::DebugRoom(*what)) {
+                if let Err(error) = bridge.try_send(BridgeCommand::DebugRoom(what)) {
                     drive_log(&format!(
                         "[drive] {now:.1}s warning: room not sent: {error}"
                     ));

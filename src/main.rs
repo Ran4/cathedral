@@ -237,8 +237,7 @@ fn game() -> App {
     }
     app.add_plugins((
         CathedralFontsPlugin,
-        opening::OpeningPlugin,
-        sleep::SleepPlugin,
+        (opening::OpeningPlugin, sleep::SleepPlugin),
         ControllerPlugin,
         art_style::ArtStylePlugin,
         CathedralPlugin,
