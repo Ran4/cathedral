@@ -63,7 +63,8 @@ Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses
   Jämför `him-torn-vast-dag`, `him-torn-ost-dag`, `sken-1955` och `bort-1935` före och efter.
 - **Diset strax efter solnedgången** går från mörkblått till rosa i en smal, lodrät zon när man ser åt sydväst från ett torn (`sken-2005`). Den är lika
   bred i 53 och 54, omkring 400 av 1 920 bildpunkter. Gör den gärna bredare, tillsammans med punkten ovan.
-- Edes röda märke på stängerna i väster är för starkt. Packas de om: `RUDDLE = vec(0.098, 0.034, 0.025)` i `scripts/west/poles.py`.
+- Edes röda märke på stängerna i väster var för starkt. Till 59: `RUDDLE = vec(0.098, 0.034, 0.025)` i `scripts/west/poles.py`, packat. Det röda är
+  0,58 av vad det var, formen är densamma. Inte sett i spelet: `tp` till räcket vid (186; 319), mitt på dagen.
 - Lyktorna i Tanners' Slip släcks också klockan 21 (användaren, 2026-12-31). Inte sett i spelet.
 
 ## 4. I molnet
