@@ -323,6 +323,8 @@ fn the_round_content_parses_and_every_destination_resolves() {
         // Sven and Ansel of Brede, who work where their sheets say and not where the others of
         // their trade nearest to home do.
         "sv3n1", "ecbrd",
+        // Colm Sedge and the boy who dances to his hurdy-gurdy.
+        "p009k", "p009l",
     ]
     .into_iter()
     .collect();

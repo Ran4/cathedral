@@ -14,13 +14,13 @@ use super::*;
 
 /// A room, or a part of the street before one.
 #[derive(Clone, Copy, Debug)]
-struct Room {
+pub(super) struct Room {
     /// The place in the city that the round names.
-    post: &'static str,
+    pub(super) post: &'static str,
     /// What it is called to those who work in it.
-    name: &'static str,
+    pub(super) name: &'static str,
     /// Whether it is under a roof.
-    dry: bool,
+    pub(super) dry: bool,
 }
 
 /// Where somebody works between two bells.
@@ -61,6 +61,29 @@ pub enum Craft {
     Lean,
     /// A few blows on the anvil.
     Anvil,
+    /// What the players have in their hands ([`super::players`]). Whether they play is for
+    /// [`crate::music`] to say.
+    Fiddle,
+    PipeAndTabor,
+    Gittern,
+    Timbrel,
+    HurdyGurdy,
+    /// Has nothing in the hands, and dances to it.
+    Dance,
+}
+
+impl Craft {
+    pub fn is_music(self) -> bool {
+        matches!(
+            self,
+            Self::Fiddle
+                | Self::PipeAndTabor
+                | Self::Gittern
+                | Self::Timbrel
+                | Self::HurdyGurdy
+                | Self::Dance
+        )
+    }
 }
 
 /// Straight ahead of whoever stands at their place, in metres.
@@ -79,7 +102,7 @@ const REACH: &str = "The Draper's Reach";
 const YARD: &str = "Saint Maren's churchyard";
 const CHURCH: &str = "Saint Maren's church";
 
-const fn room(post: &'static str, name: &'static str) -> Room {
+pub(super) const fn room(post: &'static str, name: &'static str) -> Room {
     Room {
         post,
         name,
@@ -87,7 +110,7 @@ const fn room(post: &'static str, name: &'static str) -> Room {
     }
 }
 
-const fn outside(post: &'static str, name: &'static str) -> Room {
+pub(super) const fn outside(post: &'static str, name: &'static str) -> Room {
     Room {
         post,
         name,
@@ -128,7 +151,7 @@ const FROM_NOON: &[Office] = &[Office::HighWick, Office::Waning];
 const NOON: &[Office] = &[Office::HighWick];
 const AFTERNOON: &[Office] = &[Office::Waning];
 
-const fn place(
+pub(super) const fn place(
     who: &'static str,
     room: Room,
     hours: &'static [Office],
@@ -213,6 +236,11 @@ pub static PLACES: [Place; 33] = [
     place("p004g", GATE, ALL_DAY, [-174.375, -272.375], 90.0),
 ];
 
+/// All who have a place by the hour: those who work in the open houses, and those who play.
+fn everybody() -> impl Iterator<Item = &'static Place> {
+    PLACES.iter().chain(&players::PLACES)
+}
+
 /// Nobody else chooses to stand so near a place. The workshops are two metres deep, and whoever
 /// stood in the mouth of one would shut its smith in.
 const KEEP_OFF_M: f64 = 1.5;
@@ -235,7 +263,7 @@ impl Place {
         }
     }
 
-    const fn in_hand(self, craft: Craft) -> Self {
+    pub(super) const fn in_hand(self, craft: Craft) -> Self {
         Self { craft, ..self }
     }
 
@@ -261,25 +289,24 @@ impl Place {
 /// be measured, and Ewart Skell, the only one at the Reach, stays in the yard.
 fn place_of(who: &str, post: &str, office: Office, weekday: Weekday) -> Option<&'static Place> {
     let shut = post == REACH && weekday == Weekday::Bellday;
-    let mut places = PLACES.iter().filter(|place| place.who == who);
+    let mut places = everybody().filter(|place| place.who == who);
     places.find(|place| place.room.post == post && place.hours.contains(&office) && !shut)
 }
 
 /// Whether somebody has their place of work at `p` or beside it.
 pub(super) fn taken(p: Vec3) -> bool {
-    let mut places = PLACES.iter();
-    places.any(|place| place.at.distance(p) < KEEP_OFF_M)
+    everybody().any(|place| place.at.distance(p) < KEEP_OFF_M)
 }
 
 /// Whether there is a roof over whoever stands at `p`, at somebody's work or a step from it.
 pub(crate) fn under_a_roof(p: Vec3) -> bool {
-    let mut dry = PLACES.iter().filter(|place| place.room.dry);
+    let mut dry = everybody().filter(|place| place.room.dry);
     dry.any(|place| place.at.distance(p) < 1.0)
 }
 
 /// The place of `who` that `p` is on or a step from, whatever the hour.
 fn place_at(who: &ActorId, p: Vec3) -> Option<&'static Place> {
-    let mut places = PLACES.iter().filter(|place| place.who == who.as_str());
+    let mut places = everybody().filter(|place| place.who == who.as_str());
     places.find(|place| place.at.distance(p) < 1.0)
 }
 
@@ -293,6 +320,29 @@ pub fn room_of(who: &ActorId, at: Vec3) -> Option<&'static str> {
 /// walk ends there. Another place, or a stranger's door, can be nearer.
 pub(crate) fn post_of(who: &ActorId, at: Vec3) -> Option<&'static str> {
     Some(place_at(who, at)?.room.post)
+}
+
+/// Whether `id`, who stands at `place`, does now what they are there for. See [`Round::busy`].
+pub(super) fn has_hands_at_it(
+    world: &World,
+    talks: Option<&ActorId>,
+    id: &ActorId,
+    place: &Place,
+) -> bool {
+    let rain = world.current_weather;
+    let rain = rain.is_some_and(|weather| weather.precipitation >= RAIN_STOPS_WORK);
+    let who = &world.characters[id];
+    place.craft != Craft::Idle
+        && talks != Some(id)
+        && (place.is_dry() || !rain)
+        && who.speed() == 0.0
+        && (who.facing_yaw() - place.yaw()).cos() > 0.999
+}
+
+/// How somebody at `from` stands when they look at `to`.
+fn towards(from: Vec3, to: Vec3) -> f64 {
+    let way = to - from;
+    (-way.x).atan2(-way.z)
 }
 
 impl Round {
@@ -364,6 +414,15 @@ impl Round {
 
     /// Who stands at their work now, each with the place.
     pub fn at_work(&self, world: &World) -> Vec<(ActorId, &'static Place)> {
+        self.at_their(everybody(), world)
+    }
+
+    /// Who stands at one of these `places` now.
+    pub(super) fn at_their(
+        &self,
+        places: impl Iterator<Item = &'static Place>,
+        world: &World,
+    ) -> Vec<(ActorId, &'static Place)> {
         let Some(time) = world.current_time else {
             return Vec::new();
         };
@@ -375,24 +434,15 @@ impl Round {
             let there = std::ptr::eq(now, place) && self.settled(world, id, place.at, leg.at);
             there.then(|| (id.clone(), place))
         };
-        PLACES.iter().filter_map(here).collect()
+        places.filter_map(here).collect()
     }
 
     /// Those of them whose hands are at it now: there is something to do, they have turned to it, and
     /// it does not rain on them. `talks` is whoever talks with the player, and may look straight over
     /// the table while they do.
     pub fn busy(&self, world: &World, talks: Option<&ActorId>) -> Vec<(ActorId, &'static Place)> {
-        let rain = world.current_weather;
-        let rain = rain.is_some_and(|weather| weather.precipitation >= RAIN_STOPS_WORK);
         let mut all = self.at_work(world);
-        all.retain(|(id, place)| {
-            let who = &world.characters[id];
-            place.craft != Craft::Idle
-                && talks != Some(id)
-                && (place.is_dry() || !rain)
-                && who.speed() == 0.0
-                && (who.facing_yaw() - place.yaw()).cos() > 0.999
-        });
+        all.retain(|(id, place)| has_hands_at_it(world, talks, id, place));
         all
     }
 
@@ -405,12 +455,17 @@ impl Round {
         dt: f64,
         moved: &mut BTreeSet<ActorId>,
     ) {
-        for (id, place) in self.at_work(world) {
+        let works = self.at_work(world).into_iter();
+        let mut all: Vec<_> = works.map(|(id, place)| (id, place.at, place.yaw())).collect();
+        // Those who listen to the hurdy-gurdy look at it.
+        let plays = world.music.stage(crate::music::Company::Wheel).at();
+        all.extend(plays.into_iter().flat_map(|plays| {
+            let here = self.listeners(world).into_iter();
+            here.map(move |(id, at)| (id, at, towards(at, plays)))
+        }));
+        for (id, at, yaw) in all {
             let listens = talk.as_ref().filter(|(who, _)| *who == id);
-            let yaw = listens.map_or(place.yaw(), |(_, player)| {
-                let way = *player - place.at;
-                (-way.x).atan2(-way.z)
-            });
+            let yaw = listens.map_or(yaw, |(_, player)| towards(at, *player));
             seated::turn(world, &id, yaw, dt, moved);
         }
     }

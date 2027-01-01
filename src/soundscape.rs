@@ -31,6 +31,7 @@ mod nave;
 mod oven;
 mod pigs;
 mod pillory;
+mod players;
 pub(crate) mod puppet_booth;
 mod swallows;
 pub(crate) use hungry_ox::OxHush;
@@ -576,6 +577,7 @@ impl Plugin for SoundscapePlugin {
         anvil::install(app);
         fiddler::install(app);
         home_doors::install(app);
+        players::install(app);
         app.add_systems(Startup, load_soundscape_assets)
             .add_systems(
                 Update,

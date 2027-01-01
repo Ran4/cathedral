@@ -84,6 +84,8 @@ pub struct Performance {
     pub company: Company,
     /// Until the last sound has died away.
     pub seconds: f32,
+    /// When each bar begins, for whoever moves with it.
+    pub bars: Vec<f32>,
     /// By time, for each of the players.
     pub parts: Vec<(Player, Vec<Event>)>,
 }
@@ -351,6 +353,7 @@ impl Performance {
         };
         let mut from = LIFT;
         let mut end = LIFT;
+        let mut beats = Vec::new();
         for (number, pass) in piece.passes.iter().enumerate() {
             let (mut steps, bars) = score::notes(pass.strain.bars, &piece.key, piece.eighths)?;
             let roots = score::roots(pass.strain.roots, &piece.key)?;
@@ -372,6 +375,7 @@ impl Performance {
                     return Err(format!("{syllables} syllables, {} notes", steps.len()));
                 }
             }
+            beats.extend((0..bars).map(|b| grid.at(b * bar)));
             let last = number + 1 == piece.passes.len();
             if last && let Some(step) = steps.last_mut() {
                 // The last note of all is held.
@@ -672,6 +676,7 @@ impl Performance {
             tune,
             company,
             seconds: end + TAIL,
+            bars: beats,
             parts: desk.parts,
         })
     }

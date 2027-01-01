@@ -41,6 +41,7 @@ pub mod knowledge;
 pub mod lore;
 pub mod marks;
 pub mod math;
+pub mod music;
 pub mod nav;
 pub mod night;
 pub mod notices;

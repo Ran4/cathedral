@@ -560,8 +560,14 @@ struct Twins {
 
 impl Twins {
     fn split(a: City) -> Self {
-        let bytes = a.capture();
-        let mut c = City::restored(&bytes, a.spatial_seq).expect("the capture restores");
+        Self::split_under(a, config(Office::Dayspring))
+    }
+
+    /// The same, for a city that has a plan to walk by.
+    fn split_under(a: City, config: EngineConfig) -> Self {
+        let checkpoint = serde_json::from_slice(&a.capture()).expect("a checkpoint decodes");
+        let restored = City::restore_under(checkpoint, a.spatial_seq, config);
+        let mut c = restored.expect("the capture restores");
         c.step_seconds = a.step_seconds;
         assert_same_world(&a, &c);
         Self { a, c, polls: 0 }
@@ -641,7 +647,7 @@ fn assert_same_world(a: &City, c: &City) {
         current_weather, shelters, nav, places, needle_claim, notices, custody, dogs, marks,
         mark_catalog, marks_enabled, mark_kinds, door_states, things, ward_moods, knowledge,
         fact_catalog, salience, knowledge_enabled, area_adjacency, household_doors, inquiries,
-        agreements, pollen_no_salience
+        agreements, pollen_no_salience, music
     );
     panic!("the restored world differs in {fields:?} (empty: a crate-private field)");
 }
@@ -7982,6 +7988,9 @@ mod ox_room;
 
 #[path = "checkpoints/at_work.rs"]
 mod at_work;
+
+#[path = "checkpoints/players.rs"]
+mod players;
 
 #[path = "checkpoints/outings.rs"]
 mod outings;

@@ -4,10 +4,15 @@ use super::*;
 use crate::smart_actors::{
     actors, hands,
     model::{ItemId, ItemSnapshot, WorldSnapshot},
+    music::Score,
 };
 use bevy::{asset::AssetPlugin, ecs::system::RunSystemOnce, time::TimeUpdateStrategy};
-use cathedral_sim::{self as sim, round::at_work::PLACES};
-use std::{path::Path, time::Duration};
+use cathedral_sim::{
+    self as sim,
+    music::{Company, Tune},
+    round::{at_work::PLACES, players},
+};
+use std::{path::Path, sync::Arc, time::Duration};
 
 const TICK_MS: u64 = 50;
 /// He is given a knife of his own.
@@ -20,7 +25,20 @@ struct Workshop {
 }
 
 fn places() -> impl Iterator<Item = &'static Place> {
-    PLACES.iter().filter(|place| is_known(place.craft))
+    let all = PLACES.iter().chain(players::PLACES.iter());
+    all.filter(|place| is_known(place.craft))
+}
+
+/// What is played at this place, from so long ago.
+fn a_tune_for(place: &Place, now: f64, ago: f64) -> Option<Piece> {
+    let company = Company::of(&sim::ActorId::from_raw(place.who))?;
+    let score = Arc::new(Score::new(Tune::TheDryRace, company));
+    Some(Piece {
+        tune: Tune::TheDryRace,
+        began: now - ago,
+        cut: None,
+        score,
+    })
 }
 
 impl Workshop {
@@ -107,6 +125,8 @@ impl Workshop {
             worker.begin(&mut commands, &assets, root, &stands, &[]);
         };
         world.run_system_once(place_them).unwrap();
+        let now = world.resource::<Time>().elapsed_secs_f64();
+        world.get_mut::<Worker>(root).unwrap().piece = a_tune_for(place, now, 2.0);
         self.run(1.0);
         root
     }
@@ -207,7 +227,7 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
                 world.get::<Worker>(root).unwrap(),
             );
             assert!(worker.reach == 1.0 && !state.idle_arms.active(), "{who}");
-            let now = moment(place.craft, work, worker.time(state.last_eval, state.seed));
+            let now = worker.moment(work, state.last_eval, state.seed);
             let stands = world.get::<Transform>(root).unwrap();
             let frame = frame_of(place, stands.translation.y).compute_affine();
             for (tool, now) in worker.tools.into_iter().zip(now.tools) {
@@ -344,20 +364,25 @@ fn they_stand_to_their_work_on_soft_knees() {
 }
 
 /// Writes one of each craft down for `scripts/figures/look.py scene`, at this many seconds into it:
-/// `FIGURES_OUT=/tmp/w FIGURES_AT=3 … -- --ignored pictures_of_the_work`.
+/// `FIGURES_OUT=/tmp/w FIGURES_AT=3 … -- --ignored pictures_of_the_work`. `FIGURES_OF=Fiddle` writes
+/// only that one, and `FIGURES_REST=1` whoever plays between two tunes.
 #[test]
 #[ignore = "writes files to look at, and proves nothing"]
 fn pictures_of_the_work() {
     let out = std::path::PathBuf::from(std::env::var("FIGURES_OUT").unwrap());
     let seconds = std::env::var("FIGURES_AT").map_or(3.0, |at| at.parse().unwrap());
+    let only = std::env::var("FIGURES_OF").unwrap_or_default();
     let mut shop = Workshop::open();
     let mut done = Vec::new();
     for place in places() {
-        if done.contains(&place.craft) {
+        if done.contains(&place.craft) || !format!("{:?}", place.craft).contains(&only) {
             continue;
         }
         done.push(place.craft);
         let root = shop.at(place);
+        if std::env::var_os("FIGURES_REST").is_some() {
+            shop.set_busy(root, false);
+        }
         shop.run(seconds);
         // As seen from where they stand, looking to -z.
         let stands = *shop.app.world().get::<Transform>(root).unwrap();

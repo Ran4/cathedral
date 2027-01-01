@@ -2026,6 +2026,7 @@ version = "0.1.0"
 name = "cathedral-sim"
 version = "0.1.0"
 dependencies = [
+ "cathedral-music",
  "glam",
  "minijinja",
  "serde",
@@ -2039,6 +2040,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "cathedral-backends",
+ "cathedral-music",
  "cathedral-sim",
  "cpal",
  "crossbeam-channel",

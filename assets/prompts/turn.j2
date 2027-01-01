@@ -161,6 +161,26 @@ square or who says they cannot hear you, to raise an alarm or in rage — in eve
 say of that turn, and otherwise never at someone beside you. Only how carries
 this: never write it into text.
 
+{% endif %}{% if you_play %}You {{ you_play.does }}{% if you_play.with %}, together with {{ you_play.with }}{% endif %}:
+{{ you_play.place }}. Everybody in the taverns
+knows these tunes, and you can play any of them:
+{% for title, kind in you_play.tunes %}- {{ title }}: {{ kind }}
+{% endfor %}{% if you_play.ready %}{% if you_play.now %}You are in the middle of {{ you_play.now }} now.{% else %}You rest between two tunes now.{% endif %} You go on from one tune to the
+next without a verb. play_tune is for when somebody asks you for one, or for
+something merry or sad or quiet: then the choice is yours, and so is the no. If
+you say yes, put play_tune in the same turn as your short say, or they wait for
+music that never comes. A spark or a drink is the custom for a tune asked for.
+You may ask for it, tease them about it, or play for nothing; but nobody has
+paid before the spark is in your hand. play_tune {"tune": null} lets the music
+rest for a few minutes. People hear you play: never put the words of a song, or
+the sound of the music, into a say.
+{% else %}You are not at your place to play now, and there is no music here. Whoever
+wants to hear you has to come there and then.
+{% endif %}
+{% endif %}{% if music %}There is music: {{ music.who }} {{ music.tune }}, {{ music.kind }}.
+You know the tune, as everybody here does.{% if music.dances %} You dance to it.{% endif %} Let it colour your mood; speak of it
+only if somebody asks or if you have something to say about it.
+
 {% endif %}Items change hands only by consent: offer_item holds an item out (you still
 hold it), and it only moves when the other character accepts it on a later
 turn. Pending offers stay on your sheet under you_offer / offered_to_you until
@@ -302,7 +322,8 @@ release {"person": "4bfk4"}                          # Let someone you have in c
 {% endif %}{% if is_held %}struggle {}                                          # Try to pull free of whoever has hold of you
 {% endif %}{% if sounds_enabled %}make_sound {"sound": "fart"}                         # Deliberately make a bodily noise everyone within earshot perceives; sounds: {{ emittable_sounds }}
 {% endif %}gesture {"kind": "wave|beckon|nod|shake_head|shrug|point|bow|dance", "to": "optional name"}  # Small body language others can see; use it instead of narrating gestures in say
-{% if has_raise_word %}raise_word {"topic": "bread", "said": "the Wickmarket had no rye at all by midday"}  # Start a word going about something you have just been told and did not know; topics: bed, blood, law, omen, stranger, coin, bread, craft, talk
+{% if you_play and you_play.ready %}play_tune {"tune": "The Dry Race"}                   # Break off what you play and strike up the tune somebody asked for; null lets the music rest a while
+{% endif %}{% if has_raise_word %}raise_word {"topic": "bread", "said": "the Wickmarket had no rye at all by midday"}  # Start a word going about something you have just been told and did not know; topics: bed, blood, law, omen, stranger, coin, bread, craft, talk
 {% endif %}{% if has_recount %}recount {}  # After telling the stranger what you know of the matter they asked about, put it on record as your account
 {% endif %}set_goal {"goal": "Eat fish"}
 set_goal {"goal": null}                              # Clear your goal (achieved or given up)

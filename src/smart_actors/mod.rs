@@ -34,6 +34,7 @@ mod inventory_ui;
 mod journal_ui;
 mod lamps;
 mod microphone;
+pub(crate) mod music;
 mod name_sight;
 mod oxen;
 mod pigeons;
@@ -1097,6 +1098,7 @@ impl Plugin for SmartActorsPlugin {
         body::seated::install(app);
         body::wall_rest::install(app);
         body::idle_arms::install(app);
+        music::install(app);
         body::at_work::install(app);
         body::fists::install(app);
         body::loads::install(app);

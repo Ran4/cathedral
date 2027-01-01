@@ -64,6 +64,9 @@ const REPLY_RAISE_WORD: &str = concat!(
 /// 5. anyone asked to dance or wave → they say so and do it.
 /// 6. an offered word and the scripted salt assertion → a claim.
 /// 7. anyone else → a no-op turn.
+///
+/// Before 4, whoever is told `play` and the name of a tune plays it, when the sheet lists that
+/// verb (`features/spelman.md`).
 pub fn fake_reply(prompt: &str) -> String {
     let Some(name) = sheet_name(prompt) else {
         return REPLY_NOOP.to_string();
@@ -89,6 +92,17 @@ pub fn fake_reply(prompt: &str) -> String {
     // prompt carried the block, and after M1 only a holder's does. Where the
     // sheet lists `recount`, the answer is also put on record, which is how an
     // offline run reaches an account by asking in words.
+    if prompt.contains("play_tune {")
+        && history.contains("play ")
+        && let Some(tune) = crate::music::Tune::ALL
+            .into_iter()
+            .find(|tune| history.contains(&tune.title().to_lowercase()))
+    {
+        let tune = tune.title();
+        return format!(
+            "say {{\"target\": \"player\", \"text\": \"{tune} it is!\"}}\nplay_tune {{\"tune\": \"{tune}\"}}"
+        );
+    }
     if history.contains('?')
         && let Some(word) = known_bullets(prompt).next()
     {
@@ -355,6 +369,15 @@ mod tests {
             &["Player said: \"Would you dance?\""],
         ));
         assert!(reply.contains(r#"gesture {"kind": "dance"}"#), "{reply}");
+    }
+
+    #[test]
+    fn whoever_has_the_verb_plays_the_tune_they_are_asked_for() {
+        let asked = prompt_with("Havise Fitch", &["somebody says: Will you play The Dry Race?"]);
+        assert_eq!(fake_reply(&asked), REPLY_NOOP);
+        let listed = format!("play_tune {{\"tune\": \"x\"}}\n{asked}");
+        let reply = fake_reply(&listed);
+        assert!(reply.ends_with(r#"play_tune {"tune": "The Dry Race"}"#), "{reply}");
     }
 
     #[test]

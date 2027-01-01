@@ -33,6 +33,7 @@ license = "MIT OR Apache-2.0"
 bevy = { version = "0.19", default-features = false, features = ["3d", "ui", "bevy_audio", "png", "wav", "mp3"] }
 # The actor authority: the pure sim, plus the IO backends that feed it.
 cathedral-backends = { workspace = true }
+cathedral-music = { path = "crates/cathedral-music" }
 cathedral-sim = { workspace = true }
 cpal = "0.17.3"
 crossbeam-channel = { workspace = true }
@@ -54,3 +55,7 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
+
+# A tune is made into sound while the city runs, and a slow one would begin late.
+[profile.dev.package.cathedral-music]
+opt-level = 3
