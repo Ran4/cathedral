@@ -1,0 +1,178 @@
+Status: 2027-01-01 · **Bara nedskrivet. Inget är byggt, och Rasmus har inte sagt till om att börja.** Det som finns i dag är läst och räknat i bygge 59
+(`037416e1`).
+
+# En lång kväll på värdshuset
+
+Rasmus 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något ord):
+
+> "Nej, men tanken är att man ska kunna gå till värdshuset och snacka med folk liksom i flera timmar kanske. Ska kunna köpa bärs och vad det nu är för
+> någonting man drack back then. Ska kunna snacka med folk, kanske dansa lite, prata spel med, prata med bartendern, ja, höra lite rykten kanske. Nej, vi
+> väntar med rykten. Men liksom den typen av grejer. Skriv ner de förslagen i liksom en features to do, eller som en egen feature markdown då."
+
+## Det här har Rasmus sagt
+
+1. Man går till värdshuset och pratar med folk, kanske i flera timmar.
+2. Man köper öl, och det andra som man drack på den tiden.
+3. Man dansar lite, kanske.
+4. Man spelar spel med folk. Avskriften säger "prata spel med", och jag läser det som "spela spel med".
+5. Man pratar med bartendern.
+6. **Rykten väntar.** De är inte en del av det här.
+
+Allt under rubriken "Mina förslag" är Claudes och kan strykas rad för rad.
+
+## Vad som finns i dag, och vad som saknas
+
+| Önskan | Finns i bygge 59 | Saknas |
+|---|---|---|
+| Platsen | Krogrummet i The Hungry Ox: eld, fyra bord, 23 sittplatser och 28 som hör till huset. The Bell and Ladle är en eldstad på torget Bellstand, utan rum | Spelaren kan inte sätta sig |
+| Prata länge | Man kan tala med vem som helst, med rösten eller i skrift. Upp till sex i taget omkring en tänker och svarar | Var och en minns de 32 senaste raderna, och därefter bara det som hen själv valt att lägga på minnet. Efter en lång kväll är början borta |
+| Öl och annat | En sorts öl, "pot of ale" för en gnista, samt vatten, mjölk, gryta och paj. Man köper genom att prata | Andra drycker. Knappen säger "Eat" när man dricker, ingen syns dricka tillsammans med en, och ingen blir full: staplandet finns i figurerna men inget sätter igång det |
+| Dans | Folk har en dansgest, var och en för sig och utan takt | Spelaren har inga gester alls. Ingen dansar tillsammans |
+| Spel | Tärningar går att köpa men inte att kasta. Ede Rook har tillstånd för spelrummet och kollar pjäserna varje kväll | Själva spelen |
+| Bartendern | Bertran på The Hungry Ox (44 år, störst och mjukast i huset, skriver upp skulder på en griffeltavla och ber aldrig om pengarna) och hans syster Renna Tapster på The Bell and Ladle, rak och bestämd | Bertran står ute vid sin gryta i gränden hela kvällen och kommer aldrig in till borden |
+
+### Räknat: hur en kväll ser ut nu
+
+Jag lät simulatorn gå tre kvällar i båda städerna och räknade vilka som var i rummet.
+
+* **27 av husets 28 är inne nästan hela kvällen,** senast från klockan halv åtta och till 02. Den som saknas är Bertran vid grytan.
+* **Gästerna är få och går tidigt.** Första kvällen kom ingen, andra fyra eller fem, tredje som mest åtta. Klockan 21 ringer det, och då går alla hem.
+* Från 21 till 02 är det alltså bara de som arbetar där, samt Ewart Alder och Renn of the Slip ute vid dörren.
+* **En kväll är kort.** Från 18 till 02 går det 20 minuter på riktigt, och medan gästerna är där sju och en halv.
+
+Så länge det är så räcker inte kvällen till flera timmars prat. Det är den viktigaste saken att bestämma, se fråga 1 och 2.
+
+## Andra trådar bygger redan delar av det
+
+| Vad | Vem | Vad den här featuren gör med det |
+|---|---|---|
+| Bandet på The Hungry Ox klockan 18 till 02, Colm Sedges vevlira på The Bell and Ladle och låtar man kan önska | `features/spelman.md`, tråden "Ge staden fler spelmän" | Använder musiken. Dansen behöver takten och vilken låt som spelas, och lägger inte till någon egen musik |
+| Kvarnspelet: reglerna, motspelaren och vad folk vet | `features/kvarnspelet.md`, tråden "Bygg kvarnspelet på gatan" | Kan ställa ett bräde på ett av borden och spela med samma regler. Inga egna kvarnregler |
+| Rummet ovanför The Hungry Ox, hyran och Bertrans griffeltavla | `features/eget_rum.md`, tråden "Bygg ett eget rum att hyra" | Kvällen slutar uppför trappan. Öl på krita skrivs på samma tavla som hyran |
+
+Alla tre går in i bygge 60. De här filerna ligger på sina egna grenar tills dess, så den här featuren byggs tidigast ovanpå 60.
+
+## Mina förslag
+
+### 1. Sätt dig, så får du sällskap
+
+* Man går fram till en ledig plats och sätter sig. Händerna hamnar på bordet och muggen står framför en.
+* Två till fyra gäster sitter vid samma bord. Det var så man drack då: i små sällskap som höll ihop hela kvällen.
+* **De stannar så länge du sitter kvar,** också efter 21. Andra gäster går hem som i dag.
+* De pratar med varandra också, så att man kan luta sig tillbaka och lyssna. Någon reser sig, någon annan slår sig ned.
+* Alla är folk som redan finns. Loren säger att det är båtfolk som dricker här. Cobb Hawser berättar om dem som
+  floden har tagit mot en skål gryta, och Ewart Alder skäller i fyllan om att sälja familjens båtvarv. Ewart står ute vid dörren hela kvällen, och de
+  andra är nästan aldrig där. Släpp in dem.
+
+### 2. De minns kvällen
+
+* Den man har suttit med länge får en kort minnesbild av kvällen: vad ni pratade om, vem som bjöd och vem som vann. Den fylls på medan man sitter.
+* Dagen efter hälsar de och vet vad som hände. "You still owe me a throw."
+
+### 3. Dryckerna
+
+| Dryck | Vad det var | Förslag |
+|---|---|---|
+| Svagt öl, small ale | det alla drack till vardags, barn också | två kannor för en gnista |
+| Öl, ale | det som finns i dag, utan humle | en gnista, som nu |
+| Cider | vanligt där det växer äpplen | en gnista |
+| Mjöd | honungsdryck, på väg ur modet | två gnistor |
+| Varmt kryddat vin | vin med honung, ingefära och kanel. Dyrt, och hörde hemma på finare ställen | fyra gnistor, bara hos Renna Tapster |
+
+Loren nämner varken cider, mjöd eller vin, så den behöver en rad om var de kommer ifrån. Öl med humle låter jag bli, för det kom
+senare.
+
+* **Man dricker med handen:** lyfter muggen, tar en klunk, och den blir tommare. Husets folk kommer förbi och fyller på.
+* **En runda:** säg att du bjuder bordet, så kommer muggarna. Sedan bjuder någon annan.
+* **Skål:** lyfter man muggen mot någon lyfter den sin.
+* **På krita:** spelaren börjar utan en enda gnista. Bertran skriver upp det, på samma tavla som hyran.
+
+### 4. Bartendern
+
+* Bertran kommer in från gränden när det är lugnt vid grytan, lutar sig mot tunnorna under griffeltavlan och har tid att prata.
+* Han vet vilka som sitter var, vad de brukar dricka och hur det gick för dig i går. Man kan fråga honom vem man ska sätta sig hos.
+* Sent på kvällen sjunger han The Water Knows One och gråter, som det redan står om honom.
+* Renna är hans motsats på The Bell and Ladle: kort, rak, och hon kastar ut den som bråkar.
+
+### 5. Spel vid bordet
+
+* **Skjuta slant.** Man knuffar ett mynt längs bordet så att det stannar mellan två streck. Det är gjort med handen, lätt att förstå, och alla runt
+  bordet ser hur det går. Spelet är känt från engelska krogar på 1500-talet, alltså något senare än staden.
+* **Tärning.** Två tärningar och enklaste regeln: högst vinner, lika slår om. Ede Rook ser på.
+* **Kvarn** mitt emot någon, när kvarnspelet på gatan är klart.
+* **Man spelar om nästa runda, inte om pengar.** Lagen i staden tillåter små insatser på krogar med tillstånd, så det går att ändra.
+* **Inget fusk,** som Rasmus har sagt om kvarnspelet. Märkta tärningar finns i spelet, men ingen använder dem här.
+
+### 6. Dans
+
+* När bandet spelar en dans flyttas ett bord åt sidan och folk tar varandra i händerna i en ring. Det var en vanlig dans på medeltiden: vänster fot ut, höger
+  fot efter, medan en sjunger före och resten svarar.
+* Någon sträcker fram handen mot dig. Tar du den är du med i ringen, som går av sig själv, och du trampar i takt med en tangent. Missar man skrattar de.
+* Man kan alltid släppa och gå och sätta sig igen.
+
+### 7. Lite på lyran
+
+* Av starkt öl börjar bilden gunga mjukt, och folk märker det och säger något. Det går över, och svagt öl räknas knappt.
+* De man dricker med blir också fulla: högljudda, sentimentala eller sömniga. Hur de går finns redan.
+* Gungandet går att stänga av i inställningarna.
+* Inget straff. Man dör inte, tappar inga pengar och blir inte gripen för att man har druckit.
+
+### 8. Hem igen
+
+* Klockan 02 stänger Bertran. Den sista rundan, bandet packar ihop, och de du satt med säger god natt.
+* Har man hyrt rummet går man uppför trappan, med grannarna som också har arbetat klart.
+
+## Gränser
+
+* **Inga nya personer i rollistan.**
+* Barnen och de unga i huset (Tib och Ansel Mott, Grigor Rill, Havise Fitch och Lise Mere, 9 till 17 år) dricker inte starkt, spelar inte om något och
+  blir inte fulla.
+* Åtta av husets folk är prostituerade enligt rollistan. De sitter där som i dag, och kvällen lägger inte till något sådant.
+* Allt ska gå att göra genom att prata, men också utan språkmodell.
+* Det ska hålla i båda städerna, utan ny bakning av gångvägarna.
+
+## Om det ska byggas: i den här ordningen
+
+Varje etapp går att spela för sig.
+
+| Etapp | Innehåll | Väntar på |
+|---|---|---|
+| V1 | Sätta sig, sällskapet vid bordet, båtfolket in i rummet, gäster efter 21, klockan | bygge 60 |
+| V2 | Dryckerna, klunken, rundan, skålen och kritan | griffeltavlan i det egna rummet |
+| V3 | Minnet av kvällen, och Bertran inne vid tunnorna | V1 |
+| V4 | Skjuta slant, sedan tärning, sedan kvarn vid bordet | V1. Kvarn väntar på kvarnspelet |
+| V5 | Ringdansen | spelmännens takt |
+| V6 | Lyran och stängningen klockan 02 | V2 |
+
+V1 är den största biten. Att sitta är nytt för spelaren, och med den är det mesta av Rasmus önskan redan på plats.
+
+Tre saker är osäkra och ska prövas först:
+
+* **Kostnaden.** En lång kväll med flera som pratar ger många anrop till språkmodellen. Jag har inte räknat på det.
+* **Långsammare klocka.** Det är enkelt i koden, men hunger, regn, klockor och låtar kan följa med på sätt som inte syns förrän man provar.
+* **Trängseln.** Att flytta bord och dansa i ring i ett rum på 10,7 gånger 9,3 meter kan vara för trångt. Då dansar man ute i gränden.
+
+## Frågor till Rasmus, när det blir dags
+
+1. **Hur lång ska en kväll vara?** I dag är den 20 minuter på riktigt. *Mitt förslag:* när du sitter vid ett bord går klockan tre gånger långsammare, så att
+   kvällen räcker en timme. Folk rör sig och pratar som vanligt, det är bara tiden som dröjer. Ska den räcka i flera timmar går det att sakta ned mer.
+2. **Ska gästerna få stanna efter klockan 21?** *Mitt förslag:* ja, de som sitter med dig, så länge du sitter kvar.
+3. **Ska du själv kunna bli full?** *Mitt förslag:* ja, lite, och det går att stänga av.
+4. **Ska man kunna spela om pengar?** *Mitt förslag:* nej, om nästa runda.
+5. **Vilket spel först?** *Mitt förslag:* skjuta slant.
+
+## Senare, inte en del av det här
+
+* **Rykten.** Rasmus vill vänta. Journalen visar redan i dag ord som går runt i staden, och det ändras inte.
+* The Bell and Ladle med ett eget rum inomhus. I dag är det eldstaden på torget.
+
+## Källor
+
+* Vad folk drack: [What people drank in the Middle Ages](https://www.alcoholprofessor.com/blog-posts/what-people-drank-middle-ages),
+  [What people ate in medieval taverns](https://www.mentalfloss.com/history/what-people-eat-medieval-taverns).
+* Öl utan och med humle, tärning, skjuta slant och sång på krogen, mest 1500-tal:
+  [Internet Shakespeare Editions, Taverns](https://internetshakespeare.uvic.ca/Library/SLT/society/city%20life/tavern.html).
+* Små sällskap, skålar och att hålla takten med de andra: [recension av en bok om engelska ölstugor](https://reviews.history.ac.uk/review/1738).
+* Ringdansen: [Medieval dance](https://en.wikipedia.org/wiki/Medieval_dance).
+* I koden: rummet och platserna `crates/cathedral-sim/src/round/ox_room.rs`, rummet som det ser ut `features/vertikalitet/M8B_hungry_ox.md`, varorna
+  `assets/world/items.json` och `food.json`, klockan `crates/cathedral-sim/src/clock.rs`. I loren: lagen om spel `lore/core_lore/secular_government.md`.
