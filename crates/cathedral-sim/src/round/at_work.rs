@@ -66,6 +66,10 @@ pub enum Craft {
     Stir,
     /// Both hands in the dough.
     Knead,
+    /// A broad knife in the right hand, and what it cuts under the left.
+    Chop,
+    /// A rag in the right hand that goes round on what the left one holds.
+    Scrub,
     /// What the players have in their hands ([`super::players`]). Whether they play is for
     /// [`crate::music`] to say.
     Fiddle,

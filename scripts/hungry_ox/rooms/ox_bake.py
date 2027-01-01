@@ -340,6 +340,20 @@ for p, to, wide, high, much in skies:
     o.rotation_euler = Vector((to[0] - p[0], -(to[2] - p[2]), to[1] - p[1])).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(o)
     panes.append(o)
+# What comes in by day through a way that has no leaf, or one that stands open, as a share of the sky.
+for w in room.w.values():
+    for key, a, b, lo, hi, what in w.holes:
+        much = getattr(module, "DAYSPILL", {}).get(key, 0.0)
+        if much:
+            light = bpy.data.lights.new("way", "AREA")
+            light.shape, light.size, light.size_y = "RECTANGLE", b - a, hi - lo
+            light.energy = pi * (b - a) * (hi - lo) * much
+            o = bpy.data.objects.new("way", light)
+            p, to = w.f.at((a + b) / 2, (lo + hi) / 2, -0.15), w.f.at((a + b) / 2, (lo + hi) / 2, 1.0)
+            o.location = (p[0], -p[2], p[1])
+            o.rotation_euler = Vector((to[0] - p[0], -(to[2] - p[2]), to[1] - p[1])).to_track_quat("-Z", "Y").to_euler()
+            scene.collection.objects.link(o)
+            panes.append(o)
 world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True

@@ -7,7 +7,7 @@
 //! plane, so each place is a node of `assets/world/rooms.json`, which `scripts/hungry_ox/rooms/ways.py`
 //! writes and where the two have to agree.
 use super::{
-    at_work::{Place, Room, place, room},
+    at_work::{Craft, Place, Room, place, room},
     *,
 };
 
@@ -40,16 +40,18 @@ const fn behind(who: &'static str, room: Room, at: [f64; 2], looks: f64) -> Plac
     place(who, room, ALWAYS, [x, z], looks + 185.0).up(STEP_M)
 }
 
-/// The first is at the fire, two are at the table, one at the tub and one at the hatch. In the
-/// brewhouse one is at the mash, one at the cooler and one at the copper.
+/// In the kitchen one is at the fire, one has the dough and one the knife, one washes up, and the last
+/// stands behind the hatch. In the brewhouse one stirs the mash, one the cooler, and one is at the copper.
+/// The benches are measured on the models of the rooms (`scripts/hungry_ox/rooms/the_kitchen.py` and
+/// `the_brewhouse.py`): how far it is to the edge, to what the hands are at, and how high that lies.
 pub static PLACES: [Place; 8] = [
-    behind("p001m", KITCHEN, [17.72, 14.25], 90.0),
-    behind("p001k", KITCHEN, [15.60, 14.90], 90.0),
-    behind("p001l", KITCHEN, [17.28, 13.10], -90.0),
-    behind("p001d", KITCHEN, [18.05, 16.50], 0.0),
+    behind("p001m", KITCHEN, [17.72, 14.25], 90.0).does(Craft::Fire, [0.61, 1.05, 0.40]),
+    behind("p001l", KITCHEN, [17.20, 13.30], -90.0).does(Craft::Knead, [0.26, 0.52, 0.91]),
+    behind("p001k", KITCHEN, [15.66, 14.12], 90.0).does(Craft::Chop, [0.32, 0.55, 0.875]),
+    behind("p001d", KITCHEN, [18.63, 16.98], 90.0).does(Craft::Scrub, [0.30, 0.50, 0.80]),
     behind("p001c", KITCHEN, [12.50, 16.95], 0.0),
-    behind("p001w", BREWHOUSE, [3.36, 1.55], -90.0),
-    behind("p001v", BREWHOUSE, [2.62, 4.45], -130.0),
+    behind("p001w", BREWHOUSE, [3.36, 1.55], -90.0).does(Craft::Stir, [0.40, 0.65, 1.175]),
+    behind("p001v", BREWHOUSE, [2.62, 4.45], -130.0).does(Craft::Stir, [0.36, 0.65, 0.825]),
     behind("p001x", BREWHOUSE, [5.92, 2.05], 90.0),
 ];
 

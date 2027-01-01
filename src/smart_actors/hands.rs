@@ -1168,6 +1168,7 @@ pub(super) mod models {
         add("work_shears", crafts::shears());
         add("work_spade", crafts::spade());
         add("work_paddle", crafts::paddle());
+        add("work_chopper", crafts::chopper());
         add("work_hammer", crafts::hammer());
         add("work_clod", crafts::clod());
         add("work_cloth", crafts::cloth());

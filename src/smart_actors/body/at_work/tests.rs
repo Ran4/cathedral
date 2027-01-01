@@ -10,7 +10,7 @@ use bevy::{asset::AssetPlugin, ecs::system::RunSystemOnce, time::TimeUpdateStrat
 use cathedral_sim::{
     self as sim,
     music::{Company, Tune},
-    round::{at_work::PLACES, players},
+    round::{at_work::PLACES, ox_staff, players},
 };
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -26,6 +26,7 @@ struct Workshop {
 
 fn places() -> impl Iterator<Item = &'static Place> {
     let all = PLACES.iter().chain(players::PLACES.iter());
+    let all = all.chain(ox_staff::PLACES.iter());
     all.filter(|place| is_known(place.craft))
 }
 

@@ -74,6 +74,25 @@ fn the_places_in_the_ox_are_apart_and_before_their_seats() {
     }
 }
 
+/// The places of the cooks and the brewers are two lists, one here and one that the rooms were measured
+/// for. They agree, and there is a way to each from the lane that goes through the house.
+#[test]
+fn the_cooks_and_the_brewers_stand_where_the_rooms_have_them() {
+    for nav in cities() {
+        let nodes = &nav.rooms().nodes;
+        for place in &ox_staff::PLACES {
+            let who = place.who;
+            let node = nodes.iter().find(|node| {
+                node.id.contains("_work_") && node.at.distance(place.at) < 0.011
+            });
+            let node = node.unwrap_or_else(|| panic!("{who} works at {:?}", place.at));
+            let way = nav.connected_route(LANE, place.at, 0.0);
+            let way = way.unwrap_or_else(|| panic!("{who} finds no way to {}", node.id));
+            assert!(way.length_m < 60.0, "{who} walks {:.1} m", way.length_m);
+        }
+    }
+}
+
 /// Lamplight, dry, with those of the house and some guests in the lane outside, who have eaten.
 /// The guest who is first by the ids has a good way to go yet, and comes last. With the city are
 /// all of these people, that guest at the end.

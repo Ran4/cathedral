@@ -52,21 +52,51 @@ def trowel():
     return high
 
 
+def whitewash():
+    """How light the lime is where the brush went, as a share: coat over coat, each stroke a hand broad and as long as an arm, this way and
+    that. One sees where a stroke ended on one that had dried, and the bristles in it."""
+    r = np.random.default_rng(14)
+    out = np.zeros((N, N))
+    hair = r.normal(size=4096)
+    hair = np.convolve(hair, np.ones(3) / 3, "same") + 0.8 * np.convolve(hair, np.ones(11) / 11, "same")
+    sway = (field(81, 9) - 0.5) * 0.012 + (field(82, 60) - 0.5) * 0.0022
+    thin = layers(83, (30, 90, 260))
+    for _ in range(170):
+        cx, cy, long, wide = r.uniform(), r.uniform(), r.uniform(0.10, 0.20), r.uniform(0.022, 0.036)
+        turn = r.normal(0.25, 0.30) if r.uniform() < 0.55 else np.pi / 2 + r.normal(-0.15, 0.30)
+        dx, dy = (X - cx + 0.5) % 1 - 0.5, (Y - cy + 0.5) % 1 - 0.5
+        near = np.hypot(dx, dy) < long + 0.04
+        dx, dy = dx[near], dy[near]
+        a, b = dx * np.cos(turn) + dy * np.sin(turn), -dx * np.sin(turn) + dy * np.cos(turn)
+        b = b + sway[near] - r.uniform(-0.5, 0.5) * a * a
+        lines = hair[(np.round(b * 2600).astype(int) + int(r.integers(4096))) % 4096]
+        inside = np.clip((wide - np.abs(b)) * 900, 0, 1) * np.clip((long - np.abs(a) + 0.012 * lines) * 160, 0, 1)
+        dry = np.clip(1.25 - 0.9 * (a / long * 0.5 + 0.5) - 0.5 * thin[near] + 0.10 * lines, 0.15, 1)
+        ridge = np.exp(-(((wide - np.abs(b)) * 900 - 1.2) ** 2)) * 0.9
+        much = inside * dry
+        out[near] = out[near] * (1 - 0.72 * much) + (r.uniform(-1, 1) + 0.28 * lines + ridge) * 0.72 * much
+    return out
+
+
 def daub():
     """Old lime, as smooth as a hand can make it. What is dark in it is only dust in the hollows, sand, hair and chopped straw, and no spot
     is so large that one knows it again a step further on. Its cracks are not here: those go from a post or a door, and the room has them."""
-    wave = 8.0 * (field(41, 3.2) - 0.5) + 2.4 * (field(42, 8) - 0.5)
-    sand = 0.20 * (field(43, 260) - 0.5) + 0.26 * (field(44, 640) - 0.5)
+    wave = 1.5 * (field(41, 3.2) - 0.5) + 1.5 * (field(42, 8) - 0.5)
+    # It was smoothed here and left as it was there.
+    coarse = np.clip(layers(45, (4, 11)) * 3.4 - 1.2, 0.12, 1)
+    sand = (0.20 * (field(43, 260) - 0.5) + 0.26 * (field(44, 640) - 0.5)) * coarse
     high = wave + 0.30 * trowel()
     c = mix((0.826, 0.800, 0.745), (0.886, 0.868, 0.825), layers(51, (5, 14, 40)))
-    c = mix(c, (0.800, 0.748, 0.655), 0.34 * np.clip(field(61, 4, stretch=(1, 0.7)) * 2.2 - 1.0, 0, 1))
+    c = mix(c, (0.800, 0.748, 0.655), 0.10 * np.clip(field(61, 4, stretch=(1, 0.7)) * 2.2 - 1.0, 0, 1))
     # Dust lies in what is low, and the high places are rubbed.
     c = c * (1 + 0.030 * np.clip(wave / 3, -1, 1) + 0.008 * np.clip(trowel() * 2, -1, 1))[..., None]
+    c = c * (1 + 0.034 * whitewash())[..., None]
     c = c * relief(high, 0.80)[..., None] * relief(sand, 0.30)[..., None]
     c = c * (0.965 + 0.07 * field(52, 820))[..., None]
     # Small holes, where a grain of sand came out or a bubble burst.
-    hole = np.clip(field(71, 190, 1.3) * 20 - 19.35, 0, 1) * np.clip(field(72, 9) * 3 - 1, 0, 1)
-    c = mix(c, (0.50, 0.43, 0.34), 0.45 * hole)
+    some = np.clip(field(72, 6) * 6 - 3.9, 0, 1)
+    hole = np.maximum(np.clip(field(71, 190, 1.3) * 20 - 18.6, 0, 1), np.clip(field(73, 420, 1.3) * 16 - 14.6, 0, 1)) * some
+    c = mix(c, (0.44, 0.38, 0.30), 0.62 * hole)
     r = np.random.default_rng(8)
     for _ in range(90):
         cx, cy, long, turn = r.uniform(), r.uniform(), r.uniform(0.0008, 0.0032), r.uniform(0, np.pi)
@@ -79,7 +109,7 @@ def daub():
 # ------------------------------------------------------------------------------------------------- the river
 RAIL = 0.96
 # The water in three tones, from the dark to the light.
-RIVER = (0.078, 0.172, 0.142), (0.128, 0.262, 0.208), (0.225, 0.372, 0.285)
+RIVER = (0.118, 0.215, 0.180), (0.195, 0.325, 0.265), (0.320, 0.455, 0.365)
 FOAM, INK = (0.60, 0.60, 0.50), (0.050, 0.034, 0.025)
 RED, YELLOW, BLUE, WHITE, HULL, GREEN = (0.34, 0.045, 0.028), (0.52, 0.27, 0.060), (0.055, 0.115, 0.250), (0.74, 0.70, 0.60), (0.135, 0.065, 0.030), (0.062, 0.120, 0.050)
 
@@ -305,9 +335,9 @@ def worn(c, wall, seed):
     large = layers(400, (4, 11), stretch=(0.7, 1.2))
     small = layers(410, (34, 90, 260, 600))
     hip = np.exp(-(((up - 0.78) / 0.13) ** 2))
-    foot = np.clip(1 - up / 0.24, 0, 1)
-    much = 1.75 * (large - 0.5) + 0.95 * (small - 0.5) + 0.30 * hip + 0.55 * foot
-    gone = np.clip((much - 0.70) * 22, 0, 1)
+    foot = np.clip(1 - up / 0.34, 0, 1)
+    much = 1.75 * (large - 0.5) + 0.95 * (small - 0.5) + 0.12 * hip + 0.92 * foot
+    gone = np.clip((much - 0.76) * 22, 0, 1)
     # Rubbed the way that shoulders and skirts go: along the wall.
     rub = np.clip((much - 0.16) * 1.5, 0, 1) * np.clip(field(420, 30, stretch=(3.5, 0.7)) * 2.4 - 0.75, 0, 1) * 0.62
     # Only where there was paint.
@@ -342,7 +372,7 @@ def river():
 
 # ------------------------------------------------------------------------------------------------- paint on wood
 # Four boards of 2 m by 150 mm from the top, and under them the signs, in metres from the left and from the foot of the picture.
-STRIPS = dict(orange=(0.405, 0.158, 0.050), lilac=(0.225, 0.172, 0.275), white=(0.600, 0.545, 0.430), sea=(0.078, 0.152, 0.132))
+STRIPS = dict(orange=(0.335, 0.118, 0.043), lilac=(0.172, 0.126, 0.190), white=(0.600, 0.545, 0.430), sea=(0.078, 0.152, 0.132))
 SIGNS = dict(orange=(0.01, 0.01, 0.39, 0.39), lilac=(0.41, 0.01, 0.79, 0.39), white=(0.81, 0.01, 1.19, 0.39), saint=(1.21, 0.01, 1.50, 0.39))
 
 
@@ -359,7 +389,7 @@ def coat(c, colour, much, seed, lines, rough):
     bare = c**2.2 * np.array((0.95, 0.90, 0.82)) * 0.95
     t = np.maximum(gone, thin)[..., None]
     out = tone * (1 - t) + bare * t
-    return np.clip(out * (1 - 0.55 * lip) * (1 + 0.25 * shine), 0, 1) ** (1 / 2.2)
+    return np.clip(out * (1 - 0.20 * lip) * (1 + 0.12 * shine), 0, 1) ** (1 / 2.2)
 
 
 def trim():
@@ -375,10 +405,10 @@ def trim():
         at = slice(int(0.15 * k / 2 * N), int(0.15 * (k + 1) / 2 * N))
         v = np.abs((np.arange(N)[:, None] - at.start) / (at.stop - at.start) - 0.5) * 2
         edge = np.clip((v - 0.80) / 0.20, 0, 1)
-        hands = np.exp(-(((x - 1.04) / 0.20) ** 2))
+        hands = np.exp(-(((x - 1.05) / 0.24) ** 2))
         feet = np.clip(1 - x / 0.30, 0, 1)
         baskets = np.exp(-(((x - 0.62) / 0.30) ** 2))
-        much = 0.30 * edge + 0.16 * hands + 0.34 * feet + 0.13 * baskets - 0.05
+        much = 0.30 * edge + 0.42 * edge * hands + 0.10 * hands + 0.62 * feet + 0.16 * edge * baskets - 0.13
         lines = hair[(np.round((Y + 0.0025 * field(620, 6)) * 2300).astype(int) + 1999 * k) % 8192]
         rough = layers(630 + k, (26, 70, 190, 500), stretch=(3.2, 0.9))
         new = coat(c, colour, much, k, lines, rough)

@@ -111,6 +111,24 @@ pub(super) fn paddle() -> Mesh {
     ])
 }
 
+/// A broad kitchen knife, ground hollow by the years. Its edge is towards -X.
+pub(super) fn chopper() -> Mesh {
+    painted([
+        (STEEL, block(vec3(0.030, 0.050, 0.0022), Vec3::Y * 0.028)),
+        (STEEL, block(vec3(0.042, 0.130, 0.0028), Vec3::Y * 0.115)),
+        (IRON, rod(Vec3::Y * 0.175, Vec3::Y * 0.205, 0.0060)),
+        (
+            OAK,
+            solid(&[
+                Ring::new(0.198, 0.009, 0.008),
+                Ring::new(0.215, 0.0125, 0.010),
+                Ring::new(0.285, 0.0125, 0.0105),
+                Ring::new(0.305, 0.010, 0.009),
+            ]),
+        ),
+    ])
+}
+
 /// A hammer for the anvil. The middle of its head is at the origin, and it strikes along Z.
 pub(super) fn hammer() -> Mesh {
     painted([

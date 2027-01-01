@@ -208,7 +208,7 @@ fn turned(key: &str) -> (Quat, Option<Vec3>) {
         "lamp" => (Quat::IDENTITY, Some(vec3(-0.095, 0.064, 0.0))),
         // What is long and thin and is held upright lies on its side.
         "walking_stick" | "rehearsal_broom" | "work_spade" | "work_paddle" | "work_hammer" | "work_iron"
-        | "work_shears" | "work_cutter" | "work_brush" => (Quat::from_rotation_z(FRAC_PI_2), None),
+        | "work_shears" | "work_cutter" | "work_chopper" | "work_brush" => (Quat::from_rotation_z(FRAC_PI_2), None),
         _ => (Quat::IDENTITY, None),
     }
 }
