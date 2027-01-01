@@ -30,8 +30,7 @@ hel `say` så fort raden är klar, det säkra sättet, sparar 0,02 s: i 257 av 2
 - **Om alla drag går utan betänketid** pratar folk mindre med varandra: 14 av 96 drag mot 29 av 96, i fyra körningar vardera av
   `cathedral-headless`. Därför är den borta bara när någon svarar spelaren.
 - **Röstregin** (viska, trött, ropa) med prompter från den tråden, rätt av fem med och utan betänketid: viska 5 och 5, trött 5 och 5, i två scener
-  vardera. Ropa 5 och 4 i den ena scenen, 5 och 1 i den andra. Efter en ändrad mening i prompten: 2 och 5 utan betänketid. Att ropa är den
-  svaga punkten.
+  vardera. Ropa 5 och 4 i den ena scenen, 5 och 1 i den andra. Den tråden ändrade då prompten och fick 5 av 5 och 20 av 20 utan betänketid.
 
 Proven är få. De säger att inget är tydligt sämre, inte att svaren är lika i allt.
 
@@ -51,3 +50,9 @@ Samordnaren valde modellen och förvalet, inte Rasmus.
 - Lyssna i spelet: kommer svaret snabbare, och säger folk fortfarande rätt saker? De skrivna frågorna fick röst efter 2,6 s i median i slutprovet
   2026-12-30. Ungefär 1 s mindre är att vänta, men det är räknat och inte mätt.
 - Mätningen gjordes i molnet. Från datorn kan nätet ta annan tid.
+
+## Provat
+
+1 814 vardagsprov och 38 långsamma i `cathedral-sim` och `cathedral-backends`, 0 röda. Tre korta körningar av `cathedral-headless` mot den riktiga
+modellen med den färdiga koden: den tillfrågade svarade i alla tre. Spelet självt är inte byggt här, ingen fil i `src/` är ändrad. Hela sviten
+körs när grenen slås ihop.
