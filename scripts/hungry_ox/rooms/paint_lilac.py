@@ -122,9 +122,9 @@ def lillin():
     slub = (p.field(73, 330, 1.0, (1.0, 26.0)) - 0.5) * 0.075 + (p.field(74, 330, 1.0, (26.0, 1.0)) - 0.5) * 0.085
     weave = (p.field(76, 500, 1.0) - 0.5) * 0.05
     # It was wrung, and folded wet: flat places with a sharp bend between them, one kind over the other.
-    bent = sum(a * np.abs(p.layers(75 + 5 * k, (n, 2 * n)) - 0.5) for k, (n, a) in enumerate(((3, 0.55), (4, 0.50), (6, 0.26), (11, 0.08))))
+    bent = sum(a * np.sqrt((p.layers(75 + 5 * k, (n, 2 * n)) - 0.5) ** 2 + 0.030 ** 2) for k, (n, a) in enumerate(((3, 0.55), (4, 0.50), (6, 0.26), (11, 0.08))))
     v = 0.66 + slub + weave + 0.03 * (p.layers(91, (4, 9)) - 0.5)
-    v = v * np.clip(p.lit(bent, 5.2), 0.78, 1.18)
+    v = v * np.clip(p.lit(bent, 2.5), 0.84, 1.13)
     c = np.stack([v, v * 0.98, v * 0.94], -1)
     return grey(p.mix(c, (0.68, 0.60, 0.47), np.clip(p.layers(82, (3, 10)) * 1.2 - 0.72, 0, 0.18)), 0.46)
 
@@ -459,7 +459,7 @@ def window():
     spots = lambda a, b, e, h: np.exp(-(((X - a) / e) ** 2) - ((Y - b) / h) ** 2)
     weak = np.clip(spots(40, 380, 170, 120) + 0.75 * spots(430, 185, 60, 90) + 0.8 * spots(600, 20, 90, 60) + 0.55 * spots(300, 440, 260, 30), 0, 1)
     f = cut(0.62 * p.layers(119, (8, 19, 37)) + 0.38 * p.layers(120, (70, 160, 330)))
-    gone = np.clip((f - 0.735 + 0.19 * weak) * 17, 0, 1)
+    gone = np.clip((f - 0.765 + 0.19 * weak) * 17, 0, 1)
     c = p.mix(c, (0.655, 0.615, 0.615), np.clip((f - 0.600 + 0.13 * weak) * 5, 0, 0.42))
     bare = np.array((0.665, 0.615, 0.625)) * (0.93 + 0.20 * (cut(p.layers(125, (20, 90, 240))) - 0.5))[..., None]
     c = p.mix(c, bare, gone * 0.86)
@@ -548,7 +548,7 @@ def spray_(name):
             b.dot(w / 2 + q * in_ * half(t) + (-3 if size_[0] < 5 else 0), h - 16 - t * (h - 34), e, np.array(tone) * r.uniform(0.93, 1.07))
     c = b.done(1.0, 0.05, 41 + k)
     p, x, y = size(1024)
-    off = np.clip((p.layers(440 + k, (9, 26, 80, 200))[:h, :w] - (0.58, 0.51)[k]) * 7, 0.12, (0.80, 0.92)[k])
+    off = np.clip((p.layers(440 + k, (9, 26, 80, 200))[:h, :w] - (0.58, 0.51)[k]) * 7, 0.30, (0.84, 0.93)[k])
     return p.mix(c, np.array(GROUND) / 255, off)
 
 
@@ -570,7 +570,7 @@ def leaf_(name):
     b.line([(0, h / 2), (w * 0.5, h / 2 + 1), (w * 0.95, h / 2)], green * 0.70, 2.4)
     c = b.done(0.8, 0.14, 51 + k)
     p, x, y = size(1024)
-    off = np.clip((p.layers(450 + k, (10, 30, 80, 200), stretch=(0.4, 1.0))[:h, :w] - (0.68, 0.58, 0.51, 0.44)[k]) * 6, 0.15, (0.6, 0.8, 0.88, 0.92)[k])
+    off = np.clip((p.layers(450 + k, (10, 30, 80, 200), stretch=(0.4, 1.0))[:h, :w] - (0.68, 0.58, 0.51, 0.44)[k]) * 6, 0.34, (0.72, 0.82, 0.88, 0.92)[k])
     return p.mix(c, np.array(GROUND) / 255, off)
 
 
