@@ -5174,6 +5174,13 @@ impl Engine {
             if record.state != custody::Confinement::InCharge {
                 continue;
             }
+            // 2d. The officer has been taken in charge. Their feet are
+            //     another's now, so the walk to the station never ends, and no
+            //     ceiling runs on a walk.
+            if self.world.custody.holds(officer.id()) {
+                freed.push((prisoner.clone(), "an officer taken in charge leads nobody"));
+                continue;
+            }
             let separation = officer
                 .position_m()
                 .distance(prisoner_character.position_m());

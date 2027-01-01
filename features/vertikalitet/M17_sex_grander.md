@@ -25,10 +25,10 @@ Personerna, deras hem och deras vanor är **lästa** (`assets/world/homes.json`,
 | Hus | Vem | Vad |
 |---|---|---|
 | `omb_f0460` | Noll Fitch, 57, dödgrävare. Alla ska få ett namn och en klocka | **Gaveln är klädd med gamla gravbrädor,** med den runda änden nedåt. Överst sitter en ny, och den är tom |
-| `omb_f0461` | Jos Rasp, 50, tar det arbete som finns. Nykomling, med torra skämt | **Ett solur som går.** Solen når gaveln bara från nio till tolv, så bara de timmarna är målade i vitt och guld. Resten av tavlan är natt med måne, och solen blundar med ett öga |
+| `omb_f0461` | Jos Rasp, 50, tar det arbete som finns. Nykomling, med torra skämt | **Ett lejon som är målat precis till hälften.** En krog beställde det som skylt och betalade halva. Huvudet har alltså färg, och bakdelen är bara ritad i kol på nya brädor |
 | `omb_f0462` | Bertran Rook, 51, säsongsarbetare, säger lite och ser på händer | **Två snidade armar med upprullade blå ärmar bär upp våningen.** På vänster hand saknas en fingertopp |
 | `omb_i0475` | Bertran Rusk, 63, bärare. Korgen är fodrad med randigt tyg | **Burspråket är hans bärkorg,** flätad, med randigt foder och bärremmar över takfoten |
-| `omb_f0236` | Rohese Pell, 16, syr. Vänster arm är svag | **Ett stort målat hjul med motvikt** på gaveln, så att korgen med sömnaden går upp med en hand |
+| `omb_f0236` | Rohese Pell, 16, syr. Vänster arm är svag | **En trådrulle stor som en tunna,** med nålen kvar i den blå tråden. Korgen med sömnaden hänger i ett rep och en lika tung sten i ett annat, så att hon drar upp den med en hand |
 | `omb_f0239` | Ingen bor här. Huset är en handel | **Tyg i alla färger mellan stolparna,** från rött till violett |
 | `omb_f0247` | Lise Kern, 26, mäter tyg och har sot på knogarna | **En aln i rött och vitt så hög som huset,** och ett stycke tyg bredvid som är en hand för kort. Felet är märkt med rött |
 | `omb_i0552` | Gile Thorn, 56, änkling, bär hudar | **En oxhud spänd i en ram av slanor** som står upp över takfoten |
@@ -40,8 +40,8 @@ De andra husen har vanliga fronter ur gatornas verktyg: bod, balkar, burspråk, 
 Pell säljer mat utan tillstånd, har med flit ingen skylt.
 
 **Mot listan över samma idé två gånger:** närmast kommer gardinen av nötskal och det stora benet i bygge 57, och de står 430 och 530 m bort. Tyg på tork, korgar och skyltar finns på
-andra gator också, men inget av det är gjort som här. Inga nya småsaker på bjälken under våningen. Bygge 59 får två
-solur: det här och det på `omb_f0404` i öster (M5D), 385 m bort. Det i öster går rätt hela dagen, och det här ger upp klockan tolv.
+andra gator också, men inget av det är gjort som här. Inga nya småsaker på bjälken under våningen. Här satt först ett
+solur och ett hjul i rött och vitt. De är utbytta, för `omb_f0404` i öster (M5D) har ett solur och `omb_i0497` vid katedralen (M1E) ett hjul i samma färger.
 
 ## Hur det är gjort
 
@@ -64,8 +64,8 @@ solur: det här och det på `omb_f0404` i öster (M5D), 385 m bort. Det i öster
 
 | Gata | Trianglar nära | På håll |
 |---|---:|---:|
-| `maren_north_lane` | 27 094 | 1 407 |
-| `loft_lane` | 22 478 | 1 395 |
+| `maren_north_lane` | 27 171 | 1 424 |
+| `loft_lane` | 23 468 | 1 427 |
 | `west_cut_link`, alla fjorton väggarna | 24 178 | 1 354 |
 | `stone_west_spur` | 16 032 | 415 |
 | `shambles_lane` | 8 108 | 478 |
@@ -77,25 +77,26 @@ Hela staden, räknad av spelets egna prov på samma kod, utan och med de fem nya
 
 | Vad | Utan | Med | Tak |
 |---|---:|---:|---:|
-| Trianglar i bild från Wickmarket | 2 838 252 | 2 837 650 | 3 230 000 |
-| Trianglar i bild från The Cut | 1 986 565 | 1 986 642 | 2 320 000 |
+| Trianglar i bild från Wickmarket | 2 838 252 | 2 837 667 | 3 230 000 |
+| Trianglar i bild från The Cut | 1 986 565 | 1 986 674 | 2 320 000 |
 | Meshar | 4 305 | 4 395 | 5 000 |
 
 Prov som körts i molnet på den slutliga koden: 95 om fronter, tak, ljus, svalgångar och trianglar, 304 om det som står på, hänger på eller går längs husen
 (katter, råttor, skyltar, märken, lyktor, regn, gatsten med mera), 2 långsamma om gångytan och trängseln, och 30 om vagnarna vid loften: alla gröna. Ett prov, om mått på bilden på
-vägtavlorna, gick inte att köra, för bilden bakas in i bygget och var inte hämtad hit. Den är inte ändrad. Resten av sviten är inte körd: den hör till hopslagningen.
+vägtavlorna, gick inte att köra, för bilden bakas in i bygget och var inte hämtad hit. Den är inte ändrad. Resten av sviten är inte körd: den hör till hopslagningen. Efter att lejonet och trådrullen kom
+dit är bara den första gruppen och räkningen av meshar körda igen (96, gröna).
 
 ## Kameror
 
-Höjden är över gatan, så raderna går i båda städerna. Bäst ljus på soluret är 09:30 till 12:00.
+Höjden är över gatan, så raderna går i båda städerna. Bäst ljus på lejonet är 09:30 till 12:00.
 
 | Vad | `tp` |
 |---|---|
 | Gravbrädorna, `omb_f0460` | `tp -125.20 0.95 -304.11 49.6 29.8` |
-| Soluret, `omb_f0461` | `tp -121.09 0.95 -315.50 52.1 34.7` |
+| Lejonet, `omb_f0461` | `tp -121.09 0.95 -315.50 52.1 34.7` |
 | Armarna, `omb_f0462` | `tp -115.52 0.95 -331.76 94.4 12.8` |
 | Korgen, `omb_i0475` | `tp -120.20 0.95 -338.82 -39.2 17.3` |
-| Hjulet, `omb_f0236` | `tp 123.51 0.95 295.91 175.6 12.5` |
+| Trådrullen, `omb_f0236` | `tp 123.51 0.95 295.91 175.6 12.5` |
 | Det färgade tyget, `omb_f0239` | `tp 160.71 0.95 285.72 3.5 32.4` |
 | `loft_lane` mot väster | `tp 152.0 0.95 289.0 -65 8` |
 | `loft_lane` mot öster | `tp 180.0 0.95 275.0 112 8` |
@@ -128,5 +129,5 @@ bygger. Utan de riktiga filerna får de sex tyghallarna egna rader. Det hände i
 
 ## Kvar
 
-1. Bilder ur spelet, dag, kväll och regn, i båda städerna. Soluret vid 09:30 och vid 15, då det ska ligga i skugga.
+1. Bilder ur spelet, dag, kväll och regn, i båda städerna.
 2. Fartmätning tillsammans med bygge 59: högst 0,2 ms per plats, med spaken ovan.

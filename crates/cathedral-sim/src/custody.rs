@@ -606,6 +606,34 @@ pub fn station_named(places: &PlaceRegistry, name: &str) -> Option<Station> {
 
 // --------------------------------------------------------------- the escort
 
+/// Where in the street the led one stands: at `pace`, the pace behind the
+/// officer, where that is open ground on the officer's side of every wall. An
+/// officer who turns a corner, or turns to face somebody, has the pace behind
+/// them in a house or past the wall of a terrace, and nobody let go in there
+/// ever takes a step again: no walk starts off the streets. So the led one
+/// then stands to one side of the officer, as near `now` as the ground gives,
+/// or where they are.
+fn street_pace(nav: &crate::nav::NavData, officer: Vec3, pace: Vec3, now: Vec3) -> Option<Vec3> {
+    let clear = |at: Vec3| {
+        nav.segment_walkable_exact(officer, at) && !nav.wall_between(officer, at)
+    };
+    // An officer off the streets has no open ground about them.
+    if !nav.is_walkable(officer.x, officer.z) {
+        return (!nav.wall_between(officer, pace)).then_some(pace);
+    }
+    if clear(pace) {
+        return Some(pace);
+    }
+    let about = |reach_m: f64| {
+        (0..16)
+            .map(move |turn| f64::from(turn) * std::f64::consts::TAU / 16.0)
+            .map(move |yaw| officer + Vec3::new(yaw.sin() * reach_m, 0.0, yaw.cos() * reach_m))
+            .filter(|at| clear(*at))
+            .min_by(|a, b| a.distance(now).total_cmp(&b.distance(now)))
+    };
+    about(CUSTODY_ESCORT_CONTACT_M).or_else(|| about(CUSTODY_ESCORT_CONTACT_M / 2.0))
+}
+
 /// Walk the escorted: every NPC merely in charge is placed at the officer's
 /// shoulder, and anyone who reaches their station is committed — an NPC when
 /// their officer does, and inside the Stone House's wall. Returns the ids that
@@ -679,10 +707,8 @@ pub fn follow_escorts(world: &mut World, now: f64) -> EscortStep {
                         nav.rooms().space_of(officer_position),
                     )
                 }
-                // The officer has turned a corner of a terrace, and the pace behind
-                // them is past the wall.
-                Some(nav) if nav.wall_between(officer_position, pace) => None,
-                _ => Some(pace),
+                Some(nav) => street_pace(nav, officer_position, pace, led_from.unwrap_or(pace)),
+                None => Some(pace),
             };
             if let Some(character) = world.characters.get_mut(&prisoner) {
                 if let Some(behind) = behind

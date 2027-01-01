@@ -1225,9 +1225,10 @@ pub struct Round {
     /// nearby strike. This remains a mechanical reaction: it never enters an
     /// inbox or spends a cognition turn.
     lightning_reflex_until: BTreeMap<ActorId, f64>,
-    /// Real-clock deadline after a chalk refusal at a stall counter
+    /// Game-day deadline after a chalk refusal at a stall counter
     /// (`features/implemented/chalking_the_walls.md` M1), so a refused buyer stops
-    /// re-queueing at the same board.
+    /// re-queueing at the same board. Saves before build 59 have it in real
+    /// seconds and by another name; those refused in one are let in again.
     ///
     /// Without it the loop is guaranteed, not hypothetical: the ladder's only
     /// selection filter is affordability, and a chalk-refused buyer still has
@@ -1236,8 +1237,9 @@ pub struct Round {
     /// like [`Self::lightning_reflex_until`] because the guard that reads it
     /// (`nearest_open_stall`) has no `now`: pruned at the top of the tick,
     /// tested with a bare `contains_key`.
+    #[serde(default, rename = "chalk_refused_until_game_days")]
     chalk_refused_until: BTreeMap<ActorId, f64>,
-    /// Game-days, unlike the older chalk deadline. Pruned once per round tick.
+    /// Game-days too. Pruned once per round tick.
     knowledge_refused_until: BTreeMap<ActorId, f64>,
     /// Buyers who have experienced a word refusal. Bounded by the population;
     /// after their pause they avoid every currently refusing vendor. Without
@@ -6190,7 +6192,9 @@ pub fn tick(
         return nudges;
     }
     round.lightning_reflex_until.retain(|_, until| now < *until);
-    round.chalk_refused_until.retain(|_, until| now < *until);
+    round
+        .chalk_refused_until
+        .retain(|_, until| clock.game_days(now) < *until);
     round.knowledge_refused_until.retain(|who, until| {
         world.knowledge_enabled && world.is_present(who) && clock.game_days(now) < *until
     });
@@ -7395,7 +7399,7 @@ fn service_stalls(
                     // The anti-re-queue stamp. Without it they rejoin this very
                     // queue on the next `next_decision` and are refused again,
                     // forever, one inbox line a lap.
-                    let until = now + CHALK_REFUSAL_GAME_DAYS * clock.seconds_per_day();
+                    let until = clock.game_days(now) + CHALK_REFUSAL_GAME_DAYS;
                     round
                         .chalk_refused_until
                         .entry(buyer.clone())

@@ -427,7 +427,6 @@ static STREETS: [Street; 67] = [
         pack: include_bytes!("../../assets/places/east_wall_lower.bin"),
         told: "",
     },
-    Street {
     // The last smooth walls between the quarters (`features/vertikalitet/M17_sex_grander.md`).
     Street {
         name: "the lane from Maren's Slip past the sexton to the northern wall",
