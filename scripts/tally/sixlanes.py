@@ -22,6 +22,8 @@ from westside import keep, panel, sweep
 GRAIN = vec(0.146, 0.111, 0.084)
 MADDER, WELD, WOAD = vec(0.270, 0.070, 0.045), vec(0.360, 0.235, 0.055), vec(0.060, 0.110, 0.200)
 LINEN, IRON, INK, GOLD = vec(0.390, 0.365, 0.300), vec(0.036, 0.034, 0.034), vec(0.030, 0.027, 0.025), vec(0.420, 0.275, 0.070)
+# New boards, that have not been out in the rain.
+NEW = vec(0.330, 0.245, 0.150)
 # How thick what people walk past can be.
 FLAT = 0.155
 
@@ -135,122 +137,120 @@ def graves(k, h, clear, r):
     return True
 
 
-# Jos Rasp came to the lane from elsewhere, and hires himself out by the day.
-
-LATITUDE, TILT = radians(48.0), radians(23.44)
+# Jos Rasp takes what work there is, and is quick with a dry joke.
 
 
-def sun(hour):
-    """Where the sun of the game stands (`solar_direction` in src/weather/render.rs)."""
-    turn = (hour / 24 - 0.5) * 2 * pi
-    up = sin(LATITUDE) * sin(TILT) + cos(LATITUDE) * cos(TILT) * cos(turn)
-    return unit(vec(-cos(TILT) * sin(turn), up, (sin(LATITUDE) * up - sin(TILT)) / cos(LATITUDE)))
+def sliced(ring, x, keep_low):
+    """What a ring without hollows has on one side of an upright line."""
+    made, inside = [], lambda q: (q[0] <= x) == keep_low
+    for p, q in zip(ring, [*ring[1:], ring[0]]):
+        if inside(p):
+            made.append(p)
+        if inside(p) != inside(q):
+            e = (x - p[0]) / (q[0] - p[0])
+            made.append((x, p[1] + (q[1] - p[1]) * e))
+    return made
 
 
-def dial(k, h, clear, r, hours):
-    """A sundial as large as a cart wheel, in a lane that the sun gets into for three hours a day. The hired hand who painted it has put in those and no
-    others: on the rest of the dial it is night. The rod points at the pole of the sky and the lines are where its shadow falls in the game."""
+def grown(ring, by):
+    """The same ring with every side moved out."""
+    c = np.mean(ring, axis=0)
+    made = []
+    for o, p, q in zip([ring[-1], *ring], ring, [*ring[1:], ring[0]]):
+        a, b = (np.array((g[1] - f[1], f[0] - g[0])) / hypot(g[0] - f[0], g[1] - f[1]) for f, g in ((o, p), (p, q)))
+        a, b = (e * (1 if e @ (np.array(p) - c) > 0 else -1) for e in (a, b))
+        made.append(tuple(np.array(p) + (a + b) / max(1 + a @ b, 0.55) * by))
+    return made
+
+
+def limb(points, widths):
+    """A leg or a tail: a row of pieces without hollows along a bent line, that lie over each other at the bends."""
+    for (p, a), (q, b) in zip(zip(points, widths), zip(points[1:], widths[1:])):
+        p, q = np.array(p, float), np.array(q, float)
+        way = (q - p) / np.linalg.norm(q - p)
+        side = np.array((-way[1], way[0]))
+        yield [tuple(e) for e in (p - side * a, q - side * b, q + way * b * 0.6 - side * b * 0.5, q + way * b * 0.6 + side * b * 0.5, q + side * b, p + side * a, p - way * a * 0.5)]
+
+
+def halflion(k, h, clear, r):
+    """A lion that an alehouse ordered as its sign. It paid half, so half of it is painted: to the middle of the board and not a brush stroke further. The
+    rest is what he had drawn with charcoal before the purse came out. It hangs on his own gable until somebody pays for the other end."""
     s, (mid, half, eave, peak, out) = h.side, one(h)
-    slope = (peak - eave) / half
-    big = min(1.62, (peak - eave - 0.55) / (1 + hypot(1, slope)))
-    y, d = eave + 0.34 + big, out + 0.10
-    n = 28
-    disc = lambda rad, q=n: [(mid + rad * cos(2 * pi * (i + 0.5) / q), y + rad * sin(2 * pi * (i + 0.5) / q)) for i in range(q)]
-    # A round of boards, with a gilt rim.
-    for rad, near, far_out, tone in ((big, d - 0.06, d, WOAD * 0.42), (big, d, d + 0.05, GOLD * 0.9)):
-        ring = disc(rad)
-        for p, q in zip(ring, [*ring[1:], ring[0]]):
-            way = s.way((p[0] + q[0]) / 2 - mid, (p[1] + q[1]) / 2 - y, 0)
-            dye(k, tone * 0.8).quad(s.at(*p, near), s.at(*q, near), s.at(*q, far_out), s.at(*p, far_out), normal=way)
-    outer, inner = disc(big), disc(big * 0.90)
-    for i in range(n):
-        j = (i + 1) % n
-        paint(k, s, [outer[i], outer[j], inner[j], inner[i]], d + 0.05, GOLD * (1.0 if i % 2 else 0.86))
-    paint(k, s, disc(big * 0.905), d + 0.012, WOAD * 0.62)
-    # The foot of the rod, and where its shadow falls.
-    c, deep = (mid, y + big * 0.46), 0.05
-    rod = vec(0, -sin(LATITUDE), cos(LATITUDE))
-    lean = float(rod @ s.out)
-    if lean < 0.08:
-        print("the wall looks the wrong way for a dial", lean)
-        return False
-
-    def falls(hour):
-        at = sun(hour)
-        way = rod - at * (lean / float(at @ s.out))
-        way = np.array((float(way @ s.along), float(way @ UP)))
-        return way / np.hypot(*way)
-
-    def rim(way, rad=big * 0.885):
-        """As far as the rim of the dial, from the foot of the rod."""
-        x, v = c[0] - mid, c[1] - y
-        b = x * way[0] + v * way[1]
-        return -b + (b * b - x * x - v * v + rad * rad) ** 0.5
-
-    at = lambda way, long: (c[0] + way[0] * long, c[1] + way[1] * long)
-    # The hours that there are, in white and gold by turns.
-    lines = [falls(hour) for hour in hours]
-    for i, (a, b) in enumerate(zip(hours, hours[1:])):
-        fan = [falls(e) for e in np.linspace(a, b, 5)]
-        paint(k, s, [c, *(at(w, rim(w)) for w in fan)], d + 0.020, (LINEN * 1.05, GOLD * 1.05)[i % 2])
-    for hour, w in zip(hours, lines):
-        side = np.array((-w[1], w[0])) * 0.014
-        a, b = at(w, 0.30), at(w, rim(w))
-        paint(k, s, [(a[0] - side[0], a[1] - side[1]), (b[0] - side[0], b[1] - side[1]), (b[0] + side[0], b[1] + side[1]), (a[0] + side[0], a[1] + side[1])], d + 0.028, MADDER)
-    # The figures stand on the rim. The one who looks from the street has `u` to the left.
-    strokes = {"I": [((0, 0), (0, 1))], "X": [((-0.34, 0), (0.34, 1)), ((0.34, 0), (-0.34, 1))], "V": [((-0.34, 1), (0, 0)), ((0, 0), (0.34, 1))]}
-    for hour, w in zip(hours, lines):
-        text, tall = {9: "IX", 10: "X", 11: "XI", 12: "XII"}[round(hour)], 0.15
-        u, v = at(w, rim(w) + big * 0.065)
-        long = [0.16 if q == "I" else 0.155 for q in text]
-        x = -sum(long) / 2
-        for q, wide in zip(text, long):
-            for (x0, y0), (x1, y1) in strokes[q]:
-                p0, p1 = np.array((u - (x + wide / 2 + x0 * 0.13), v - tall / 2 + y0 * tall)), np.array((u - (x + wide / 2 + x1 * 0.13), v - tall / 2 + y1 * tall))
-                e = unit(vec(*(p1 - p0), 0))[:2]
-                side = np.array((-e[1], e[0])) * 0.013
-                paint(k, s, [tuple(p0 - side), tuple(p1 - side), tuple(p1 + side), tuple(p0 + side)], d + 0.060, INK)
-            x += wide
-    # A half moon and stars on the rest: it is night there. The moon is away from the hours.
-    away = -np.sign(sum(w[0] for w in lines)) or 1.0
-    moon, rad = (mid + away * big * 0.44, y - big * 0.16), big * 0.30
-    # Its horns are at the two ends of both arcs: the outer one is half a circle, and the inner one is flatter.
-    arc = np.linspace(-pi / 2, pi / 2, 11)
-    edge = [[(moon[0] + away * rad * deep * cos(t) * cos(0.45) + rad * sin(t) * sin(0.45) * away, moon[1] + rad * sin(t) * cos(0.45) - rad * deep * cos(t) * sin(0.45)) for t in arc] for deep in (1.0, 0.38)]
-    for p, q, e, g in zip(edge[0], edge[0][1:], edge[1][1:], edge[1]):
-        paint(k, s, [p, q, e, g], d + 0.020, LINEN * 1.05)
-    for x, v, e in ((0.66, 0.30, 0.090), (0.34, 0.26, 0.060), (0.20, -0.66, 0.075), (0.54, -0.60, 0.055), (0.46, 0.60, 0.065)):
-        u, v = mid + away * big * x, y + big * v
-        ring = [(u + e * (0.28 if q % 2 else 1.0) * cos(pi * q / 4), v + e * (0.28 if q % 2 else 1.0) * sin(pi * q / 4)) for q in range(8)]
-        for a, b in zip(ring, [*ring[1:], ring[0]]):
-            paint(k, s, [(u, v), a, b], d + 0.020, LINEN)
-    # The sun round the foot of the rod, with one eye open, the one towards the hours.
-    face = [(c[0] + 0.20 * cos(2 * pi * i / 12), c[1] + 0.20 * sin(2 * pi * i / 12)) for i in range(12)]
-    for i in range(12):
-        t = 2 * pi * (i + 0.5) / 12
-        long = 0.40 if i % 2 else 0.33
-        paint(k, s, [face[i], (c[0] + long * cos(t), c[1] + long * sin(t)), face[(i + 1) % 12]], d + 0.034, GOLD * (1.1 if i % 2 else 0.85))
-    paint(k, s, face, d + 0.040, GOLD * 1.15)
-    for way in (-1, 1):
-        u, v = c[0] + way * 0.075, c[1] + 0.035
-        if way == -away:
-            paint(k, s, [(u + 0.040 * cos(t), v + 0.030 * sin(t)) for t in np.linspace(0, 2 * pi, 8, endpoint=False)], d + 0.046, LINEN)
-            paint(k, s, [(u - 0.016, v - 0.02), (u + 0.016, v - 0.02), (u + 0.016, v + 0.02), (u - 0.016, v + 0.02)], d + 0.052, INK)
-        else:
-            paint(k, s, [(u - 0.042, v - 0.004), (u + 0.042, v - 0.004), (u + 0.042, v + 0.010), (u - 0.042, v + 0.010)], d + 0.046, INK)
-    paint(k, s, [(c[0] - 0.07, c[1] - 0.085), (c[0] + 0.07, c[1] - 0.085), (c[0] + 0.045, c[1] - 0.110), (c[0] - 0.045, c[1] - 0.110)], d + 0.046, MADDER)
-    # The rod, and a stay under it.
-    foot, long = s.at(c[0], c[1], d + 0.03), 1.20
-    k.pole(foot, foot + rod * long, 0.022, plain(IRON * 1.3), k.dark, 6, 0.8, spread=0)
-    if foot[1] - sin(LATITUDE) * long < clear:
-        return False
-    k.pole(foot + rod * long * 0.72, s.at(c[0], c[1] - 1.02, d + 0.012), 0.012, plain(IRON * 1.3), k.dark, 4, 1.0, ends=False, spread=0)
+    slope, foot, d = (peak - eave) / half, eave + 0.34, out + 0.13
+    wide, tall = 3.35, min(2.42, peak - eave - 1.55)
+    # A great board with its upper corners cut off along the roof.
+    edge = lambda v: min(wide, (peak - foot - v) / slope - 0.52)
+    knee = peak - foot - slope * (wide + 0.52)
+    board = [(-wide, 0.0), (wide, 0.0), (wide, knee), (edge(tall), tall), (-edge(tall), tall), (-wide, knee)]
+    put = lambda q: (mid + q[0], foot + q[1])
+    for p, q in zip(board, [*board[1:], board[0]]):
+        way = s.way(q[1] - p[1], p[0] - q[0], 0)
+        grain(k, NEW * 0.62).quad(s.at(*put(p), out), s.at(*put(q), out), s.at(*put(q), d), s.at(*put(p), d), normal=way)
+    # New boards, with the field of the sign over one half of them.
+    rows = np.linspace(0, tall, 7)
+    for i, (lo, hi) in enumerate(zip(rows, rows[1:])):
+        cut = [(-edge(lo), lo + 0.006), (edge(lo), lo + 0.006), (edge(hi), hi - 0.006), (-edge(hi), hi - 0.006)]
+        if lo < knee < hi:
+            cut = [(-wide, lo + 0.006), (wide, lo + 0.006), (wide, knee), (edge(hi), hi - 0.006), (-edge(hi), hi - 0.006), (-wide, knee)]
+        ring = [put(q) for q in sliced(cut, 0.0, False)]
+        m = grain(k, NEW * (1.0, 0.90, 1.04, 0.95, 1.0, 0.92)[i], 0.0)
+        m.face([s.at(*q, d) for q in ring], s.out, [(q[1], -q[0]) for q in ring], probes=[s.at(*q, d + 0.3) for q in ring])
+        paint(k, s, [put(q) for q in sliced(cut, 0.0, True)], d, WOAD * (1.05, 0.97, 1.08, 1.0, 1.05, 0.98)[i])
+    # The lion: pieces without hollows that lie over each other, first as large as its outline and then as itself.
+    skin, mane = vec(0.320, 0.205, 0.045), vec(0.290, 0.085, 0.030)
+    ring = lambda x, y, a, b, n=12, tip=0.0: [(x + a * cos(2 * pi * i / n + 0.26) * cos(tip) - b * sin(2 * pi * i / n + 0.26) * sin(tip), y + a * cos(2 * pi * i / n + 0.26) * sin(tip) + b * sin(2 * pi * i / n + 0.26) * cos(tip)) for i in range(n)]
+    far_legs = [*limb([(-0.92, 1.05), (-0.98, 0.55), (-1.00, 0.24)], (0.20, 0.13, 0.11)), ring(-1.10, 0.20, 0.21, 0.10, 8), *limb([(0.92, 1.05), (1.10, 0.62), (0.86, 0.24)], (0.24, 0.13, 0.10)), ring(0.76, 0.20, 0.20, 0.10, 8)]
+    tail = [*limb([(1.62, 1.42), (2.05, 1.18), (2.44, 1.30), (2.50, 1.62), (2.28, 1.80)], (0.08, 0.065, 0.06, 0.055, 0.05))]
+    tuft = [[(2.34, 1.72), (2.36, 1.90), (2.12, 2.04), (1.88, 1.96), (1.98, 1.82), (2.16, 1.72)]]
+    trunk = [[(-1.45, 0.86), (-0.95, 0.80), (0.10, 0.90), (0.60, 0.92), (0.72, 1.50), (0.10, 1.56), (-0.90, 1.72), (-1.45, 1.66)], [(0.40, 0.92), (0.95, 0.86), (1.45, 0.98), (1.72, 1.24), (1.66, 1.48), (1.35, 1.62), (0.70, 1.58), (0.40, 1.52)]]
+    near_legs = [*limb([(-1.25, 1.02), (-1.78, 0.78), (-2.10, 0.92)], (0.22, 0.13, 0.10)), ring(-2.22, 0.98, 0.17, 0.12, 8, 0.5), *limb([(1.38, 1.10), (1.72, 0.66), (1.56, 0.24)], (0.30, 0.14, 0.11)), ring(1.45, 0.20, 0.21, 0.10, 8)]
+    hub = (-1.55, 1.58)
+    locks = []
+    for i in range(13):
+        a, e = 2 * pi * i / 13 + 0.12, pi / 13 * 1.12
+        rad = (0.74, 0.66)[i % 2]
+        locks.append([hub, (hub[0] + 0.50 * cos(a - e), hub[1] + 0.50 * sin(a - e)), (hub[0] + rad * cos(a + 0.10), hub[1] + rad * sin(a + 0.10)), (hub[0] + 0.50 * cos(a + e), hub[1] + 0.50 * sin(a + e))])
+    head = [ring(-1.66, 1.58, 0.37, 0.36, 12), ring(-1.90, 1.43, 0.22, 0.18, 10), ring(-1.44, 1.90, 0.11, 0.12, 8)]
+    wool = ring(*hub, 0.52, 0.52, 13)
+    step = 0.006
+    for i, (parts, tone) in enumerate(((far_legs, skin * 0.72), (tail, skin * 0.90), (tuft, mane), (trunk, skin), (near_legs, skin * 0.97), ([wool, *locks], mane), (head, skin * 1.0))):
+        at = d + 0.008 + i * 2 * step
+        for part in parts:
+            line = grown(part, 0.030)
+            for low in (True, False):
+                a, b = sliced(line, 0.0, low), sliced(part, 0.0, low)
+                if len(a) > 2:
+                    paint(k, s, [put(q) for q in a], at, INK * (1.5 if low else 2.4))
+                if len(b) < 3:
+                    continue
+                if low:
+                    paint(k, s, [put(q) for q in b], at + step, tone)
+                else:
+                    m = grain(k, NEW * 0.97, 0.0)
+                    b = [put(q) for q in b]
+                    m.face([s.at(*q, at + step) for q in b], s.out, [(q[1], -q[0]) for q in b], probes=[s.at(*q, at + 0.3) for q in b])
+    d += 0.10
+    dot = lambda x, y, a, b, tone, n=8, e=0.0: paint(k, s, [put(q) for q in ring(x, y, a, b, n)], d + e, tone)
+    # Its face, which was paid for: it looks straight down the lane, and is not amused.
+    dot(-1.78, 1.68, 0.075, 0.060, LINEN)
+    dot(-1.80, 1.67, 0.034, 0.040, INK, 6, step)
+    paint(k, s, [put(q) for q in ((-1.90, 1.735), (-1.66, 1.800), (-1.66, 1.760), (-1.90, 1.700))], d + 2 * step, INK)
+    dot(-2.06, 1.50, 0.075, 0.055, INK, 8)
+    dot(-1.90, 1.37, 0.150, 0.075, LINEN * 0.95, 8)
+    paint(k, s, [put(q) for q in ((-2.08, 1.375), (-1.74, 1.355), (-1.74, 1.330), (-2.08, 1.350))], d + step, INK)
+    dot(-1.44, 1.90, 0.055, 0.060, mane, 7)
+    # An iron strap at every corner holds the board, for it was not meant to hang here.
+    for x, y in ((-wide + 0.35, 0.0), (wide - 0.35, 0.0), (-wide + 0.35, knee - 0.02), (wide - 0.35, knee - 0.02)):
+        k.plain(k.dark, s.frame(mid + x, foot + y, d - 0.10), (-0.035, 0.035), (-0.12, 0.14), (-0.02, 0.018), plain(IRON * 1.5), skip="b", spread=0)
 
     def simple(k):
-        ring = [(mid + big * cos(2 * pi * (i + 0.5) / 12), y + big * sin(2 * pi * (i + 0.5) / 12)) for i in range(12)]
-        panel(k.dark, [s.at(*q, d + 0.02) for q in ring], s.out, plain(GOLD * 0.75), 0.4)
-        panel(k.dark, [s.at(mid + (a - mid) * 0.89, y + (b - y) * 0.89, d + 0.05) for a, b in ring], s.out, plain(WOAD * 0.55), 0.4)
-        panel(k.dark, [s.at(*q, d + 0.08) for q in (c, at(lines[0], rim(lines[0]) * 0.97), at(falls(sum(hours[-2:]) / 2), rim(falls(sum(hours[-2:]) / 2)) * 0.97), at(lines[-1], rim(lines[-1]) * 0.97))], s.out, plain(LINEN * 0.9), 0.4)
+        for low, tone in ((True, WOAD), (False, NEW * 0.92)):
+            panel(k.dark, [s.at(*put(q), d - 0.04) for q in sliced(board, 0.0, low)], s.out, plain(tone), 0.4)
+        for part, tone in ((trunk[0], skin), ([(-1.18, 0.12), (-0.85, 0.12), (-0.75, 1.0), (-1.1, 1.0)], skin * 0.75), (ring(*hub, 0.64, 0.64, 8), mane), (ring(-1.72, 1.54, 0.38, 0.34, 7), skin)):
+            panel(k.dark, [s.at(*put(q), d) for q in sliced(part, 0.0, True)], s.out, plain(tone), 0.4)
+        # What is only drawn is a shade of grey on the boards from here.
+        for part in (trunk[1], near_legs[3], near_legs[4]):
+            panel(k.dark, [s.at(*put(q), d) for q in part], s.out, plain(NEW * 0.66), 0.4)
 
     keep(h, simple)
     return True
@@ -669,46 +669,62 @@ def hide(k, h, clear, r, where=0.0):
 # Rohese Pell sews, and has one arm that is good for little.
 
 
-def wheel(k, h, clear, r, where=0.0):
-    """A great painted wheel on the gable, with a basket in one end of the rope and a stone in the other that weighs as much. Whoever has the use of one arm
-    alone can turn it with two fingers, and what she has sewn comes down to the street by itself."""
+def spool(k, h, clear, r, where=0.0):
+    """A spool of blue thread as large as a barrel lies along the gable, with the needle left in it, as anybody leaves it who sews. The rope of a basket is wound
+    about it one way and the rope of a stone the other. They weigh as much, so that one who has the use of one arm alone turns it with two fingers."""
     s = h.side
-    u, big = where * h.wide, 0.92
+    u, big, core, long = where * h.wide, 0.47, 0.30, 0.66
     p = h.parts[0]
-    d = p.front + 0.42
-    y = max(h.eave + 1.62, clear + 2.05)
-    frame = s.frame(u, y, d)
+    d = p.front + 0.54
+    y = max(h.eave + 1.92, clear + 1.50)
     # Two arms of oak carry its axle, with a strut under each of them.
     for way in (-1, 1):
-        k.beam(s.at(u + way * 0.16, y, p.front - 0.25), s.at(u + way * 0.16, y, d + 0.20), 0.11, 0.15, OLD * 0.60, chip=0)
-    k.beam(s.at(u - 0.30, y - 0.17, d - 0.26), s.at(u + 0.30, y - 0.17, d - 0.26), 0.12, 0.14, OLD * 0.5, chip=0)
-    k.pole(s.at(u, y, d - 0.36), s.at(u, y, d + 0.26), 0.055, plain(IRON * 1.4), k.dark, 7, 1.0, spread=0)
-    n = 20
-    turn = [2 * pi * i / n for i in range(n + 1)]
-    at = lambda rad, t, e: frame.at(rad * cos(t), rad * sin(t), e)
-    # The rim in red and white, with a groove for the rope, and eight spokes.
-    for i, (a, b) in enumerate(zip(turn, turn[1:])):
-        tone, mid = (MADDER * 1.15, LINEN)[i // 2 % 2], (a + b) / 2
-        way = s.way(cos(mid), sin(mid), 0)
-        for e, face in ((0.075, s.out), (-0.075, -s.out)):
-            dye(k, tone * (1.0 if e > 0 else 0.7)).quad(at(big - 0.15, a, e), at(big - 0.15, b, e), at(big, b, e), at(big, a, e), normal=face)
-        dye(k, tone * 0.72).quad(at(big, a, -0.075), at(big, b, -0.075), at(big, b, 0.075), at(big, a, 0.075), normal=way)
-        dye(k, tone * 0.60).quad(at(big - 0.15, a, -0.075), at(big - 0.15, b, -0.075), at(big - 0.15, b, 0.075), at(big - 0.15, a, 0.075), normal=-way)
-    for i in range(8):
-        t = pi * i / 4 + 0.2
-        k.beam(at(0.225, t, 0), at(big - 0.156, t, 0), 0.085, 0.075, plain(WELD * 1.15), m=k.dark, chip=0, up=s.out, ends=False, spread=0.04)
-    k.lathe(dye(k, WOAD * 1.1), frame.on(0, 0, -0.10, pitch=90), [(0.0, 0.22), (0.15, 0.21), (0.17, 0.16), (0.17, 0.0), (0.0, 0.0)], n=10)
-    # The rope goes over it, and down on both sides: the basket low, and the stone high.
-    rope = [at(big + 0.02, t, 0) for t in np.linspace(pi, 0, 9)]
-    low, high = clear + 0.06, y - 0.95
-    left, right = s.at(u - big - 0.02, 0, d), s.at(u + big + 0.02, 0, d)
-    k.rope([left + UP * (high + 0.62), *rope, right + UP * (low + 1.02)], 0.022, base=HEMP * 1.2, n=5)
+        x = u + way * (long + 0.30)
+        k.beam(s.at(x, y, p.front - 0.10), s.at(x, y, d + 0.14), 0.11, 0.15, OLD * 0.60, chip=0)
+        k.beam(s.at(x, y - 0.42, p.front + 0.02), s.at(x, y - 0.07, d - 0.10), 0.08, 0.09, OLD * 0.5, chip=0)
+    k.pole(s.at(u - long - 0.40, y, d), s.at(u + long + 0.40, y, d), 0.045, plain(IRON * 1.4), k.dark, 7, 1.0, spread=0)
+    # The thread, turn beside turn, and fullest in the middle.
+    f = s.frame(u - long, y, d).on(roll=-90)
+    f = f if f.y @ s.along > 0 else s.frame(u - long, y, d).on(roll=90)
+    thread = vec(0.060, 0.150, 0.235)
+    n = 15
+    full = lambda i: core + 0.075 * sin(pi * i / n)
+    for i in range(n):
+        a, b = 2 * long * i / n, 2 * long * (i + 1) / n
+        k.lathe(dye(k, thread * (1.0, 0.82, 0.93)[i % 3]), f, [(full(i), a), (full(i + 0.5) + 0.018, (a + b) / 2), (full(i + 1), b)], n=14)
+    # Its two ends are turned out of new wood, hollow towards the thread.
+    for way, foot in ((1, 2 * long - 0.02), (-1, 0.02)):
+        m = grain(k, NEW, 0.0)
+        g = f.on(0, foot, 0)
+        rim = [(core + 0.02, 0.0), (big, 0.085), (big, 0.165), (big - 0.05, 0.185), (0.16, 0.165), (0.0, 0.165)]
+        if way < 0:
+            g = f.on(0, foot, 0, pitch=180)
+        k.lathe(m, g, rim, n=18)
+        k.lathe(dye(k, GOLD * 0.9), g, [(big + 0.006, 0.105), (big + 0.006, 0.145)], n=18)
+    # The needle, pushed in under a few turns of the thread, with what is left of it in the eye.
+    low, high = s.at(u - 0.36, y - 0.60, d + core + 0.085), s.at(u + 0.34, y + 0.92, d + core + 0.115)
+    steel = vec(0.300, 0.280, 0.238)
+    way = unit(high - low)
+    k.pole(low, low + way * 0.26, 0.004, plain(steel), k.dark, 7, 9.0, ends=False, spread=0)
+    k.pole(low + way * 0.26, high - way * 0.24, 0.036, plain(steel), k.dark, 7, 1.0, ends=False, spread=0)
+    side = unit(np.cross(way, s.out))
+    for e in (-1, 1):
+        k.beam(high - way * 0.25 + side * 0.006 * e, high - way * 0.12 + side * 0.046 * e, 0.030, 0.040, plain(steel), m=k.dark, chip=0, up=s.out, spread=0)
+        k.beam(high - way * 0.125 + side * 0.046 * e, high + side * 0.008 * e, 0.030, 0.040, plain(steel), m=k.dark, chip=0, up=s.out, spread=0)
+    eye = high - way * 0.13
+    for a, b in zip((eye, eye + s.way(0.17, -0.10, 0.05), eye + s.way(0.27, -0.34, 0.03)), (eye + s.way(0.17, -0.10, 0.05), eye + s.way(0.27, -0.34, 0.03), eye + s.way(0.24, -0.62, -0.06))):
+        k.pole(a, b, 0.016, plain(thread), k.dark, 5, 1.0, ends=False, spread=0)
+    # Two ropes: the stone hangs from the back of it, and the basket from the front.
+    low, high, left, right = clear + 0.06, clear + 0.34, u - 0.44, u + 0.44
+    back, fore = d - core - 0.05, d + core + 0.05
+    k.rope([s.at(left, y, back), s.at(left, high + 0.62, back)], 0.022, base=HEMP * 1.2, n=5)
+    k.rope([s.at(right, y, fore), s.at(right, low + 1.02, fore)], 0.022, base=HEMP * 1.2, n=5)
     # The stone, with an iron ring.
-    k.plain(k.cut, s.frame(u - big - 0.02, high, d), (-0.17, 0.17), (0.0, 0.44), (-0.15, 0.15), vec(0.62, 0.56, 0.48), skip="")
+    k.plain(k.cut, s.frame(left, high, back), (-0.19, 0.19), (0.0, 0.44), (-0.12, 0.14), vec(0.62, 0.56, 0.48), skip="")
     for a, b in ((-0.10, 0.0), (0.10, 0.0)):
-        k.pole(s.at(u - big - 0.02 + a, high + 0.42, d), s.at(u - big - 0.02, high + 0.62, d), 0.020, plain(IRON * 1.5), k.dark, 5, 1.0, ends=False, spread=0)
+        k.pole(s.at(left + a, high + 0.42, back), s.at(left, high + 0.62, back), 0.020, plain(IRON * 1.5), k.dark, 5, 1.0, ends=False, spread=0)
     # The basket, full of folded linen.
-    f = s.frame(u + big + 0.02, low, d)
+    f = s.frame(right, low, fore)
     for i, (r0, y0, r1, y1) in enumerate(((0.24, 0.0, 0.29, 0.13), (0.30, 0.13, 0.33, 0.26), (0.34, 0.26, 0.36, 0.38))):
         grain(k, vec(0.225, 0.150, 0.072) * (1.0 if i % 2 else 0.78))
         k.lathe(k.oak, f, [(r0, y0), (r1, y1)], 12)
@@ -719,18 +735,15 @@ def wheel(k, h, clear, r, where=0.0):
         k.pole(f.at(0.34 * cos(t), 0.37, 0.34 * sin(t)), f.at(0, 1.02, 0), 0.013, plain(HEMP), k.dark, 4, 1.0, ends=False, spread=0)
 
     def simple(k):
-        ring = [(big * cos(2 * pi * i / 10), big * sin(2 * pi * i / 10)) for i in range(10)]
-        for i, (a, b) in enumerate(zip(ring, [*ring[1:], ring[0]])):
-            q = [s.at(u + a[0], y + a[1], d + 0.08), s.at(u + b[0], y + b[1], d + 0.08), s.at(u + b[0] * 0.80, y + b[1] * 0.80, d + 0.08), s.at(u + a[0] * 0.80, y + a[1] * 0.80, d + 0.08)]
-            panel(k.dark, q, s.out, plain((MADDER if i % 2 else LINEN) * 0.95), 0.3)
-        for t in (0.2, 0.2 + pi / 2):
-            k.beam(s.at(u - big * 0.85 * cos(t), y - big * 0.85 * sin(t), d), s.at(u + big * 0.85 * cos(t), y + big * 0.85 * sin(t), d), 0.11, 0.08, plain(WELD * 0.9), m=k.dark, chip=0, up=s.out, ends=False, spread=0)
-        k.plain(k.dark, s.frame(u - big, high, d), (-0.17, 0.17), (0.0, 0.44), (-0.15, 0.15), plain(vec(0.210, 0.175, 0.125)), skip="u", spread=0)
-        k.plain(k.dark, s.frame(u + big, low, d), (-0.31, 0.31), (0.0, 0.46), (-0.31, 0.31), plain(vec(0.190, 0.135, 0.075)), skip="", spread=0)
-        # From down the lane it is a thin thing that stands out from the wall.
-        side = Side(s.at(u, 0, 0), s.out, s.along)
-        for e in (1, -1):
-            panel(k.dark, [side.at(a, v, 0.01 * e) for a, v in ((d - 0.09, y - big), (d + 0.09, y - big), (d + 0.09, y + big), (d - 0.09, y + big))], s.along * e, plain(MADDER * 0.8), 0.3)
+        for x0, x1, rad, tone in ((-long - 0.16, -long, big, NEW), (-long, long, core + 0.05, thread * 0.95), (long, long + 0.16, big, NEW)):
+            turn = [(rad * cos(pi * q / 4 + pi / 8), rad * sin(pi * q / 4 + pi / 8)) for q in range(8)]
+            for (a, b), (c, e) in zip(turn, [*turn[1:], turn[0]]):
+                panel(k.dark, [s.at(u + x0, y + a, d + b), s.at(u + x1, y + a, d + b), s.at(u + x1, y + c, d + e), s.at(u + x0, y + c, d + e)], s.way(0, (a + c) / 2, (b + e) / 2), plain(tone * 0.9), 0.3)
+            if tone is NEW:
+                for x, way in ((x0, -1), (x1, 1)):
+                    panel(k.dark, [s.at(u + x, y + a, d + b) for a, b in turn], s.along * way, plain(tone * 0.8), 0.3)
+        k.plain(k.dark, s.frame(left, high, back), (-0.19, 0.19), (0.0, 0.44), (-0.12, 0.14), plain(vec(0.210, 0.175, 0.125)), skip="u", spread=0)
+        k.plain(k.dark, s.frame(right, low, fore), (-0.31, 0.31), (0.0, 0.46), (-0.31, 0.31), plain(vec(0.190, 0.135, 0.075)), skip="", spread=0)
 
     keep(h, simple)
     return low + 0.05 > clear
@@ -846,4 +859,4 @@ def toothache(k, h, clear, r):
     return low - 0.05 > clear
 
 
-HUNG.update(graves=graves, dial=dial, hands=hands, basket=basket, pike=pike, ell=ell, hide=hide, wheel=wheel, shades=shades, toothache=toothache, blinds=lambda k, h, clear, r: True)
+HUNG.update(graves=graves, halflion=halflion, hands=hands, basket=basket, pike=pike, ell=ell, hide=hide, spool=spool, shades=shades, toothache=toothache, blinds=lambda k, h, clear, r: True)

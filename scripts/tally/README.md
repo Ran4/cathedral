@@ -26,7 +26,7 @@ Formen till bron, tullens torn, magasinets lofter, vågen med sin bod, varorna o
 | `northside.py` | Mössorna, benet, lapptäcket, skorna, lapparna, ostarna och det andra som bara en bor bakom, på bågen och ringgatan i norr och öster (`M10A_norra_portstrak.md`) |
 | `precinct.py` | Det egna som sexton hus runt katedralen och mot Tallage har: klockhjulet, ljusen, altarskåpet, rocken, kritpilarna (`M1E_runt_katedralen.md`) |
 | `eastside.py` | Soluret, händerna, gåsen, nätet, höskullen, uppslaget, korgarna, knappen, draken, larmbrädan, de målade rutorna och seglet över gatan i öster, in mot muren (`features/vertikalitet/M5D_ostra_muren.md`) |
-| `sixlanes.py` | Soluret, armarna, korgen, hjulet, gäddan och de andra sex sakerna som bara en bor bakom, i sex gränder mellan kvarteren (`M17_sex_grander.md`) |
+| `sixlanes.py` | Lejonet, armarna, korgen, trådrullen, gäddan och de andra sex sakerna som bara en bor bakom, i sex gränder mellan kvarteren (`M17_sex_grander.md`) |
 | `cartway.py` | Det som de boende har vid River Cartway och på gården bakom tullmagasinet: sängkläder, rep, vaktens handrep, köpmannens varor (`M5B_sodra_gardar.md`) |
 | `parish.py` | Runt den lilla kyrkan i nordost: muren med bikuporna, grinden med tak, äppelträdet, vedskjulet och de två murarna om en remsa som ingen äger (`M5D_kyrkans_gard.md`). Räknar i kartans mått, med marken ur `ground/parish_close.json` |
 | `ways.py` | Väggarna i de täckta gångar som går mellan två hus med front |
