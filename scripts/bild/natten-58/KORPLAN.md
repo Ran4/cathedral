@@ -12,7 +12,7 @@
 
 **Räknat i molnet 2026-12-31, av tråden för Reed Postern:** hela sviten grön (3 719 vardagsprov, 43 långsamma). Spelets 1 877 vardagsprov är körda efter att portens bågar tätades (`ae17abf1`). Resten är körda strax före (`f794035a`): bara formen, två skript, två provfiler och ett dokument skiljer. **Sparningar:** de från 55 går inte att ladda i någon av städerna. De från den platta staden i 57 går inte heller.
 
-**Provat i molnet:** skripten med ett låtsasspel (bygget, hela ordningen, avbrott, släckt skärm, sen start, leveransen, och att mätningen pekar ut rätt bygge när ett ställe görs långsamt med flit), och varje kamera ritad ur 58:s riktiga former i båda städerna, utan ljus, dis och folk. Tre av tygets kameror är därför flyttade: två stod inne i ett hus, och en såg en duk som en front i 57 har ersatt. **Inte provat:** det riktiga spelet, tjänsten och tiderna. Tiderna är räknade ur körningarna av 55 på samma dator.
+**Provat i molnet:** skripten med ett låtsasspel (bygget, hela ordningen, avbrott, släckt skärm, sen start, leveransen, ett grafikkort som inte svarar eller försvinner mitt i natten, och att mätningen pekar ut rätt bygge när ett ställe görs långsamt med flit), och varje kamera ritad ur 58:s riktiga former i båda städerna, utan ljus, dis och folk. Tre av tygets kameror är därför flyttade: två stod inne i ett hus, och en såg en duk som en front i 57 har ersatt. **Inte provat:** det riktiga spelet, tjänsten och tiderna. Tiderna är räknade ur körningarna av 55 på samma dator.
 
 ## Gäller hela natten
 
@@ -67,7 +67,8 @@
    git push -u origin claude/natten-58-bilder
    ```
 4. Är datorn ledig? `bash scripts/bild/natten-58/skicka.sh a koll`, och läs utskriften efter en minut. Den ska säga `skärmens räknare: svarar`, `tjänstens tak: 1600000 100000` och `LEDIG`.
-   - **`INTE LEDIG`:** gå vidare ändå, för jobben väntar själva. Skriv till samordnaren vad som är i vägen.
+   - **`grafikkortet svarar inte`:** stanna och säg till. Spelet skulle rita på processorn, så inget steg startar förrän kortet svarar. Står det att drivrutinen har bytts måste datorn startas om, och det gör Rasmus.
+   - **`INTE LEDIG` av något annat skäl:** gå vidare ändå, för jobben väntar själva. Skriv till samordnaren vad som är i vägen.
    - **`det går inte att se om någon sitter vid datorn`:** stanna och säg till.
    - **Jobbet startar inte alls:** `journalctl -u cathedral-alibi-build.service -n 5 -o cat`, och säg till.
 
@@ -85,7 +86,11 @@ bash scripts/bild/natten-58/skicka.sh a bygg prova natten
 | 40 min | samma | `SKREV …/siffror-fart.md. 0 rader med för få lugna fönster` | Fler än fem: något annat går på datorn, `ut/andra.tsv` säger vad |
 | sedan varje timme | samma | `KLAR`, och `----` framför varje ny del | `FÖLL`: skicka raderna under. Jobbet går vidare med nästa körning |
 
-`AVBRUTET: någon kom till datorn` är som det ska när någon sitter där. Ett mätvarv som bryts görs klart (`KLAR SEDAN FÖRUT`) om det började för mindre än en timme sedan, annars om från början. `NATT_FORTSATT=0000` före `skicka.sh` gör alltid om. Slutar `natten` med kod 75 räckte tiden eller datorn inte till: skicka `natten` igen under namnet `b`, samma natt eller nästa. Den tar bara det som är kvar.
+`AVBRUTET: någon kom till datorn` är som det ska när någon sitter där. Ett mätvarv som bryts görs klart (`KLAR SEDAN FÖRUT`) om det började för mindre än en timme sedan, annars om från början. `NATT_FORTSATT=0000` före `skicka.sh` gör alltid om.
+
+**`SLUTAR: grafikkortet svarar inte`, eller `SLUTAR: spelet ritar på llvmpipe`:** kortet försvann under natten, till exempel för att Ubuntu bytte drivrutin. Allt som redan är klart gäller. Säg till, och skicka inget förrän `nvidia-smi` svarar. Ta sedan om stegen som inte blev klara under namnet `b`.
+
+Slutar `natten` med kod 75 av något annat skäl räckte tiden eller datorn inte till: skicka `natten` igen under namnet `b`, samma natt eller nästa. Den tar bara det som är kvar.
 
 ## Lämna efter hand
 

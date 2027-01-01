@@ -11,7 +11,7 @@
     natt.py vila      hur länge sedan någon rörde mus eller tangentbord, enligt skärmen (inget jobb)
 
 Alla utom `vila` körs i byggtjänsten. Varje jobb väntar tills ingen sitter vid datorn och den i övrigt är ledig, och vaktar det
-hela tiden. Kommer någon stängs det som går genast. Det som är färdigt görs aldrig om: skickas samma steg igen under ett nytt namn
+hela tiden. Kommer någon stängs det som går genast. Svarar inte grafikkortet startar inget, och jobbet säger varför. Det som är färdigt görs aldrig om: skickas samma steg igen under ett nytt namn
 fortsätter det där det slutade. En fil som heter STOPP bredvid det här skriptet stänger det som går och allt som väntar. Allt skrivs under `/home/ran/tmp/cathedralbevy/natt58`, inget i huvudmappen.
 
 Samma vakt och samma körningar som i natten med bygge 56 (`claude/project-thread-1pt3pg`, `20500287`). Ordningen i `natten` är ny.
@@ -20,6 +20,7 @@ import csv
 import ctypes
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -241,13 +242,41 @@ class Others(threading.Thread):
 
 
 def card():
-    """Procent av vad kortet orkar på full klocka. I vila går det på 210 av 3105 MHz, och då är skrivbordets 30 procent bara två."""
-    told = Person.told("nvidia-smi", "--query-gpu=utilization.gpu,clocks.gr,clocks.max.gr", "--format=csv,noheader,nounits")
+    """Procent av vad kortet orkar på full klocka. I vila går det på 210 av 3105 MHz, och då är skrivbordets 30 procent bara två.
+    Går det inte att fråga kortet: inget, och vad nvidia-smi säger i stället."""
     try:
-        used, now, full = (int(word) for word in told.split("\n")[0].split(","))
-        return round(used * now / full)
-    except (AttributeError, ValueError, ZeroDivisionError):
-        return None
+        done = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,clocks.gr,clocks.max.gr", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired) as why:
+        return None, str(why)
+    told = " ".join((done.stdout + " " + done.stderr).split()) or "ingenting"
+    try:
+        used, now, full = (int(word) for word in done.stdout.split("\n")[0].split(","))
+        return (round(used * now / full), "") if done.returncode == 0 else (None, told)
+    except (ValueError, ZeroDivisionError):
+        return None, told
+
+
+def no_card():
+    """Varför grafikkortet inte går att använda, eller inget. Spelet startar ändå, men ritar då på processorn (llvmpipe), och varken bilder
+    eller mätning är något värda. Det hände 2027-01-01, när Ubuntu hade bytt drivrutin utan att datorn startades om. Frågar tre gånger."""
+    for again in range(3):
+        used, told = card()
+        if used is not None:
+            return None
+        if again < 2:
+            time.sleep(min(5, EVERY_S))
+    return (f"grafikkortet svarar inte, och då ritar spelet på processorn. nvidia-smi säger: {told[:300]}."
+            + (" Drivrutinen har bytts sedan datorn startades, så den måste startas om" if "mismatch" in told else ""))
+
+
+def wrong_card(out):
+    """Om spelets egen logg säger att det inte ritar på grafikkortet: vad det ritar på. Inget om det är rätt, och en tom text om loggen inte säger det än."""
+    for path in out.glob("logs/session_*/logs.jsonl"):
+        for line in path.open(errors="replace"):
+            if "AdapterInfo {" in line and line.endswith("\n"):
+                name, kind = (re.search(what, line) for what in (r'name: \\?"(.*?)\\?"', r"device_type: (\w+)"))
+                return None if kind and kind[1] == "DiscreteGpu" else f"spelet ritar på {name[1] if name else 'något okänt'} och inte på grafikkortet"
+    return ""
 
 
 def free_gb():
@@ -283,12 +312,12 @@ def trouble(person, others, disk):
         found.append("någon spelar")
     if (cores := others.last()) >= 4:
         found.append(f"andra program tar {cores:.1f} kärnor: {others.top}")
-    used = card()
-    if used is not None and used >= 30:
+    if why := no_card():
+        found.append(why)
+    elif (card()[0] or 0) >= 30:
         time.sleep(5)  # strax efter en egen körning räknas den fortfarande
-        used = card()
-    if used is not None and used >= 30:
-        found.append(f"grafikkortet används till {used} procent")
+        if (used := card()[0] or 0) >= 30:
+            found.append(f"grafikkortet används till {used} procent")
     if waiting := other_jobs(os.environ.get("NATT_JOBB", "")):
         # Ett eget jobb får gå bredvid: prova.sh väntar på bygget.
         if foreign := [name for name in waiting if "-n58-" not in f"-{name}"]:
@@ -310,11 +339,13 @@ class Watch:
             Watch.others.start()
 
     def wait(self):
-        """Tills natten har börjat och datorn är ledig."""
+        """Tills natten har börjat och datorn är ledig. Ett grafikkort som inte svarar blir inte bättre av att vänta."""
         until = None
         while True:
             if stopped():
                 raise Stop("det ligger en fil som heter STOPP i skriptets mapp")
+            if why := no_card():
+                raise Stop(why)
             if not left_s():
                 raise Stop("natten är slut")
             if minute() < FROM or minute() >= 20 * 60:
@@ -337,8 +368,8 @@ class Watch:
             say(f"väntar på lugn: andra tar {self.others.cores[-1]:.1f} kärnor: {self.others.top}")
             time.sleep(30)
 
-    def run(self, command, env, log, cwd=None):
-        """Kör, och stänger det om någon kommer, natten tar slut eller minnet eller disken gör det. Ger koden och skälet."""
+    def run(self, command, env, log, cwd=None, wrong=lambda: None):
+        """Kör, och stänger det om någon kommer, natten tar slut, minnet eller disken gör det, eller `wrong` säger något. Ger koden och skälet."""
         full = {"HOME": "/home/ran", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TMPDIR": str(AREA)} | env
         with open(log, "ab") as out:
             child = subprocess.Popen(command, env=full, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=cwd)
@@ -350,7 +381,7 @@ class Watch:
             checked = time.monotonic()
             low = low + 1 if memory_gb() < 2 else 0
             why = ("någon kom till datorn" if self.person.is_back() else "någon började spela" if playing() else "STOPP" if stopped() else "natten är slut" if not left_s()
-                   else "minnet är slut" if low >= 3 else "disken är nästan full" if free_gb() < 29 else None)
+                   else "minnet är slut" if low >= 3 else "disken är nästan full" if free_gb() < 29 else wrong())
             if why:
                 close(child)
                 say("AVBRUTET:", why)
@@ -385,7 +416,8 @@ def look():
     still = watch.person.rest_s()
     say("skärmens räknare:", "svarar inte" if watch.person.counter() is None else "svarar", "· stilla i", "okänt" if still is None else f"{still / 60:.0f} min")
     say(f"andra program tar {watch.others.last():.1f} kärnor. {watch.others.top}")
-    say("grafikkortet:", "nvidia-smi svarar inte" if card() is None else f"{card()} procent", f"· minne {memory_gb():.0f} GB · disk {free_gb():.0f} GB ledigt")
+    used, told = card()
+    say("grafikkortet:", f"SVARAR INTE: {told[:300]}" if used is None else f"{used} procent", f"· minne {memory_gb():.0f} GB · disk {free_gb():.0f} GB ledigt")
     say("tjänstens tak:", (UNIT / "cpu.max").read_text().strip(), "(1600000 100000 är nattens 16 trådar)")
     say("LEDIG" if not found else "INTE LEDIG: " + "; ".join(found))
     return BUSY if found else 0
@@ -492,7 +524,9 @@ def smoke():
 
 
 def game(watch, made, out, city, office, day, env, drive, seconds):
-    """En körning i `spel.sh`: dolt, ljudlöst, utan nät och med egna tomma mappar. Sant om den gick klart."""
+    """En körning i `spel.sh`: dolt, ljudlöst, utan nät och med egna tomma mappar. Ger dess kod, eller inget om den bröts."""
+    if why := no_card():
+        raise Stop(why)
     shut = NIGHT / "avbrutet"
     shut.mkdir(exist_ok=True)
     if out.exists():
@@ -504,11 +538,16 @@ def game(watch, made, out, city, office, day, env, drive, seconds):
     log.unlink(missing_ok=True)
     code, why = watch.run(["bash", script, made["program"], made["sha256"], made["trad"], made["trad"], str(out), city, drive, values],
                           {"SPEL_GRANS": str(int(seconds * 1.5) + 400), "SPEL_KONTOR": office, "SPEL_DAG": day, "SPEL_CACHE_I_MINNET": "1",
-                           "XAUTHORITY": SCREEN["XAUTHORITY"]}, log)
-    if why:
+                           "XAUTHORITY": SCREEN["XAUTHORITY"]}, log, wrong=lambda: wrong_card(out))
+    wrong = wrong_card(out)
+    if why or wrong:
         if out.exists():
             out.rename(shut / f"{out.name}-{time.strftime('%d%H%M%S')}")
+        if wrong:
+            raise Stop(f"{wrong}. {no_card() or 'nvidia-smi svarar ändå'}")
         return None
+    if wrong == "":
+        say(f"OBS {out.name}: loggen säger inte vilket grafikkort spelet ritade på")
     out.mkdir(exist_ok=True)
     (out / "KLAR").write_text(str(code))
     if code:
@@ -691,6 +730,9 @@ def main():
         raise SystemExit(f"det här körs bara i {SERVICE}")
     OUT.mkdir(parents=True, exist_ok=True)
     try:
+        # Bygget frågar själv, för de andra jobben väntar på att det säger att det är slut.
+        if what[0] not in ("koll", "bygg") and (why := no_card()):
+            raise Stop(why)
         code = jobs[what[0]]()
     except (Stop, Dark) as why:
         say("SLUTAR:", why)
