@@ -2019,6 +2019,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "cathedral-music"
+version = "0.1.0"
+
+[[package]]
 name = "cathedral-sim"
 version = "0.1.0"
 dependencies = [

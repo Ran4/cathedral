@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/cathedral-sim", "crates/cathedral-backends"]
+members = [".", "crates/cathedral-sim", "crates/cathedral-backends", "crates/cathedral-music"]
 
 # Shared across the game crate and the ported engine crates. Keep the version
 # requirements identical to what the bevy tree already resolves to (Cargo.lock)
