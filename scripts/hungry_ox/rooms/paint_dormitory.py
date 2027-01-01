@@ -1,8 +1,8 @@
-"""Paint what is woven, tanned, plaited and thrown in the long white room of the Hungry Ox, and the lime on its walls.
+"""Paint what is woven, tanned, plaited and thrown in the long white room of the Hungry Ox, the lime on its walls, and its wood.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_dormitory.py [--png DIRECTORY]
 
-writes assets/textures/ox_dormlim.ktx2, a wall from the floor at its foot to the joists, and ox_dormclo.ktx2, one picture for all the rest, so that it costs the room no more than one cloth would. It has four
+writes assets/textures/ox_dormlim.ktx2, a wall from the floor at its foot to the joists, ox_dormoak.ktx2, and ox_dormclo.ktx2, one picture for all the rest, so that it costs the room no more than one cloth would. It has four
 by four squares of 256, and each of them repeats. Every square gives back the same on the whole, so the brush in
 `the_dormitory.py` is the colour of the thing, and nothing shows where one runs into the next from afar.
 """
@@ -87,11 +87,11 @@ def ticking():
 
 
 def check():
-    """Brown sheep, white sheep, over and across."""
-    a, b = ((X * 2) % 1 < 0.5), ((Y * 2) % 1 < 0.5)
-    thin = (np.abs((X * 2) % 1 - 0.75) < 0.03) | (np.abs((Y * 2) % 1 - 0.75) < 0.03)
-    c = np.where(a & b, 0.40, np.where(a | b, 0.78, 1.30))
-    return np.where(thin, c * 0.55, c) * twill(34, 0.26, 60)
+    """Brown sheep and grey sheep, over and across: small, and worn into each other."""
+    wave = spots(61, 6) * 0.012
+    a, b = ((X * 7 + wave) % 1 < 0.42), ((Y * 7 + wave) % 1 < 0.42)
+    c = np.where(a & b, 0.66, np.where(a | b, 0.86, 1.10))
+    return c * twill(40, 0.22, 60) * (1 + 0.10 * spots(62, 5))
 
 
 def quilt():
@@ -229,28 +229,28 @@ def lime():
     n = paint.N
     y, x = np.mgrid[0:n, 0:n] / n
     low = np.clip((y - 0.62) / 0.38, 0, 1)
-    hair = lambda seed, a, b: f(seed, 105, 1.0, stretch=(a, b)) - 0.5
-    across, upright = hair(301, 0.035, 1.1) + 0.8 * hair(302, 0.02, 0.5), hair(303, 1.1, 0.035) + 0.8 * hair(304, 0.5, 0.02)
+    across = (f(301, 190, 1.0, stretch=(30, 1)) - 0.5) + 0.8 * (f(302, 60, 1.0, stretch=(14, 1)) - 0.5)
+    upright = (f(303, 190, 1.0, stretch=(1, 30)) - 0.5) + 0.8 * (f(304, 60, 1.0, stretch=(1, 14)) - 0.5)
     which = np.clip((f(305, 7, 1.6) - 0.5) * 3 + 0.5, 0, 1)
     brush = across * which + upright * (1 - which)
-    daub = paint.layers(310, (5, 11, 24))
+    daub = paint.layers(310, (3, 7, 15))
     grit = f(315, 260) - 0.5
     coat = f(320, 7, 1.5) * 0.55 + f(321, 24, 1.3) * 0.30 + f(322, 70) * 0.15 + 0.34 * (f(323, 2.6, 1.5) - 0.5)
-    off = np.clip((coat + 0.06 * low - 0.80) / 0.02, 0, 1)  # Where the last coats have come off.
-    older = np.clip((coat + 0.06 * low - 0.90) / 0.012, 0, 1)
+    off = np.clip((coat + 0.07 * low - 0.915) / 0.03, 0, 1)  # Where the last coats have come off.
+    older = np.clip((coat + 0.07 * low - 1.0) / 0.012, 0, 1)
     knock = f(330, 11, 1.5) * 0.7 + f(331, 45, 1.2) * 0.3
-    bare = np.clip((knock + 0.16 * low + 0.22 * (f(332, 3, 1.5) - 0.5) - 1.03) / 0.012, 0, 1)
+    bare = np.clip((knock + 0.16 * low + 0.22 * (f(332, 3, 1.5) - 0.5) - 1.10) / 0.012, 0, 1)
     step = 0.45 * off + 0.35 * older + 1.3 * bare
     ridge = lambda seed, size: np.abs(f(seed, size, 1.0) - 0.5)
     where = np.clip((f(345, 6, 1.5) - 0.50) * 4, 0, 1)
     crack = np.clip(1 - ridge(340, 7) / 0.0045, 0, 1) * where + 0.6 * np.clip(1 - ridge(341, 16) / 0.006, 0, 1) * np.clip((f(346, 7, 1.5) - 0.62) * 5, 0, 1)
-    runs = np.clip(f(350, 46, 1.6, stretch=(1, 0.045)) - 0.62, 0, 1) * np.clip(f(351, 5, 1.6) - 0.35, 0, 1)
+    runs = np.clip(f(350, 60, 1.6, stretch=(1, 22)) - 0.62, 0, 1) * np.clip(f(351, 5, 1.6) - 0.35, 0, 1)
     tide = np.clip((y - 0.86 - 0.10 * (f(355, 9, 1.4) - 0.5) - 0.05 * (f(356, 30) - 0.5)) / 0.012, 0, 1)
     rim = np.exp(-(((y - 0.865 - 0.10 * (f(355, 9, 1.4) - 0.5) - 0.05 * (f(356, 30) - 0.5)) / 0.010) ** 2))
-    shade = 1 + 0.34 * brush + 0.10 * (f(312, 4) - 0.5) + 0.07 * grit
+    shade = 1 + 0.080 * brush + 0.14 * (f(312, 3) - 0.5) + 0.10 * (f(313, 9) - 0.5) + 0.06 * grit
     c = np.array((0.80, 0.775, 0.715))[None, None] * shade[..., None]
-    c = paint.mix(c, np.array((0.745, 0.70, 0.605)) * (shade * (0.97 + 0.25 * grit))[..., None], off)
-    c = paint.mix(c, np.array((0.66, 0.59, 0.47)) * (1 + 0.4 * grit)[..., None], older * 0.9)
+    c = paint.mix(c, np.array((0.765, 0.73, 0.65)) * (shade * (0.97 + 0.25 * grit))[..., None], off)
+    c = paint.mix(c, np.array((0.71, 0.65, 0.54)) * (1 + 0.4 * grit)[..., None], older * 0.9)
     clay = np.array((0.40, 0.305, 0.20)) * (0.85 + 0.35 * f(360, 60) + 0.25 * f(361, 200, 1, stretch=(0.15, 1.2)))[..., None]
     c = paint.mix(c, clay, bare)
     c = paint.mix(c, (0.60, 0.50, 0.34), runs * 1.1)
@@ -264,12 +264,45 @@ def lime():
     return np.clip(c, 0.02, 1) ** (1 / 2.2)
 
 
+def oak():
+    """Old wood that has been scrubbed for a lifetime: fine fibre that runs up the picture, hardly lighter here than there, a few long cracks, and two
+    knots that the fibre goes round. 1.3 m across."""
+    f = paint.field
+    n = paint.N
+    y, x = np.mgrid[0:n, 0:n] / n
+    u = x + 0.085 * (f(401, 3, 1.0, stretch=(1, 2)) - 0.5) + 0.026 * (f(402, 8, 1.0, stretch=(1, 3)) - 0.5)
+    eye = np.zeros((n, n))
+    for a, b, size in ((0.23, 0.31, 0.026), (0.71, 0.77, 0.017), (0.48, 0.06, 0.010)):
+        dx, dy = (x - a + 0.5) % 1 - 0.5, (y - b + 0.5) % 1 - 0.5
+        r2 = dx**2 + (dy * 0.45) ** 2
+        u = u + np.sign(dx) * size * 0.9 * np.exp(-r2 / (2 * (size * 1.5) ** 2))
+        eye += np.exp(-((dx**2 + (dy * 0.8) ** 2) / (size * 0.42) ** 2) ** 2)
+    r = np.random.default_rng(400)
+    year = lambda count, seed, soft: np.interp((u % 1) * count, np.arange(count + 1), (lambda t: np.append(t, t[0]))(np.random.default_rng(seed).normal(0, 1, count)))
+    ring = 0.75 * year(46, 403, 1) + 0.55 * year(130, 404, 1)
+    fibre = f(405, 330, 1.0, stretch=(1, 40)) - 0.5
+    pore = np.clip(f(406, 420, 1.5, stretch=(1, 16)) - 0.80, 0, 1) / 0.2
+    broad = f(407, 3, 1.0, stretch=(1, 2)) - 0.5
+    tone = 1 + 0.085 * ring * (0.4 + 1.2 * f(408, 4)) + 0.17 * fibre - 0.17 * pore + 0.20 * broad + 0.05 * (f(409, 22) - 0.5)
+    tone = tone * (1 - 0.34 * np.clip(eye, 0, 1))
+    crack = np.zeros((n, n))
+    for _ in range(13):
+        at, top, long, w = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.12, 0.55), r.uniform(0.0006, 0.0017)
+        t = ((y - top) % 1) / long
+        way = at + 0.004 * np.sin(t * r.uniform(3, 9) + r.uniform(0, 6)) + 0.35 * (u - x)
+        d = np.abs((x - way + 0.5) % 1 - 0.5)
+        crack = np.maximum(crack, np.clip(1.2 - d / (w * np.sqrt(np.clip(4 * t * (1 - t), 0, 1)) + 1e-6), 0, 1) * (t < 1))
+    c = np.array((0.50, 0.40, 0.285))[None, None] * np.clip(tone, 0.2, 2)[..., None] ** np.array((0.9, 1.0, 1.15))
+    c = paint.mix(c, c * (0.36, 0.31, 0.27), crack * 0.85)
+    return np.clip(c, 0.02, 1) ** (1 / 2.2)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
     paint.N = S * GRID
-    for name, make in (("ox_dormclo", sheet), ("ox_dormlim", lime)):
+    for name, make in (("ox_dormclo", sheet), ("ox_dormlim", lime), ("ox_dormoak", oak)):
         rgb = make()
         if a.png:
             from PIL import Image
