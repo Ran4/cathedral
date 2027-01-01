@@ -1120,9 +1120,9 @@ PRECINCT = (
         "south_service", (-75.0, 30.0),
         {"omb_f0148": 2, "omb_i0330": 2, "omb_i0068": 2, "omb_i0447": 2, "omb_i0193": 2, "omb_i0497": 0, "omb_i0279": 0, "omb_i0275": 0, "omb_i0224": 0}, 27760,
         # The street is a storey over the floor of the first, behind a wall a good metre from it.
-        high={"omb_f0148"}, close={"omb_i0068": 2.3, "omb_i0193": 2.9}, taken={"omb_f0148": (-9.0, 9.0)},
+        high={"omb_f0148", "omb_i0275"}, close={"omb_i0068": 2.3, "omb_i0193": 2.9}, taken={"omb_f0148": (-9.0, 9.0), "omb_i0275": (-9.0, 9.0)},
         # Where the own thing of a house is, and nothing else may come.
-        kept={"omb_i0497": [(0.62, 4.02, 6.2, 9.5)], "omb_i0275": [(-3.2, 3.2, 6.3, 9.2)], "omb_i0447": [(0.02, 3.20, 3.8, 6.6)], "omb_i0193": [(-0.55, 0.60, 3.7, 12.9)]},
+        kept={"omb_i0497": [(0.62, 4.02, 6.2, 9.5)], "omb_i0275": [(-3.2, 3.2, 6.3, 9.2), (0.5, 2.9, 2.9, 5.5)], "omb_i0447": [(0.02, 3.20, 3.8, 6.6)], "omb_i0193": [(-0.55, 0.60, 3.7, 12.9)]},
         across={
             "omb_i0497": ("wheel", 2.32), "omb_i0224": ("ropes", (-2.78, 4, 0.46), (3.32, 3, 0.48)), "omb_i0275": ("candles", 0.0, 2.75), "omb_i0330": ("mint",),
             "omb_i0068": ("altar", -0.04, 1.16), "omb_i0447": ("crate", 1.60), "omb_i0193": ("sewn", 0.0),
@@ -1139,13 +1139,15 @@ PRECINCT = (
     # The north side: a house for pilgrims, two workshops, a clerk, and the Praelucent.
     close(
         "north_service", (76.0, -15.0), {"omb_i0540": 2, "omb_i0411": 2, "omb_i0412/1": 1, "omb_i0136": 0, "omb_i0396": 0, "omb_i0145": 3}, 29760, stretch=80.0,
-        close={"omb_i0136": 1.7, "omb_i0396": 1.3, "omb_i0145": 2.8}, high={"omb_i0396"}, taken={"omb_i0396": (-9.0, 9.0)},
-        kept={"omb_i0396": [(1.95, 4.85, 6.2, 12.9)], "omb_i0136": [(-0.9, 0.9, 4.2, 9.8)]},
+        close={"omb_i0136": 1.7, "omb_i0396": 1.3, "omb_i0145": 2.8}, high={"omb_i0136", "omb_i0396"}, taken={"omb_i0136": (-9.0, 9.0), "omb_i0396": (-9.0, 9.0)},
+        kept={"omb_i0396": [(1.95, 4.85, 6.2, 12.9)], "omb_i0136": [(-0.9, 0.9, 6.2, 9.8), (-0.2, 2.1, 2.9, 5.5)]},
         across={"omb_i0136": ("coat",), "omb_i0396": ("petitions", 3.40), "omb_i0411": ("gallery", 2)},
         airy={"omb_i0411": (2, "beds")}, arms={"omb_i0540": (0.0, "planks"), "omb_i0145": (0.0, "basket")}, bays={"omb_i0412/1"},
     ),
     close(
         "weigh_north_lane", (-126.0, 82.0), {"omb_i0035": 3, "omb_f0441": 0, "omb_i0302": 0, "omb_i0480": 0, "omb_f0172": 1}, 30760, close={"omb_f0172": 2.3},
+        # The roof of the forwarder next door goes in under this one.
+        tight={"omb_i0480": (0.40, 0.42)}, drips={"omb_i0480": (0.12, 0.0)},
         kept={"omb_i0480": [(-1.35, 1.75, 4.2, 9.2)]}, across={"omb_i0480": ("hammers", 0.05)},
         arms={"omb_i0302": (0.0, "bale"), "omb_i0035": (-0.28, "cask")}, hatches={"omb_i0302"}, shops={"omb_f0441"},
     ),
@@ -1157,10 +1159,10 @@ PRECINCT = (
     # The lower end of The Needle, where the walls stand three metres apart between two stores.
     close(
         "needle_foot", (-152.0, 122.0), {"omb_f0138": 2, "omb_f0139": 2, "omb_f0141": 2, "omb_f0140": 0}, 32760, width=3.2,
-        last=(0.50, 0.66), first=(0.46, 0.60), step=(0.08, 0.14), most=0.80, brow=(0.06, 0.09), brow_most=0.90, halves=(0.08, 0.15), loft=(0.5, 0.6), arm=2.0, carts=(0.6, 1.2), homes=0.0,
+        last=(0.50, 0.66), first=(0.46, 0.56), step=(0.11, 0.14), most=0.80, brow=(0.06, 0.09), brow_most=0.90, halves=(0.08, 0.15), loft=(0.5, 0.6), arm=2.0, carts=(0.6, 1.2), homes=0.0,
         walk=[(-91.0, 189.0), (-113.4, 161.0), (-157.5, 112.0), (-178.5, 88.5)],
         kept={"omb_f0139": [(-4.1, -1.7, 6.3, 8.9)], "omb_f0140": [(-5.4, -3.0, 6.3, 8.9)]}, across={"omb_f0139": ("stuck", -2.90, 7.55, 2.50)},
-        arms={"omb_f0141": (0.0, "bale")},
+        arms={"omb_f0141": (0.0, "bale")}, numbers={"omb_f0138": 21},
     ),
     # Behind the choir.
     close(

@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 52] = [
+const RULES: [Rules; 59] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -917,6 +917,119 @@ const RULES: [Rules; 52] = [
         least: 19_000,
         most: [26_000, 1_500],
     },
+    // Around the cathedral, where the houses stand well back from the lanes.
+    Rules {
+        file: "south_service",
+        walls: 6.0,
+        carts: 1.5,
+        banks: 2.6,
+        loads: 3.3,
+        houses: [5, 4],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 85,
+        joists: 20,
+        near: 0,
+        tiles: 1_600,
+        least: 18_500,
+        most: [26_000, 2_900],
+    },
+    Rules {
+        file: "south_service_low",
+        walls: 6.0,
+        carts: 1.5,
+        banks: 2.6,
+        loads: 3.3,
+        houses: [2, 2],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 40,
+        joists: 11,
+        near: 0,
+        tiles: 1_000,
+        least: 7_500,
+        most: [11_000, 1_200],
+    },
+    Rules {
+        file: "north_service",
+        walls: 6.0,
+        carts: 1.5,
+        banks: 2.6,
+        loads: 3.3,
+        houses: [3, 3],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 60,
+        joists: 15,
+        near: 0,
+        tiles: 1_200,
+        least: 13_000,
+        most: [18_000, 1_500],
+    },
+    Rules {
+        file: "weigh_north_lane",
+        walls: 6.0,
+        carts: 1.5,
+        banks: 2.6,
+        loads: 3.3,
+        houses: [4, 1],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 40,
+        joists: 11,
+        near: 0,
+        tiles: 1_000,
+        least: 10_500,
+        most: [15_000, 1_100],
+    },
+    Rules {
+        file: "tallage_to_gradine",
+        walls: 6.0,
+        carts: 1.5,
+        banks: 2.6,
+        loads: 3.3,
+        houses: [3, 2],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 38,
+        joists: 10,
+        near: 0,
+        tiles: 1_100,
+        least: 10_000,
+        most: [14_000, 1_100],
+    },
+    Rules {
+        file: "needle_foot",
+        walls: 1.6,
+        carts: 0.6,
+        banks: 1.2,
+        loads: 0.0,
+        houses: [3, 1],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 45,
+        joists: 16,
+        near: 2,
+        tiles: 900,
+        least: 10_000,
+        most: [14_000, 1_000],
+    },
+    Rules {
+        file: "apse_lane",
+        walls: 6.0,
+        carts: 1.5,
+        banks: 2.6,
+        loads: 3.3,
+        houses: [3, 1],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 35,
+        joists: 8,
+        near: 0,
+        tiles: 500,
+        least: 6_000,
+        most: [9_000, 700],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
@@ -1067,6 +1180,8 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
                 "omb_f0222" | "omb_f0224" | "omb_f0241" | "omb_i0459" | "omb_i0553" => 2,
                 // And in the south.
                 "omb_f0336" | "omb_f0442" => 2,
+                // And by the cathedral.
+                "omb_f0172" | "omb_i0412" => 2,
                 across if ACROSS.contains(&across) => 2,
                 between if BETWEEN.contains(&between) => 2,
                 _ => 1,
@@ -1794,7 +1909,7 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    // Washing hangs in four of them, written leaves in one, the beds of the lodgers in one, goods
+    // Washing hangs in four of them, written leaves in one, the beds of the lodgers in two, goods
     // in two, the glass of the guild in one, the wood for the kiln in one and wicks in one.
     let wanted = [
         "omb_f0085",
@@ -1807,6 +1922,7 @@ fn the_glass_is_in_the_frames() {
         "omb_i0186",
         "omb_i0240",
         "omb_i0350",
+        "omb_i0411",
         "omb_i0559",
     ];
     assert_eq!(galleries, BTreeSet::from(wanted));
@@ -1834,7 +1950,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 13);
+    assert_eq!(under, 15);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
@@ -2210,6 +2326,13 @@ fn a_street_can_be_left_out() {
         "north_ring_lower",
         "east_inner_wall",
         "east_ring_lower",
+        "south_service",
+        "south_service_low",
+        "north_service",
+        "weigh_north_lane",
+        "tallage_to_gradine",
+        "needle_foot",
+        "apse_lane",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -3440,6 +3563,13 @@ fn a_front_has_the_colour_of_its_house() {
         "north_ring_lower",
         "east_inner_wall",
         "east_ring_lower",
+        "south_service",
+        "south_service_low",
+        "north_service",
+        "weigh_north_lane",
+        "tallage_to_gradine",
+        "needle_foot",
+        "apse_lane",
     ];
     // The dust of the bark has dyed the front across from the mill.
     assert!(off_colour(&plan, "across_bark") > 0.2);

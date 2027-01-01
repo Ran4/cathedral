@@ -383,16 +383,14 @@ def crate(k, h, clear, r, u, wide=2.9, deep=0.98):
             line = [s.at(e, high + 0.16, d + 0.02), s.at(e, high + 0.03, out + 0.09), s.at(e, low - 0.05, out + 0.09), s.at(e, low - 0.05, d)]
             for one, two in zip(line, line[1:]):
                 rod(k, fine, one, two, 0.040, HEMP * 0.9, 5)
-        # The mark of the one who sent it and the cup, and both stand on their heads.
+        # An arrow that tells what is up, and a cup, and both stand on their heads.
         black, y = vec(0.030, 0.026, 0.024), (low + high) / 2 + 0.05
         c = a + 0.60 if u < p.mid else b - 0.60
         o = b - 0.55 if u < p.mid else a + 0.55
         for q in ([(-0.24, 0.55), (0.24, 0.55), (0.24, 0.47), (-0.24, 0.47)], [(-0.045, 0.47), (0.045, 0.47), (0.045, 0.14), (-0.045, 0.14)], [(-0.09, 0.14), (0.09, 0.14), (0.27, -0.45), (-0.27, -0.45)]):
             flat(k, fine, s, [(c + x * 0.9, y + v) for x, v in q], out + 0.012, black)
-        flat(k, fine, s, round_of((o, y + 0.24), 0.25, 10 if fine else 6), out + 0.012, RED)
-        flat(k, fine, s, round_of((o, y + 0.24), 0.15, 10 if fine else 6), out + 0.018, TIMBER * 1.2)
-        flat(k, fine, s, [(o - 0.05, y + 0.02), (o + 0.05, y + 0.02), (o + 0.05, y - 0.55), (o - 0.05, y - 0.55)], out + 0.012, RED)
-        flat(k, fine, s, [(o - 0.22, y - 0.38), (o + 0.22, y - 0.38), (o + 0.22, y - 0.28), (o - 0.22, y - 0.28)], out + 0.018, RED)
+        flat(k, fine, s, [(o - 0.10, y + 0.62), (o + 0.10, y + 0.62), (o + 0.10, y - 0.10), (o - 0.10, y - 0.10)], out + 0.012, RED)
+        flat(k, fine, s, [(o - 0.30, y - 0.08), (o + 0.30, y - 0.08), (o, y - 0.58)], out + 0.018, RED)
         if not fine:
             board(k, fine, s, hole[:2], hole[2:], out - 0.02, vec(0.020, 0.024, 0.032))
         return hole
@@ -526,13 +524,13 @@ def badge(k, h, clear, r, u, big=1.45):
             k.dark.brush = plain(tin * 0.5)
             k.dark.quad(at(big, a, 0.0), at(big, b, 0.0), at(big, b, -0.14), at(big, a, -0.14), normal=g.way(cos(a), sin(a), 0))
         # What shows of the goose in the mitre: its feet, its tail, and the end of the staff.
-        pale = tin * 1.45
+        pale = tin * 1.60
         for x in (-0.28, 0.16):
             flat(k, fine, s, [(u + x - 0.045, y - 0.62), (u + x + 0.045, y - 0.62), (u + x + 0.045, y - 0.20), (u + x - 0.045, y - 0.20)], d + 0.07, pale)
             flat(k, fine, s, [(u + x - 0.26, y - 0.90), (u + x - 0.06, y - 0.84), (u + x + 0.08, y - 0.92), (u + x + 0.22, y - 0.82), (u + x + 0.03, y - 0.56), (u + x - 0.03, y - 0.56)], d + 0.07, pale)
         flat(k, fine, s, [(u + 0.52, y - 0.40), (u + 1.00, y - 0.28), (u + 0.92, y - 0.10), (u + 0.98, y + 0.06), (u + 0.52, y + 0.05)], d + 0.07, pale)
         # The curtain on its rod. It is drawn so that the disc is seen on one side and below.
-        rodding, a, b, low = y + big + 0.16, u - big - 0.15, u + big * 0.52, y - 0.36
+        rodding, a, b, low = y + big + 0.16, u - big - 0.15, u + big * 0.45, y - 0.18
         rod(k, fine, s.at(u - big - 0.45, rodding, d + 0.26), s.at(u + big + 0.45, rodding, d + 0.26), 0.035, IRON * 1.6, 5)
         for x in (u - big - 0.38, u + big + 0.38):
             rod(k, fine, s.at(x, rodding, d + 0.26), s.at(x, rodding, d - 0.16), 0.030, IRON * 1.6, 4)
@@ -642,7 +640,7 @@ def coat(k, h, clear, r):
     """Sible Mott is clerk of the Custody, always cold and always in grey. The house has got a coat as well, of the same felt, with lapels up to the gable, a row
     of buttons and a flap over every window. It is buttoned as far as it goes, like its clerk."""
     s, p, mid = h.side, h.parts[0], 0.0
-    tail, flaps, buttons, spans, lie = 0.30, [], [], [], 0.19
+    tail, flaps, buttons, spans, lie = 0.66, [], [], [], 0.19
     for n in sorted(p.feet):
         foot, head = p.feet[n], p.feet.get(n + 1, h.eave - 0.16)
         holes = [(u - w / 2 - 0.02, u + w / 2 + 0.02, f - 0.02, f + t + 0.02) for u, f, w, t, *_ in h.panes if foot < f < head]
@@ -650,8 +648,8 @@ def coat(k, h, clear, r):
         for g in groups_of(sorted(holes)):
             flaps.append((min(q[0] for q in g) - 0.14, max(q[1] for q in g) + 0.14, max(q[3] for q in g) + 0.04, p.outs[n] + lie))
     neck = h.eave - 1.45
-    for v in np.arange(neck - 0.35, min(p.feet.values()) + 0.2, -0.98):
-        buttons.append((v, max(p.outs[n] for n in p.feet if p.feet[n] - 0.2 < v) + lie))
+    for v in np.arange(neck - 0.35, min(p.feet.values()) - tail + 0.35, -0.98):
+        buttons.append((v, max(p.outs[n] for n in p.feet if n == min(p.feet) or p.feet[n] - 0.2 < v) + lie))
     cuts = np.linspace(p.a - 0.06, p.b + 0.06, 1 + round(p.wide / 0.45))
 
     def form(k, fine):
@@ -694,7 +692,7 @@ def coat(k, h, clear, r):
         d = max(p.top, getattr(p, "front", p.top)) + 0.10
         flat(k, fine, s, [(mid, neck), (mid + 1.02, h.eave - 0.06), (mid - 1.02, h.eave - 0.06)], top + lie + 0.014, LIMED * 1.05)
         for way in (-1, 1):
-            lapel = [(0.02, -1.45, 0), (1.00, 0.0, 1), (1.62, 1.30, 1), (2.55, 0.95, 1), (2.30, 0.10, 1), (1.72, 0.16, 1), (1.80, -0.34, 0.6)]
+            lapel = [(0.02, -1.45, 0), (1.00, 0.0, 1), (1.62, 1.30, 1), (2.55, 0.95, 1), (2.30, 0.10, 1), (1.72, 0.01, 1), (1.80, -0.34, 0.6)]
             at = lambda q, e: s.at(mid + way * q[0], h.eave + q[1], (top + lie + 0.03) * (1 - q[2]) + d * q[2] + e)
             for look, e, dye in ((s.out, 0.06, FELT * 0.66), (-s.out, -0.01, FELT * 1.2)):
                 k.dark.brush = plain(dye)
@@ -713,8 +711,7 @@ def coat(k, h, clear, r):
 def petitions(k, h, clear, r, u, half=1.25, deep=0.85):
     """Havise Dorn is Praelucent, and has the finest bay near the cathedral: white, two storeys high, and with a point of gold. Those who want something of her tie what
     they want to its lattice, and she lets it hang there until the rain has answered."""
-    s, wood = h.side, Carpenter(k, Mason(k))
-    p = part_at(h, u)
+    s, p = h.side, part_at(h, u)
     n = min(p.feet) if min(p.feet) > 1 else 2
     low, high, d = p.feet[n] + 0.10, h.eave - 0.10, p.outs[h.levels - 1]
     out = d + deep
@@ -726,8 +723,11 @@ def petitions(k, h, clear, r, u, half=1.25, deep=0.85):
     slips = []
     for f, t in sash:
         for _ in range(26):
-            side = int(r.choice(4, p=(0.16, 0.34, 0.34, 0.16)))
-            slips.append((side, r.uniform(0.04, 0.96), r.uniform(f - 0.25, f + t + 0.05), r.uniform(0.15, 0.22), r.uniform(0.30, 0.48), r.uniform(-16, 16), r.uniform(0.82, 1.05), r.random() < 0.16))
+            side, x, y = int(r.choice(4, p=(0.16, 0.34, 0.34, 0.16))), r.uniform(0.04, 0.96), r.uniform(f - 0.25, f + t + 0.05)
+            if side == 2 and abs(x - 0.5) < 0.16 and -0.14 < y - f - t / 2 < 0.66:
+                # She can see out in the middle.
+                x = 0.5 + (0.24 if x > 0.5 else -0.24)
+            slips.append((side, x, y, r.uniform(0.15, 0.22), r.uniform(0.30, 0.48), r.uniform(-16, 16), r.uniform(0.82, 1.05), r.random() < 0.16))
 
     def form(k, fine):
         at = lambda q, y, big=1.0: s.at(u + q[0] * big, y, d + (q[1] - d) * big)
@@ -753,6 +753,12 @@ def petitions(k, h, clear, r, u, half=1.25, deep=0.85):
                     k.dark.brush = plain(vec(0.022, 0.026, 0.034) if not fine else vec(0.040, 0.044, 0.050))
                     g = look * -0.03 if fine else look * 0.0
                     k.dark.quad(at(a, f) + g, at(b, f) + g, at(b, f + t) + g, at(a, f + t) + g, normal=look)
+                if fine and front:
+                    # Nothing goes across the very middle, where the game asks whether one sees the glass.
+                    for j in (1, 2):
+                        k.beam(s.at(u - wide + 2 * wide * j / 3, f, out - 0.02), s.at(u - wide + 2 * wide * j / 3, f + t, out - 0.02), 0.05, 0.05, plain(white), up=look, m=k.dark, chip=0, ends=False, spread=0)
+                    for j in (0.0, 0.36, 1.0):
+                        k.beam(s.at(u - wide, f + t * j, out - 0.02), s.at(u + wide, f + t * j, out - 0.02), 0.05, 0.05, plain(white), m=k.dark, chip=0, ends=False, spread=0)
                 if fine and not front and side > 0.5:
                     for j in (1, 2):
                         e = at(a, 0) + (at(b, 0) - at(a, 0)) * j / 3
@@ -797,7 +803,6 @@ def petitions(k, h, clear, r, u, half=1.25, deep=0.85):
                 k.dark.face([c + e * 0.045 * cos(z) + down * 0.045 * sin(z) for z in np.linspace(0, 2 * pi, 6, endpoint=False)], look, [(0, 0)] * 6, probes=[c + look * 0.25] * 6)
 
     for f, t in sash:
-        wood.window(s.moved(out), u, f + 0.02, 2 * wide - 0.14, t - 0.04, "lattice", p.oak * 1.9)
         h.panes.append((u, f + 0.02, 2 * wide - 0.14, t - 0.04, out - 0.065, deep - 0.20))
     return made(k, h, form)
 
@@ -919,7 +924,8 @@ def fire_hooks(k, h, clear, r, u):
         if flat_:
             board(k, fine, s, (x - 0.06, x + 0.06), (p.feet[n] + 0.10, y1), flat_, dye)
             flat(k, fine, s, [(x - 0.06, y1), (x + 0.06, y1), (x, y1 + 0.38)], flat_, dye)
-            flat(k, fine, s, [(x + 0.06, y1 - 0.12), (x + 0.40, y1 - 0.10), (x + 0.42, y1 - 0.48), (x + 0.32, y1 - 0.46), (x + 0.30, y1 - 0.22), (x + 0.06, y1 - 0.24)], flat_, dye)
+            flat(k, fine, s, [(x + 0.06, y1 - 0.12), (x + 0.40, y1 - 0.10), (x + 0.30, y1 - 0.22), (x + 0.06, y1 - 0.24)], flat_, dye)
+            flat(k, fine, s, [(x + 0.40, y1 - 0.10), (x + 0.42, y1 - 0.48), (x + 0.32, y1 - 0.46), (x + 0.30, y1 - 0.22)], flat_, dye)
             return
         bar(k, fine, s.at(x, y0, d + 0.06), s.at(x, y1, d + 0.06), 0.12, 0.12, 1.05, up=s.out)
         k.pole(s.at(x, y1 - 0.05, d + 0.06), s.at(x, y1 + 0.42, d + 0.06), 0.080, plain(dye), k.dark, 5 if fine else 3, 0.1, ends=False, spread=0)
