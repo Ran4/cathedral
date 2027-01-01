@@ -8,15 +8,28 @@ use crate::{
 use bevy::{ecs::system::RunSystemOnce, time::TimeUpdateStrategy};
 use std::time::Duration;
 
+mod film;
+
 const STEP: Duration = Duration::from_millis(33);
 
 /// The town, and somebody in it who can sleep.
 fn town(climbs: bool) -> App {
+    town_with(climbs, |app| {
+        PrecipitationOcclusionMap::install(app);
+        app.insert_resource(SmoothedWeather::default());
+    })
+}
+
+fn town_with(climbs: bool, more: impl FnOnce(&mut App)) -> App {
     let mut app = if climbs { built_terraces() } else { built_level() };
-    PrecipitationOcclusionMap::install(&mut app);
+    app.register_required_components::<Mesh3d, Visibility>();
+    more(&mut app);
+    if !app.is_plugin_added::<TransformPlugin>() {
+        app.add_plugins(TransformPlugin);
+    }
     app.add_plugins(DreamPlugin)
         .insert_resource(TimeUpdateStrategy::ManualDuration(STEP))
-        .insert_resource(SmoothedWeather::default())
+        .init_asset::<AudioSource>()
         .init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<ButtonInput<MouseButton>>()
         .init_resource::<AccumulatedMouseMotion>()
@@ -86,9 +99,9 @@ fn is_awake(app: &mut App, before: (Transform, ArtStyle, Tonemapping)) {
     let stands = tower
         .iter(world)
         .filter(|(name, _)| name.starts_with("Lanthorn north tower ["));
-    for (_, shows) in stands {
-        assert_eq!(*shows, Visibility::Inherited);
-    }
+    let stands: Vec<_> = stands.map(|(_, shows)| *shows).collect();
+    assert!(!stands.is_empty());
+    assert!(stands.iter().all(|shows| *shows == Visibility::Inherited));
 }
 
 /// The list of the church's heights in `air` against the church that is drawn: over every square
@@ -142,14 +155,19 @@ fn the_church_is_as_high_as_it_is_drawn(app: &mut App) {
     }
     println!("church: {all} m² over 17 m, {} told too high, {} too low", wrong[0], wrong[1]);
     if std::env::var_os("DREAM_CHURCH").is_some() {
-        for z in (-110..90).step_by(4) {
-            let line = |of: &dyn Fn(IVec2) -> f32| {
-                let cells = (-72..72).step_by(6).map(|x| format!("{:4.0}", of(ivec2(x, z))));
-                cells.collect::<String>()
-            };
-            let told = line(&|at| air::church(at.as_vec2() + 0.5).unwrap_or(0.0));
-            let seen = line(&|at| high.get(&at).copied().unwrap_or(0.0));
-            println!("{z:4} {told}\n     {seen}");
+        // Only where they differ: how high it is drawn, and how high it is told.
+        for z in (-110..90).step_by(2) {
+            let cells = (0..72).step_by(2).map(|x| {
+                let at = ivec2(x, z);
+                let told = air::church(at.as_vec2() + 0.5).unwrap_or(0.0);
+                let seen = high.get(&at).copied().unwrap_or(0.0).max(0.0);
+                if (told - seen).abs() < 3.0 {
+                    "   .   ".to_owned()
+                } else {
+                    format!("{seen:3.0}/{told:<3.0}")
+                }
+            });
+            println!("{z:4} {}", cells.collect::<String>());
         }
     }
     assert!(wrong[0] + wrong[1] < all / 10, "{wrong:?} of {all}");
@@ -173,7 +191,11 @@ fn a_whole_dream(climbs: bool) {
                 let (at, _) = flock.along(far);
                 for out in [Vec3::ZERO, Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z, Vec3::NEG_Y] {
                     let near = at + out * if far > flock.length() - 9.0 { 0.0 } else { 3.0 };
-                    assert!(!sky.is_solid(near), "{near} is in the way, after {far} m");
+                    if sky.is_solid(near) {
+                        let roof = air::church(near.xz());
+                        let under = air.under(near);
+                        panic!("{near} is in the way, after {far} m: {roof:?}, {under}");
+                    }
                 }
                 far += 1.5;
             }

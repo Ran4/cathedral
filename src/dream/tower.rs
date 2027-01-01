@@ -269,10 +269,12 @@ impl Tower {
         (7.35..9.2).contains(&out) && LIFTS.iter().any(on_boards)
     }
 
-    /// Whether something that falls goes through a bird at this place.
+    /// Whether something that falls goes through a bird at this place. What the bird itself
+    /// has pulled loose only brushes past it.
     pub fn strikes(&self, at: Vec3) -> bool {
-        self.bodies.iter().any(|body| {
-            matches!(body.state, State::Flies { .. })
+        let of_the_tower = self.bodies.len() - 3 * self.shores.len();
+        self.bodies[..of_the_tower].iter().any(|body| {
+            matches!(body.state, State::Flies { velocity, .. } if velocity.length() > 3.0)
                 && (body.turn.inverse() * (at - body.at)).abs().cmplt(body.half + 0.22).all()
         })
     }

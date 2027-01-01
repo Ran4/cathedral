@@ -133,7 +133,7 @@ const NOON: LinearRgba = LinearRgba::rgb(2.8, 2.4, 2.);
 /// Through the same glass by night: the candles of the nave, all of them.
 const CANDLES: LinearRgba = LinearRgba::rgb(0.95, 0.52, 0.24);
 
-pub(super) fn install(app: &mut App) {
+pub(crate) fn install(app: &mut App) {
     app.add_systems(PostStartup, mirror_the_sky)
         .add_systems(Update, light_windows);
 }

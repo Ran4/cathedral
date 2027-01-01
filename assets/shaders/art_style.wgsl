@@ -383,7 +383,10 @@ fn dream(frag: FullscreenVertexOutput) -> @location(0) vec4f {
     let cold = mix(vec3f(0.40, 0.46, 0.64), vec3f(0.20, 0.24, 0.47), up);
     let warm = mix(vec3f(0.99, 0.83, 0.70), vec3f(0.62, 0.71, 0.88), up);
     let haze = mix(cold, warm, day);
-    if !s.sky {
+    if s.sky {
+        // No line between the land and the sky.
+        col = mix(col, haze, 0.30 + 0.66 * exp(-4.6 * max(ray.y, 0.0)));
+    } else {
         let thin = 1.0 - exp(-pow(far / 620.0, 1.6));
         col = mix(col, haze, 0.82 * thin);
     }
@@ -398,7 +401,7 @@ fn dream(frag: FullscreenVertexOutput) -> @location(0) vec4f {
         milk *= 0.965 + 0.15 * grain + 0.13 * (pane.g - 0.5);
         milk += vec3f(0.05, 0.01, -0.03) * (pane.b - 0.5);
         milk = mix(milk, milk * vec3f(0.74, 0.77, 0.86), 0.55 * pane.r * near);
-        milk = mix(milk, haze, 0.55 * smoothstep(180.0, 900.0, distance(veil.at, eye)));
+        milk = mix(milk, haze, 0.96 * smoothstep(160.0, 1100.0, distance(veil.at, eye)));
         col = mix(milk, col, veil.clear);
     }
     let clear = through_the_dust(eye, ray, far, 0) * through_the_dust(eye, ray, far, 1);

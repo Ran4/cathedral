@@ -298,7 +298,7 @@ fn pose(clock: &WorldClockState, index: usize, trial: Option<&super::terrain_tri
 #[derive(Component)]
 struct Ravens;
 
-pub(super) fn install(app: &mut App) {
+pub(crate) fn install(app: &mut App) {
     app.add_systems(Startup, spawn)
         .add_systems(PostUpdate, animate.after(VisibilitySystems::UpdateFrusta));
 }

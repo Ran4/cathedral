@@ -73,8 +73,8 @@ const GROUND_S: f32 = 1.7;
 const WAKES_S: f32 = 0.9;
 /// The hour over the town as the dream begins, and how much of an hour it is long at the pace
 /// of a day of 3,600 seconds.
-const FROM_HOUR: f64 = 5.5;
-const HOURS: f64 = 1.5;
+const FROM_HOUR: f64 = 5.12;
+const HOURS: f64 = 1.4;
 /// Which of the seats on the rail is the sleeper's: one of the two in the middle.
 const OWN_SEAT: usize = 9;
 /// As near as this a bird that brakes comes down on a perch by itself.
@@ -653,7 +653,7 @@ impl Night {
             |at| air.under(at),
             |heard| sounds.of_the_flock(heard),
         );
-        let under = |at: Vec2| air.under(at) - up.y;
+        let under = |at: Vec2| air.under(at.extend(f32::MAX).xzy()) - up.y;
         self.tower
             .step(dt, under, |heard| sounds.of_the_tower(heard, up));
 
@@ -797,7 +797,7 @@ impl Night {
         raven.roll += (0.5 * (*gone * 1.1).sin() - raven.roll) * share;
         raven.effort = 0.0;
         raven.spread += (0.55 - raven.spread) * (dt / 0.25).min(1.0);
-        if raven.at.y <= air.under(raven.at.xz()) + 0.24 {
+        if raven.at.y <= air.under(raven.at) + 0.24 {
             sounds.play(Sound::Ground, raven.at);
             self.stage = Stage::Ends(Woke::Fell, 0.0);
         }
@@ -824,17 +824,29 @@ impl Night {
         };
         let wish = match goal {
             Goal::To(at) => to(at),
+            // Round the front of the cathedral first, and not into its dome.
+            Goal::Window if bird.at.x > -66.0 && bird.at.z > -70.0 => {
+                let out = if bird.at.z < 96.0 { 20.0 } else { -84.0 };
+                to(vec3(out, self.church + 46.0, 112.0))
+            }
             Goal::Window => {
                 let out = (self.window.feet - self.window.looks).with_y(0.0);
                 land(self.window.feet, out.normalize_or_zero())
             }
             Goal::Shores => match self.tower.perches().next() {
-                Some((perch, _)) if bird.sits && bird.feet().distance(perch + up) < 0.2 => {
-                    return (idle, true);
+                Some((perch, looks)) if bird.sits && bird.feet().distance(perch + up) < 0.2 => {
+                    let turn = to(looks + up).turn;
+                    return (Wish { turn, ..idle }, true);
                 }
                 Some((perch, _)) => land(perch + up, Vec3::Z),
-                // Off to where it can be seen.
-                None => to(vec3(-4.0, self.church + 34.0, 190.0)),
+                // Off over the square, and back with the eyes on it.
+                None => {
+                    let out = vec3(-4.0, self.church + 40.0, 190.0);
+                    let tower = ROOST + up;
+                    let far = bird.at.distance(tower);
+                    let goes = bird.velocity().z > 0.0;
+                    to(if far < 42.0 || (goes && far < 84.0) { out } else { tower })
+                }
             },
             Goal::Flock if bird.sits && self.flock.has_left() < 45.0 => idle,
             Goal::Flock => {

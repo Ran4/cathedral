@@ -14,6 +14,7 @@ use bevy::{
     math::{vec2, vec3},
     prelude::*,
 };
+use std::f32::consts::FRAC_PI_4;
 
 /// As thick as a roof is to something that flies.
 const SHELL_M: f32 = 0.5;
@@ -25,10 +26,20 @@ pub(super) const CEILING_M: f32 = 140.0;
 /// The feet of the Lanthorn stand under its floor.
 const FOOT: f32 = -1.0;
 
+/// How far out the stone of the west front reaches.
+const FRONT_Z: f32 = 80.6;
+
 /// The crossing, which the dome stands over.
 const DOME: Vec2 = vec2(0.0, -23.0);
 
+/// The buttresses of the nave and the choir, each with two leaps over the roof of the aisle.
+const FLYERS: [f32; 11] = [
+    56.0, 48.0, 40.0, 32.0, 24.0, 16.0, 8.0, -54.0, -62.0, -70.0, -76.0,
+];
+
 /// How high the Lanthorn is over this place, in metres over its floor, without the north tower.
+/// What is open under an arch is not told apart from the arch. A test holds it against the church
+/// that is drawn.
 pub(super) fn church(at: Vec2) -> Option<f32> {
     let (x, z) = (at.x.abs(), at.y);
     let mut top: Option<f32> = None;
@@ -40,27 +51,45 @@ pub(super) fn church(at: Vec2) -> Option<f32> {
     if x < 45.3 && (-96.0..78.6).contains(&z) {
         add(18.2 + 8.6 * ((45.3 - x) / 30.4).min(1.0));
     }
-    if x < 24.4 && (65.0..78.6).contains(&z) {
-        add(40.6);
+    if x < 25.6 && (63.5..80.6).contains(&z) {
+        add(41.6);
     }
-    // The transept.
+    if (15.0..45.2).contains(&x) && FLYERS.iter().any(|flyer| (z - flyer).abs() < 0.6) {
+        add(36.2 - 0.37 * (x - 15.0));
+        // The pinnacles on the two piers of each.
+        for (pier, tip) in [(30.0, 40.0), (44.2, 33.5)] {
+            add(tip - 7.0 * (x - pier).abs());
+        }
+    }
+    // The transept, and the gable at either end of it.
     let across = (z - DOME.y).abs();
     if x < 68.3 && across < 17.6 {
         add(39.2 + 15.6 * (1.0 - across / 17.6));
     }
+    if (68.0..71.0).contains(&x) && across < 18.6 {
+        add(42.0 + 18.0 * (1.0 - across / 18.6));
+    }
+    // The four stairs in its corners.
+    if (15.0..25.6).contains(&x) && (18.5..26.0).contains(&across) {
+        add(41.3);
+        if (19.6..24.0).contains(&x) && across > 19.0 && across < 24.0 {
+            add(56.0);
+        }
+    }
     // The apse and its ring of chapels.
     let round = at.distance(vec2(0.0, -82.0));
-    if z < -82.0 && round < 23.8 {
-        add(18.2);
-        if round < 15.6 {
-            add(39.2 + 15.6 - round);
+    if z < -82.0 && round < 24.4 {
+        add(18.2 + 8.6 * ((24.4 - round) / 9.5).min(1.0));
+        if round < 16.9 {
+            add(39.2 + (15.6 - round).max(0.0));
         }
     }
     // The west front, from the doors to the gable over the rose.
-    if x < 45.0 && (78.0..80.6).contains(&z) {
+    if x < 45.0 && (78.0..FRONT_Z).contains(&z) {
         add(30.0);
-        if x < 15.0 {
-            add(41.5 + 1.02 * (15.0 - x));
+        add(66.0 - 1.7 * x);
+        if (13.0..17.6).contains(&x) {
+            add(53.0);
         }
     }
     // The finished tower, its spire, and its twin.
@@ -71,12 +100,21 @@ pub(super) fn church(at: Vec2) -> Option<f32> {
     if (at - vec2(34.0, 72.0)).abs().max_element() < 7.3 {
         add(31.5);
     }
-    // The drum and the dome, and the lantern on top.
+    // The drum with its walk and its eight turrets, the dome, and the lantern on top.
     let round = at.distance(DOME);
-    if round < 24.2 {
-        add(63.5);
+    if round < 26.6 {
+        add(65.2);
         let up = (1.0 - (round / 23.0).powi(2)).max(0.0).sqrt();
         add(63.5 + 27.6 * up.powf(0.8));
+        let turret = at - DOME;
+        let eighth = (turret.y.atan2(turret.x) / FRAC_PI_4 - 0.5).rem_euclid(1.0);
+        let aside = (eighth - (eighth > 0.5) as u32 as f32).abs() * FRAC_PI_4 * round;
+        if round > 20.0 && aside < 2.6 {
+            add(73.0);
+        }
+        if round < 4.6 {
+            add(103.0);
+        }
     }
     top
 }
@@ -100,13 +138,24 @@ impl Air<'_> {
         self.view.as_deref().map_or(0.0, |view| view.ground(at))
     }
 
-    /// What a thing that falls here lands on, without the north tower.
-    pub fn under(&self, at: Vec2) -> f32 {
-        let church = church(at).map_or(f32::NEG_INFINITY, |top| top + self.church());
+    /// What a thing that falls from here lands on, without the north tower.
+    pub fn under(&self, from: Vec3) -> f32 {
+        let at = from.xz();
         let street = self.ground(at);
+        // Before the glass of the rose it is the stone below it, and not the gable above.
+        let own = from - ROSE - Vec3::Y * self.church();
+        let wide = ROSE_M + 0.4;
+        if (0.0..FRONT_Z - ROSE.z).contains(&own.z) && own.x.abs() < wide && own.y < wide {
+            let sill = -(wide * wide - own.x * own.x).sqrt();
+            let lies = own.y > sill - 0.6;
+            return if lies { from.y - own.y + sill } else { street };
+        }
+        // The rain takes the church for a box that is as high over the aisles as over the nave.
+        if let Some(top) = church(at) {
+            return street.max(top + self.church());
+        }
         let roof = self.cover.as_deref().map(|cover| cover.sample(at.x, at.y));
-        let roof = roof.map_or(street, |cover| cover.impact_y.max(cover.ground_y));
-        street.max(roof).max(church)
+        street.max(roof.map_or(street, |cover| cover.impact_y.max(cover.ground_y)))
     }
 
     /// As it is with this tower, and with a draught of smoke where it rises.
@@ -138,10 +187,14 @@ impl<F: Fn(Vec3) -> f32> Solid for Sky<'_, F> {
         if self.tower.is_solid(own) {
             return true;
         }
-        let top = church(plan).into_iter().chain(self.tower.top(plan));
+        let church = church(plan);
+        let top = church.into_iter().chain(self.tower.top(plan));
         let top = top.reduce(f32::max);
         if over > FOOT && !before_the_glass(own) && top.is_some_and(|top| over < top) {
             return true;
+        }
+        if church.is_some() && over > FOOT {
+            return false;
         }
         if let Some(cover) = self.air.cover.as_deref() {
             let under = cover.sample(plan.x, plan.y);

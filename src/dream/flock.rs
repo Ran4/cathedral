@@ -225,13 +225,13 @@ impl Flock {
         self.birds.iter().all(dead)
     }
 
-    /// One step on. `sleeper` is where the sleeper's own raven is, and `ground` how high the
-    /// square is under a place.
+    /// One step on. `sleeper` is where the sleeper's own raven is, and `ground` how high
+    /// that is which lies under a place.
     pub fn step(
         &mut self,
         dt: f32,
         sleeper: Vec3,
-        ground: impl Fn(Vec2) -> f32,
+        ground: impl Fn(Vec3) -> f32,
         mut heard: impl FnMut(Heard),
     ) {
         self.time += dt;
@@ -260,7 +260,7 @@ impl Flock {
                 Bird::Falls(at, way, turned) => {
                     let way = way - Vec3::Y * FALLS * dt;
                     let at = at + way * dt;
-                    let floor = ground(at.xz());
+                    let floor = ground(at);
                     if at.y <= floor + 0.06 {
                         heard(Heard::Ground(at));
                         Bird::Lies(at.with_y(floor))

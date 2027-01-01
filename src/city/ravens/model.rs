@@ -273,17 +273,21 @@ pub(super) fn draw_own(batch: &mut BatchScratch, eye: Transform, bird: OwnBody) 
     let bill = eye
         * Transform::from_xyz(0.055 + 0.05 * peck, -0.070 - 0.012 * peck, 0.)
             .with_rotation(Quat::from_rotation_z(-0.16 - 0.30 * peck));
+    // So near the eye it is seen against the sky, and is dark.
+    let (bare, black) = (HORN * 0.42, COAL * 0.6);
     // Without the head that it sits on, for the eye is inside that.
     p.shell(
         bill,
         &[
-            [0.030, 0.004, 0., 0.],
-            [0.050, 0.003, 0.022, 0.026],
-            [0.098, 0.005, 0.017, 0.020],
-            [0.131, -0.005, 0.010, 0.011],
-            [0.146, -0.024, 0., 0.],
+            [0.040, 0.004, 0., 0.],
+            [0.056, 0.003, 0.018, 0.0150],
+            [0.090, 0.005, 0.016, 0.0120],
+            [0.120, 0.003, 0.012, 0.0085],
+            [0.146, -0.004, 0.0075, 0.0050],
+            [0.163, -0.014, 0.0035, 0.0022],
+            [0.169, -0.030, 0., 0.],
         ],
-        HORN,
+        bare,
     );
     if bird.spread < 0.02 {
         return;
@@ -295,14 +299,14 @@ pub(super) fn draw_own(batch: &mut BatchScratch, eye: Transform, bird: OwnBody) 
         let wrist = vec3(0.24, -0.14 + 0.22 * bird.beat.sin(), side * (0.42 + 0.24 * bird.spread));
         for i in 0..6 {
             let u = i as f32 / 5.0;
-            let tip = vec3(0.40 + 0.33 * u, up + 0.03 * u, side * (1.0 - 0.22 * u));
+            let tip = vec3(0.50 + 0.42 * u, up + 0.11 * u, side * (1.0 - 0.27 * u));
             let tip = wrist.lerp(tip, bird.spread);
             p.feather(
                 eye * (wrist + vec3(0.03 * u, 0., 0.)),
                 eye * tip,
                 eye.rotation * vec3(0., bird.beat.cos(), -side * bird.beat.sin()),
-                0.030,
-                COAL.lerp(MANTLE, u * 0.55),
+                0.023,
+                black.lerp(MANTLE, u * 0.3),
             );
         }
     }
