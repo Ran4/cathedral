@@ -140,6 +140,22 @@ fn the_players_of_the_ox_play_what_they_are_asked_for() {
     }
 }
 
+/// A save from before there was music, which has the same version, is still read, and the players
+/// begin as in a new city.
+#[test]
+fn a_save_from_before_there_was_music_still_loads() {
+    for nav in cities() {
+        let city = city_at(&nav, Office::Lamplight);
+        let mut saved = serde_json::to_value(city.engine.checkpoint(city.now)).unwrap();
+        let world = saved["state"]["world"].as_object_mut().unwrap();
+        assert!(world.remove("music").is_some());
+        let read: Checkpoint = serde_json::from_value(saved).unwrap();
+        let again = serde_json::to_value(&read).unwrap();
+        let new = serde_json::to_value(cathedral_sim::music::Music::default()).unwrap();
+        assert_eq!(again["state"]["world"]["music"], new);
+    }
+}
+
 /// Whoever is in their place in the room has a voice in the song, a man's or another, but not while
 /// they talk with the player. The four have voices of their own.
 #[test]
