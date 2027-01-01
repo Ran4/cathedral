@@ -18,7 +18,7 @@ features/reed_postern.md [i bygge 58: Reed Postern går att gå igenom och stän
 features/vertikalitet/M15_vid_murens_fot.md [inne i 55: gatan innanför muren i norr och öster, tretton platser. Askan, dyngan, riset, pålarna och strävan vid flodportarna rättade ovanpå 56. Väntar på bilder och mätning]
 features/vertikalitet/M15B_murens_fot_soder.md [inne i 55: samma gata i söder, väster och nordväst, nitton platser. Linets färg dämpad ovanpå 56. Väntar på bilder och mätning]
 features/vertikalitet/M15C_mitt_emot_muren.md [inne i 55: tolv hus på andra sidan samma gata, med sina tak. Väntar på bilder och mätning]
-features/vertikalitet/M17_sex_grander.md [ovanpå bygge 58, till 59: fronter på de sista släta väggarna i sex gränder, med solur, bärkorg och gädda. Väntar på bilder och mätning]
+features/vertikalitet/M17_sex_grander.md [ovanpå bygge 58, till 59: fronter på de sista släta väggarna i sex gränder, med ett halvt lejon, bärkorg och gädda. Väntar på bilder och mätning]
 features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51–54). Grupperna vid bodarna i The Cut och sex ärenden till Wool Gate är inne i 55 och väntar på bilder]
 features/portarna_pa_natten.md ⟨solo⟩ [i bygge 56: Wool Gate och Harne Gate stängs på natten med fällgaller. Går in efter 55. Väntar på bilder, se scripts/bild/natten-56/KORPLAN.md]
 features/folk_i_de_stangda_bladen.md [rättat i bygge 56 med en ny bakning: ingen står i de stängda bladen i Stone Gate och River Gate. Sparningar från 55 nekas. Väntar på bilder]

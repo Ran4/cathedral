@@ -1111,7 +1111,7 @@ SIXLANES = (
     back(
         "maren_north_lane", (-123.0, -262.0),
         {"omb_f0457": 2, "omb_f0458": 2, "omb_f0460": 2, "omb_f0461": 2, "omb_f0462": 2, "omb_i0475": 3, "omb_f0459": 0, "omb_f0463": 0, "omb_f0464": 0, "omb_f0465": 0}, 27760,
-        across={"omb_f0460": ("graves",), "omb_f0461": ("dial", (9, 10, 11, 12)), "omb_f0462": ("hands", 0.30, -0.30), "omb_i0475": ("basket", 0.0)},
+        across={"omb_f0460": ("graves",), "omb_f0461": ("halflion",), "omb_f0462": ("hands", 0.30, -0.30), "omb_i0475": ("basket", 0.0)},
         whole={"omb_f0461", "omb_f0462", "omb_i0475"}, taken={"omb_f0460": (-9.0, 9.0), "omb_f0461": (-9.0, 9.0), "omb_f0458": (-9.0, 2.6), "omb_f0462": (-9.0, 9.0), "omb_f0463": (-9.0, 0.6), "omb_f0465": (-9.0, 3.2)},
         kept={"omb_i0475": [(-1.75, 1.75, 3.0, 6.6)]},
         arms={"omb_f0457": (0.22, "bale"), "omb_f0464": (-0.2, "cask")}, bays={"omb_f0459"}, airy={"omb_f0458": (3, "linen")}, hatches={"omb_f0465"}, shops={"omb_f0457", "omb_f0464"},
@@ -1120,7 +1120,7 @@ SIXLANES = (
     back(
         "loft_lane", (165.0, 265.0), {"omb_f0232": 2, "omb_f0234": 2, "omb_f0238": 2, "omb_f0239": 2, "omb_f0240": 2, "omb_f0236": 0, "omb_f0237": 0, "omb_f0245": 0,
                                             "omb_f0235": 0, "omb_f0242": 0, "omb_f0243": 0, "omb_f0244": 0, "omb_f0233": 2}, 28760, width=8.4,
-        across={"omb_f0236": ("wheel", 0.0), "omb_f0239": ("shades",)}, flush={"omb_f0236"},
+        across={"omb_f0236": ("spool", 0.0), "omb_f0239": ("shades",)}, flush={"omb_f0236"},
         arms={"omb_f0234": (0.0, "sacks"), "omb_f0238": (0.2, "bale"), "omb_f0240": (-0.2, "sacks")}, hatches={"omb_f0238", "omb_f0245"}, bays={"omb_f0237"}, pents={"omb_f0232"}, whole={"omb_f0245"},
         shops={"omb_f0239", "omb_f0232"},
     ),
