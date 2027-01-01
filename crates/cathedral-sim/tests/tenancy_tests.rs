@@ -919,11 +919,41 @@ fn they_greet_the_lodger_a_little_warmer_every_day() {
     assert!(late[0].1.contains("at two in the morning"), "{late:?}");
     let noon = meet(&mut ox, 7, 12.5);
     assert!(!noon[0].1.contains("in the morning"), "said once: {noon:?}");
+    // The Snuffing goes on over midnight, and it is the same bell.
+    assert_eq!(meet(&mut ox, 7, 23.5).len(), 1);
+    assert_eq!(meet(&mut ox, 8, 0.5), [], "greeted half an hour ago");
+    assert_eq!(meet(&mut ox, 8, 2.5).len(), 1, "the Watch has rung");
     // Through the wall nobody greets anybody, nor in their sleep.
     ox.place(jonet, node("ox_jonet_bed"));
     assert_eq!(meet(&mut ox, 8, 8.0), []);
     ox.stand(node("ox_pell_in"));
     assert_eq!(meet(&mut ox, 9, 2.5), []);
+}
+
+/// Rohese begins with the hour that she heard the stair.
+#[test]
+fn whoever_begins_with_the_hour_begins_with_a_capital() {
+    let (mut ox, all) = full_house();
+    let corridor = node("ox_before_dunn");
+    for (k, who) in all.iter().enumerate() {
+        let others = OFF_DOWN_THE_CUT + Vec3::new(4.0 * k as f64, 0.0, 0.0);
+        ox.place(who, if k == 2 { corridor } else { others });
+    }
+    ox.stand(corridor);
+    let tenancy = ox.world.tenancy.as_mut().unwrap();
+    tenancy.neighbours.homecomings.push(neighbours::Homecoming {
+        at: 7.0 + 2.25 / 24.0,
+        heard: vec![all[2].clone()],
+        told: Vec::new(),
+    });
+    ox.clock_at(7, 8.0);
+    ox.world.drain_events();
+    neighbours::tick(&mut ox.world);
+    let said = ox.said();
+    assert_eq!(
+        said[0].1,
+        "Two in the morning. Are you in trouble, or in love?"
+    );
 }
 
 #[test]
@@ -949,6 +979,24 @@ fn one_knocks_at_a_neighbours_door() {
     let tenancy = ox.world.tenancy.as_mut().unwrap();
     tenancy.neighbours.known.insert(all[3].clone(), known);
     open(&mut ox, "ox_pell_door").unwrap();
+    // Gude and Lise share a room, and it is whoever is awake in there that answers.
+    ox.stand(node("ox_before_mere"));
+    let words = open(&mut ox, "ox_mere_door").unwrap_err();
+    assert!(words.contains("Gude Mere says through the door"), "{words}");
+    ox.place(&all[1], node("ox_mere_in"));
+    let words = open(&mut ox, "ox_mere_door").unwrap_err();
+    assert_eq!(words, "“Who is it?” Lise Mere does not open");
+    // Gude knows who it is, and sleeps.
+    let met = |ox: &mut Ox, who: &ActorId| {
+        let tenancy = ox.world.tenancy.as_mut().unwrap();
+        let known = neighbours::Known::met(3);
+        tenancy.neighbours.known.insert(who.clone(), known);
+    };
+    met(&mut ox, &all[0]);
+    let words = open(&mut ox, "ox_mere_door").unwrap_err();
+    assert_eq!(words, "“Who is it?” Lise Mere does not open");
+    met(&mut ox, &all[1]);
+    open(&mut ox, "ox_mere_door").unwrap();
     // Nobody is in, and the door has no lock, but one does not go in.
     ox.stand(node("ox_before_dunn"));
     ox.place(&all[2], BY_THE_POT);
@@ -1252,8 +1300,20 @@ fn the_lock_is_turned_on_nobody_who_is_at_home_and_what_is_in_there_stays_theirs
     ox.at(28, 0.76);
     assert_eq!((ox.stage(), ox.lease().owed), (Stage::Out, 16));
     ox.stand(BEFORE_IT);
-    ox.earn(14);
+    ox.bertran();
+    ox.earn(6);
     ox.press(LodgingAct::Pay);
+    let said = ox.bertran();
+    assert!(said.contains("8 still on the slate"), "{said}");
+    assert!(said.contains("two weeks in the hand"), "{said}");
+    ox.earn(8);
+    ox.press(LodgingAct::Pay);
+    let said = ox.bertran();
+    assert!(!said.contains("0 still on the slate"), "{said}");
+    assert!(
+        said.contains("Two weeks in the hand, 24 sparks"),
+        "the slate is clean and there is no key yet: {said}"
+    );
     let (act, line) = ox.chance();
     assert_eq!(act, None);
     assert!(

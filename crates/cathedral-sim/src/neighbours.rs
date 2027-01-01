@@ -24,13 +24,13 @@ use serde_json::json;
 
 use crate::{
     actions::apply_action,
-    clock::WorldTime,
+    clock::{Office, WorldTime},
     error::{ActionError, ActionErrorCode},
     event::DomainEvent,
     ids::ActorId,
     math::Vec3,
     nav::NavData,
-    perception::identify_ids,
+    perception::{cap_first, identify_ids},
     rooms::Rooms,
     tenancy::{self, HOST},
     world::World,
@@ -174,9 +174,10 @@ fn night_of(at: f64) -> i64 {
     (at - 0.5).floor() as i64
 }
 
-/// In how many bells from the first day on.
+/// In how many bells from the first day on. The Snuffing goes on over midnight.
 fn bell(time: WorldTime) -> i64 {
-    time.day * 7 + time.office as i64
+    let past_midnight = time.office == Office::Snuffing && time.fraction < 0.5;
+    (time.day - i64::from(past_midnight)) * 7 + time.office as i64
 }
 
 /// The hour as one says it: "two in the morning".
@@ -413,7 +414,7 @@ fn meets(world: &mut World, k: usize, who: &ActorId, player: &ActorId, time: Wor
     let _ = apply_action(world, who, "gesture", &nod);
     let words = match (late, terms) {
         _ if asked => ASKED[k].to_string(),
-        (Some(hour), _) => LATE[k].replace("{hour}", &hour),
+        (Some(hour), _) => cap_first(&LATE[k].replace("{hour}", &hour)),
         (None, Terms::Stranger) => return,
         (None, terms) => {
             let lines = match terms {
@@ -545,20 +546,23 @@ pub(crate) fn knock(world: &mut World, player: &ActorId, door: &str) -> Result<(
     let Some((k, who)) = home.first() else {
         return no("you knock, and nobody answers".into());
     };
-    let name = world.characters[who].name();
-    if home.iter().all(|(_, who)| is_abed(world, who)) {
+    let awake = || home.iter().filter(|(_, who)| !is_abed(world, who));
+    let Some((_, answers)) = awake().next() else {
         const ASLEEP: [&str; 4] = [
             "Whoever it is, I am asleep! Oh. Now I am not.",
             "No.",
             "Is anything on fire? Then go to bed.",
             "I know what hour it is. Do you?",
         ];
+        let name = world.characters[who].name();
         return no(format!("“{}”, {name} says through the door", ASLEEP[*k]));
-    }
-    let known = tenancy.neighbours.known.get(who);
-    if known.is_some_and(|known| known.terms() == Terms::Neighbour) {
+    };
+    let known = &tenancy.neighbours.known;
+    let knows = |who| known.get(who).is_some_and(|it| it.terms() == Terms::Neighbour);
+    if awake().any(|(_, who)| knows(who)) {
         return Ok(());
     }
+    let name = world.characters[answers].name();
     no(format!("“Who is it?” {name} does not open"))
 }
 

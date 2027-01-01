@@ -793,7 +793,9 @@ fn keep_promises(
             }
             MeetingStage::Going | MeetingStage::Met(_) => {}
         }
-        if over.is_none() && curfew && !matches!(meeting.stage, MeetingStage::Agreed) {
+        // Before a meeting at the first bells of the day it is still night, and that ends nothing.
+        let too_late = curfew && days > meeting.due;
+        if over.is_none() && too_late && !matches!(meeting.stage, MeetingStage::Agreed) {
             if matches!(meeting.stage, MeetingStage::Met(_)) {
                 world.city_map.meetings.remove(&actor);
                 continue;
