@@ -1,4 +1,5 @@
-Status: beslutad 2027-01-01, byggs ovanpå bygge 59 (`037416e1`) på grenen `claude/project-thread-7ktlp3`, till bygge 60. Inget är byggt än.
+Status: byggd 2027-01-01 ovanpå bygge 59 (`037416e1`) på grenen `claude/project-thread-7ktlp3`, till bygge 60. Provad och ritad i molnet, inte sedd i
+spelet än: se "Provat" och "Att se i spelet" sist.
 
 # En karta i handen att peka på
 
@@ -14,7 +15,8 @@ Det ersätter skissboken. Kryss och egna anteckningar på kartan behövs inte, d
    samma lyktor som allt annat. Staden fortsätter bakom den, och den man talar med syns ovanför kanten. **M** eller **Esc** lägger undan den.
 2. Musen flyttar högerhandens pekfinger över pergamentet. Hjulet lyfter kartan närmare ögat. Man kan gå, tala i mikrofonen och skriva
    med Enter som vanligt, och se sig om med höger musknapp nere.
-3. **Vänsterklick** lägger fingret på en plats. Platsens namn står under kartan, och de närmaste inom fyra meter ser vart man pekar.
+3. Det som fingret är över står vid fingertoppen. **Vänsterklick** lägger fingret där: namnet blir guld, och de närmaste inom fyra meter ser vart man
+   pekar. Längst ner står vem som ser det, och tangenterna.
 4. Nu betyder "här" något. "Vad är det här för ställe?", "Är du härifrån?", "Ska vi ses här till Lamplight?"
 5. Fråga "Var ligger Bellstand?", så **pekar den andre på din karta**: en ring och namnet syns där, armen sträcks fram, och platsen är
    din att hitta till. Den som inte vet säger det.
@@ -28,7 +30,7 @@ närmaste namngivna platsen (inom 25 m) eller "i närheten av" den. Andras hem n
 fingret på en plats lär man sig vägen dit, som när någon berättar den med `tell_way`.
 
 **Ord före fingret.** Ett stumt finger väcker den man står vänd mot först efter fyra sekunder, så att ens egen fråga hinner före och
-svaret gäller båda.
+svaret gäller båda. Lyfter man fingret innan orden har kommit fram från mikrofonen vet de ändå vad "här" var, om det låg kvar i en halv sekund.
 
 **Två nya handlingar för folk.** `point_on_map` med en plats de känner till, bara när någon håller en karta framför dem. `agree_to_meet`
 med en plats och en tid, nu eller vid en av dagens klockor från Kindling till Lamplight. Den finns medan kartan är framme och en speltimme
@@ -48,7 +50,14 @@ minikartan: båda skulle annars säga emot varandra.
 **Händerna.** Spelaren har inga händer i dag. Kartan får två, gjorda av samma skript som folkets (`scripts/figures/hand.py`): vänster
 runt pergamentets kant, höger med pekfingret ute. De syns bara med kartan.
 
-**Nära väggar** krymper kartan och händerna ihop mot ögat, så att de inte går in i muren, utan att det syns i bilden.
+**Nära väggar.** Allt som hålls är draget ihop mot ögat till 0,46 av sin storlek, hela tiden och inte bara vid en vägg. Det ser likadant ut i bilden och
+når aldrig längre fram än kroppen själv, så inget går in i muren.
+
+**Den andres arm** ritas med kartan, från axeln på den som pekar till fingret, i hens egen hud och ärm. Under tiden är hens egen arm indragen i axeln,
+annars hade hen haft tre. Ligger platsen till höger på kartan är det vänster arm, så att den inte går tvärs över.
+
+**Kartan är inte en ruta över skärmen.** Muspekaren släpps aldrig, så man går, talar och byter stil (Ö) som vanligt. Siffrorna, hjulet och högerknappen är kartans
+så länge den är uppe. Dagboken, väskan och inställningarna öppnas inte över den: Esc lägger undan kartan först.
 
 **Inte nu:** egna kryss, att ge bort eller köpa kartor, falska kartor, att någon annan drar upp sin egen karta, och att folk leder en dit.
 
@@ -59,7 +68,9 @@ runt pergamentets kant, höger med pekfingret ute. De syns bara med kartan.
 | Vad fingret betyder, vem som ser, mötena | `crates/cathedral-sim/src/city_map.rs`, fältet `World.city_map` |
 | Handlingarna, prompten | `actions.rs`, `assets/prompts/turn.j2`, `strings.toml` |
 | Vägen till mötet | ett steg i `round.rs` direkt efter det daterade ärendet |
-| Kartan, händerna, fingret, blicken ner | `src/map/`, en rad i `src/controller.rs` |
+| Formerna: pergamentet, händerna, armarna, ringen | `src/map/rig.rs`, `scripts/figures/map_hands.py` till `assets/figures/map_hands.bin` |
+| Tangenterna, fingret, orden, den andres arm | `src/map/held.rs` |
+| Blicken ner | `look_down_at_the_map` i `src/controller.rs` |
 | Pergamentets bild, för båda städerna | `scripts/draw_hand_map.py` till `assets/textures/hand_map*.ktx2` |
 | Prova i spelet | `map point <plats>`, `map lift` i `CATHEDRAL_DRIVE` |
 
@@ -67,9 +78,37 @@ Sparningar från 59 går inte att ladda i 60. Kvarnspelet och rummet att hyra ä
 
 ## Steg
 
-- **M0** Specen, raden i TODO. (pågår)
-- **M1** Simuleringen: fingret, vem som ser det, prompten, `point_on_map`.
-- **M2** Mötet: `agree_to_meet`, vägen dit, väntan, hälsningen, sparningen.
-- **M3** Kartan i handen: pergamentet, händerna, blicken ner, fingret, mötesbrickorna.
-- **M4** Den andres finger: armen mot kartan, ringen, namnet.
-- **M5** Bilder och prov i spelet på datorn, med de andra i bygge 60.
+- **M0** Specen, raden i TODO. Klart.
+- **M1** Simuleringen: fingret, vem som ser det, prompten, `point_on_map`. Klart.
+- **M2** Mötet: `agree_to_meet`, vägen dit, väntan, hälsningen, sparningen. Klart.
+- **M3** Kartan i handen: pergamentet, händerna, blicken ner, fingret, mötesbrickorna. Klart.
+- **M4** Den andres finger: armen mot kartan, ringen, namnet. Klart.
+- **M5** Bilder och prov i spelet på datorn, med de andra i bygge 60. Återstår.
+
+## Provat
+
+PROVAT
+
+Bilderna i `/mnt/project-files/fysisk-karta/` är ritade i molnet, på processorn. Kartan, händerna, armen, orden och kamerans inställningar är spelets egna, och Wickmarket
+och Rohese Skell är spelets former. Ljuset är satt för hand, marken har en annan bild än i spelet och allt som glimmar, disar eller rör sig saknas.
+
+## Att se i spelet
+
+Skriptet står under `map point` i `.claude/rules/CATHEDRAL_DRIVE.md`.
+
+1. Går blicken ner och upp mjukt med M, och är det lätt att se den man talar med över kanten?
+2. Går namnen att läsa på håll, och i mörkret vid en gatlykta?
+3. Går fingret lagom fort med musen? Det går lika långt över bilden som en muspekare skulle ha gått (`move_the_finger` i `src/map/held.rs`).
+4. Ser armen som pekar tillbaka rimlig ut från sidan, och när den andre är mycket kortare eller längre?
+5. Svarar den riktiga modellen med fingret när man frågar efter vägen, och lovar den lagom ofta att komma? Det är bara prövat med den låtsade.
+
+## Vid hopslagningen till 60
+
+Provat med `git merge-tree` 2027-01-01. Lyktan (`claude/project-thread-6npgb0`) bygger på den här grenen och går in utan krockar. Kvarnspelet
+(`claude/project-thread-r074w1`) krockar på fyra ställen i simuleringen, `fake.rs`, `prompt/mod.rs`, `round.rs` och `world.rs`: behåll båda överallt. I `round.rs`
+ska löftet om ett möte stå före stenen, så att den som har lovat att komma inte blir sittande vid spelet.
+
+## Känt
+
+- I den plana staden går vägen från katedralens västra sida till några platser en omväg, för att närmaste hörn i vägnätet ligger åt fel håll. Det gäller alla ärenden, inte bara mötena.
+- Den som möter upp står kvar i högst två timmar. Är man på väg men sen vet hen inte det.

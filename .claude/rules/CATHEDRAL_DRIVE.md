@@ -84,6 +84,18 @@ Actions (each fires ~0.5 s after the previous):
   of the journal's Case page.
 
 - `shot <name>` — capture a PNG to `logs/latest_session/screenshots/<name>.png`.
+- `map point <place>` / `map point <x> <z>` / `map lift` — lay the player's finger on the map in their
+  hand (`features/fysisk_karta.md`), on a named place or on a spot of the plan, or lift it. `map point`
+  takes the map up if it is away. `key KeyM` takes it up and puts it away, and Escape puts it away. In a headless run the real
+  mouse does not move the finger, and `mouse Left` lays it where it is. The map is held and is no overlay:
+  the cursor stays grabbed, so `Enter`, walking and the rest go on as before with it up.
+  The one you talk to has to be within 4 m. The fake answers a question
+  for a place with a finger, and agrees to `Will you meet me here now?`:
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=120 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; frame Ilse 1.7; key KeyM; sleep 1; shot map_up; map point The Bellstand; sleep 1; shot map_point; key Enter; type Where is the Tallage?; key Enter; sleep 8; shot map_answer; map point The Wickmarket; key Enter; type Will you meet me here now?; key Enter; sleep 8; shot map_promise; key KeyM; sleep 1; shot map_away; quit' cargo run
+  ```
 - `sleep <seconds>` — wait on real elapsed time.
 - `sleep-sim <seconds>` — wait for that much existing virtual simulation time.
   This does not advance, accelerate, or unpause the clock. Use it for timed
