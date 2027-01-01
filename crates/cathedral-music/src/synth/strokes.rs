@@ -73,8 +73,10 @@ fn unpack(bytes: &[u8]) -> Option<Vec<Recorded>> {
                 .map(|&p| f32::from(p as i8) / 50.0)
                 .collect();
             let samples = take(&mut rest, len * 2)?
-                .chunks_exact(2)
-                .map(|s| f32::from(i16::from_le_bytes([s[0], s[1]])) / (0.22 * 32767.0))
+                .as_chunks()
+                .0
+                .iter()
+                .map(|s| f32::from(i16::from_le_bytes(*s)) / (0.22 * 32767.0))
                 .collect();
             Some(Recorded {
                 midi: i32::from(midi),
