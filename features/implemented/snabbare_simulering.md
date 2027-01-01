@@ -15,20 +15,23 @@ har ett grafikkort att vänta på, så räkna inte om talen till bildrutor.
 
 | | Före | Efter |
 |---|---|---|
-| Klättrande staden, mitt på dagen, 1 000 extra | @A1 | @A2 |
-| Platta staden, mitt på dagen, 1 000 extra | @B1 | @B2 |
-| Klättrande staden, kväll, 1 000 extra | @C1 | @C2 |
-| Klättrande staden, mitt på dagen, inga extra | @D1 | @D2 |
+| Klättrande staden, mitt på dagen, 1 000 extra | 3,53 | 1,24 |
+| Platta staden, mitt på dagen, 1 000 extra | 3,45 | 1,17 |
+| Klättrande staden, kväll, 1 000 extra | 3,20 | 0,99 |
+| Klättrande staden, mitt på dagen, inga extra | 0,95 | 0,43 |
 
 **Som i spelet,** 116 steg i sekunden i den klättrande staden, 1 000 extra, 25 s. De flesta stegen ligger mellan två rundor, så
 medianen är vad simuleringen kostar i en vanlig bildruta, och 95 % vad den kostar i en med en runda:
 
-| ms | Medel | Median | 95 % | 99 % | Längsta efter det första |
+| ms | Medel | Median | 95 % | 99 % | Längsta rundan |
 |---|---|---|---|---|---|
-| Före | @E |
-| Efter | @F |
+| Före | 0,70 | 0,11 | 2,90 | 6,23 | 13,4 |
+| Efter | 0,26 | 0,05 | 0,79 | 2,69 | 7,5 |
+| Före, inga extra | 0,25 | 0,05 | 0,54 | 3,37 | 10,8 |
+| Efter, inga extra | 0,12 | 0,03 | 0,20 | 1,88 | 6,8 |
 
-Det första steget är längst (@G ms) och görs bakom den mörka bilden när spelet börjar.
+Det allra första steget är längst, 38 ms förut och 25 nu. Det görs innan den mörka bilden vid starten tonar bort (läst i koden).
+När spelaren sover lever spelet natten så fort det hinner, så den bör också gå fortare. Det är inte prövat.
 
 ## Vad som tog tiden
 
@@ -50,14 +53,18 @@ stegen var det nästan bara vägsökning.
 ## Att staden är densamma
 
 * **24 körningar före och efter, 12 i varje stad:** start vid alla sju dygnets tider med 1 000 extra invånare, regn, ingen extra,
-  snabbspolning, och samtal med den låtsade språkmodellen. Allt som skrivs ut är lika, tecken för tecken: 74 884 steg med en
-  kontrollsumma över allt som spelet får veta, och 372 kontrollsummor över allt som en sparning innehåller.
-* **Ett helt dygn i varje stad** med 400 extra och nattens eftertanke: @H
+  snabbspolning, och samtal med den låtsade språkmodellen. Allt som skrivs ut är lika, tecken för tecken, utom räknarna för hur
+  mycket arbete som gjordes: 74 884 steg, en kontrollsumma över allt som spelet får veta, och 372 över allt som en sparning innehåller.
+* **Ett helt dygn i varje stad** med 400 extra och nattens eftertanke är lika på samma sätt, 72 000 steg och 360 kontrollsummor var.
+* **Ihop med spelmännens gren** (`cf01173c`, med rättningen av platserna under tak i regn) är samma 24 körningar lika med och utan
+  det här. Staden där är en annan än i develop, så den är jämförd med sig själv.
 * Samma program två gånger ger samma kontrollsummor, så jämförelsen säger något.
 * **Prov:** `whoever_is_passed_over_would_have_done_nothing` låter två städer gå sida vid sida, en där alla tas ut och en där de som
   vilar hoppas över. `it_answers_as_a_btree_map_does`, `a_walk_is_open_just_where_the_sorted_crossings_say_so` och
   `the_rows_give_every_bit_that_a_heap_gives` jämför det nya med det gamla sättet.
-* Sparningar har samma form, så de som finns går att ladda.
+* Sparningar har samma form, så de som finns går att ladda. Proven av sparningarna är gröna, men ingen sparning ur spelet är prövad.
+* Simuleringens prov: 2 501 vardagsprov och 73 långsamma, inga fel. Spelet och dess prov går att bygga, men spelets egna prov är inte
+  körda, för de behöver bilderna och formerna ur LFS.
 
 ## Att tänka på
 
@@ -74,5 +81,5 @@ fått veta sedan start: är den lika före och efter en ändring ser ingen någo
 ## Kvar
 
 * **Mätning i spelet,** med nästa gemensamma natt.
-* De längsta stegen är nu @I ms, och det är flera som ger sig av i samma runda. Att sprida ut dem skulle ändra när folk går.
+* De längsta rundorna tar nu 4 till 8 ms. Då ger sig flera av i samma runda, och att sprida ut dem skulle ändra när folk går.
 * Tabellerna över avstånd räknas fortfarande första gången någon frågar, 0,5 ms var.
