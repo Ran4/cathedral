@@ -8719,7 +8719,8 @@ fn choose_weather_shelter(
             shelter_spread_target(nav, shelter, id, index).and_then(|at| {
                 let reach = 2.0 * shelter.spread_radius_m;
                 let aside = |p| round.stalls.iter().all(|stall| stall.leaves_room(p));
-                round.free_near(world, nav, id, at, reach, |p| shelter.contains(p) && aside(p))
+                let open = |p| shelter.contains(p) && aside(p) && !round.is_claimed(id, p);
+                round.free_near(world, nav, id, at, reach, open)
             })
         };
         let Some(target) = target else {

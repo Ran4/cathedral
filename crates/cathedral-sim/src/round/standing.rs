@@ -176,6 +176,14 @@ impl Round {
         !self.crowded && !taken_about(world, id, at, 0.0).is_empty()
     }
 
+    /// Whether somebody else has chosen to wait out the rain at `at`. They may still go by a stall on
+    /// the way, and then they neither stand there nor walk there yet.
+    pub(super) fn is_claimed(&self, id: &ActorId, at: Vec3) -> bool {
+        let claims = self.weather_shelter_intents.iter();
+        let mut others = claims.filter(|(who, _)| *who != id);
+        others.any(|(_, claim)| claim.target.distance(at) < ELBOW_ROOM_M)
+    }
+
     /// [`free_beside`], unless a test wants the city as it was before.
     pub(super) fn free_near(
         &self,
