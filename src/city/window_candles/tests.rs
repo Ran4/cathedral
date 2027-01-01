@@ -381,12 +381,21 @@ fn aperture_centres(app: &mut App) -> Vec<Vec3> {
         }
     }
     // Behind the last ones there is a real room (`hungry_ox.rs`).
+    // And behind the very last ones are those of its loft (`hungry_ox/loft.rs`).
     let late = &candles.layout.late;
+    let lodgers: Vec<usize> = candles
+        .layout
+        .lodgers
+        .iter()
+        .map(|&(slot, _)| slot)
+        .collect();
     for (slot, &count) in indices.iter().enumerate().skip(1) {
-        let shell = if late.contains(&slot) { 0 } else { 30 };
-        assert_eq!(count, [6, shell], "{slot}");
+        let real = late.contains(&slot) || lodgers.contains(&slot);
+        assert_eq!(count, [6, if real { 0 } else { 30 }], "{slot}");
     }
-    assert_eq!(late[..], [indices.len() - 2, indices.len() - 1]);
+    let first = indices.len() - lodgers.len();
+    assert_eq!(late[..], [first - 2, first - 1]);
+    assert_eq!(lodgers, (first..indices.len()).collect::<Vec<_>>());
     centres
 }
 

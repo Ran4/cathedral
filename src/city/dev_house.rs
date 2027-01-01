@@ -516,7 +516,14 @@ mod tests {
     /// on the walk plane is on ground the bake keeps walkable.
     #[test]
     fn the_built_rooms_agree_with_rooms_json() {
-        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        let mut rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        // The loft of the Hungry Ox has walls of its own, and a test of its own
+        // (`hungry_ox/loft/tests.rs`).
+        let loft = |id: &str| id.starts_with("ox_");
+        let nodes = &rooms.nodes;
+        rooms.edges.retain(|&(a, _)| !loft(&nodes[a].id));
+        rooms.thresholds.retain(|door| !loft(&door.id));
+        rooms.furniture.retain(|piece| !loft(&piece.id));
         let mut solids = dev_house_solids();
         solids.extend(tallage_solids());
         let at = |node: usize| rooms.nodes[node].at.as_vec3();

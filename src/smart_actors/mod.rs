@@ -33,6 +33,7 @@ mod interaction;
 mod inventory_ui;
 mod journal_ui;
 mod lamps;
+pub(crate) mod lodging;
 mod microphone;
 mod name_sight;
 mod oxen;
@@ -632,6 +633,7 @@ impl Plugin for SmartActorsPlugin {
         // a `PlayerIntent` need the engine, and they are registered below.
         app.init_resource::<inventory_ui::InventoryUiState>()
             .init_resource::<inventory_ui::PlayerThings>()
+            .init_resource::<lodging::PlayerLodging>()
             .init_resource::<inventory_ui::ReadPlaces>()
             // The read view forgets its places on a load; idempotent beside
             // the engine's own registration below.
@@ -945,6 +947,7 @@ impl Plugin for SmartActorsPlugin {
                     interaction::collect_sound_input,
                     interaction::collect_door_input,
                     interaction::collect_furniture_input,
+                    lodging::collect_lodging_input,
                     interaction::update_microphone_toggle,
                     update_tts_backend_toggle,
                     collect_injected_transcripts,
@@ -1180,6 +1183,7 @@ struct HotChannels<'w, 's> {
     case: ResMut<'w, case_ui::PlayerCase>,
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
     things: ResMut<'w, inventory_ui::PlayerThings>,
+    lodging: ResMut<'w, lodging::PlayerLodging>,
     time: Res<'w, Time>,
     drain_timer: Local<'s, DrainTimer>,
 }
@@ -1349,6 +1353,7 @@ fn drain_bridge_messages(
                     &mut hot.case,
                     &mut hot.ward_heat,
                     &mut hot.things,
+                    &mut hot.lodging,
                     hot.time.elapsed_secs_f64(),
                 );
                 // Do not open the default input device before the engine
@@ -1407,6 +1412,7 @@ fn drain_bridge_messages(
                 *hot.case = default();
                 *hot.ward_heat = default();
                 *hot.things = default();
+                *hot.lodging = default();
                 *world_clock = default();
                 *presentation.grips = default();
                 // The speech presentation, the bodies' sweeps, the sky, the
@@ -1543,6 +1549,7 @@ fn process_engine_message(
     case: &mut ResMut<case_ui::PlayerCase>,
     ward_heat: &mut ResMut<crate::map::WardHeatState>,
     things: &mut ResMut<inventory_ui::PlayerThings>,
+    lodging: &mut ResMut<lodging::PlayerLodging>,
     received_at_seconds: f64,
 ) {
     match message {
@@ -2101,6 +2108,11 @@ fn process_engine_message(
                 **things = next;
             }
         }
+        EngineMessage::Lodging(next) => {
+            if let Some(news) = lodging.take(next) {
+                hud.toast(news);
+            }
+        }
         EngineMessage::Gesture {
             event_id: _,
             actor_id,
@@ -2166,8 +2178,10 @@ fn process_engine_message(
                 }
                 return;
             }
-            let leave =
-                interaction.pending_kind(&request_id) == Some(&interaction::PendingKind::Leave);
+            let leave = matches!(
+                interaction.pending_kind(&request_id),
+                Some(interaction::PendingKind::Leave | interaction::PendingKind::Lodging)
+            );
             let known = interaction.resolve_command(&request_id, success, runtime.mirror_revision);
             if known && !success {
                 // The player reads the city's reason in its own words; the
@@ -2179,7 +2193,7 @@ fn process_engine_message(
                 hud.toast(truncate_owned(message, 260));
             } else if leave {
                 // Leave given changes nothing anybody can see, so the owner's
-                // word is the toast.
+                // word is the toast, as what came of a dealing over a room is.
                 hud.toast(message);
             } else if case.awaits(&request_id) {
                 // An ask, a lodging, a telling or a comparison asked for from
@@ -3020,6 +3034,17 @@ fn intent_to_command(intent: &interaction::PlayerIntent) -> Result<bridge::Bridg
             position_m: position(*value)?,
             spatial_seq: *spatial_seq,
         },
+        interaction::PlayerIntent::Lodging {
+            request_id,
+            act,
+            spatial_seq,
+            position: value,
+        } => bridge::BridgeCommand::PlayerLodging {
+            request_id: request_id.clone(),
+            act: *act,
+            position_m: position(*value)?,
+            spatial_seq: *spatial_seq,
+        },
     })
 }
 
@@ -3042,7 +3067,8 @@ fn intent_request_id(intent: &interaction::PlayerIntent) -> Option<&str> {
         | interaction::PlayerIntent::DebugSay { request_id, .. }
         | interaction::PlayerIntent::Say { request_id, .. }
         | interaction::PlayerIntent::Door { request_id, .. }
-        | interaction::PlayerIntent::Furniture { request_id, .. } => Some(request_id),
+        | interaction::PlayerIntent::Furniture { request_id, .. }
+        | interaction::PlayerIntent::Lodging { request_id, .. } => Some(request_id),
     }
 }
 

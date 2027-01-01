@@ -366,6 +366,7 @@ impl Ground {
             | EngineMessage::ChalkStanding { .. }
             | EngineMessage::Case { .. }
             | EngineMessage::Things { .. }
+            | EngineMessage::Lodging(_)
             | EngineMessage::Diagnostic(_) => {}
         }
     }
@@ -713,7 +714,15 @@ mod tests {
             let drawn = ground.raise(node.at);
             let street = ground.raise(node.at.with_y(0.0)).y;
             let door = |x, z| ground.raise(at(x, 0.0, z)).y;
+            let foot = rooms
+                .nodes
+                .iter()
+                .find(|node| node.id == "ox_foot")
+                .unwrap()
+                .at;
             let floor = match node.at.x {
+                // The loft of the Hungry Ox is over the floor of its passage, where the stair starts.
+                _ if node.id.starts_with("ox_") => door(foot.x, foot.z),
                 x if x < -170.0 => door(-198.2, 35.0),
                 x if x < 200.0 => door(171.0, -453.3),
                 _ => street,

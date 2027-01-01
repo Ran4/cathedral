@@ -144,6 +144,13 @@ pub enum PlayerIntent {
         spatial_seq: u64,
         position: Vec3,
     },
+    /// The P key, about the room above the Ox (`lodging.rs`).
+    Lodging {
+        request_id: String,
+        act: cathedral_sim::tenancy::LodgingAct,
+        spatial_seq: u64,
+        position: Vec3,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +187,8 @@ pub(super) enum PendingKind {
     /// Leave asked of a piece's owner (M6), or a door's (M10). Nothing
     /// public changes, so the granted reply is the only word of it.
     Leave,
+    /// A dealing over the room above the Ox. What came of it is the reply.
+    Lodging,
 }
 
 impl PendingKind {
@@ -196,12 +205,16 @@ impl PendingKind {
             | Self::Say
             | Self::Door
             | Self::Furniture
-            | Self::Leave => None,
+            | Self::Leave
+            | Self::Lodging => None,
         }
     }
 
     fn expects_snapshot(&self) -> bool {
-        !matches!(self, Self::Recording | Self::DebugSay | Self::Say | Self::Leave)
+        !matches!(
+            self,
+            Self::Recording | Self::DebugSay | Self::Say | Self::Leave | Self::Lodging
+        )
     }
 }
 
@@ -530,7 +543,10 @@ pub fn reconcile_interaction_state(
     focus: Res<ActorFocus>,
     mark_focus: Option<Res<crate::city::MarkFocus>>,
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
-    things: Option<Res<PlayerThings>>,
+    (things, lodging): (
+        Option<Res<PlayerThings>>,
+        Option<Res<super::lodging::PlayerLodging>>,
+    ),
     land: Land,
     streets: Option<Res<crate::nav_overlay::Navigation>>,
     watch: Option<ResMut<crate::city::GateWatch>>,
@@ -638,9 +654,14 @@ pub fn reconcile_interaction_state(
         };
         // The furniture in reach (M6) takes only a line nothing else wants,
         // so everything above reads as it did before there was any.
-        match things.as_deref().and_then(|things| things.here.as_ref()) {
+        let line = match things.as_deref().and_then(|things| things.here.as_ref()) {
             Some(here) if line.is_empty() => furniture_hint(here),
             _ => line,
+        };
+        // P is nobody else's key, so what it does here comes first.
+        match lodging.and_then(|lodging| lodging.hint()) {
+            Some(hint) => format!("{hint}    {line}").trim_end().to_owned(),
+            None => line,
         }
     } else {
         String::new()

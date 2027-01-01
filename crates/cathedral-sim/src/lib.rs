@@ -61,6 +61,7 @@ pub mod sounds;
 pub mod speech_router;
 pub mod status;
 pub mod street_surface;
+pub mod tenancy;
 pub mod terrain;
 pub mod things;
 pub mod traits;
@@ -98,8 +99,8 @@ pub use delivery::Delivery;
 pub use engine::{
     ActorMotion, Capabilities, CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState,
     CaseFinding, CaseInquiry, CaseOrder, CaseWarrant, CivicRope, Engine, EngineCommand,
-    EngineConfig, EngineMessage, EngineParts, EngineState, FurnitureHere, JournalEntry, Paper,
-    PollPart, WardHeatRow,
+    EngineConfig, EngineMessage, EngineParts, EngineState, FurnitureHere, JournalEntry, Lodging,
+    Paper, PollPart, WardHeatRow,
 };
 pub use error::{
     ActionError, ActionErrorCode, CommandError, CommandErrorCode, EngineInitError, PromptError,

@@ -15,8 +15,8 @@ mod tests;
 use super::{ALONG, CORNER, HOUSE, INTO, LEAST, SIZE, lit, own};
 use crate::{
     city::{
-        FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind, add_glass, add_oriented_box,
-        add_footprint_colliders, lettering,
+        FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind, add_footprint_colliders, add_glass,
+        add_oriented_box, lettering,
         pack::{self, Batch},
         shutters::Shutters,
         terrain_trial::View,
@@ -115,7 +115,11 @@ pub(crate) fn zone(at: Vec3) -> Option<usize> {
     if STAIR.contains(plan) {
         return Some(0);
     }
-    let near = |by: f32| ROOMS.iter().find(|(_, room)| room.inflate(by).contains(plan));
+    let near = |by: f32| {
+        ROOMS
+            .iter()
+            .find(|(_, room)| room.inflate(by).contains(plan))
+    };
     let found = near(0.0).or_else(|| near(0.2)).filter(|_| at.y > UP)?;
     Some(found.0)
 }
@@ -273,12 +277,7 @@ pub(super) fn lowered(ring: &[[f32; 2]], high: f32) -> f32 {
 
 /// The walls and the floors, from the boards over the taproom to the ceiling up here, what stands on
 /// the floors, and the rest of the house on top.
-pub(super) fn add_solids(
-    world: &mut CollisionWorld,
-    polygon: &[[f32; 2]],
-    top: f32,
-    climbs: bool,
-) {
+pub(super) fn add_solids(world: &mut CollisionWorld, polygon: &[[f32; 2]], top: f32, climbs: bool) {
     for (ring, low, high) in solids(climbs) {
         world.add_convex_prism(&ring, low, high);
     }
@@ -289,7 +288,12 @@ pub(super) fn add_solids(
 fn solids(climbs: bool) -> impl Iterator<Item = (Vec<[f32; 2]>, f32, f32)> {
     let at = |u: f32, v: f32| (CORNER + ALONG * u + INTO * v).to_array();
     let walls = told(if climbs { "terraces" } else { "level" }).map(move |n| {
-        let ring = vec![at(n[0], n[4]), at(n[1], n[4]), at(n[1], n[5]), at(n[0], n[5])];
+        let ring = vec![
+            at(n[0], n[4]),
+            at(n[1], n[4]),
+            at(n[1], n[5]),
+            at(n[0], n[5]),
+        ];
         (ring, n[2], n[3])
     });
     let things = told("thing").map(|n| {
@@ -319,7 +323,9 @@ pub(super) fn open_the_stair(mesh: &mut MeshData) {
     let mut kept = Vec::with_capacity(faces.len());
     for face in faces.chunks_exact(3) {
         let at = [face[0], face[1], face[2]].map(|corner| place(mesh, corner));
-        let meets = at.iter().all(|p| (STAIR_DOOR.min.x..STAIR_DOOR.max.x).contains(&p.x))
+        let meets = at
+            .iter()
+            .all(|p| (STAIR_DOOR.min.x..STAIR_DOOR.max.x).contains(&p.x))
             && (0..4).all(|k| at.iter().any(|p| outside(*p)[k] < 0.0));
         if !meets {
             kept.extend_from_slice(face);
@@ -401,7 +407,10 @@ const HABITS: [u32; ZONES] = [0, 0x2c81_19d3, 0xb07e_6a45, 0x51f3_c20e, 0];
 pub(super) fn install(app: &mut App) {
     app.init_resource::<Candles>().add_systems(
         Update,
-        (light_the_candles, show_the_loft, shine).chain(),
+        (
+            (light_the_candles, show_the_loft, shine).chain(),
+            take_down_the_board,
+        ),
     );
 }
 
@@ -615,6 +624,21 @@ const LEAF_M: f32 = 0.06;
 /// The board on the door of a room that nobody rents.
 #[derive(Component)]
 pub(crate) struct ToLet;
+
+/// The board is down for as long as the room is the player's.
+fn take_down_the_board(
+    lodging: Option<Res<crate::smart_actors::lodging::PlayerLodging>>,
+    mut boards: Query<&mut Visibility, With<ToLet>>,
+) {
+    let is_let = lodging.is_some_and(|lodging| lodging.is_let);
+    for mut board in &mut boards {
+        board.set_if_neq(if is_let {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
+}
 
 /// What the doors up here are drawn with. They hang where the light is as in `loft_bake.py`, so they
 /// take none of their own.

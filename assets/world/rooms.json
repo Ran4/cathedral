@@ -168,7 +168,8 @@
     {"id": "ox_dunn_door", "name": "the green door", "in": "hungry_ox", "node": "ox_dunn_door",
      "jambs": [[12.55, 16.35], [12.55, 17.25]], "lock": null, "initial": "closed"},
     {"id": "ox_chamber_door", "name": "the red door", "in": "hungry_ox", "node": "ox_chamber_door",
-     "jambs": [[16.7, 21.1], [15.7, 21.1]], "lock": "ox chamber", "initial": "locked"}
+     "jambs": [[16.7, 21.1], [15.7, 21.1]], "lock": "ox chamber", "latch": "ox_chamber",
+     "initial": "locked"}
   ],
   "furniture": [
     {"id": "dev_shelf", "name": "the shelf", "min": [182.0, 3.15, -457.85], "max": [183.7, 5.0, -457.45],

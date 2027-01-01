@@ -165,6 +165,9 @@ pub struct Threshold {
     pub between: [Option<usize>; 2],
     /// The key pattern that fits its lock, or `None` for a door without one.
     pub lock: Option<String>,
+    /// The space whose side of the door has a bolt and no keyhole: a hand
+    /// there locks and unlocks it with no key, so nobody is ever locked in.
+    pub latch: Option<usize>,
     pub initial: DoorState,
 }
 
@@ -302,6 +305,7 @@ struct ThresholdDoc {
     node: String,
     jambs: [[f64; 2]; 2],
     lock: Option<String>,
+    latch: Option<String>,
     initial: DoorState,
 }
 
@@ -422,6 +426,16 @@ impl Rooms {
             if (bx - ax).hypot(bz - az) <= 0.0 {
                 return Err(format!("threshold {} has no width", threshold.id));
             }
+            let latch = match &threshold.latch {
+                Some(name) => Some(
+                    rooms
+                        .spaces
+                        .iter()
+                        .position(|space| space.id == *name)
+                        .ok_or_else(|| format!("no space {name} to latch {}", threshold.id))?,
+                ),
+                None => None,
+            };
             let mut door = Threshold {
                 id: threshold.id,
                 name: threshold.name,
@@ -430,9 +444,13 @@ impl Rooms {
                 floor_y,
                 between: [None, None],
                 lock: threshold.lock,
+                latch,
                 initial: threshold.initial,
             };
             door.between = door.sides().map(|side| rooms.space_of(side));
+            if door.latch.is_some() && !door.between.contains(&door.latch) {
+                return Err(format!("{} does not open on its latch", door.id));
+            }
             rooms.thresholds.push(door);
         }
 
@@ -669,12 +687,12 @@ pub fn operate_door(
     let blocked = world.characters.values().any(|body| {
         body.state.presence == Presence::InCity && threshold.in_doorway(body.position_m())
     });
+    let latched = threshold.latch.is_some() && nav.rooms().space_of(at) == threshold.latch;
     let keyless = || {
-        threshold
-            .lock
-            .as_deref()
-            .and_then(|pattern| world.usable_key(actor, pattern))
-            .is_none()
+        !latched
+            && crate::tenancy::lock_of(world, threshold)
+                .and_then(|pattern| world.usable_key(actor, pattern))
+                .is_none()
     };
     let state = world
         .door_states
@@ -694,6 +712,11 @@ pub fn operate_door(
     let (next, verb) = match (op, state) {
         (DoorOp::Open, DoorState::Closed) => (DoorState::Open, "opens"),
         (DoorOp::Open, DoorState::Open) => return refuse(no, format!("{name} is already open")),
+        // A door with a latch is a door to live behind: one press on it with
+        // the key in hand, or from within, turns the lock and opens it.
+        (DoorOp::Open, DoorState::Locked) if threshold.latch.is_some() && !keyless() => {
+            (DoorState::Open, "unlocks and opens")
+        }
         (DoorOp::Open, DoorState::Locked) => return refuse(no, format!("{name} is locked")),
         (DoorOp::Close, DoorState::Open) if blocked => {
             return refuse(no, format!("{name} would shut on someone standing in it"));
@@ -716,9 +739,7 @@ pub fn operate_door(
             return refuse(no, format!("{name} is not locked"));
         }
         (DoorOp::Lock | DoorOp::Unlock, _) if keyless() => {
-            let pattern = threshold
-                .lock
-                .as_deref()
+            let pattern = crate::tenancy::lock_of(world, threshold)
                 .expect("a lockless door was refused above");
             return refuse(no, no_key_reason(world, actor, name, pattern));
         }

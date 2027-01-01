@@ -688,6 +688,16 @@ pub enum EngineCommand {
         position_m: Vec3,
         spatial_seq: i64,
     },
+    /// The one press of a key that the last [`EngineMessage::Lodging`] said
+    /// it does about the room above the Ox, through
+    /// [`crate::tenancy::act`]. It carries a position, because the keeper has
+    /// to be at hand.
+    PlayerLodging {
+        request_id: String,
+        act: crate::tenancy::LodgingAct,
+        position_m: Vec3,
+        spatial_seq: i64,
+    },
     /// What the player's eyes make of `actor_id`, the one the last
     /// [`EngineMessage::Things`] named to watch, by the host's ray from the
     /// camera (M10). Sent when that changes, and first of all when the target
@@ -1089,8 +1099,26 @@ pub enum EngineMessage {
         /// good, which H asks leave of (M10).
         door_leave: Option<String>,
     },
+    /// How it stands with the room above the Ox ([`crate::tenancy`]), on the
+    /// hot channel for [`Self::ChalkStanding`]'s reasons. Rebuilt every poll,
+    /// sent only when it changes, and never sent while it would say nothing.
+    Lodging(Lodging),
     /// A former `[smart actors] …` stderr line; the host logs it.
     Diagnostic(String),
+}
+
+/// What the player is shown of the room above the Ox.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Lodging {
+    /// What one press of its key does where the player stands.
+    pub chance: Option<crate::tenancy::Chance>,
+    /// Whether the room is the player's, so that no board hangs on its door.
+    pub is_let: bool,
+    /// What the journal says of it; empty while there is nothing to say.
+    pub account: Vec<String>,
+    /// The last thing the player was told that answered no press, and how
+    /// many there have been: one is news once.
+    pub notice: Option<(u32, String)>,
 }
 
 /// A document the player holds, and its words.
@@ -1490,6 +1518,8 @@ pub struct Engine {
     /// The last [`EngineMessage::Things`] built, so it is resent exactly when
     /// what the player reads or reaches changes.
     last_things: Option<EngineMessage>,
+    /// The same for [`EngineMessage::Lodging`].
+    last_lodging: Option<Lodging>,
 }
 
 /// The part of an [`Engine`] a checkpoint carries: its fields minus the
@@ -1582,6 +1612,7 @@ impl Engine {
             last_journal_at: _,
             last_case: _,
             last_things: _,
+            last_lodging: _,
         } = self;
         let time = clock.at(now);
         let area = world
@@ -1803,6 +1834,7 @@ impl Engine {
             last_journal_at: f64::NEG_INFINITY,
             last_case: None,
             last_things: None,
+            last_lodging: None,
         }
     }
 
@@ -2040,6 +2072,8 @@ impl Engine {
                 "[inquiry] the knowledge layer is off, so no case pack was installed".to_string(),
             );
         }
+        // The room above the Ox is to let in every city that has it.
+        crate::tenancy::install(&mut world);
 
         // The Night Office reads its bedtimes off the seeded round, so it is
         // built here and not a line earlier (M6). Off by default, and then this
@@ -2132,6 +2166,7 @@ impl Engine {
             last_journal_at: f64::NEG_INFINITY,
             last_case: None,
             last_things: None,
+            last_lodging: None,
         })
     }
 
@@ -2236,6 +2271,11 @@ impl Engine {
         // waits on, and decides each whose office has rung (M7): kept and
         // paid, or broken. Nothing while none waits or is accepted.
         for line in crate::agreements::tick(&mut self.world) {
+            out.push(EngineMessage::Diagnostic(line));
+        }
+        // …and lets the rent for the room above the Ox fall due on its day,
+        // and its keeper take what the player holds out to him for it.
+        for line in crate::tenancy::tick(&mut self.world) {
             out.push(EngineMessage::Diagnostic(line));
         }
         // …and passes a finding's order, and its recall, from one officer of
@@ -2620,6 +2660,7 @@ impl Engine {
         self.publish_journal(now, &mut out);
         self.publish_case(&mut out);
         self.publish_things(&mut out);
+        self.publish_lodging(&mut out);
         self.publish_ward_heat(&mut out);
         done(PollPart::Publishing);
         out
@@ -3362,6 +3403,26 @@ impl Engine {
                             }
                         };
                         done.map_err(CommandError::from)
+                    });
+                self.finish_player_action(now, &request_id, result, out);
+            }
+
+            EngineCommand::PlayerLodging {
+                request_id,
+                act,
+                position_m,
+                spatial_seq,
+            } => {
+                let player = self.config.player_id.clone();
+                let result = self
+                    .world
+                    .update_positions(
+                        spatial_seq,
+                        &[SpatialActorUpdate::new(player, position_m, None)],
+                    )
+                    .map_err(CommandError::from)
+                    .and_then(|_| {
+                        crate::tenancy::act(&mut self.world, act).map_err(CommandError::from)
                     });
                 self.finish_player_action(now, &request_id, result, out);
             }
@@ -6404,6 +6465,26 @@ impl Engine {
                 out.push(message.clone());
             }
             self.last_things = Some(message);
+        }
+    }
+
+    /// How it stands with the room above the Ox, whenever that changes.
+    fn publish_lodging(&mut self, out: &mut Vec<EngineMessage>) {
+        let world = &self.world;
+        let Some(tenancy) = &world.tenancy else {
+            return;
+        };
+        let lodging = Lodging {
+            chance: crate::tenancy::chance(world),
+            is_let: crate::tenancy::is_let(world),
+            account: crate::tenancy::account(world),
+            notice: tenancy.notice.clone(),
+        };
+        if self.last_lodging.as_ref() != Some(&lodging) {
+            if self.last_lodging.is_some() || lodging != Lodging::default() {
+                out.push(EngineMessage::Lodging(lodging.clone()));
+            }
+            self.last_lodging = Some(lodging);
         }
     }
 

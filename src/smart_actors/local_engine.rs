@@ -1693,6 +1693,17 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
             position_m: to_sim(position_m),
             spatial_seq: to_seq(spatial_seq),
         },
+        BridgeCommand::PlayerLodging {
+            request_id,
+            act,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerLodging {
+            request_id,
+            act,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
+        },
         BridgeCommand::PlayerSight { actor_id, sighting } => EngineCommand::PlayerSight {
             actor_id: SimActorId::from_raw(actor_id.0),
             sighting,

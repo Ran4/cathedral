@@ -865,6 +865,11 @@ fn render_prompt_with_seated(
         &present,
     );
     let has_recount = !crate::inquiry::recountable(world, actor_id, &seated).is_empty();
+    // The room above the Ox is on its keeper's prompt alone (`tenancy`), so
+    // every other sheet keeps its exact bytes.
+    let lodging = crate::tenancy::briefing(world, actor_id);
+    let has_lodger = lodging.is_some();
+    let may_let = crate::tenancy::may_let(world, actor_id);
     let sheet_md = sheet_markdown(&sheet, &env.strings);
     let emittable_sounds = world.sound_catalog.emittable_sound_ids().join(", ");
 
@@ -892,6 +897,9 @@ fn render_prompt_with_seated(
                 has_scrub_verb,
                 has_raise_word,
                 has_recount,
+                has_lodger,
+                lodging,
+                may_let,
             })
         })
         .map(|prompt| (prompt, seated))
