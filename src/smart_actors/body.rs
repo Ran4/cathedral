@@ -376,6 +376,36 @@ pub struct BodyRig {
     right_palm: Entity,
 }
 
+#[cfg(test)]
+impl BodyRig {
+    /// Nothing but two arms, for a test that has no body to hang them on.
+    pub(crate) fn of_arms([left, right]: [Entity; 2]) -> Self {
+        let none = Entity::PLACEHOLDER;
+        Self {
+            body: none,
+            pelvis: none,
+            skirt: none,
+            neck: none,
+            feet: [none; 2],
+            torso: none,
+            head: none,
+            headgear: None,
+            left_upper_arm: left,
+            right_upper_arm: right,
+            left_forearm: none,
+            right_forearm: none,
+            left_thigh: none,
+            right_thigh: none,
+            left_shin: none,
+            right_shin: none,
+            left_hand: none,
+            right_hand: none,
+            left_palm: none,
+            right_palm: none,
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Shared assets
 // ---------------------------------------------------------------------------

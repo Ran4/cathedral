@@ -10,7 +10,11 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
-use cathedral_sim::{AppearanceSnapshot, GestureKind, city_map::MeetingView, lore::PlanningWard};
+use cathedral_sim::{
+    AppearanceSnapshot,
+    city_map::{AnswerView, MeetingView},
+    lore::PlanningWard,
+};
 
 use super::{
     CityMapState, MapState, WardHeatState, resolve_teleport_target,
@@ -24,7 +28,7 @@ use crate::{
     opening,
     smart_actors::{
         AreaDebugState, ChatInputState, SmartActorRuntime,
-        body::{self, PresentGesture},
+        body::{self, BodyRig},
         bridge::{BridgeCommand, BridgeHandle},
         model::{ActorId, WorldMirror, actor_id_from_sim},
         saving::WorldLoaded,
@@ -71,7 +75,7 @@ pub(super) struct Held {
     /// What the camera is turned down by when the map is all the way up.
     tilt: f32,
     /// Who points back, and how far their arm has come, from 0 to 1.
-    answer: Option<cathedral_sim::city_map::AnswerView>,
+    answer: Option<AnswerView>,
     reach: f32,
     was_open: bool,
 }
@@ -107,7 +111,6 @@ pub(super) fn install(app: &mut App) {
         .add_message::<PointOnMap>()
         .add_message::<WorldLoaded>()
         .add_message::<TeleportPlayer>()
-        .add_message::<PresentGesture>()
         .add_systems(
             PostStartup,
             take_the_map_along.run_if(resource_exists::<Assets<Mesh>>),
@@ -126,6 +129,10 @@ pub(super) fn install(app: &mut App) {
             )
                 .chain()
                 .after(super::toggle_map),
+        )
+        .add_systems(
+            PostUpdate,
+            lend_their_arm.before(TransformSystems::Propagate),
         );
 }
 
@@ -361,14 +368,13 @@ fn tell_the_engine(
     }
 }
 
-/// Somebody points back. Their body turns its arm to the player, and a hand of theirs comes over the
-/// edge. A new answer waits for the old hand to be gone.
+/// Somebody points back, and a hand of theirs comes over the edge. A new answer waits for the old hand
+/// to be gone.
 fn reach_over(
     time: Res<Time>,
     map: Res<MapState>,
     state: Res<CityMapState>,
     mut held: ResMut<Held>,
-    mut gestures: MessageWriter<PresentGesture>,
 ) {
     let wanted = state.view.answer.as_ref().filter(|_| map.open);
     if wanted.is_none() && held.answer.is_none() {
@@ -386,13 +392,36 @@ fn reach_over(
     }
     held.reach = 0.0;
     held.answer = wanted.cloned();
-    if let Some(answer) = &held.answer {
-        gestures.write(PresentGesture {
-            actor_id: actor_id_from_sim(&answer.actor_id),
-            kind: GestureKind::Point,
-            target_id: Some(ActorId("player".into())),
-        });
+}
+
+/// The arm that comes over the edge is drawn with the map, from their shoulder to the finger. Their own
+/// is drawn in to the shoulder for as long, or they would have three. Their pose, which is written anew
+/// in every frame, has it back in the next.
+fn lend_their_arm(
+    held: Res<Held>,
+    rigs: Query<(&ActorId, &BodyRig)>,
+    mut joints: Query<&mut Transform>,
+) {
+    let Some(answer) = held.answer.as_ref().filter(|_| held.reach > 0.0) else {
+        return;
+    };
+    let actor = actor_id_from_sim(&answer.actor_id);
+    let Some((_, rig)) = rigs.iter().find(|(id, _)| **id == actor) else {
+        return;
+    };
+    let arm = if rig::with_the_left(answered(answer)) {
+        rig.left_upper_arm
+    } else {
+        rig.right_upper_arm
+    };
+    if let Ok(mut arm) = joints.get_mut(arm) {
+        arm.scale = Vec3::splat(0.001);
     }
+}
+
+/// Where on the sheet somebody points.
+fn answered(answer: &AnswerView) -> Vec2 {
+    on_the_sheet(rig::uv_of(answer.point.x as f32, answer.point.z as f32))
 }
 
 // --------------------------------------------------------------------------- the picture
@@ -698,8 +727,7 @@ fn hold_it(
         .as_ref()
         .filter(|_| held.reach > 0.0)
         .map(|answer| {
-            let to = rig::uv_of(answer.point.x as f32, answer.point.z as f32);
-            let to = on_the_sheet(to);
+            let to = answered(answer);
             let left = rig::with_the_left(to);
             let t = ease(held.reach);
             // From behind the edge, over it, and down on the place.
