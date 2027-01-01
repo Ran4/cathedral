@@ -646,6 +646,8 @@ const OWN_LIGHT: f32 = 0.100;
 
 pub fn parchment_material(picture: Handle<Image>) -> StandardMaterial {
     StandardMaterial {
+        // Skin is not as white as the picture: the noon sun would wash the names off it.
+        base_color: Color::srgb(0.84, 0.82, 0.78),
         base_color_texture: Some(picture.clone()),
         perceptual_roughness: 0.88,
         reflectance: 0.22,

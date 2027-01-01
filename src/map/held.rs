@@ -32,7 +32,6 @@ use crate::{
         bridge::{BridgeCommand, BridgeHandle},
         model::{ActorId, WorldMirror, actor_id_from_sim},
         saving::WorldLoaded,
-        targeting::ActorTarget,
     },
 };
 
@@ -409,13 +408,17 @@ fn lend_their_arm(
     let Some((_, rig)) = rigs.iter().find(|(id, _)| **id == actor) else {
         return;
     };
-    let arm = if rig::with_the_left(answered(answer)) {
+    let arm = their_arm(rig, rig::with_the_left(answered(answer)));
+    if let Ok(mut arm) = joints.get_mut(arm) {
+        arm.scale = Vec3::splat(0.001);
+    }
+}
+
+fn their_arm(rig: &BodyRig, left: bool) -> Entity {
+    if left {
         rig.left_upper_arm
     } else {
         rig.right_upper_arm
-    };
-    if let Ok(mut arm) = joints.get_mut(arm) {
-        arm.scale = Vec3::splat(0.001);
     }
 }
 
@@ -635,18 +638,19 @@ fn shoulder_of(
     actor: &ActorId,
     left: bool,
     camera: Option<&GlobalTransform>,
-    bodies: &Query<(&ActorId, &ActorTarget, &GlobalTransform)>,
+    bodies: &Query<(&ActorId, &BodyRig)>,
+    joints: &Query<&GlobalTransform>,
 ) -> Vec3 {
-    let side = if left { -0.19 } else { 0.19 };
-    let body = bodies.iter().find(|(id, ..)| *id == actor);
-    let seen = body.zip(camera).map(|((_, target, body), eye)| {
-        let high = target.center.y + target.half_extents.y * 0.55;
-        let shoulder = body.transform_point(Vec3::new(side, high, 0.0));
-        eye.affine().inverse().transform_point3(shoulder)
+    let body = bodies.iter().find(|(id, _)| *id == actor);
+    let shoulder = body.and_then(|(_, rig)| joints.get(their_arm(rig, left)).ok());
+    let seen = shoulder.zip(camera).map(|(shoulder, eye)| {
+        let to_the_eye = eye.affine().inverse();
+        to_the_eye.transform_point3(shoulder.translation())
     });
     // Whoever is not before the eye reaches in from behind the sheet all the same.
     let at = seen.filter(|at| at.z < -0.8 && at.x.abs() < -at.z);
-    at.unwrap_or(Vec3::new(-side, 0.0, -2.2)) / SCALE
+    let side = if left { 0.17 } else { -0.17 };
+    at.unwrap_or(Vec3::new(side, 0.0, -2.2)) / SCALE
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -660,7 +664,7 @@ fn hold_it(
     window: Option<Single<&Window, With<PrimaryWindow>>>,
     player: Option<Single<(&PlayerController, &Transform), Without<Part>>>,
     camera: Option<Single<&GlobalTransform, With<PlayerCamera>>>,
-    bodies: Query<(&ActorId, &ActorTarget, &GlobalTransform)>,
+    (bodies, joints): (Query<(&ActorId, &BodyRig)>, Query<&GlobalTransform>),
     mirror: Option<Res<WorldMirror>>,
     mut parts: Query<(&mut Transform, &mut Visibility, Option<&mut Mesh3d>), With<Part>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -736,7 +740,7 @@ fn hold_it(
             let over = 0.055 * (1.0 - t) * (1.0 - t) + 0.05 * (t * std::f32::consts::PI).sin();
             let actor = actor_id_from_sim(&answer.actor_id);
             let camera = camera.as_ref().map(|camera| **camera);
-            let shoulder = shoulder_of(&actor, left, camera, &bodies);
+            let shoulder = shoulder_of(&actor, left, camera, &bodies, &joints);
             let arm = rig::answering_pose(uv, over, rig.tip, &sheet, shoulder, left);
             (actor, to, uv, over, arm)
         });
@@ -818,8 +822,8 @@ fn hold_it(
 }
 
 fn dress(appearance: &AppearanceSnapshot, rig: &Rig, materials: &mut Assets<StandardMaterial>) {
-    let [skin, coat] = body::skin_and_coat(appearance);
-    for (material, colour) in [(&rig.their_skin, skin), (&rig.their_coat, coat)] {
+    let [skin, sleeve] = body::skin_and_sleeve(appearance);
+    for (material, colour) in [(&rig.their_skin, skin), (&rig.their_coat, sleeve)] {
         if let Some(mut material) = materials.get_mut(material) {
             material.base_color = colour;
         }

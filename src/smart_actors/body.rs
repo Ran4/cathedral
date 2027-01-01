@@ -296,9 +296,9 @@ const FACE_NAPE_TONES: [[f32; 3]; FACE_COUNT] = [
 
 /// What a hand and a sleeve of theirs are tinted with, for the one that comes over the edge of the map
 /// that the player holds: the skin over its picture, and the cloth plain.
-pub(crate) fn skin_and_coat(appearance: &AppearanceSnapshot) -> [Color; 2] {
+pub(crate) fn skin_and_sleeve(appearance: &AppearanceSnapshot) -> [Color; 2] {
     let skin = figures::undyed(bare_skin(face_index(appearance)));
-    [skin, figures::coat(appearance)]
+    [skin, figures::sleeve(appearance)]
 }
 
 /// Hands and arms see more sun and more work than a face, and no painter has put light on them: a fifth
