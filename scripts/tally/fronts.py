@@ -166,7 +166,7 @@ class Street:
         # The ground of a place that is no wall of a house: from and to along X, and along Z (`parish.py`).
         self.site = None
         # What stands and hangs before houses that have no front (`approach.PIECES`): the city keeps their walls as
-        # they are. And closed bays that are broader and deeper than others.
+        # they are. And closed bays that are broader or deeper than others: half the breadth, the depth, and where along the house if that matters.
         self.own, self.oriels = {}, {}
         # The next terrace begins so near the wall of these that what is farther out than this does not count.
         self.close = {}
@@ -667,7 +667,10 @@ def front(k, h, r):
                 wood.gloom = h.street.gloom
                 if storey == first and h.id in h.street.corbelled:
                     warden.corbels(k, h, foot, out, np.random.default_rng(47), h.street.corbelled[h.id])
-            bay = h.id in h.street.bays and n == bay_on and storey == h.levels - 1 and h.free((p.a, p.b), (foot, head))
+            # One that has its place in the table only needs room there.
+            oriel = h.street.oriels.get(h.id, ())[:3]
+            needs = (oriel[2] * h.wide - oriel[0] - 0.1, oriel[2] * h.wide + oriel[0] + 0.1) if len(oriel) > 2 else (p.a, p.b)
+            bay = h.id in h.street.bays and n == bay_on and storey == h.levels - 1 and h.free(needs, (foot, head))
             if h.id in h.street.glazed and storey == h.levels - 1:
                 boarded[storey] = p.boarded[storey] = False
                 below = portway.glass_storey(k, wood, h, p, (sill, head), out, r)
@@ -762,7 +765,8 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
     windows = []
     # A closed bay: a box with a window all round, and a small roof that leans on the wall.
     if bay:
-        c, w, deep = p.mid + r.uniform(-0.12, 0.12) * p.wide, *h.street.oriels.get(h.id, (1.35, 0.72))
+        c, (w, deep, *place) = p.mid + r.uniform(-0.12, 0.12) * p.wide, h.street.oriels.get(h.id, (1.35, 0.72))
+        c = place[0] * h.wide if place else c
         if opposite.kind(h) == "watch":
             c = h.street.across[h.id][1] * h.wide
             opposite.blind_bay(k, wood, face, c, w, deep, foot, head, p, h, r)
@@ -1237,7 +1241,7 @@ def sail(k, h, u, half, top, near, city, r):
         colour = opposite.dusty(colour)
     other, striped = MADDER, striped or h.id in h.street.dyes
     colour, other = (vec(*dye) for dye in h.street.dyes.get(h.id, (colour, other)))
-    h.cloths.setdefault(city, []).append((hem, out, colour))
+    h.cloths.setdefault(city, []).append((hem, out, (colour + other) / 2 if h.id in h.street.dyes else colour))
     n, m, wide = (4, 2, 2) if h.street.lean else (8, 4, 2)
     if h.id in h.street.dyes:
         # Each stripe is a good foot broad.

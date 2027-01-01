@@ -210,7 +210,7 @@ def gloves(k, h, clear, r):
         v = float((tip - s.o) @ s.along)
         out, low = float((tip - s.o) @ s.out), float((tip - s.o)[1]) - 0.10
 
-        def simple(m, v=v, out=out, low=low, high=high, dyes=dyes, g=g):
+        def simple(m, v=v, out=out, low=low, high=high, dyes=dyes, g=g, way=way):
             for a, b, wide, tone in ((0.0, 0.32, 0.30, dyes[1]), (0.32, 0.60, 0.48, dyes[0]), (0.60, 1.0, 0.40, dyes[0])):
                 m.dark.brush = plain(tone * 0.80)
                 ring = [g.at(x * big, y * high, 0) for x, y in ((-wide / 2, a), (wide / 2, a), (wide / 2, b), (-wide / 2, b))]
@@ -318,7 +318,7 @@ def net(k, h, clear, r, where):
     for j in range(rows + 1):
         for i in range(0, cols):
             k.pole(at(i / cols, j / rows), at((i + 1) / cols, j / rows), 0.0085 if 0 < j < rows else 0.014, tone, k.dark, 3, 1.0, ends=False)
-    lies = lambda a, b, up: s.frame(0, 0, 0).on() if False else _at(s, at(a, b) + UP * up)
+    lies = lambda a, b, up: _at(s, at(a, b) + UP * up)
     # The bundles are cloths with their corners tied over what is in them.
     for a, b, size, tone in ((0.47, 0.50, 0.25, MADDER * 1.15), (0.30, 0.42, 0.19, WOAD * 1.15), (0.66, 0.62, 0.17, UNDYED)):
         g = lies(a, b, 0.0).on(turn=r.uniform(0, 90), roll=r.uniform(-16, 16))
@@ -375,49 +375,58 @@ def hayloft(k, wood, h, p, y, n, out, r):
     face, _ = framed(wood, h, p, y, n, out, [], r)
     s = h.side
     a, b, low, high = p.a + 0.16, p.b - 0.16, foot + 0.34, head - 0.20
-    gold = vec(0.330, 0.245, 0.092)
-    seed = r.uniform(0, 6, 4)
-    bulge = lambda u, v: 0.07 + 0.11 * sin(2.3 * u + seed[0]) * sin(3.1 * v + seed[1]) + 0.07 * sin(5.7 * u + seed[2] + 2.0 * v)
-    hole = (p.a + p.wide * 0.60, (low + high) / 2 - 0.10, 0.52, 0.40)
-    cols, rows = max(8, round((b - a) / 0.36)), 7
+    gold = vec(0.430, 0.258, 0.088)
+    seed = r.uniform(0, 6, 6)
+    wave = lambda u, v: 0.5 + 0.28 * sin(2.3 * u + seed[0]) * sin(3.1 * v + seed[1]) + 0.22 * sin(5.7 * u + seed[2] + 2.0 * v)
+    hole = (p.a + p.wide * 0.60, (low + high) / 2 - 0.06, 0.50, 0.42)
+    cols, rows = max(8, round((b - a) / 0.34)), 7
     spot = lambda i, j: (a + (b - a) * i / cols, low + (high - low) * j / rows)
-    deep = lambda u, v: max(0.03, bulge(u, v)) * (1 - 0.6 * (v - low) / (high - low)) + 0.05
+    # It leans out below and lies back above, and where it goes out most it is lightest.
+    deep = lambda u, v: 0.12 + 0.13 * wave(u, v) * (1 - 0.55 * (v - low) / (high - low))
     k.dark.brush = plain(SOOT * 0.8)
     k.dark.quad(*(face.at(u, v, 0.105) for u, v in box(a, b, low, high)), normal=s.out)
     for i in range(cols):
         for j in range(rows):
             ring = [spot(i, j), spot(i + 1, j), spot(i + 1, j + 1), spot(i, j + 1)]
             c = sum(vec(*q) for q in ring) / 4
-            if ((c[0] - hole[0]) / (hole[2] + 0.06)) ** 2 + ((c[1] - hole[1]) / (hole[3] + 0.06)) ** 2 < 1:
+            if ((c[0] - hole[0]) / (hole[2] + 0.10)) ** 2 + ((c[1] - hole[1]) / (hole[3] + 0.10)) ** 2 < 1:
                 continue
-            dye(k, gold * r.uniform(0.72, 1.16) * (1.0 if r.random() < 0.85 else vec(0.72, 0.86, 0.62)))
-            q = [face.at(*e, 0.11 + deep(*e)) for e in ring]
+            dye(k, gold)
+            q = [face.at(*e, deep(*e)) for e in ring]
             way = np.cross(q[1] - q[0], q[3] - q[0])
-            k.dark.face(q, way if way @ s.out > 0 else -way, [(0, 0)] * 4, probes=[e + s.out * 0.25 for e in q])
-    # Straws that stick out between the staves, and a beard of them over the beam below.
-    for i in range(70):
-        u, v = r.uniform(a + 0.1, b - 0.1), low + (high - low) * (r.random() ** 1.6) * 0.95
+            k.dark.face(q, way if way @ s.out > 0 else -way, [(0, 0)] * 4, tones=[0.42 + 0.70 * wave(*e) for e in ring], probes=[e + s.out * 0.3 for e in q])
+    # The hole has a rim, as a nest has.
+    rim = [face.at(hole[0] + (hole[2] + 0.07) * cos(t), hole[1] + (hole[3] + 0.07) * sin(t), 0.20) for t in np.linspace(0, 2 * pi, 15)]
+    for i, (c, e) in enumerate(zip(rim, rim[1:])):
+        k.pole(c, e, 0.135, plain(gold * (0.95, 0.72, 1.12)[i % 3]), k.dark, 6, 1.0, ends=False)
+    # Straws, each way, and a beard of them over the beam below.
+    for i in range(240):
+        u, v = r.uniform(a + 0.1, b - 0.1), low + (high - low) * (r.random() ** 1.4) * 0.97
         if ((u - hole[0]) / hole[2]) ** 2 + ((v - hole[1]) / hole[3]) ** 2 < 1:
             continue
-        root = face.at(u, v, 0.11 + deep(u, v))
-        beard = v < low + 0.35
-        end = root + s.out * r.uniform(0.10, 0.20) + s.along * r.uniform(-0.14, 0.14) - UP * (r.uniform(0.25, 0.50) if beard else r.uniform(-0.02, 0.20))
-        side = s.along * r.uniform(0.014, 0.030) * (1.6 if beard else 1)
-        dye(k, gold * r.uniform(0.85, 1.35))
+        beard = i < 60
+        v = low + r.uniform(0.0, 0.25) if beard else v
+        root = face.at(u, v, deep(u, v) + 0.035)
+        turn = r.uniform(-0.5, 0.5) if beard else r.uniform(-1.9, 1.9)
+        long = r.uniform(0.30, 0.55) if beard else r.uniform(0.22, 0.48)
+        end = root + s.along * long * sin(turn) - UP * long * cos(turn) + s.out * (r.uniform(0.10, 0.24) if beard else r.uniform(0.01, 0.07))
+        side = unit(np.cross(end - root, s.out)) * r.uniform(0.010, 0.024)
+        dye(k, gold * (r.uniform(0.40, 0.70) if i % 3 == 0 else r.uniform(0.95, 1.45)))
         k.dark.face([root - side, root + side, end], s.out, [(0, 0)] * 3, probes=[root + s.out * 0.3] * 3)
     tone = p.oak * 1.35
     count = max(6, round((b - a) / 0.42))
     for i in range(count + 1):
         u = a + (b - a) * i / count
-        if abs(u - hole[0]) < 0.34:
+        if abs(u - hole[0]) < hole[2] + 0.06:
             continue
-        k.plain(k.oak, face.frame(u, 0, 0), (-0.032, 0.032), (low - 0.04, high + 0.02), (0.30, 0.35), tone * r.uniform(0.85, 1.1), skip="bdu")
+        x = face.frame(u, 0, 0)
+        k.plain(k.dark, x, (-0.030, 0.030), (low - 0.04, high + 0.02), (0.36, 0.41), plain(vec(0.215, 0.150, 0.095) * r.uniform(0.8, 1.15)), spread=0, skip="bdu")
     for v in (low - 0.03, high - 0.02):
-        k.plain(k.oak, face.frame(0, v, 0), (a - 0.05, b + 0.05), (-0.055, 0.055), (0.10, 0.37), tone, skip="b", grain=0)
+        k.plain(k.oak, face.frame(0, v, 0), (a - 0.05, b + 0.05), (-0.055, 0.055), (0.10, 0.43), tone, skip="b", grain=0)
     # The lamp hangs on a nail in the rack.
-    g = face.frame(hole[0] + 0.56, hole[1] + 0.12, 0.42)
+    g = face.frame(hole[0] + 0.30, hole[1] + 0.02, 0.50)
     k.lantern(g, 0.10)
-    k.pole(g.at(0, 0.16, 0), face.at(hole[0] + 0.56, high - 0.02, 0.37), 0.008, HEMP, k.rope_batch, 3, 1.0, ends=False)
+    k.pole(g.at(0, 0.16, 0), face.at(hole[0] + 0.30, high - 0.02, 0.43), 0.008, HEMP, k.rope_batch, 3, 1.0, ends=False)
     third = (b - a) / 3
     for i in range(3):
         shut(h, a + third * (i + 0.5), third, low, high - low, out + 0.24, gold * (0.80, 0.92, 0.74)[i])
@@ -441,7 +450,7 @@ def horses(k, h, clear, r):
     for way, tone, mane in ((-1, WHITE * 0.95, vec(0.215, 0.195, 0.160)), (1, CHESTNUT * 1.1, SOOT * 1.3)):
         p = h.parts[0] if way < 0 else h.parts[-1]
         u, y, d = (h.parts[0].a + 0.10 if way < 0 else h.parts[-1].b - 0.10), h.eave - 0.98, p.top + 0.02
-        at = lambda x, v, off: s.at(u + off, y + v * big, d + x * big)
+        at = lambda x, v, off, u=u, y=y, d=d: s.at(u + off, y + v * big, d + x * big)
         for side in (-1, 1):
             put = lambda ring, hue, off: (dye(k, hue), k.dark.face([at(x, v, side * off) for x, v in ring], s.along * side, [(0, 0)] * len(ring), probes=[at(x, v, side * (off + 0.25)) for x, v in ring]))
             for ring in HEAD:
@@ -487,7 +496,7 @@ def ledger(k, h, clear, r):
     for way in (-1, 1):
         turn = radians(26)
         along, out = s.along * way * cos(turn) + s.out * sin(turn), s.out * cos(turn) - s.along * way * sin(turn)
-        at = lambda x, v, off=0.0: s.at(p.mid + way * gap, low + v, near) + along * x + out * off
+        at = lambda x, v, off=0.0, way=way, along=along, out=out: s.at(p.mid + way * gap, low + v, near) + along * x + out * off
         put = lambda ring, tone, off, face=1: (dye(k, tone), k.dark.face([at(x, v, off) for x, v in ring], out * face, [(0, 0)] * len(ring), probes=[at(x, v, off + 0.30 * face) for x, v in ring]))
         # The boards of the cover, in red leather, and the page on them.
         put(box(0.0, wide + 0.06, -0.06, high + 0.06), MADDER * 0.75, -0.045, -1)
@@ -527,7 +536,6 @@ def ledger(k, h, clear, r):
         # Two hinges of iron.
         for v in (0.24, high - 0.24):
             put(box(-0.16, 0.10, v - 0.035, v + 0.035), IRON, 0.018)
-        mid = at(wide / 2, 0, 0) - s.o
 
         def simple(m, at=at, out=out):
             for face, tone, off in ((1, vec(0.300, 0.272, 0.205), 0.0), (-1, MADDER * 0.7, -0.05)):
@@ -539,14 +547,14 @@ def ledger(k, h, clear, r):
     return True
 
 
-def wicker(k, g, wide, high, tone, r, n=14):
-    """A market basket: a foot, five rows of osier in two tones, a rim and a handle over it."""
-    rings = [(wide * 0.74, 0.0), (wide * 0.86, high * 0.20), (wide * 0.94, high * 0.42), (wide * 0.99, high * 0.66), (wide * 1.0, high * 0.90)]
+def wicker(k, g, wide, high, tone, r, n=18):
+    """A market basket: a foot, eight rows of osier, a rim and a handle over it."""
+    rings = [(wide * (0.72 + 0.28 * (i / 8) ** 0.55), high * 0.90 * i / 8) for i in range(9)]
     for i, (a, b) in enumerate(zip(rings, rings[1:])):
         for e in range(n):
             t0, t1 = 2 * pi * e / n, 2 * pi * (e + 1) / n
             # Over one and under the next.
-            dye(k, tone * (1.15 if (i + e) % 2 else 0.74) * r.uniform(0.94, 1.06))
+            dye(k, tone * (1.12 if (i + e) % 2 else 0.80) * (0.72 if i == 5 else 1.0) * r.uniform(0.92, 1.08))
             ring = [g.at(a[0] * cos(t0), a[1], a[0] * sin(t0)), g.at(a[0] * cos(t1), a[1], a[0] * sin(t1)), g.at(b[0] * cos(t1), b[1], b[0] * sin(t1)), g.at(b[0] * cos(t0), b[1], b[0] * sin(t0))]
             k.dark.face(ring, g.way(cos((t0 + t1) / 2), -0.1, sin((t0 + t1) / 2)), [(0, 0)] * 4)
     dye(k, tone * 0.5)
@@ -772,30 +780,36 @@ def alarm(k, h, clear, r, where):
 
 
 def lozenges(k, h, clear, r, one, two, ground):
-    """A house with its plaster painted between the posts: one lozenge over the other, in two colours, from corner to corner."""
-    s, tones = h.side, {"madder": MADDER * 1.10, "woad": WOAD * 1.15, "weld": WELD * 1.0, "lime": LIMEWASH * 0.95, "leaf": vec(0.110, 0.128, 0.060), "soot": SOOT * 1.7}
+    """A house with its plaster painted between the posts: one lozenge beside the other, in two colours, from corner to corner, in a band
+    under the windows of each storey and from the floor to the roof where there is no window."""
+    s, tones = h.side, {"madder": MADDER * 1.10, "woad": WOAD * 1.15, "weld": WELD * 1.0, "lime": LIMEWASH * 0.95}
     made = 0
+
+    def fill(p, n, x0, x1, low, high):
+        out = p.outs[n] - 0.040
+        patch(k, s, box(x0, x1, low, high), out, tones[ground])
+        wide, tall = x1 - x0, high - low
+        cols, rows = (max(1, round(wide / tall / 1.05)), 1) if wide > tall else (1, max(1, round(tall / wide / 1.15)))
+        for i in range(cols):
+            for j in range(rows):
+                c, y = x0 + wide * (i + 0.5) / cols, low + tall * (j + 0.5) / rows
+                for size, tone, off in ((1.0, one, 0.006), (0.56, ground, 0.012), (0.30, two, 0.018)):
+                    x, v = wide / cols / 2 * 0.94 * size, tall / rows / 2 * 0.94 * size
+                    patch(k, s, [(c, y - v), (c + x, y), (c, y + v), (c - x, y)], out + off, tones[tone])
+        shut(h, (x0 + x1) / 2, wide, low, tall, p.outs[n] + 0.02, tones[one] * 0.36 + tones[ground] * 0.56 + tones[two] * 0.08)
+
     for p in h.parts:
         for n, (studs, braces, mid) in p.timbers.items():
-            out = p.outs[n] - 0.040
-            foot, head = p.feet[n] + 0.34, (p.feet[n + 1] if n + 1 in p.feet else h.eave - 0.2) - 0.20
-            tall = sorted(u for u, lo, hi in studs if hi - lo > 1.5)
-            for a, b in zip(tall, tall[1:]):
-                if b - a < 0.42 or any(max(a, min(e, g)) < min(b, max(e, g)) - 0.05 for e, _, g, _ in braces) or any(a < c < b for c, f, *_ in h.panes if foot - 0.4 < f < head) or any(a < c < b for c, f, *_ in h.lofts if foot - 0.4 < f < head):
+            foot, head = p.feet[n] + 0.30, (p.feet[n + 1] if n + 1 in p.feet else h.eave - 0.2) - 0.20
+            lights = [(c, w, f, t) for c, f, w, t, *_ in [*h.panes, *h.lofts] if foot - 0.4 < f < head and p.a < c < p.b]
+            posts = sorted(u for u, lo, hi in studs if lo < foot + 0.2)
+            for a, b in zip(posts, posts[1:]):
+                # Under a window only as high as its sill, and nowhere over a brace.
+                top = min([f - 0.13 for c, w, f, _ in lights if a < c + w / 2 and c - w / 2 < b], default=head)
+                top = min(top, mid - 0.09) if mid is not None and top > mid > foot + 0.2 else top
+                if b - a < 0.36 or top - foot < 0.24 or any(max(a, min(e, g)) < min(b, max(e, g)) - 0.05 and min(f, t) < top for e, f, g, t in braces) or not h.free((a, b), (foot, top), 0.05):
                     continue
-                if not h.free((a, b), (foot, head), 0.05):
-                    continue
-                x0, x1, low = a + 0.10, b - 0.10, foot if mid is None else max(foot, mid + 0.10)
-                patch(k, s, box(x0, x1, low, head), out, tones[ground])
-                count = max(1, round((head - low) / max(0.55, (x1 - x0) * 1.15)))
-                step, c = (head - low) / count, (x0 + x1) / 2
-                for i in range(count):
-                    y = low + step * (i + 0.5)
-                    for size, tone, off in ((1.0, tones[one], 0.006), (0.56, tones[ground], 0.012), (0.30, tones[two], 0.018)):
-                        x, v = (x1 - x0) / 2 * 0.94 * size, step / 2 * 0.96 * size
-                        patch(k, s, [(c, y - v), (c + x, y), (c, y + v), (c - x, y)], out + off, tone)
-                mean = tones[one] * 0.36 + tones[ground] * 0.56 + tones[two] * 0.08
-                shut(h, c, x1 - x0, low, head - low, p.outs[n] + 0.02, mean)
+                fill(p, n, a + 0.085, b - 0.085, foot, top)
                 made += 1
     return made > 1
 

@@ -1117,7 +1117,7 @@ PARISH_ROAD = Street(
     {f"omb_{n}": 2 for n in ("f0399", "f0400", "f0401", "f0405", "f0406", "f0409", "f0410", "f0411", "f0412", "i0335")}
     | {f"omb_f0{n}": 0 for n in (402, 403, 404, 407, 408, 413, 414, 415)},
     dice=(20160, 201600, 202600, 20190, 20220), **_WALLWARD | dict(width=7.2, arm=3.0),
-    shops={"omb_f0400", "omb_f0401", "omb_f0411"}, high={"omb_f0414"}, hatches={"omb_f0407", "omb_f0415", "omb_i0335"}, pents={"omb_f0410"}, bays={"omb_f0401"}, airy={"omb_f0412": (1, "linen")},
+    shops={"omb_f0400", "omb_f0401", "omb_f0411"}, high={"omb_f0414"}, hatches={"omb_f0407", "omb_f0415", "omb_i0335"}, pents={"omb_f0410"}, bays={"omb_f0401"}, oriels={"omb_f0401": (1.25, 0.55, -0.12)}, airy={"omb_f0412": (1, "linen")},
     dyes={"omb_f0400": (_WELD, _WHITE), "omb_f0401": (_MADDER, _WHITE), "omb_f0411": (_WOAD, _WHITE)},
     arms={"omb_f0407": (0.0, "cask"), "omb_f0415": (0.0, "salt"), "omb_i0335": (0.0, "bale"), "omb_f0405": (0.25, "planks")},
     signs={"omb_f0401": [(0.28, 0.9, (1, 0))]}, trades={"omb_f0413": "cakes"},
@@ -1125,17 +1125,27 @@ PARISH_ROAD = Street(
         "omb_f0399": ("gloves",), "omb_f0402": ("goose", -0.16, -1), "omb_f0404": ("sundial",), "omb_f0409": ("net", 0.0),
         "omb_f0406": ("lozenges", "madder", "weld", "lime"),
     },
-    shores=[("omb_f0409", "omb_f0413", (172.0, -277.0), 7.3, 20161)],
+    kept={
+        # Two galleries over the street, and the washing: where its lines are made fast in the two cities.
+        "omb_f0403": [(0.47, 2.97, 4.3, 7.7)], "omb_f0401": [(3.04, 5.54, 3.7, 7.2)], "omb_f0400": [(-5.40, -4.90, 3.7, 7.3)], "omb_f0411": [(-5.55, -3.05, 4.3, 7.2)], "omb_f0415": [(-5.23, -2.73, 4.3, 7.2)],
+        "omb_f0399": [(-3.91, -3.67, 4.5, 5.0)], "omb_f0402": [(-0.04, 0.20, 4.4, 4.9)], "omb_f0409": [(-0.59, -0.35, 3.5, 4.0)], "omb_f0413": [(-3.58, -3.34, 3.5, 4.1)],
+    },
+    shores=[("omb_f0409", "omb_f0413", (171.65, -277.14), 6.5, 20161)],
     taken={"omb_f0406": (-2.4, 2.1), "omb_f0410": (-2.3, -1.6), "omb_f0411": (-2.1, 3.1)},
 )
 WALL_ROAD = Street(
     "wall_road_upper", (265.0, -140.0),
     {f"omb_{n}": 2 for n in ("f0280", "f0281", "f0282", "f0283", "f0284", "f0289")} | {f"omb_{n}": 0 for n in ("f0285", "f0286", "f0287", "f0288", "i0099")},
     dice=(20260, 202600, 203600, 20290, 20320), walk=[(294.0, -105.0), (252.0, -157.5), (231.0, -210.0)], **_WALLWARD,
-    shops={"omb_f0285"}, high={"omb_f0288"}, hatches={"omb_f0287"}, whole={"omb_f0283"}, bays={"omb_f0285"}, oriels={"omb_f0285": (1.35, 0.50)},
+    shops={"omb_f0285"}, high={"omb_f0288"}, hatches={"omb_f0287"}, whole={"omb_f0283"}, bays={"omb_f0285"}, oriels={"omb_f0285": (1.35, 0.50, -0.14)},
     dyes={"omb_f0285": (_WOAD, _WELD)},
     arms={"omb_f0287": (0.0, "cask"), "omb_f0282": (-0.25, "planks")},
     across={"omb_f0280": ("hayloft",), "omb_f0283": ("ledger",), "omb_f0289": ("baskets",)},
+    kept={
+        # The gallery over the street, and where the washing is made fast in the two cities.
+        "omb_f0282": [(3.96, 6.46, 4.0, 7.2)], "omb_f0281": [(-4.75, -4.15, 4.0, 7.3)], "omb_f0286": [(0.04, 2.54, 4.3, 7.4)],
+        "omb_f0280": [(-5.53, -5.29, 4.0, 4.5)], "omb_f0284": [(3.49, 3.73, 3.0, 3.7)], "omb_f0285": [(1.98, 2.22, 4.4, 4.9)], "omb_f0288": [(5.29, 5.53, 3.2, 3.9)],
+    },
     taken={"omb_f0281": (1.4, 2.1), "omb_f0282": (-2.7, 2.9), "omb_f0283": (-9.0, 9.0)},
 )
 WALL_ROAD_LOW = Street(
@@ -1147,6 +1157,10 @@ WALL_ROAD_LOW = Street(
     arms={"omb_f0306": (0.0, "bale"), "omb_f0301": (0.0, "cask"), "omb_f0312": (0.0, "salt"), "omb_f0299": (0.0, "basket")},
     across={"omb_f0304": ("button",), "omb_f0300": ("kite",), "omb_i0419": ("alarm", 0.0), "omb_f0308": ("lozenges", "woad", "madder", "weld")},
     spanned=[("sail", "omb_f0305", "omb_f0296", (251.5, -315.2), 20361)],
+    kept={
+        # The washing in the two cities, and the sign of a shop.
+        "omb_f0309": [(0.36, 0.60, 4.2, 4.7)], "omb_f0311": [(4.82, 5.06, 4.3, 4.8)], "omb_f0301": [(2.93, 3.17, 4.4, 4.9)], "omb_f0303": [(-0.1, 0.1, 2.4, 3.42), (-2.66, -2.42, 4.6, 5.1)],
+    },
     taken={"omb_f0309": (-2.6, 2.5), "omb_f0302": (1.3, 2.5), "omb_f0303": (-2.5, 2.2)},
 )
 EASTSIDE = (PARISH_ROAD, WALL_ROAD, WALL_ROAD_LOW)
