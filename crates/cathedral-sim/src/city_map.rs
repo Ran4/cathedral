@@ -86,6 +86,9 @@ pub struct CityMap {
     held: bool,
     #[serde(skip)]
     finger: Option<Finger>,
+    /// What the finger would mean if it were laid down where it is.
+    #[serde(skip)]
+    over: String,
     /// Who sees it now, nearest first.
     #[serde(skip)]
     readers: Vec<ActorId>,
@@ -179,6 +182,7 @@ pub fn hold(world: &mut World, held: bool) {
     let map = &mut world.city_map;
     map.held = held;
     map.finger = None;
+    map.over.clear();
     map.answer = None;
     map.readers.clear();
     map.next_look_at = f64::NEG_INFINITY;
@@ -216,6 +220,25 @@ pub fn lay_finger(world: &mut World, now: f64, x: f64, z: f64) {
 
 pub fn lift_finger(world: &mut World) {
     world.city_map.finger = None;
+}
+
+/// The finger is over this place of the plan and not on it, or nowhere over the map. Nobody but the
+/// player is told.
+pub fn finger_over(world: &mut World, at: Option<(f64, f64)>) {
+    let named = at
+        .filter(|(x, z)| world.city_map.held && x.is_finite() && z.is_finite())
+        .and_then(|(x, z)| nearest_public(world, x, z))
+        .map(|(entry, far)| in_words(&entry.name, far <= ON_THE_PLACE_M));
+    world.city_map.over = named.unwrap_or_default();
+}
+
+/// "The Bellstand", "near The Bellstand".
+fn in_words(name: &str, on_it: bool) -> String {
+    if on_it {
+        name.to_string()
+    } else {
+        format!("near {name}")
+    }
 }
 
 /// The named place nearest this spot of the plan, and how far off it is. Not
@@ -792,6 +815,8 @@ fn keep_promises(
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CityMapView {
     pub finger: Option<FingerView>,
+    /// What the finger is over, in the same words, before it is laid down. Empty where there is nothing.
+    pub over: String,
     /// Who sees the map now, nearest first.
     pub readers: Vec<ActorId>,
     pub answer: Option<AnswerView>,
@@ -833,12 +858,11 @@ pub fn view(world: &World, player: &ActorId) -> CityMapView {
     CityMapView {
         finger: map.finger.as_ref().map(|finger| FingerView {
             point: Vec3::new(finger.x, crate::WALK_Y, finger.z),
-            words: match &finger.place {
-                Some((_, name)) if finger.on_it => name.clone(),
-                Some((_, name)) => format!("near {name}"),
-                None => String::new(),
-            },
+            words: (finger.place.as_ref())
+                .map(|(_, name)| in_words(name, finger.on_it))
+                .unwrap_or_default(),
         }),
+        over: map.over.clone(),
         readers: map.readers.clone(),
         answer: map
             .answer

@@ -707,6 +707,9 @@ pub enum EngineCommand {
     },
     /// The player lays a finger on the map at this place of the plan, or lifts it.
     PlayerMapFinger(Option<(f64, f64)>),
+    /// The finger passes over this place without being laid down. The name of the
+    /// place comes back in [`EngineMessage::CityMap`], and nobody in the city sees it.
+    PlayerMapOver(Option<(f64, f64)>),
     /// CATHEDRAL_DRIVE `commit` (`law_and_order.md` M5): finish the escort at
     /// the Stone House, so a scripted run can look at the inside of the gaol —
     /// the booking, the posted fee, the bell, and what walking out costs.
@@ -3417,6 +3420,9 @@ impl Engine {
             EngineCommand::PlayerMapFinger(None) => {
                 crate::city_map::lift_finger(&mut self.world);
             }
+
+            EngineCommand::PlayerMapOver(at) => crate::city_map::finger_over(&mut self.world, at),
+
             EngineCommand::PlayerSight { actor_id, sighting } => {
                 if let Some(line) = crate::things::sighted(&mut self.world, &actor_id, sighting) {
                     out.push(EngineMessage::Diagnostic(line));
