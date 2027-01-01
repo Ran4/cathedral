@@ -288,8 +288,11 @@ def hoop(k, f, r, y, wide=0.03, kind="iron", n=20, slope=0.0):
     along[-1] = along[0]
     tone = (1 + 0.55 * along)[:, None]
     wob = 0.0035 * np.sin(2 * w + a) + 0.002 * np.sin(5 * w)
-    rows = [turned(r + e, y + h + wob, w) for e, h in ((-0.002, -wide * 0.50), (t, -wide * 0.33), (t + slope, wide * 0.33), (-0.002 + slope, wide * 0.50))]
-    sheet(k, "clay", f, rows, np.array([c * 0.30 * tone, c * 0.80 * tone, c * 1.05 * tone, c * 0.8 * tone]), loop=True)
+    steps = ((-0.002, -wide * 0.50, 0.30), (t, -wide * 0.33, 0.80), (t + slope, wide * 0.33, 1.05), (-0.002 + slope, wide * 0.50, 0.80))
+    if r < 0.34:  # On a cask there are ten of them, and nobody sees that they are round in one fold less.
+        steps = ((-0.002, -wide * 0.50, 0.32), (t * 1.15 + slope / 2, 0.02 * wide, 1.0), (-0.002 + slope, wide * 0.50, 0.80))
+    rows = [turned(r + e, y + h + wob, w) for e, h, _ in steps]
+    sheet(k, "clay", f, rows, np.array([c * e * tone for *_, e in steps]), loop=True)
     # Its ends lie over each other, notched and bound with a split withy, and one of them stands out.
     g = f.on((r + t) * cos(a), y, (r + t) * sin(a), turn=90 - a * 180 / pi)
     k.pole(g.at(-0.052, 0.002, -0.002), g.at(0.050, 0.004, 0.0015), wide * 0.36, c * 1.15, k.clay, 5, 0.35, spread=0.1)
@@ -766,6 +769,7 @@ def hung(k, f, wide, long, colour, name="sacking", folds=4, gather=0.25, thick=0
 def masonry(r, side):
     """Field stones of every size in lime. The lime that was brushed over them has gone in patches."""
     k, w, x_ = r.k, r.w[side], r.k.r
+    LONG[side] = w.long
     spot = lambda x, y, z=0.0: vec(*(lambda o: (o @ HOUSE.x, y, o @ HOUSE.z))(w.f.at(x, 0, z) - HOUSE.o))
     # What is between the stones, in squares so that it can be washed here and bare there.
     m = k.plaster
@@ -811,7 +815,7 @@ def masonry(r, side):
         X, Y = np.meshgrid(lo[0] + (hi[0] - lo[0]) * t, lo[1] + (hi[1] - lo[1]) * t)
         bare = holding(side, X, Y)[0]
         at = holding(side, *edge.T)[0]
-        if min(bare.min(), at.min()) > 0.05 or (bare < 0.02).mean() < 0.42:
+        if min(bare.min(), at.min()) > 0.05 or (bare < 0.02).mean() < 0.42 and 0.35 < mid[0] < w.long - 0.35:
             continue  # Of this one so little would be seen that the bed of it is left empty.
         # Its middle lies where the most of it is seen.
         q = np.unravel_index(bare.argmin(), bare.shape) if at.max() > 0 else (2, 2)
@@ -867,10 +871,15 @@ def lay(k, f, edge, face, z, tone, look, top):
                [*side, bend[j], bend[i]], [0.42 * lime[i] + 0.25 * look[i] * low, 0.42 * lime[j] + 0.25 * look[j] * low, look[n + j] * 0.97, look[n + i] * 0.97])
 
 
+LONG = {}  # How long each wall is.
+
+
 def holding(side, x, y):
     """Over nothing where the old coat of lime still holds. Returns where that was asked, too."""
     p = np.stack([x, y, 0 * np.asarray(x, float)], -1) + (17.0 * "front west east end".split().index(side) if side in "front west east end".split() else 0)
-    return 1.35 * lumps(p * (0.8, 1, 1), 131, 0.95) + 0.30 * lumps(p, 132, 0.40) + 0.11 * lumps(p, 135, 0.13) + 0.55 * soft((np.asarray(y) - 1.1) / 1.6) - 0.58 - 0.6 * soft((0.9 - np.asarray(y)) / 0.5), p
+    # In the corners it was laid thickest, and there it has held.
+    corner = 0.55 * soft(1 - np.minimum(x, LONG.get(side, 99) - np.asarray(x, float)) / 0.45) * soft((np.asarray(y) - 0.9) / 0.6)
+    return corner + 1.35 * lumps(p * (0.8, 1, 1), 131, 0.95) + 0.30 * lumps(p, 132, 0.40) + 0.11 * lumps(p, 135, 0.13) + 0.55 * soft((np.asarray(y) - 1.1) / 1.6) - 0.58 - 0.6 * soft((0.9 - np.asarray(y)) / 0.5), p
 
 
 def render(r, side):
@@ -986,12 +995,15 @@ def over_floor(k, u, v, dark, up=0.0016, level=None, tint=vec(1, 1, 1), loop=Fal
     base = c * 0.80
     for eye in EYES:  # It lies so that from somewhere in the room one sees a window in it.
         if 1.1 < hypot(eye[0] - u.mean(), eye[1] - v.mean()) < 4.2:
-            got = mirror(HOUSE, g, base, eye, None, seed, 0.016, 0.10, None, 1.7, 2.2)
+            got = mirror(HOUSE, g, base, eye, None, seed, 0.020, 0.10, None, 1.4, 1.5)
             much = (got[0].mean(-1) * (full > 0)).sum()
             if best is None or much > best[0]:
                 best = much, got
     if best is not None:
-        coat(k, "clay", SimpleNamespace(o=HOUSE.at(0, g[0, 0, 1] - 0.003, 0), x=HOUSE.x, y=-HOUSE.z, z=UP), np.stack([u, -v, 0 * u + 0.003], -1), best[1][0], full, np.zeros((*u.shape, 2)), best[1][1])
+        # It thins out towards its edge, so what it gives back fades there into the wet stone.
+        t = soft(full / 0.42)
+        skin = blend(base, best[1][0], t), UP + (best[1][1] - UP) * t[..., None]
+        coat(k, "clay", SimpleNamespace(o=HOUSE.at(0, g[0, 0, 1] - 0.003, 0), x=HOUSE.x, y=-HOUSE.z, z=UP), np.stack([u, -v, 0 * u + 0.003], -1), skin[0], full, np.zeros((*u.shape, 2)), skin[1] / np.linalg.norm(skin[1], axis=-1, keepdims=True))
 
 
 def stand(k, way, loop=True, reach=0.13, deep=0.40):
@@ -1043,7 +1055,7 @@ def paving(r):
         g, low = x_.uniform(0.003, 0.008), -x_.uniform(0.0, 0.012)
         tone = vec(0.215, 0.188, 0.150) * x_.uniform(0.72, 1.25) * (1 + vec(0.06, 0, -0.07) * x_.uniform(-1, 1))
         tilt = x_.uniform(-0.006, 0.006, 2)
-        nu, nv = max(2, round((b - a) / 0.34)), max(2, round((d - c) / 0.34))
+        nu, nv = max(2, round((b - a) / 0.40)), max(2, round((d - c) / 0.40))
         inner = lambda p, q, n: np.concatenate([[p, p + g, p + g + 0.022], np.linspace(p + g, q - g, n + 1)[1:-1], [q - g - 0.022, q - g, q]])
         U0, V0 = np.meshgrid(inner(a, b, nu), inner(c, d, nv), indexing="ij")
         q = np.stack([U0, 0 * U0, V0], -1)
@@ -1091,7 +1103,7 @@ def paving(r):
     us = np.linspace(0.95, 8.1, 64)
     half = 0.046 + 0.010 * np.sin(us * 7) + 0.006 * np.sin(us * 19)
     g = np.array([[(a, -0.030, DRAIN + s * h) for a, h in zip(us, half)] for s in (-1, -0.5, 0, 0.5, 1)])
-    c, normals = mirrored(H, g, vec(0.026, 0.022, 0.014) * (1 + 0.4 * lumps(g, 39, 0.3))[..., None], (8.3, 4.6), None, 3, 0.03, 0.14, None, 1.5, 1.5)
+    c, normals = mirrored(H, g, vec(0.026, 0.022, 0.014) * (1 + 0.4 * lumps(g, 39, 0.3))[..., None], (8.3, 4.6), None, 3, 0.055, 0.09, None, 0.9, 1.0)
     sheet(k, "clay", H, g, c, out=(0, 1, 0), normals=normals)
     # It goes out under the western wall, through a grate that keeps the rats where they are.
     k.tint(k.clay, vec(0.004, 0.004, 0.004), 0)
@@ -1145,7 +1157,7 @@ POOLS = ((4.62, 2.60, 0.32, 0.15, 8), (6.28, 3.38, 0.36, 0.13, -12), (4.24, 4.24
 def puddles(r):
     """Where the floor has sunk the water stays, and round the well it never dries."""
     k = r.k
-    x, z, _ = disc(12)
+    x, z, _ = disc(11)
     far = np.hypot(x, z)
     for u, v, a, b, turn in POOLS:
         t = turn * pi / 180
@@ -1160,7 +1172,7 @@ def puddles(r):
     g = np.array([[(a, -0.024, DRAIN + s * h) for a, h in zip(us, half)] for s in (-1, -0.8, 0, 0.8, 1)])
     film(k, HOUSE, g, 0.020 * np.array([0, 1, 0.7, 1, 0])[:, None] * np.clip(1 + 0.8 * np.sin(us * 4.3) * np.sin(us * 1.7), 0.15, 2), 4, 0.9)
     at = []
-    for _ in range(90):
+    for _ in range(60):
         u = k.r.uniform(1.0, 7.8)
         if sin(u * 2.3) + 0.5 * sin(u * 5.1) > 0.1:
             at.append((u, DRAIN + k.r.choice((-1, 1)) * abs(k.r.normal(0.040, 0.010)), k.r.uniform(0.004, 0.011)))
@@ -1387,13 +1399,16 @@ def furnace(r):
     k.solids.append(([f_[[0, 2]] for f_ in (HOUSE.at(u0, 0, v0), HOUSE.at(E, 0, v0), HOUSE.at(E, 0, cut), HOUSE.at(cut, 0, E), HOUSE.at(u0, 0, E))], 5.0 * 0 + HOUSE.o[1], HOUSE.o[1] + 1.2))
     # A course of brick holds the daub at its edge.
     for g, x0, x1 in ((e, -(cut - v0), 0.02), (mouth, -slant / 2 - 0.02, slant / 2 + 0.02), (s, -0.02, cut - u0)):
+        k.tint(k.stone, C("stone", vec(0.10, 0.075, 0.055)), 0)
+        k.stone.face([g.at(x, TOP - 0.006, z) for x, z in ((x0, 0.0), (x1, 0.0), (x1, -0.16), (x0, -0.16))], UP, [(x, z) for x, z in ((x0, 0.0), (x1, 0.0), (x1, -0.16), (x0, -0.16))])
+        k.stone.face([g.at(x, y, -0.006) for x, y in ((x0, TOP - 0.13), (x1, TOP - 0.13), (x1, TOP - 0.006), (x0, TOP - 0.006))], g.z, [(x, y) for x, y in ((x0, 0.0), (x1, 0.0), (x1, 0.13), (x0, 0.13))])
         q = x0
         while q < x1 - 0.05:
             wide = min(x_.uniform(0.100, 0.118), x1 - q)
             if x1 - q - wide < 0.05:
                 wide = x1 - q
             tone = blend(red * x_.uniform(0.75, 1.25), vec(0.045, 0.034, 0.028), 0.75 * (g is mouth) * np.exp(-((q + wide / 2) / 0.36) ** 2) + 0.15 * x_.random())
-            if x_.random() > 0.05:
+            if True:  # No hole: the fire is right under it.
                 k.block(g, (q + 0.003, q + wide - 0.004), (TOP - 0.052, TOP + 0.010 + x_.uniform(-0.004, 0.006)), (-0.112 - x_.uniform(0, 0.012), 0.020 + x_.uniform(-0.006, 0.008)), C("stone", tone), 0.007, skip="db")
             q += wide
     kettle(r, f)
@@ -3140,5 +3155,5 @@ VIEWS = dict(
     kettle=((2.9, 1.9, 2.9), (1.7, 1.05, 1.7), 62),
 )
 # The room is dark, and the eye gets used to it. The steam throws the light of the fire about, so that no corner is black.
-TONE = dict(always=3.5, day=180.0, even=0.055)
+TONE = dict(always=3.5, day=235.0, even=0.055)
 FILL = [((u, 1.5, v), 24_000) for u in (1.9, 4.6, 7.4) for v in (1.9, 5.0, 8.2)]
