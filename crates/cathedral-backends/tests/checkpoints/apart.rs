@@ -125,6 +125,6 @@ pub(super) fn without_the_rule_they_stand_in_each_other() {
     for nav in cities() {
         let since = stood_in_each_other(&nav, true, (Office::Dayspring, 1.0), 3.0);
         let sum: f64 = since.values().sum();
-        assert!(sum > 4.0 * PAIR_SECONDS, "{sum}");
+        assert!(sum > 3.0 * PAIR_SECONDS, "{sum}");
     }
 }

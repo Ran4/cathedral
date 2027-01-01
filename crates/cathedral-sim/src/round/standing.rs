@@ -303,7 +303,7 @@ impl Round {
 
     /// Whether `p` is clear as below, and neither in the room of the Hungry Ox nor by a place where
     /// somebody works or plays, which all belong to somebody.
-    fn leaves_room(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
+    pub(super) fn leaves_room(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
         !ox_room::inside(p) && !at_work::taken(p) && self.is_clear(world, nav, p)
     }
 
@@ -499,7 +499,7 @@ impl Round {
         self.guard_place(world, nav, id, at)
             .or_else(|| self.prayer_place(id, at))
             .or_else(|| self.playing_place(nav, id, at, time?))
-            .or_else(|| self.listening_place(world, id, at, time?))
+            .or_else(|| self.listening_place(world, nav, id, at, time?))
             .or_else(|| self.ox_place(world, nav, id, at))
             .or_else(|| self.open_work_place(nav, id, at, time?))
     }
