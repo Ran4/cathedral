@@ -2942,6 +2942,7 @@ fn forward_player_intents(
     mut interaction: ResMut<interaction::InteractionState>,
     mut spatial: ResMut<interaction::PlayerSpatialState>,
     mut hud: ResMut<hud::SmartActorHudState>,
+    mut sleep: Option<ResMut<crate::sleep::Sleep>>,
 ) {
     for intent in intents.read() {
         let request_id = intent_request_id(intent).map(str::to_owned);
@@ -2950,7 +2951,14 @@ fn forward_player_intents(
             interaction::PlayerIntent::Recording { wav_basename, .. } => Some(wav_basename.clone()),
             _ => None,
         };
+        // Whoever cannot be put to sleep opens their eyes again.
+        let mut stay_awake = || {
+            if let (interaction::PlayerIntent::Sleep { .. }, Some(sleep)) = (intent, &mut sleep) {
+                sleep.refused();
+            }
+        };
         if !runtime.interactions_enabled() {
+            stay_awake();
             if is_spatial {
                 spatial.retry_latest_position();
             }
@@ -2970,6 +2978,7 @@ fn forward_player_intents(
         }
         let delivery = intent_to_command(intent).and_then(|command| handle.try_send(command));
         if let Err(error) = delivery {
+            stay_awake();
             if is_spatial {
                 spatial.retry_latest_position();
             }
@@ -3365,6 +3374,37 @@ mod tests {
         assert!(
             matches!(commands.try_recv(), Ok(bridge::BridgeCommand::PlayerSay { text, .. }) if text == "How will you trade?")
         );
+    }
+
+    /// The engine is so far behind that nothing more can be asked of it. The sleeper opens their eyes
+    /// again, and does not lie in the dark for ever.
+    #[test]
+    fn whoever_cannot_be_put_to_sleep_opens_their_eyes() {
+        use crate::sleep::Sleep;
+        let (sender, commands) = crossbeam_channel::bounded(1);
+        let mut app = App::new();
+        app.insert_resource(bridge::BridgeHandle::new(sender, "/tmp".into()))
+            .insert_resource(SmartActorRuntime::ready_for_tests())
+            .insert_resource(Sleep::in_the_dark())
+            .init_resource::<interaction::InteractionState>()
+            .init_resource::<interaction::PlayerSpatialState>()
+            .init_resource::<hud::SmartActorHudState>()
+            .add_message::<interaction::PlayerIntent>()
+            .add_systems(Update, forward_player_intents);
+        let mut asks = |is_dark: bool| {
+            app.world_mut()
+                .write_message(interaction::PlayerIntent::Sleep {
+                    request_id: "night".into(),
+                    until: cathedral_sim::Office::Dayspring,
+                    spatial_seq: 1,
+                    position: Vec3::ZERO,
+                });
+            app.update();
+            assert_eq!(app.world().resource::<Sleep>().is_dark(), is_dark);
+        };
+        asks(true);
+        asks(false);
+        assert_eq!(commands.len(), 1);
     }
 
     /// What is wrong with the microphone lay across whoever stands before the player when the
