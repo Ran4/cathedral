@@ -1101,4 +1101,54 @@ EAST_RING_LOW = across(
 
 NORTHSIDE = (ARC, ARC_UP, NORTH_RING, NORTH_RING_LOW, EAST_RING, EAST_RING_LOW)
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS, WICK, RESERVE, LOFTS, *BACK, *NORTHSIDE)}
+# The last houses without a front in the east, on the way down from the small church to the wall and along it (features/vertikalitet/M5D_ostra_muren.md).
+# What those who live there have of their own is in `eastside.py`. The road along the wall is two files, since a street has no more than 45 meshes:
+# `WALLSIDE` has the six houses between its halves.
+# The colours of their awnings.
+_MADDER, _WOAD, _WELD, _WHITE = (0.235, 0.070, 0.050), (0.085, 0.130, 0.200), (0.330, 0.235, 0.075), (0.330, 0.300, 0.235)
+_WALLWARD = dict(
+    width=7.8, washed=True,
+    last=(0.75, 1.0), first=(0.6, 0.85), step=(0.22, 0.36), most=1.35, brow=(0.15, 0.24), brow_most=1.55, halves=(0.2, 0.32), loft=(0.7, 0.95),
+    arm=3.1, rise=lambda h: (1.2, 1.3) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=92.0, boarded=0.16, limes=(0.24, 0.26, 0.18, 0.18, 0.14), homes=0.0, few=0.6,
+)
+PARISH_ROAD = Street(
+    "east_residential_2", (212.0, -266.0),
+    {f"omb_{n}": 2 for n in ("f0399", "f0400", "f0401", "f0405", "f0406", "f0409", "f0410", "f0411", "f0412", "i0335")}
+    | {f"omb_f0{n}": 0 for n in (402, 403, 404, 407, 408, 413, 414, 415)},
+    dice=(20160, 201600, 202600, 20190, 20220), **_WALLWARD | dict(width=7.2, arm=3.0),
+    shops={"omb_f0400", "omb_f0401", "omb_f0411"}, high={"omb_f0414"}, hatches={"omb_f0407", "omb_f0415", "omb_i0335"}, pents={"omb_f0410"}, bays={"omb_f0401"}, airy={"omb_f0412": (1, "linen")},
+    dyes={"omb_f0400": (_WELD, _WHITE), "omb_f0401": (_MADDER, _WHITE), "omb_f0411": (_WOAD, _WHITE)},
+    arms={"omb_f0407": (0.0, "cask"), "omb_f0415": (0.0, "salt"), "omb_i0335": (0.0, "bale"), "omb_f0405": (0.25, "planks")},
+    signs={"omb_f0401": [(0.28, 0.9, (1, 0))]}, trades={"omb_f0413": "cakes"},
+    across={
+        "omb_f0399": ("gloves",), "omb_f0402": ("goose", -0.16, -1), "omb_f0404": ("sundial",), "omb_f0409": ("net", 0.0),
+        "omb_f0406": ("lozenges", "madder", "weld", "lime"),
+    },
+    shores=[("omb_f0409", "omb_f0413", (172.0, -277.0), 7.3, 20161)],
+    taken={"omb_f0406": (-2.4, 2.1), "omb_f0410": (-2.3, -1.6), "omb_f0411": (-2.1, 3.1)},
+)
+WALL_ROAD = Street(
+    "wall_road_upper", (265.0, -140.0),
+    {f"omb_{n}": 2 for n in ("f0280", "f0281", "f0282", "f0283", "f0284", "f0289")} | {f"omb_{n}": 0 for n in ("f0285", "f0286", "f0287", "f0288", "i0099")},
+    dice=(20260, 202600, 203600, 20290, 20320), walk=[(294.0, -105.0), (252.0, -157.5), (231.0, -210.0)], **_WALLWARD,
+    shops={"omb_f0285"}, high={"omb_f0288"}, hatches={"omb_f0287"}, whole={"omb_f0283"}, bays={"omb_f0285"}, oriels={"omb_f0285": (1.35, 0.50)},
+    dyes={"omb_f0285": (_WOAD, _WELD)},
+    arms={"omb_f0287": (0.0, "cask"), "omb_f0282": (-0.25, "planks")},
+    across={"omb_f0280": ("hayloft",), "omb_f0283": ("ledger",), "omb_f0289": ("baskets",)},
+    taken={"omb_f0281": (1.4, 2.1), "omb_f0282": (-2.7, 2.9), "omb_f0283": (-9.0, 9.0)},
+)
+WALL_ROAD_LOW = Street(
+    "wall_road_lower", (267.0, -352.0),
+    {f"omb_f0{n}": 0 for n in range(304, 313)} | {f"omb_{n}": e for n, e in (("f0296", 2), ("f0297", 2), ("f0298", 2), ("f0299", 2), ("f0300", 2), ("f0301", 2), ("f0302", 2), ("f0303", 2), ("i0419", 2), ("i0187", 3))},
+    dice=(20360, 203600, 204600, 20390, 20420), walk=[(245.0, -301.0), (287.0, -392.0)], **_WALLWARD,
+    shops={"omb_f0305", "omb_f0296", "omb_f0303"}, high={"omb_f0298"}, hatches={"omb_f0306", "omb_f0301", "omb_f0312"}, pents={"omb_f0310"}, bays={"omb_f0302"}, airy={"omb_i0187": (1, "linen")},
+    dyes={"omb_f0305": (_WELD, _MADDER), "omb_f0296": (_WOAD, _WHITE), "omb_f0303": (_MADDER, _WHITE)},
+    arms={"omb_f0306": (0.0, "bale"), "omb_f0301": (0.0, "cask"), "omb_f0312": (0.0, "salt"), "omb_f0299": (0.0, "basket")},
+    across={"omb_f0304": ("button",), "omb_f0300": ("kite",), "omb_i0419": ("alarm", 0.0), "omb_f0308": ("lozenges", "woad", "madder", "weld")},
+    spanned=[("sail", "omb_f0305", "omb_f0296", (251.5, -315.2), 20361)],
+    taken={"omb_f0309": (-2.6, 2.5), "omb_f0302": (1.3, 2.5), "omb_f0303": (-2.5, 2.2)},
+)
+EASTSIDE = (PARISH_ROAD, WALL_ROAD, WALL_ROAD_LOW)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN, PROOF, *NORTH_WALL, *SOUTH_WALL, *ACROSS, WICK, RESERVE, LOFTS, *BACK, *NORTHSIDE, *EASTSIDE)}

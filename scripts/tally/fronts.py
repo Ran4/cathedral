@@ -30,6 +30,7 @@ import backlanes  # noqa: E402,F401
 import bellside  # noqa: E402
 import cartway  # noqa: E402
 import chapter  # noqa: E402
+import eastside  # noqa: E402,F401
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
@@ -227,6 +228,9 @@ class Street:
         # Great beams that hold two houses apart: the houses, a place under the beam, how high it is over
         # the floor of the first, and where its dice start.
         self.shores = []
+        # What else goes from one house to another (`opposite.SPANS`): which it is, the houses, a place under it, and where its dice start.
+        # And the awnings of these houses are in stripes of two colours, whatever the dice say.
+        self.spanned, self.dyes = [], {}
         for key, value in more.items():
             assert key in self.__dict__, key
             setattr(self, key, value)
@@ -1231,15 +1235,20 @@ def sail(k, h, u, half, top, near, city, r):
     colour = CLOTHS[int(r.choice(5, p=[0.32, 0.26, 0.2, 0.14, 0.08]))]
     if opposite.kind(h) == "stained":
         colour = opposite.dusty(colour)
+    other, striped = MADDER, striped or h.id in h.street.dyes
+    colour, other = (vec(*dye) for dye in h.street.dyes.get(h.id, (colour, other)))
     h.cloths.setdefault(city, []).append((hem, out, colour))
-    n, m = (4, 2) if h.street.lean else (8, 4)
+    n, m, wide = (4, 2, 2) if h.street.lean else (8, 4, 2)
+    if h.id in h.street.dyes:
+        # Each stripe is a good foot broad.
+        n, wide = max(5, round((u1 - u0) / 0.42)) | 1, 1
     us, ts = np.linspace(u0, u1, n + 1), np.linspace(0, 1, m + 1)
     sag = r.uniform(0.10, 0.17)
     waves = r.uniform(0, 6, 2)
     grid = np.array([[s.at(v, top + (hem + 0.02 - top) * t - sag * sin(pi * t) * (0.7 + 0.3 * sin(i * 1.7 + waves[0])) - (0.0 if t < 1 else 0.02 * abs(sin(i * 1.3 + waves[1]))), near + 0.03 + (out - near - 0.02) * t) for t in ts] for i, v in enumerate(us)])
     for way in (1, -1):
         for i in range(n):
-            dye = MADDER if striped and i // 2 % 2 else colour
+            dye = other if striped and i // wide % 2 else colour
             k.cloth.brush, k.cloth.shift = dye / CANVAS * (1.0 if way == 1 else 0.6), np.zeros(2)
             for j in range(m):
                 q = [grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1]]
@@ -1251,7 +1260,7 @@ def sail(k, h, u, half, top, near, city, r):
     for i in range(n):
         a, b = grid[i, m], grid[i + 1, m]
         deep = [0.09 + 0.05 * abs(sin(e * 1.9 + waves[1])) for e in (i, i + 1)]
-        dye = MADDER if striped and i // 2 % 2 else colour
+        dye = other if striped and i // wide % 2 else colour
         for way in (1, -1):
             k.cloth.brush = dye / CANVAS * (0.8 if way == 1 else 0.5)
             side = s.out * 0.003 * way
@@ -1800,6 +1809,12 @@ def build(street):
                     glaziers.dish(simple, h.side.at(h.along(place), y + 0.05, street.width / 2), street.dish)
                     far.fold(simple, ("iron",))
             made.append((by_id[first], city, k, (), (), (), (), CROSSING, second, simple))
+        for what, first, second, place, dice in street.spanned:
+            k, simple = Kit(dice), Kit(dice)
+            for one, plain in ((k, False), (simple, True)):
+                opposite.SPANS[what](one, by_id[first], by_id[second], place, city, np.random.default_rng(dice), plain)
+            far.fold(k, ("rope", "iron"))
+            made.append((by_id[first], city, k, (), (), (), (), CROSSING, second, simple if street.far else None))
         for n, (first, second) in enumerate(street.lines):
             k, (one, other) = Kit(street.dice[4] + 850 + n), (by_id[first], by_id[second])
             more = 0.0 if city == LEVEL else other.under["lift"] - one.under["lift"]
