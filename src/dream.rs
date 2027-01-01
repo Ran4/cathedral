@@ -277,7 +277,7 @@ impl Plugin for DreamPlugin {
             )
             // After the lids have been drawn for this frame, so that they cover the room until the
             // dark of the dream does.
-            .add_systems(Last, take_the_dark)
+            .add_systems(Last, take_the_dark.before(crate::sleep::shut_the_ears))
             .add_systems(
                 PostUpdate,
                 see.run_if(is_on).before(TransformSystems::Propagate),

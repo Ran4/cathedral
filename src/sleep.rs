@@ -764,7 +764,7 @@ fn draw_the_lids(
 
 /// A bell in somebody's sleep.
 #[derive(Component)]
-struct FarBell;
+pub(crate) struct FarBell;
 
 fn toll(
     mut commands: Commands,
@@ -786,15 +786,15 @@ fn toll(
 }
 
 /// The sounds of the evening fall away one by one as the eyes fall to, and come back so. The far
-/// bell is heard all night.
-fn shut_the_ears(
+/// bell is heard all night. A dream has a silence of its own.
+pub(crate) fn shut_the_ears(
     sleep: Res<Sleep>,
     mut ours: Local<bool>,
     plain: Query<(Entity, &mut AudioSink), Without<FarBell>>,
     placed: Query<(Entity, &mut SpatialAudioSink), Without<FarBell>>,
 ) {
     let lids = sleep.lids();
-    if lids <= 0.0 && !*ours {
+    if sleep.held || lids <= 0.0 && !*ours {
         return;
     }
     *ours = lids > 0.0;
