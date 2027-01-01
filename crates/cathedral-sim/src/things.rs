@@ -401,7 +401,11 @@ pub(crate) fn leave_to_ask(
 
 /// The owner's withdrawal of `actor`'s leave for `scope`, a door or a piece
 /// of furniture, if they have withdrawn it: for good, so asking is no use.
-fn withdrawn_grant<'a>(world: &'a World, actor: &ActorId, scope: &str) -> Option<&'a Grant> {
+fn withdrawn_grant<'a>(
+    world: &'a World,
+    actor: &ActorId,
+    scope: &str,
+) -> Option<&'a Grant> {
     world
         .things
         .grants
@@ -503,10 +507,7 @@ pub fn take(
         );
         return Err(ActionError::new(
             ActionErrorCode::NotOwner,
-            format!(
-                "the {noun} is in {keeper}'s keeping and stays in {}",
-                piece.name
-            ),
+            format!("the {noun} is in {keeper}'s keeping and stays in {}", piece.name),
         ));
     }
     let text = format!("the {noun} from {}", piece.name);
@@ -576,7 +577,11 @@ fn moved(
 /// now and replaces any leave `actor` had for it. The owner must be present
 /// and in earshot of them, except to hear that they have withdrawn it or
 /// never give it.
-pub fn ask_leave(world: &mut World, actor: &ActorId, scope: &str) -> Result<String, ActionError> {
+pub fn ask_leave(
+    world: &mut World,
+    actor: &ActorId,
+    scope: &str,
+) -> Result<String, ActionError> {
     let refuse = |code, message: String| Err(ActionError::new(code, message));
     let (name, verb) = covered(world, scope)?;
     let Some(owned) = world.things.owners.get(scope).cloned() else {
@@ -674,16 +679,10 @@ pub fn examine(world: &mut World, examiner: &ActorId) -> Result<String, ActionEr
         || !world.is_present(&player)
         || !within_hands_reach(world, you.position_m(), them.position_m())
     {
-        return refuse(
-            ActionErrorCode::OutOfRange,
-            format!("{name} is out of reach"),
-        );
+        return refuse(ActionErrorCode::OutOfRange, format!("{name} is out of reach"));
     }
     if them.is_walking() {
-        return refuse(
-            ActionErrorCode::InvalidAction,
-            format!("{name} is on the move"),
-        );
+        return refuse(ActionErrorCode::InvalidAction, format!("{name} is on the move"));
     }
     let standing = them.position_m();
     if let Some(busy) = world
@@ -704,24 +703,20 @@ pub fn examine(world: &mut World, examiner: &ActorId) -> Result<String, ActionEr
         .enumerate()
         .filter(|(_, method)| method.examiner == *examiner)
         .collect();
-    let compared = theirs
-        .iter()
-        .find_map(|&(index, method)| match &method.how {
-            How::Compare { kinds, minutes } => {
-                Some((index, *minutes, matching(world, &player, kinds)?))
-            }
-            How::CompareThese { items, minutes } => items
-                .iter()
-                .all(|item| in_hand(world, &player, item) || in_hand(world, examiner, item))
-                .then(|| (index, *minutes, items.clone())),
-            How::Walk { .. } => None,
-        });
-    let walked = theirs
-        .iter()
-        .find_map(|&(index, method)| match &method.how {
-            How::Walk { what, stops } => Some((index, what.clone(), stops[stops.len() - 1])),
-            How::Compare { .. } | How::CompareThese { .. } => None,
-        });
+    let compared = theirs.iter().find_map(|&(index, method)| match &method.how {
+        How::Compare { kinds, minutes } => {
+            Some((index, *minutes, matching(world, &player, kinds)?))
+        }
+        How::CompareThese { items, minutes } => items
+            .iter()
+            .all(|item| in_hand(world, &player, item) || in_hand(world, examiner, item))
+            .then(|| (index, *minutes, items.clone())),
+        How::Walk { .. } => None,
+    });
+    let walked = theirs.iter().find_map(|&(index, method)| match &method.how {
+        How::Walk { what, stops } => Some((index, what.clone(), stops[stops.len() - 1])),
+        How::Compare { .. } | How::CompareThese { .. } => None,
+    });
     let clock = world.current_time;
     let no_clock = || {
         Err(ActionError::new(
@@ -784,10 +779,7 @@ pub fn examine(world: &mut World, examiner: &ActorId) -> Result<String, ActionEr
         end: None,
     };
     let examinations = &mut world.things.examinations;
-    match examinations
-        .iter_mut()
-        .find(|ended| ended.examiner == *examiner)
-    {
+    match examinations.iter_mut().find(|ended| ended.examiner == *examiner) {
         Some(ended) => *ended = examination,
         None => examinations.push(examination),
     }
@@ -808,10 +800,7 @@ pub(crate) fn doing(world: &World, examination: &Examination) -> (String, String
     match &examination.run {
         Run::Compare { objects, .. } => {
             let compared = pair(world, objects);
-            (
-                format!("comparing {compared}"),
-                format!("compared {compared}"),
-            )
+            (format!("comparing {compared}"), format!("compared {compared}"))
         }
         Run::Walk { passed } => {
             let (what, _) = walk_of(world, examination.method);
@@ -908,7 +897,11 @@ pub(crate) fn object_name(world: &World, item: &ItemId) -> String {
 }
 
 /// `actor`'s errand, if it is live at `now`, in game days.
-pub(crate) fn errand_live<'w>(world: &'w World, actor: &ActorId, now: f64) -> Option<&'w Errand> {
+pub(crate) fn errand_live<'w>(
+    world: &'w World,
+    actor: &ActorId,
+    now: f64,
+) -> Option<&'w Errand> {
     world
         .things
         .errands
@@ -1016,9 +1009,7 @@ pub fn errand_act(world: &mut World, actor: &ActorId) {
             },
         }
     } else {
-        Some(format!(
-            "You went to {from} for {thing}, and it was not there."
-        ))
+        Some(format!("You went to {from} for {thing}, and it was not there."))
     };
     world.things.errands.remove(index);
     if let Some(reason) = gave_up
@@ -1038,11 +1029,7 @@ pub fn sighted(world: &mut World, actor: &ActorId, sighting: Sighting) -> Option
     if sighting == Sighting::Seen {
         seen_at_the_take(world, actor);
     }
-    let watch = world
-        .things
-        .watch
-        .as_ref()
-        .filter(|watch| watch.end.is_none())?;
+    let watch = world.things.watch.as_ref().filter(|watch| watch.end.is_none())?;
     if watch.actor == *actor && sighting == Sighting::Seen {
         return None;
     }
@@ -1063,12 +1050,7 @@ pub fn sighted(world: &mut World, actor: &ActorId, sighting: Sighting) -> Option
 /// watch under way, or else, of everyone in the city on a live errand, the
 /// one nearest the player.
 pub fn watch_target(world: &World) -> Option<ActorId> {
-    if let Some(watch) = world
-        .things
-        .watch
-        .as_ref()
-        .filter(|watch| watch.end.is_none())
-    {
+    if let Some(watch) = world.things.watch.as_ref().filter(|watch| watch.end.is_none()) {
         return Some(watch.actor.clone());
     }
     let now = world.current_time?.game_days();
@@ -1233,9 +1215,7 @@ fn break_watch(world: &mut World, time: WorldTime, why: String) -> String {
 
 /// Somebody watched, as the player knows them.
 fn watched_name(world: &World, actor: &ActorId) -> String {
-    let you = world
-        .player_id()
-        .and_then(|player| world.characters.get(player));
+    let you = world.player_id().and_then(|player| world.characters.get(player));
     match (you, world.characters.get(actor)) {
         (Some(you), Some(them)) => identify(you, them),
         _ => "somebody".to_string(),
@@ -1301,7 +1281,8 @@ fn withdraw_leave(world: &mut World, now: f64) -> Vec<String> {
             until: now,
             withdrawn: true,
         });
-        let (name, verb) = covered(world, &scope).unwrap_or_else(|_| (scope.clone(), "search"));
+        let (name, verb) =
+            covered(world, &scope).unwrap_or_else(|_| (scope.clone(), "search"));
         let them = identify(&world.characters[&owner], &world.characters[&player]);
         if let Some(character) = world.characters.get_mut(&owner) {
             character.remember_percept(format!(
@@ -1340,9 +1321,7 @@ fn shut_doors_left_open(world: &mut World) -> Vec<String> {
     }
     let mut lines = Vec::with_capacity(shut.len());
     for door in shut {
-        lines.push(format!(
-            "[things] {door} was shut: open, with no leave to pass it"
-        ));
+        lines.push(format!("[things] {door} was shut: open, with no leave to pass it"));
         world.door_states.insert(door, DoorState::Closed);
     }
     world.touch_public_state();
@@ -1502,11 +1481,7 @@ fn broken_off(world: &World, examination: &Examination, objects: &[ItemId; 2]) -
         world.things.methods[examination.method].how,
         How::CompareThese { .. }
     );
-    let hands = if named {
-        "your hands or theirs"
-    } else {
-        "your hands"
-    };
+    let hands = if named { "your hands or theirs" } else { "your hands" };
     objects
         .iter()
         .find(|item| {

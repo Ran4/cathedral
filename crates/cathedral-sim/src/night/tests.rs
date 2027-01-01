@@ -410,11 +410,7 @@ fn a_time_scale_change_on_the_bedtime_frame_still_owes_the_reflection() {
     let now = before + frame;
     let slow = fast.with_scale(now, 1.0);
     night.ring(now, &mut world, &mut round, &slow, &mut events);
-    assert_eq!(
-        night.owed(),
-        1,
-        "the Major's bedtime rang across the change"
-    );
+    assert_eq!(night.owed(), 1, "the Major's bedtime rang across the change");
 }
 
 /// A backend with no second slot refuses, and the reflection waits for its own

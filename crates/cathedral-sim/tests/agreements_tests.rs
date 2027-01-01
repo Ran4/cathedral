@@ -17,9 +17,8 @@ use std::{
 use cathedral_sim::{
     ActionErrorCode, ActorId, Character, CharacterSheet, Control, EconomicClass, FactId, ItemId,
     ItemKind, LoreProfile, NavData, Office, PlaceId, PlanningWard, Presence, Significance,
-    StockSpec, Vec3, World, WorldClock, WorldTime,
+    StockSpec, Vec3, World, WorldClock, WorldTime, apply_action,
     agreements::{self, AgreementState},
-    apply_action,
     custody::Station,
     inquiry::{self, Support},
     knowledge::{self, FactView, Telling},
@@ -173,15 +172,12 @@ fn world() -> World {
 /// the Waning.
 fn favour_pack() -> Value {
     let mut pack = pack();
-    pack["agreements"]
-        .as_array_mut()
-        .expect("rows")
-        .push(json!({
-            "id": "favour", "payer": "wit", "payee": "player", "sparks": 0,
-            "purpose": "a word put about for the cart",
-            "terms": "one thing carried up to the shelf by the end of the Waning, once",
-            "office": "waning", "carry": "dev_shelf"
-        }));
+    pack["agreements"].as_array_mut().expect("rows").push(json!({
+        "id": "favour", "payer": "wit", "payee": "player", "sparks": 0,
+        "purpose": "a word put about for the cart",
+        "terms": "one thing carried up to the shelf by the end of the Waning, once",
+        "office": "waning", "carry": "dev_shelf"
+    }));
     pack
 }
 
@@ -291,10 +287,8 @@ fn accepting_reserves_the_sparks_and_nothing_else_can_spend_them() {
     assert_eq!(purse(&world, "payer"), (5, 2));
     assert_eq!(
         world.characters[&payer].inbox(),
-        [
-            "A stranger (id player) agrees with you: three sparks at High Wick for a sack carried \
-          from the ford; you have 3 sparks put by for it until High Wick"
-        ]
+        ["A stranger (id player) agrees with you: three sparks at High Wick for a sack carried \
+          from the ford; you have 3 sparks put by for it until High Wick"]
     );
     assert_eq!(
         agreements::accept(&mut world, "debt")
@@ -313,16 +307,12 @@ fn accepting_reserves_the_sparks_and_nothing_else_can_spend_them() {
             .is_err(),
         "no hand-over"
     );
-    world
-        .debit_sparks(&payer, 2)
-        .expect("the two free ones spend");
+    world.debit_sparks(&payer, 2).expect("the two free ones spend");
     let pocket = json!({"item_id": stack.as_str(), "slot": "mouth"});
     let error = apply_action(&mut world, &payer, "pocket_item", &pocket).expect_err("put by");
     assert_eq!(error.code, ActionErrorCode::ItemCommitted);
     assert_eq!(purse(&world, "payer"), (3, 0));
-    world
-        .check_invariants()
-        .expect("the put-by sparks are counted");
+    world.check_invariants().expect("the put-by sparks are counted");
 }
 
 /// V36: with four sparks, the debt's three are put by and the hush's two
@@ -353,10 +343,7 @@ fn a_kept_agreement_pays_exactly_once() {
     let mut world = world();
     let payer = actor("payer");
     agreements::accept(&mut world, "debt").expect("the payer is in earshot");
-    assert!(
-        agreements::tick(&mut world).is_empty(),
-        "High Wick has not rung"
-    );
+    assert!(agreements::tick(&mut world).is_empty(), "High Wick has not rung");
 
     world.current_time = Some(time(0.51));
     assert_eq!(agreements::tick(&mut world), ["[agreement] debt kept"]);
@@ -429,11 +416,7 @@ fn lodging_the_withheld_matter_breaks_it_and_raises_the_stated_word() {
         let hush = &world.agreements[1];
         assert_eq!(hush.state, AgreementState::Broken);
         assert!(hush.reserved.is_empty());
-        assert_eq!(
-            purse(&world, "payer"),
-            (5, 5),
-            "nothing paid, nothing put by"
-        );
+        assert_eq!(purse(&world, "payer"), (5, 5), "nothing paid, nothing put by");
         assert_eq!(purse(&world, "player"), (0, 0));
 
         let [notice] = world.notices.live() else {
@@ -478,10 +461,7 @@ fn a_hush_kept_pays_and_what_was_lodged_before_it_does_not_break_it() {
     )
     .expect("the bencher takes it");
     agreements::accept(&mut world, "hush").expect("the payer is in earshot");
-    assert_eq!(
-        world.agreements[1].breached, None,
-        "breached only from the taking up"
-    );
+    assert_eq!(world.agreements[1].breached, None, "breached only from the taking up");
 
     world.current_time = Some(time(0.63));
     assert_eq!(agreements::tick(&mut world), ["[agreement] hush kept"]);
@@ -515,22 +495,13 @@ fn an_agreement_row_needs_real_parties() {
     }));
     let between = &world.agreements[2];
     assert_eq!(
-        (
-            between.payer.as_str(),
-            between.payee.as_str(),
-            between.office
-        ),
+        (between.payer.as_str(), between.payee.as_str(), between.office),
         ("payer", "wit", Office::HighWick)
     );
     assert_eq!(world.agreements[1].withhold, ["test_cart"]);
 
     for (row, field, value, expected) in [
-        (
-            1,
-            "id",
-            json!("debt"),
-            "agreements[1].id 'debt' is already an agreement",
-        ),
+        (1, "id", json!("debt"), "agreements[1].id 'debt' is already an agreement"),
         (
             0,
             "payer",
@@ -543,19 +514,9 @@ fn an_agreement_row_needs_real_parties() {
             json!("nobody"),
             "agreements[0].payee 'nobody' is not a person in this world",
         ),
-        (
-            0,
-            "payee",
-            json!("payer"),
-            "agreements[0] of 'debt' has 'payer' pay themself",
-        ),
+        (0, "payee", json!("payer"), "agreements[0] of 'debt' has 'payer' pay themself"),
         (0, "sparks", json!(0), "agreements[0].sparks of 'debt' is 0"),
-        (
-            0,
-            "office",
-            json!("dusk"),
-            "agreements[0].office 'dusk' is not an office",
-        ),
+        (0, "office", json!("dusk"), "agreements[0].office 'dusk' is not an office"),
         (
             0,
             "offered_when",
@@ -587,12 +548,7 @@ fn an_agreement_row_needs_real_parties() {
             "agreements[0].admits 'test.nothing' of 'debt' is not a fact of this pack or this \
              world",
         ),
-        (
-            1,
-            "if_broken",
-            json!(" "),
-            "agreements[1].if_broken of 'hush' is empty",
-        ),
+        (1, "if_broken", json!(" "), "agreements[1].if_broken of 'hush' is empty"),
     ] {
         let error = refused(|pack| pack["agreements"][row][field] = value);
         assert!(error.starts_with(expected), "{row}.{field}: {error}");
@@ -669,24 +625,15 @@ fn an_agreement_waits_unoffered_until_its_payer_knows() {
     });
     let payer = actor("payer");
     assert_eq!(world.agreements[0].state, AgreementState::Unoffered);
-    assert_eq!(
-        world.agreements[0].offered_when,
-        [FactId::from_raw("test.cart")]
-    );
+    assert_eq!(world.agreements[0].offered_when, [FactId::from_raw("test.cart")]);
     let before = world.clone();
     let error = agreements::accept(&mut world, "debt").expect_err("not offered");
     assert_eq!(
         (error.code, error.message.as_str()),
         (ActionErrorCode::InvalidAction, "there is no such agreement")
     );
-    assert!(
-        agreements::tick(&mut world).is_empty(),
-        "the payer knows nothing yet"
-    );
-    assert_eq!(
-        world, before,
-        "neither the refusal nor the poll changed anything"
-    );
+    assert!(agreements::tick(&mut world).is_empty(), "the payer knows nothing yet");
+    assert_eq!(world, before, "neither the refusal nor the poll changed anything");
 
     let key = world
         .knowledge
@@ -722,10 +669,7 @@ fn an_agreement_between_two_of_the_cast_is_taken_up_beside_its_payer() {
     let error = agreements::accept(&mut world, "between").expect_err("out of earshot");
     assert_eq!(
         (error.code, error.message.as_str()),
-        (
-            ActionErrorCode::OutOfRange,
-            "A stranger (id payer) is not here to agree with"
-        )
+        (ActionErrorCode::OutOfRange, "A stranger (id payer) is not here to agree with")
     );
     assert_eq!(world, before, "a refusal changes nothing");
 
@@ -735,17 +679,12 @@ fn an_agreement_between_two_of_the_cast_is_taken_up_beside_its_payer() {
         "A stranger (id payer) agrees to pay a stranger (id wit) 1 spark at High Wick"
     );
     let between = &world.agreements[2];
-    assert_eq!(
-        (between.state, between.due),
-        (AgreementState::Accepted, Some(0.5))
-    );
+    assert_eq!((between.state, between.due), (AgreementState::Accepted, Some(0.5)));
     assert_eq!(purse(&world, "payer"), (5, 4));
     assert_eq!(
         world.characters[&payer].inbox(),
-        [
-            "you agree before a stranger (id player) to pay a stranger (id wit) 1 spark at High \
-          Wick: a spark at High Wick for the wheel"
-        ]
+        ["you agree before a stranger (id player) to pay a stranger (id wit) 1 spark at High \
+          Wick: a spark at High Wick for the wheel"]
     );
     assert_eq!(
         world.characters[&wit].inbox(),
@@ -773,19 +712,14 @@ fn an_upfront_agreement_pays_once_on_agreeing() {
         "A stranger (id payer) agrees and pays you 3 sparks; it stands until High Wick"
     );
     let debt = &world.agreements[0];
-    assert_eq!(
-        (debt.state, debt.due),
-        (AgreementState::Accepted, Some(0.5))
-    );
+    assert_eq!((debt.state, debt.due), (AgreementState::Accepted, Some(0.5)));
     assert!(debt.reserved.is_empty(), "paid, so nothing is put by");
     assert_eq!(purse(&world, "payer"), (2, 2));
     assert_eq!(purse(&world, "player"), (3, 3));
     assert_eq!(
         world.characters[&payer].inbox(),
-        [
-            "A stranger (id player) agrees with you: three sparks at High Wick for a sack carried \
-          from the ford; you have paid them 3 sparks for it, and it stands until High Wick"
-        ]
+        ["A stranger (id player) agrees with you: three sparks at High Wick for a sack carried \
+          from the ford; you have paid them 3 sparks for it, and it stands until High Wick"]
     );
 
     world.current_time = Some(time(0.51));
@@ -837,21 +771,12 @@ fn a_withholding_agreement_falls_due_no_sooner_than_its_matters_pending_review()
         &[(FactId::from_raw("test.cart"), actor("kin"))],
     )
     .expect("the bencher takes it");
-    assert_eq!(
-        world.inquiries[0].review_due, review,
-        "the review keeps its day"
-    );
+    assert_eq!(world.inquiries[0].review_due, review, "the review keeps its day");
 
     for early in [0.51, 0.7, 1.49] {
         world.current_time = Some(time(early));
-        assert!(
-            inquiry::hold_reviews(&mut world).is_empty(),
-            "{early}: not yet reviewed"
-        );
-        assert!(
-            agreements::tick(&mut world).is_empty(),
-            "{early}: not yet due"
-        );
+        assert!(inquiry::hold_reviews(&mut world).is_empty(), "{early}: not yet reviewed");
+        assert!(agreements::tick(&mut world).is_empty(), "{early}: not yet due");
     }
     world.current_time = Some(time(1.51));
     assert_eq!(inquiry::hold_reviews(&mut world).len(), 1, "the review");
@@ -897,19 +822,13 @@ fn a_lodge_or_a_telling_of_a_withheld_account_breaches_and_nothing_else_does() {
         .expect("the bencher takes it");
     assert_eq!(
         breached(&lodged),
-        (
-            Some("an account of a withheld matter was lodged".to_string()),
-            None
-        )
+        (Some("an account of a withheld matter was lodged".to_string()), None)
     );
 
     inquiry::tell(&mut world, &actor("rev"), &[(cart, actor("wit"))]).expect("told the bencher");
     assert_eq!(
         breached(&world),
-        (
-            Some("an account of a withheld matter was told".to_string()),
-            None
-        )
+        (Some("an account of a withheld matter was told".to_string()), None)
     );
     world.current_time = Some(time(0.63));
     assert_eq!(
@@ -998,10 +917,7 @@ fn an_admission_on_agreeing_rests_on_the_payer_unless_the_player_told_them() {
         if told {
             assert_eq!((held.hops, held.from.as_ref()), (2, Some(&actor("player"))));
             assert_eq!(account.origin, None);
-            assert_eq!(
-                finding.sources, 0,
-                "the admission rests on the player's telling"
-            );
+            assert_eq!(finding.sources, 0, "the admission rests on the player's telling");
         } else {
             assert_eq!((held.hops, held.from), (0, None));
             assert_eq!(account.origin, Some(payer.clone()));
@@ -1060,15 +976,8 @@ fn a_payer_owns_to_the_deed_unless_told_the_detail_first() {
                 .expect("the payer's account of the deed")
                 .clone();
             assert_eq!(account.origin, Some(payer.clone()));
-            assert!(
-                account.word.ends_with(" took the cart from the ford"),
-                "{}",
-                account.word
-            );
-            assert!(
-                reply.ends_with(&format!("\" and \"{}\"", account.word)),
-                "{reply}"
-            );
+            assert!(account.word.ends_with(" took the cart from the ford"), "{}", account.word);
+            assert!(reply.ends_with(&format!("\" and \"{}\"", account.word)), "{reply}");
             picks.push((took.clone(), payer.clone()));
         }
         inquiry::lodge(&mut world, "test_cart", &picks).expect("the bencher takes them");
@@ -1130,18 +1039,9 @@ fn a_favour_carries_one_held_out_thing_once() {
         move |pack: &mut Value| pack["agreements"][3][field] = value.clone()
     };
     for (edit, expected) in [
-        (
-            favour("sparks", json!(1)),
-            "agreements[3].sparks of 'favour' is 1",
-        ),
-        (
-            favour("payee", json!("payer")),
-            "agreements[3].carry of 'favour' needs the player",
-        ),
-        (
-            favour("upfront", json!(true)),
-            "agreements[3].carry of 'favour' makes it a favour",
-        ),
+        (favour("sparks", json!(1)), "agreements[3].sparks of 'favour' is 1"),
+        (favour("payee", json!("payer")), "agreements[3].carry of 'favour' needs the player"),
+        (favour("upfront", json!(true)), "agreements[3].carry of 'favour' makes it a favour"),
         (
             favour("carry", json!("dev_sofa")),
             "agreements[3].carry 'dev_sofa' is not a piece of furniture in this world",
@@ -1162,12 +1062,7 @@ fn a_favour_carries_one_held_out_thing_once() {
     let (player, wit) = (actor("player"), actor("wit"));
     let row = &world.agreements[3];
     assert_eq!(
-        (
-            row.state,
-            row.sparks,
-            row.carry.as_deref(),
-            row.carried.as_ref()
-        ),
+        (row.state, row.sparks, row.carry.as_deref(), row.carried.as_ref()),
         (AgreementState::Offered, 0, Some("dev_shelf"), None)
     );
     let call_in = |world: &mut World| agreements::accept(world, "favour");
@@ -1192,43 +1087,25 @@ fn a_favour_carries_one_held_out_thing_once() {
     let offered = |world: &World, item: &ItemId| {
         let sheet = cathedral_sim::render_prompt(world, &wit, None, &prompt_support::prompt_env())
             .expect("her sheet renders");
-        sheet.contains(&format!(
-            "accept_offered_item {{\"item_id\": \"{}\"}}",
-            item.as_str()
-        ))
+        sheet.contains(&format!("accept_offered_item {{\"item_id\": \"{}\"}}", item.as_str()))
     };
     assert!(offered(&world, &apples));
     for verb in ["accept_offered_item", "decline_offer"] {
         let mut taking = world.clone();
-        apply_action(
-            &mut taking,
-            &wit,
-            verb,
-            &json!({"item_id": apples.as_str()}),
-        )
-        .unwrap_or_else(|error| panic!("{verb}: {}", error.message));
+        apply_action(&mut taking, &wit, verb, &json!({"item_id": apples.as_str()}))
+            .unwrap_or_else(|error| panic!("{verb}: {}", error.message));
         assert!(!taking.offers.contains_key(&apples), "{verb}");
     }
-    apply_action(
-        &mut world,
-        &player,
-        "retract_offer",
-        &json!({"item_id": apples.as_str()}),
-    )
-    .expect("taken back");
+    apply_action(&mut world, &player, "retract_offer", &json!({"item_id": apples.as_str()}))
+        .expect("taken back");
     let letter = hold_out(&mut world, "letter", "letter to the hall", 1);
     world.things.keepers.insert(letter.clone(), actor("rev"));
     assert_eq!(
         refusal(&mut world),
         "the letter to the hall is not yours to send: it goes back to a stranger (id rev)"
     );
-    apply_action(
-        &mut world,
-        &player,
-        "retract_offer",
-        &json!({"item_id": letter.as_str()}),
-    )
-    .expect("taken back");
+    apply_action(&mut world, &player, "retract_offer", &json!({"item_id": letter.as_str()}))
+        .expect("taken back");
     // Cheeses held out beside the mallet are still hers to take; the call-in
     // passes them over for the one thing a favour carries, though they are
     // the first thing held out to her in the offers' order.
@@ -1277,18 +1154,9 @@ fn a_favour_carries_one_held_out_thing_once() {
     );
     assert!(world.characters[&wit].holds().contains(&mallet));
     assert!(!world.characters[&player].holds().contains(&mallet));
-    assert_eq!(
-        world.offers.keys().collect::<Vec<_>>(),
-        [&cheeses],
-        "the cheeses still held out"
-    );
-    apply_action(
-        &mut world,
-        &player,
-        "retract_offer",
-        &json!({"item_id": cheeses.as_str()}),
-    )
-    .expect("taken back");
+    assert_eq!(world.offers.keys().collect::<Vec<_>>(), [&cheeses], "the cheeses still held out");
+    apply_action(&mut world, &player, "retract_offer", &json!({"item_id": cheeses.as_str()}))
+        .expect("taken back");
     assert_eq!(
         world.things.errands,
         [Errand {
@@ -1316,10 +1184,7 @@ fn a_favour_carries_one_held_out_thing_once() {
         world.characters[&wit].inbox()
     );
     let lapsing = world.clone();
-    assert_eq!(
-        refusal(&mut world),
-        "that favour has been called in already"
-    );
+    assert_eq!(refusal(&mut world), "that favour has been called in already");
     assert!(agreements::tick(&mut world).is_empty(), "still carrying");
 
     // Her errand's last move: the mallet on the shelf, and the errand done.
@@ -1339,10 +1204,7 @@ fn a_favour_carries_one_held_out_thing_once() {
         world.current_time = Some(time(later));
         assert!(agreements::tick(&mut world).is_empty(), "decided once");
     }
-    assert_eq!(
-        refusal(&mut world),
-        "that favour has been called in already"
-    );
+    assert_eq!(refusal(&mut world), "that favour has been called in already");
 
     // The Waning ends with the mallet still in her hands: she keeps it, and
     // the favour is broken by her, once.
@@ -1350,9 +1212,7 @@ fn a_favour_carries_one_held_out_thing_once() {
     world.current_time = Some(time(ends + 0.001));
     let lapsed = things::tick(&mut world);
     assert!(
-        lapsed
-            .iter()
-            .any(|line| line.starts_with("[things] wit's errand lapsed unfinished")),
+        lapsed.iter().any(|line| line.starts_with("[things] wit's errand lapsed unfinished")),
         "{lapsed:?}"
     );
     assert_eq!(
@@ -1360,15 +1220,9 @@ fn a_favour_carries_one_held_out_thing_once() {
         ["[agreement] favour broken: the mallet did not reach the shelf"]
     );
     assert_eq!(world.agreements[3].state, AgreementState::Broken);
-    assert!(
-        world.characters[&wit].holds().contains(&mallet),
-        "still hers to hold"
-    );
+    assert!(world.characters[&wit].holds().contains(&mallet), "still hers to hold");
     assert!(!world.things.placed.contains_key(&mallet));
     assert!(agreements::tick(&mut world).is_empty(), "decided once");
-    assert_eq!(
-        refusal(&mut world),
-        "that favour has been called in already"
-    );
+    assert_eq!(refusal(&mut world), "that favour has been called in already");
     world.check_invariants().expect("one mallet, in one place");
 }

@@ -1897,10 +1897,7 @@ impl Checkpoint {
             return Err(format!("the player '{player_id}' is missing"));
         }
         if world.roster.len() != world.characters.len()
-            || world
-                .roster
-                .iter()
-                .any(|id| !world.characters.contains_key(id))
+            || world.roster.iter().any(|id| !world.characters.contains_key(id))
         {
             return Err("the roster does not match the characters".to_string());
         }
@@ -3336,8 +3333,8 @@ impl Engine {
                 request_id,
                 examiner,
             } => {
-                let result =
-                    crate::things::examine(&mut self.world, &examiner).map_err(CommandError::from);
+                let result = crate::things::examine(&mut self.world, &examiner)
+                    .map_err(CommandError::from);
                 self.finish_player_action(now, &request_id, result, out);
             }
 
@@ -5502,9 +5499,7 @@ impl Engine {
             && prisoner.control().is_llm()
         {
             let line = match held_on_a_finding {
-                Some(held) => {
-                    format!("you have been brought to {station}, and here you are {held}")
-                }
+                Some(held) => format!("you have been brought to {station}, and here you are {held}"),
                 None => {
                     let mut line = format!(
                         "you have been brought to {station}, and here you are kept until the word against you is settled or the law lets you go"
@@ -6180,11 +6175,8 @@ impl Engine {
                         text: crate::inquiry::finding_text(inquiry, finding),
                         held: crate::inquiry::stamp(finding.held.office, finding.held.day),
                     }),
-                    warrant: inquiry
-                        .search
-                        .as_ref()
-                        .zip(crate::things::leave_of(inquiry))
-                        .map(|(search, until)| CaseWarrant {
+                    warrant: inquiry.search.as_ref().zip(crate::things::leave_of(inquiry)).map(
+                        |(search, until)| CaseWarrant {
                             what: match &search.scope {
                                 crate::inquiry::Scope::Piece(id) => {
                                     crate::things::piece_name(world, id)
@@ -6195,7 +6187,8 @@ impl Engine {
                             },
                             until: crate::things::clock_stamp(until),
                             live: crate::things::live(world, until),
-                        }),
+                        },
+                    ),
                     accounts: accounts
                         .into_iter()
                         .map(|(fact, account)| CaseAccount {
@@ -6316,11 +6309,7 @@ impl Engine {
                     format!("{payer} pays you — {}", agreement.terms)
                 } else {
                     let payer = cap_first(&name(&agreement.payer));
-                    format!(
-                        "{payer} pays {} — {}",
-                        name(&agreement.payee),
-                        agreement.terms
-                    )
+                    format!("{payer} pays {} — {}", name(&agreement.payee), agreement.terms)
                 },
                 other_party: if agreement.payer == *player {
                     Some(name(&agreement.payee))
@@ -6446,7 +6435,8 @@ impl Engine {
                 })
                 .map(|door| door.id.clone())
         });
-        let empty = papers.is_empty() && here.is_none() && watch.is_none() && door_leave.is_none();
+        let empty =
+            papers.is_empty() && here.is_none() && watch.is_none() && door_leave.is_none();
         let message = EngineMessage::Things {
             papers,
             here,

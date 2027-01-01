@@ -119,11 +119,7 @@ fn the_sheet_tells_of_the_shut_gates_and_of_the_grate_right_by_it() {
     for (at, grate) in places {
         world.characters.get_mut(&sven).unwrap().state.position_m = at;
         world.current_time = None;
-        assert!(
-            sheet(&world, "sv3n1", &env)["you_are"]
-                .get("the_gate")
-                .is_none()
-        );
+        assert!(sheet(&world, "sv3n1", &env)["you_are"].get("the_gate").is_none());
         for office in Office::ALL {
             world.current_time = Some(WorldClock::new(3600.0, office, 0, 0.05).at(0.0));
             let shut = matches!(office, Office::Snuffing | Office::Watch | Office::Kindling);

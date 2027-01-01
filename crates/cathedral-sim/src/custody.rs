@@ -326,7 +326,9 @@ impl Custody {
 
     /// Whether somebody has a hand on their arm right now.
     pub fn is_held(&self, prisoner: &ActorId) -> bool {
-        self.held.get(prisoner).is_some_and(CustodyRecord::is_held)
+        self.held
+            .get(prisoner)
+            .is_some_and(CustodyRecord::is_held)
     }
 
     /// Whether they are confined at a station or in the Stone House. The state
@@ -612,8 +614,9 @@ pub fn station_named(places: &PlaceRegistry, name: &str) -> Option<Station> {
 /// then stands to one side of the officer, as near `now` as the ground gives,
 /// or where they are.
 fn street_pace(nav: &crate::nav::NavData, officer: Vec3, pace: Vec3, now: Vec3) -> Option<Vec3> {
-    let clear =
-        |at: Vec3| nav.segment_walkable_exact(officer, at) && !nav.wall_between(officer, at);
+    let clear = |at: Vec3| {
+        nav.segment_walkable_exact(officer, at) && !nav.wall_between(officer, at)
+    };
     // An officer off the streets has no open ground about them.
     if !nav.is_walkable(officer.x, officer.z) {
         return (!nav.wall_between(officer, pace)).then_some(pace);
@@ -1287,25 +1290,15 @@ mod tests {
         );
         let mut custody = Custody::default();
         custody.seize(thief.clone(), ashe.clone(), Some(1), station("a gate"), 0.0);
-        assert!(
-            custody.holds(&thief) && !custody.is_held(&thief),
-            "in charge, not held"
-        );
+        assert!(custody.holds(&thief) && !custody.is_held(&thief), "in charge, not held");
 
         custody.grab(&thief, ashe.clone());
         custody.grab(&thief, mott.clone());
         custody.grab(&thief, mott.clone());
-        assert_eq!(
-            custody.get(&thief).unwrap().holders.len(),
-            2,
-            "and idempotent"
-        );
+        assert_eq!(custody.get(&thief).unwrap().holders.len(), 2, "and idempotent");
 
         custody.let_go(&thief, &ashe);
-        assert!(
-            custody.is_held(&thief),
-            "the other hand is still on the arm"
-        );
+        assert!(custody.is_held(&thief), "the other hand is still on the arm");
         custody.let_go(&thief, &mott);
         assert!(!custody.is_held(&thief), "and now nobody's is");
         assert!(custody.holds(&thief), "but the custody itself stands");

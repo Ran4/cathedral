@@ -55,10 +55,7 @@ fn the_seed_preserves_cast_inventory_control_and_positions() {
     assert_eq!(sven.voice_key(), Some("sven"));
     // The demo trio keeps its established looks through the structured seam.
     assert_eq!(sven.appearance().bespoke.as_deref(), Some("sven"));
-    assert_eq!(
-        sven.appearance().outfit,
-        cathedral_sim::OutfitClass::Craftsman
-    );
+    assert_eq!(sven.appearance().outfit, cathedral_sim::OutfitClass::Craftsman);
     assert_eq!(*sven.knows(), BTreeSet::from([actor("cb947")]));
     assert_eq!(sven.memories(), ["I'm going to get some fish"]);
 

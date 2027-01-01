@@ -2974,9 +2974,7 @@ fn go_to(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, 
                 ));
             };
             let (name, point) = (entry.name.clone(), entry.point);
-            if world
-                .current_time
-                .is_some_and(|time| time.office.gates_are_shut())
+            if world.current_time.is_some_and(|time| time.office.gates_are_shut())
                 && let Some(gate) = gate_leaves::shutting_out(point)
             {
                 return Err(ActionError::new(

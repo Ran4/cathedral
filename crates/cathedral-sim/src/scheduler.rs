@@ -957,11 +957,7 @@ impl NpcScheduler {
             return;
         };
         let budget = world.characters.get(&flight.actor_id).and_then(turn_budget);
-        if llm
-            && let Ok(request_id) = flight
-                .lane
-                .request(cognition, flight.prompt.clone(), budget)
-        {
+        if llm && let Ok(request_id) = flight.lane.request(cognition, flight.prompt.clone(), budget) {
             flight.request_id = request_id;
             return;
         }
@@ -1783,10 +1779,7 @@ mod tests {
             &env,
         );
         assert!(scheduler.in_flight_is_player_reaction());
-        assert!(
-            world.characters[&ambient].inbox().is_empty(),
-            "the render took it"
-        );
+        assert!(world.characters[&ambient].inbox().is_empty(), "the render took it");
 
         for llm in [false, true] {
             let (mut scheduler, mut world) = (scheduler.clone(), world.clone());
@@ -1803,11 +1796,7 @@ mod tests {
             assert_eq!(scheduler.next_turn_at, next_turn_at, "no backoff");
             assert_eq!(scheduler.provider_failures, 0);
             let actor = &world.characters[&ambient];
-            assert_eq!(
-                actor.inbox(),
-                before.inbox(),
-                "the percept, and no system line"
-            );
+            assert_eq!(actor.inbox(), before.inbox(), "the percept, and no system line");
             assert_eq!(actor.pending_history(), before.pending_history());
         }
         assert_eq!(cognition.requests.len(), 1, "nothing was asked again");
