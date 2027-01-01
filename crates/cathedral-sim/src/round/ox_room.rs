@@ -8,7 +8,7 @@
 //! The body stays on open ground, and only the game draws it on the seat. The places are from
 //! `scripts/hungry_ox`, seven tenths of a metre apart or more.
 use super::*;
-use crate::music::Company;
+use crate::{music::Company, nav::off_plane};
 
 /// The street node of the Ox, in the lane before the bays. Every save holds it as the post of
 /// those who work here, so it stays where it is.
@@ -132,36 +132,64 @@ pub const SITTING: [(&str, usize); 15] = [
     ("p00aq", 19),
 ];
 
-/// The others of the house. The cooks are by the fire and the pot, the brewers before the casks,
-/// four wait on the tables, and Petronel Ashe sings by the post. Bertran sells in the lane.
-pub const STANDING: [(&str, Spot); 12] = [
-    ("p001m", stand([-230.125, -327.625], -175.0)),
-    ("p001k", stand([-231.125, -327.625], -146.0)),
-    ("p001l", stand([-234.125, -326.375], -130.0)),
-    ("p001w", stand([-230.375, -333.375], 7.0)),
+/// The others of the house. Sibbe Hobbe draws the ale at the casks, two wait on the tables, and
+/// Petronel Ashe sings by the post. Bertran sells in the lane.
+pub const STANDING: [(&str, Spot); 4] = [
     ("dsbhb", stand([-229.625, -333.375], 5.0)),
-    ("p001v", stand([-228.875, -333.125], 2.0)),
-    ("p001x", stand([-231.625, -333.625], -63.0)),
     ("p001e", stand([-233.625, -331.875], -123.0)),
-    ("p001d", stand([-234.875, -330.125], -136.0)),
     ("p001g", stand([-227.875, -330.125], 138.0)),
-    ("p001c", stand([-235.625, -332.375], 152.0)),
     ("p009i", stand([-231.875, -329.625], -127.0)),
+];
+
+/// Those who work behind the room, and the place that each has there, as `rooms.json` names it: the
+/// three cooks at the fire and the table of the kitchen, one of the scullions at the tub and the
+/// other at the hatch, and the brewers in the brewhouse.
+pub const BEHIND: [(&str, &str); 8] = [
+    ("p001m", "ox_kitchen_work_1"),
+    ("p001k", "ox_kitchen_work_3"),
+    ("p001l", "ox_kitchen_work_4"),
+    ("p001d", "ox_kitchen_work_5"),
+    ("p001c", "ox_kitchen_work_6"),
+    ("p001w", "ox_brewhouse_work_1"),
+    ("p001v", "ox_brewhouse_work_2"),
+    ("p001x", "ox_brewhouse_work_3"),
 ];
 
 /// The seats that are left for guests, in the order in which they are taken.
 pub const FREE: [usize; 8] = [21, 7, 13, 20, 22, 8, 15, 17];
 
-fn of_the_house(id: &ActorId) -> Option<Spot> {
+fn of_the_house(nav: &NavData, id: &ActorId) -> Option<Spot> {
     let id = id.as_str();
     let sits = SITTING.iter().find(|(who, _)| *who == id);
     let stands = || STANDING.iter().find(|(who, _)| *who == id);
     sits.map(|&(_, k)| SEATS[k])
         .or_else(|| stands().map(|&(_, spot)| spot))
+        .or_else(|| behind(nav, id))
 }
 
+/// Whether they have a place of their own in the house.
+fn is_of_the_house(id: &ActorId) -> bool {
+    let sitting = SITTING.iter().map(|(who, _)| *who);
+    let standing = STANDING.iter().map(|(who, _)| *who);
+    let behind = BEHIND.iter().map(|(who, _)| *who);
+    let mut house = sitting.chain(standing).chain(behind);
+    house.any(|who| who == id.as_str())
+}
+
+/// Where whoever works behind the room has their place.
+fn behind(nav: &NavData, id: &str) -> Option<Spot> {
+    let (_, name) = BEHIND.iter().find(|(who, _)| *who == id)?;
+    let node = nav.rooms().nodes.iter().find(|node| node.id == *name)?;
+    Some(Spot {
+        at: node.at,
+        looks: node.yaw?.to_degrees(),
+        seat: None,
+    })
+}
+
+/// On the ground of the city, or at one of the places of the rooms.
 fn can_stand(nav: &NavData, spot: &Spot) -> bool {
-    nav.segment_walkable_exact(spot.at, spot.at)
+    off_plane(spot.at) || nav.segment_walkable_exact(spot.at, spot.at)
 }
 
 /// How far along the front and into the house that is.
@@ -203,7 +231,7 @@ impl Round {
         if !comes || sells {
             return None;
         }
-        let spot = of_the_house(id).or_else(|| self.free_seat(world, nav, id))?;
+        let spot = of_the_house(nav, id).or_else(|| self.free_seat(world, nav, id))?;
         can_stand(nav, &spot).then_some(spot.at)
     }
 
@@ -229,7 +257,7 @@ impl Round {
             if !inside(at)
                 || who.is_walking()
                 || !self.people.contains_key(id)
-                || of_the_house(id).is_some()
+                || is_of_the_house(id)
             {
                 continue;
             }
@@ -283,7 +311,11 @@ impl Round {
             return Vec::new();
         };
         let sitting = SITTING.iter().map(|&(who, k)| (who, SEATS[k]));
-        let house = sitting.chain(STANDING);
+        let nav = world.nav.as_deref();
+        let behind = |(who, _): (&'static str, &str)| Some((who, behind(nav?, who)?));
+        let house = sitting
+            .chain(STANDING)
+            .chain(BEHIND.into_iter().filter_map(behind));
         let house = house.map(|(who, spot)| (ActorId::from_raw(who), spot));
         let guests = self.at_the_free_seats(world).into_iter().zip(FREE);
         let guests = guests.filter_map(|(guest, k)| Some((guest?.clone(), SEATS[k])));
@@ -313,6 +345,8 @@ impl Round {
     /// is whether the voice is that of a grown man.
     pub fn ox_singers(&self, world: &World, talks: Option<&ActorId>) -> Vec<(ActorId, bool)> {
         let mut all = self.ox_guests(world);
+        // Those behind the room have their own work, and a wall between them and the four.
+        all.retain(|(_, spot)| !off_plane(spot.at));
         all.sort_by_key(|(_, spot)| spot.seat.is_none());
         let own = |(id, _): (ActorId, Spot)| {
             let lore = world.characters[&id].lore()?;

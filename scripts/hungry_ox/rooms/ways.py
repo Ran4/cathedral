@@ -254,9 +254,11 @@ def build():
         seen = {}
         kinds = [(what, *rest) for what, *rest in floor.spots]
         goals = [(at, f"ox_{name}_in" if len(inside[name]) == 1 else f"ox_{name}_by_{key}", own) for own, at, key in inside[name]]
-        for what, u, v, *_ in kinds:
+        looks = {}
+        for what, u, v, turned, *_ in kinds:
             seen[what] = seen.get(what, 0) + 1
             goals.append((np.array([u, v]), f"ox_{name}_{what}_{seen[what]}", None))
+            looks[goals[-1][1]] = {"looks": round(float(turned), 1)}
         for at, key, own in goals:
             if not net:
                 first = add(at, key)
@@ -283,7 +285,7 @@ def build():
             if own:
                 edges.append([own, net[first][1]])
         for at, key in net:
-            node(key, at[0], y, at[1])
+            nodes.append({"id": key, "in": "hungry_ox", "at": round_(at[0], y, at[1]), **looks.get(key, {})})
         edges += [[net[a][1], net[b][1]] for a, b in links]
         look[name] = (floor, net, links)
     return dict(spaces=spaces, nodes=nodes, edges=edges, thresholds=doors), look

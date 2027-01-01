@@ -146,6 +146,8 @@ impl Space {
 pub struct LayerNode {
     pub id: String,
     pub at: Vec3,
+    /// Which way somebody looks who stands there to work or to sit down, as the yaw of a body.
+    pub yaw: Option<f64>,
 }
 
 impl LayerNode {
@@ -354,6 +356,8 @@ struct NodeDoc {
     #[serde(rename = "in")]
     frame: Option<String>,
     at: [f64; 3],
+    /// In degrees: 0 is into the house, and 90 along its front.
+    looks: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -473,9 +477,16 @@ impl Rooms {
                 .nodes
                 .into_iter()
                 .map(|node| {
+                    let frame = frame_of(node.frame.as_ref())?;
+                    let yaw = node.looks.map(|looks| {
+                        let (along, into) = looks.to_radians().sin_cos();
+                        let way = placed(frame, [along, 0.0, into]) - placed(frame, [0.0; 3]);
+                        (-way.x).atan2(-way.z)
+                    });
                     Ok(LayerNode {
-                        at: placed(frame_of(node.frame.as_ref())?, node.at),
+                        at: placed(frame, node.at),
                         id: node.id,
+                        yaw,
                     })
                 })
                 .collect::<Result<_, String>>()?,
