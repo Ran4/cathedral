@@ -1,0 +1,101 @@
+"""Paint what the brewhouse alone has: malt, and the barm that stands on what ferments.
+
+    uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_brewhouse.py [--png DIRECTORY]
+
+writes assets/textures/ox_brmalt.ktx2 and ox_brbarm.ktx2 as paint.py does. Both repeat, and both are pale, so that the brush says
+whether it is dry malt, mash or draff, and whether it is white foam or brown crust.
+"""
+import argparse
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+from paint import N, OUT, ktx2, layers, mix  # noqa: E402
+
+
+def stamp(out, high, x, y, half, draw):
+    """Put a small thing at a place of a picture that repeats. `draw` gives its colour and how high it stands, or nan outside it."""
+    b, a = np.mgrid[-half:half + 1, -half:half + 1]
+    i, j = (int(y) + b) % N, (int(x) + a) % N
+    c, h = draw(a - (x - int(x)), b - (y - int(y)))
+    on = h > high[i, j]
+    out[i[on], j[on]] = c[on]
+    high[i[on], j[on]] = h[on]
+
+
+def brmalt():
+    """Corns of malt, each with its crease and its split husk, lying over each other."""
+    r = np.random.default_rng(301)
+    out, high = np.full((N, N, 3), (0.20, 0.155, 0.10)), np.full((N, N), -1.0)
+    for k in range(11_000):
+        turn, long, wide = r.uniform(0, np.pi), r.uniform(6.0, 8.6), r.uniform(2.5, 3.5)
+        tone = mix((0.60, 0.48, 0.32), (0.93, 0.83, 0.63), np.array([r.beta(2.5, 2)]))[0]
+        if r.random() < 0.05:
+            tone = tone * (0.5, 0.42, 0.36)
+        level, crease, tilt = r.uniform(0, 1.0), r.random() < 0.5, r.uniform(-0.25, 0.25)
+
+        def draw(a, b):
+            u, v = a * np.cos(turn) + b * np.sin(turn), b * np.cos(turn) - a * np.sin(turn)
+            # Pointed at one end.
+            w = wide * (1 - 0.30 * np.clip(u / long, -1, 1))
+            d = (u / long) ** 2 + (v / w) ** 2
+            dome = np.sqrt(np.clip(1 - d, 0, 1))
+            light = 0.50 + 0.50 * dome + 0.16 * (-(a + b) / long)
+            if crease:
+                light = light * (1 - 0.42 * np.exp(-((v / 0.75) ** 2)) * (d < 0.8))
+            light = light * (0.95 + 0.07 * np.sin(v * 2.3))
+            return np.clip(tone * light[..., None], 0, 1), np.where(d < 1, level + 0.25 * dome + tilt * u / long, -2.0)
+
+        stamp(out, high, r.uniform(0, N), r.uniform(0, N), 10, draw)
+    return np.clip(out * (0.52 + 0.55 * np.clip(high, 0, 1))[..., None] * (0.90 + 0.2 * layers(310, (5, 20)))[..., None], 0, 1)
+
+
+def brbarm():
+    """Foam: bubbles of every size pressed against each other, over a cream with lumps, and yeast that has dried in streaks."""
+    r = np.random.default_rng(302)
+    x, y = np.meshgrid(np.arange(N) + 0.5, np.arange(N) + 0.5)
+    # Many small ones, and here and there a cluster of large ones: each takes the ground that is nearest by its size.
+    n = 7000
+    where = r.uniform(0, N, (n, 2))
+    coarse = layers(350, (5, 14))[where[:, 1].astype(int), where[:, 0].astype(int)]
+    size = np.clip(1.6 + 9.0 * r.random(n) ** 7 * (coarse > 0.5) + 2.0 * r.random(n) ** 3, 1.5, 11)
+    near, second, who = np.full((N, N), 1e9), np.full((N, N), 1e9), np.zeros((N, N), int)
+    for k in range(n):
+        half = int(size[k] * 2 + 7)
+        b, a = np.mgrid[-half:half + 1, -half:half + 1]
+        i, j = (int(where[k, 1]) + b) % N, (int(where[k, 0]) + a) % N
+        d = (a + 0.5 - where[k, 0] % 1) ** 2 + (b + 0.5 - where[k, 1] % 1) ** 2 - size[k] ** 2
+        old = near[i, j]
+        less = d < old
+        second[i, j] = np.where(less, old, np.minimum(second[i, j], d))
+        near[i, j] = np.where(less, d, old)
+        who[i, j] = np.where(less, k, who[i, j])
+    wall = np.clip((second - near) / (2.2 * size[who] + 5), 0, 1)
+    dx, dy = ((x - where[who, 0] + N / 2) % N - N / 2) / size[who], ((y - where[who, 1] + N / 2) % N - N / 2) / size[who]
+    glint = np.exp(-((dx + 0.35) ** 2 + (dy + 0.35) ** 2) / 0.06) * np.clip((size[who] - 1.8) / 2, 0, 1)
+    thin = np.clip((size[who] - 2.5) / 5, 0, 1)
+    light = (0.72 + 0.28 * wall ** 0.5) * (1 - 0.30 * thin * wall) * (1 - 0.10 * (dx + dy)) + 0.30 * glint
+    lump = layers(330, (5, 13, 30))
+    shade = np.clip(1 + 9 * (np.roll(lump, -3, 0) - np.roll(lump, 3, 0) + np.roll(lump, -3, 1) - np.roll(lump, 3, 1)) * 0.13, 0.78, 1.15)
+    out = mix((0.72, 0.63, 0.48), (0.93, 0.88, 0.77), layers(320, (4, 11, 34))) * (np.clip(light, 0.3, 1.15) * shade)[..., None]
+    streak = np.clip(layers(340, (3, 9, 40, 90)) * 2.6 - 1.45, 0, 0.5)
+    return np.clip(mix(out, out * (0.62, 0.45, 0.28), streak), 0, 1)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--png", type=Path)
+    a = p.parse_args()
+    for make in (brmalt, brbarm):
+        rgb = np.clip(make(), 0, 1)
+        if a.png:
+            from PIL import Image
+
+            a.png.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(np.uint8(rgb * 255 + 0.5)).save(a.png / f"ox_{make.__name__}.png")
+        else:
+            (OUT / f"ox_{make.__name__}.ktx2").write_bytes(ktx2(rgb))
+        print("ox_" + make.__name__, "gives back", (rgb**2.2).mean((0, 1)).round(3))
