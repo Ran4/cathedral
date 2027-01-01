@@ -1,14 +1,13 @@
-//! What a raven can fly into. A body that walks is stopped by boxes, and the box of a house goes
-//! up to its ridge. The rain knows how the roofs really fall, and here the raven asks it.
-//! Over the aisles of the Lanthorn there was never anything to walk into, so its towers, its
-//! high roofs and its dome are listed here.
+//! What a raven can fly into: the shell of the city, the tower that it pulls down, and the edge of the
+//! world. What falls from above asks the rain how high the roofs are. The rain takes the Lanthorn for
+//! a box, so its towers, its high roofs and its dome are listed here.
 
-use super::{flight::Solid, tower::Tower};
-use crate::{
-    city::terrain_trial::View,
-    controller::CollisionWorld,
-    weather::{CoverMaterial, PrecipitationOcclusionMap},
+use super::{
+    flight::{Raven, Solid, TALL},
+    shell::Shell,
+    tower::Tower,
 };
+use crate::{city::terrain_trial::View, weather::PrecipitationOcclusionMap};
 use bevy::{
     ecs::system::SystemParam,
     math::{vec2, vec3},
@@ -16,15 +15,13 @@ use bevy::{
 };
 use std::f32::consts::FRAC_PI_4;
 
-/// As thick as a roof is to something that flies.
-const SHELL_M: f32 = 0.5;
+/// Deeper under the street than any bed of the river there is nothing.
+const CELLAR_M: f32 = 12.0;
 /// Nobody flies out of the picture. So far from the middle of the city, and so high over the
 /// cathedral's floor.
-const MIDDLE: Vec2 = vec2(-20.0, -40.0);
+pub(super) const MIDDLE: Vec2 = vec2(-20.0, -40.0);
 pub(super) const WORLD_M: f32 = 560.0;
 pub(super) const CEILING_M: f32 = 140.0;
-/// The feet of the Lanthorn stand under its floor.
-const FOOT: f32 = -1.0;
 
 /// How far out the stone of the west front reaches.
 const FRONT_Z: f32 = 80.6;
@@ -122,12 +119,28 @@ pub(super) fn church(at: Vec2) -> Option<f32> {
 /// Everything there is to fly into.
 #[derive(SystemParam)]
 pub(super) struct Air<'w> {
-    world: Option<Res<'w, CollisionWorld>>,
+    shell: Option<Res<'w, Shell>>,
     cover: Option<Res<'w, PrecipitationOcclusionMap>>,
     view: Option<Res<'w, View>>,
 }
 
 impl Air<'_> {
+    /// Whether the raven knows all of the city yet.
+    pub fn is_laid(&self) -> bool {
+        self.shell.as_deref().is_none_or(Shell::is_laid)
+    }
+
+    /// Puts the feet of a bird that has come down on what is drawn under it. The shell is a little
+    /// thicker than that.
+    pub fn stand(&self, bird: &mut Raven, meshes: &Assets<Mesh>) {
+        let feet = bird.feet();
+        let floor = (self.shell.as_deref())
+            .and_then(|shell| shell.floor(feet + Vec3::Y * 0.12, 0.75, meshes));
+        if let Some(floor) = floor {
+            bird.at.y = floor + TALL;
+        }
+    }
+
     /// How far the floor of the cathedral is up, over that of the level city.
     pub fn church(&self) -> f32 {
         self.view.as_deref().map_or(0.0, View::church)
@@ -182,38 +195,20 @@ impl<F: Fn(Vec3) -> f32> Solid for Sky<'_, F> {
         if plan.distance(MIDDLE) > WORLD_M || at.y > floor + CEILING_M {
             return true;
         }
-        let over = at.y - floor;
         let own = at - Vec3::Y * floor;
-        if self.tower.is_solid(own) {
+        if self.tower.is_solid(own) || self.tower.top(plan).is_some_and(|top| own.y < top) {
             return true;
         }
-        let church = church(plan);
-        let top = church.into_iter().chain(self.tower.top(plan));
-        let top = top.reduce(f32::max);
-        if over > FOOT && !before_the_glass(own) && top.is_some_and(|top| over < top) {
-            return true;
-        }
-        if church.is_some() && over > FOOT {
+        if before_the_glass(own) {
             return false;
         }
-        if let Some(cover) = self.air.cover.as_deref() {
-            let under = cover.sample(plan.x, plan.y);
-            if at.y < under.ground_y {
-                return true;
-            }
-            if under.material != CoverMaterial::Open {
-                if at.y > under.impact_y {
-                    return false;
-                }
-                if at.y > under.impact_y - SHELL_M {
-                    return true;
-                }
-            }
-        } else if at.y < self.air.ground(plan) {
-            return true;
-        }
-        let world = self.air.world.as_deref();
-        world.is_some_and(|world| world.contains_point(at))
+        // Whoever gets under the streets all the same is stopped there.
+        at.y < self.air.ground(plan) - CELLAR_M
+            || self
+                .air
+                .shell
+                .as_deref()
+                .is_some_and(|shell| shell.is_solid(at))
     }
 
     fn rises(&self, at: Vec3) -> f32 {

@@ -457,7 +457,7 @@ pub(crate) fn sky_within(place: Vec3) -> Option<f32> {
 
 /// What is only drawn when somebody can see it.
 #[derive(Component)]
-struct Within;
+pub(crate) struct Within;
 
 /// What the candles and the hearth give to those within. The surfaces of the room have their light
 /// already and take no more. Where each lamp is, as in the file, its lumens and how far it goes: the

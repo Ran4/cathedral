@@ -16,6 +16,12 @@ use bevy::{
 };
 use cathedral_sim::{AreaMap, NavData, WorldClock, dogs};
 
+/// Who looks matters only for the gloss.
+const NOBODY: model::Sight = model::Sight {
+    eye: Vec3::ZERO,
+    glass: false,
+};
+
 fn pose(clock: &WorldClockState, index: usize) -> Pose {
     super::pose(clock, index, None)
 }
@@ -265,7 +271,7 @@ fn the_scaffold_supports_the_flock_and_all_three_routes_clear_the_city() {
 fn toes_touch_the_perch_and_fingers_unfold_on_both_sides() {
     let shape = |pose| {
         let mut batch = BatchScratch::default();
-        model::draw(&mut batch, pose, true);
+        model::draw(&mut batch, pose, Detail::Near, NOBODY);
         let mut lo = Vec3::splat(f32::INFINITY);
         let mut hi = Vec3::splat(f32::NEG_INFINITY);
         for (&p, &n) in batch.positions.iter().zip(&batch.normals) {
@@ -295,7 +301,8 @@ fn toes_touch_the_perch_and_fingers_unfold_on_both_sides() {
         ..perched
     };
     let (lo, hi) = shape(flying);
-    assert!(lo.z < -0.65 && hi.z > 0.65);
+    // A raven is a good four feet across.
+    assert!(lo.z < -0.62 && hi.z > 0.62, "{lo} {hi}");
     let (_, high) = shape(Pose {
         beat: 1.0,
         ..flying
@@ -344,11 +351,11 @@ fn one_batch_follows_the_camera_and_clock_without_replaying_a_missed_flight() {
     let eye = ROOST + vec3(0., 0.8, 9.);
     let home = frame(noon, eye, ROOST);
     let mut model = BatchScratch::default();
-    model::draw(&mut model, pose(&noon, 8), true);
+    model::draw(&mut model, pose(&noon, 8), Detail::at(9.0), NOBODY);
     let count = model.positions.len();
     assert_eq!(home.len(), 2 * count);
     let patch = Yard::Shambles.patch();
-    let here = patch + vec3(0., 1.6, 6.);
+    let here = patch + vec3(0., 1.6, 9.);
     let ground = frame(noon, here, patch);
     assert_eq!(ground.len(), 8 * count);
     assert_eq!(frame(noon, here, patch), ground);

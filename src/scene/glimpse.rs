@@ -10,7 +10,7 @@ use crate::controller::PlayerCamera;
 
 /// The stone, glass and floor of the room.
 #[derive(Component)]
-pub(super) struct Room;
+pub(crate) struct Room;
 
 /// Half the width of the west door from within outwards, and where it is that wide. The stone
 /// inside of 78 belongs to the room.

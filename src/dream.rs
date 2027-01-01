@@ -15,6 +15,7 @@ mod flight;
 mod flock;
 mod look;
 mod nest;
+mod shell;
 mod sounds;
 #[cfg(test)]
 mod tests;
@@ -43,6 +44,7 @@ use self::{
     flight::{Met, Perch, Raven, Solid, Wish},
     flock::{BIRDS, Bird, Flock},
     nest::{Hoard, Place},
+    shell::Shell,
     sounds::{Sound, Sounds},
     tower::Tower,
 };
@@ -51,7 +53,7 @@ use crate::{
     city::{
         hungry_ox,
         north_tower::{self, ROOST},
-        ravens::{DreamtRavens, OwnBody, Pose, SEATS, in_own_bill},
+        ravens::{DreamtRavens, OwnBody, Pose, SEATS, banked, in_own_bill},
         smoke::ChimneySmoke,
         terrain_trial::View,
     },
@@ -161,6 +163,10 @@ struct Night {
     window: Perch,
     /// What the bill has hold of, and for how long it has pulled.
     pulls: Option<(Vec3, f32)>,
+    /// What the last peck met of the shores.
+    pecked: Option<Vec3>,
+    /// It came down on something in this step.
+    alights: bool,
     /// How far the head is out after it, from 0 to 1.
     leans: f32,
     pilot: Option<Goal>,
@@ -210,6 +216,10 @@ pub(crate) fn is_on(dream: Option<Res<Dream>>) -> bool {
 #[derive(Component)]
 struct Dreamt;
 
+/// Stands there to the end of it, and can be flown into like the city.
+#[derive(Component)]
+struct Stays;
+
 /// Hidden for as long as the dream lasts.
 #[derive(Component)]
 struct PutAway;
@@ -225,8 +235,7 @@ struct Cover {
 #[derive(Component)]
 struct Told;
 
-const TOLD: &str =
-    "The mouse steers.   W beats your wings.   S comes down.   The left button is your bill.";
+const TOLD: &str = "The mouse steers.   W beats your wings, or you glide.   S comes down.   The left button pecks.";
 /// Until it goes by itself, if the raven stays on the rail.
 const TOLD_S: f32 = 16.0;
 
@@ -265,7 +274,14 @@ impl Plugin for DreamPlugin {
                 Update,
                 (
                     fall_asleep.run_if(on_message::<FallAsleep>),
-                    (dream, draw_the_tower, draw_the_things, draw_the_birds, wake)
+                    (
+                        shell::lay,
+                        dream,
+                        draw_the_tower,
+                        draw_the_things,
+                        draw_the_birds,
+                        wake,
+                    )
                         .chain()
                         .run_if(is_on),
                     cover,
@@ -537,14 +553,12 @@ fn fall_asleep(
         let pose = Transform::from_translation(body.at + up).with_rotation(body.turn);
         bodies.push(Some(put("Dreamt part of the tower", mesh, material, pose)));
     }
+    let mut stays = None;
     for (mesh, material) in still.into_iter().zip([&stone, &timber]) {
         let Some(mesh) = mesh else { continue };
-        put(
-            "Dreamt tower",
-            mesh,
-            material,
-            Transform::from_translation(up),
-        );
+        let pose = Transform::from_translation(up);
+        let whole = put("Dreamt tower", mesh, material, pose);
+        stays = stays.or(Some(whole));
     }
 
     let [sill, out] = hungry_ox::upstairs_window(view.as_deref());
@@ -555,6 +569,9 @@ fn fall_asleep(
         ..default()
     });
     put("Dreamt window", pane, &glow, pose);
+    if let Some(stone) = stays {
+        stand.commands.entity(stone).insert(Stays);
+    }
 
     let seat = |n: usize| tower.on_the_scaffold(ROOST + Vec3::X * SEATS[n]) + up;
     let mut others = (0..SEATS.len()).filter(|&n| n != OWN_SEAT);
@@ -646,6 +663,7 @@ fn fall_asleep(
     let base = clock.as_deref().copied().unwrap_or_default();
     stand.commands.insert_resource(DreamHour(hour(&base, 0.0)));
     stand.commands.insert_resource(DreamtRavens::default());
+    stand.commands.insert_resource(Shell::default());
     dream.night = Some(Box::new(Night {
         stage: Stage::Dark(0.0),
         time: 0.0,
@@ -659,6 +677,8 @@ fn fall_asleep(
         church,
         window,
         pulls: None,
+        pecked: None,
+        alights: false,
         leans: 0.0,
         pilot: None,
         base,
@@ -702,6 +722,7 @@ fn fair(weather: &mut SmoothedWeather) {
 #[derive(SystemParam)]
 struct Around<'w, 's> {
     air: Air<'w>,
+    meshes: Res<'w, Assets<Mesh>>,
     smoke: Query<'w, 's, &'static ChimneySmoke>,
     weather: Option<ResMut<'w, SmoothedWeather>>,
     hour: Option<ResMut<'w, DreamHour>>,
@@ -758,6 +779,9 @@ fn dream(
             (wish, pulls) = night.by_itself(goal, dt);
         }
         night.step(dt, wish, pulls, &around.air, &draughts, &mut sounds);
+        if std::mem::take(&mut night.alights) {
+            around.air.stand(&mut night.raven, &around.meshes);
+        }
     }
 
     if let Some(weather) = &mut around.weather {
@@ -816,6 +840,9 @@ impl Night {
         match &mut self.stage {
             Stage::Dark(gone) => {
                 *gone += dt;
+                if !air.is_laid() {
+                    *gone = gone.min(DARK_S - dt);
+                }
                 if *gone >= DARK_S + OPENS_S {
                     self.stage = Stage::Aloft;
                 }
@@ -874,7 +901,7 @@ impl Night {
         {
             self.raven.alight(perch);
         }
-        let sat = self.raven.sits;
+        let (sat, fell) = (self.raven.sits, self.raven.falls);
         let from = self.raven.at;
         let sky = air.with(&self.tower, |at| draught(draughts, at));
         let met = self.raven.step(wish, &sky, dt);
@@ -892,8 +919,14 @@ impl Night {
             }
             self.beat = beat;
         }
+        if self.raven.falls && !fell {
+            sounds.play(Sound::Leaves, at);
+        }
         match met {
-            Met::Perch => sounds.play(Sound::Claws, at),
+            Met::Perch => {
+                self.alights = true;
+                sounds.play(Sound::Claws, at);
+            }
             Met::Wall(hard) if hard > 5.0 => sounds.play(Sound::Bump, at),
             _ => {}
         }
@@ -924,40 +957,36 @@ impl Night {
         let sits = self.raven.sits;
         let full = self.hoard.carries().is_some();
         let by_the_nest = |nest: &Perch| sits && self.raven.feet().distance(nest.feet) < 1.2;
+        let before = self.pulls.map_or(0.0, |(_, before)| before);
+        let now = before + dt;
+        // However short the button was pressed, the head goes down and up again.
+        let pulls = !full && (pulls || before > 0.0 && before < PECK_S);
+        let strikes = before == 0.0 || (now * PULLS_HZ).fract() < (before * PULLS_HZ).fract();
         let tug = if full && let Some(nest) = self.nest().filter(by_the_nest) {
             let heard = |heard| sounds.of_the_nest(heard);
-            self.hoard.lay(nest.looks, dt, heard)
-        } else if pulls && !full {
+            self.hoard.lay(nest.looks, dt, heard).map(|tug| tug.at)
+        } else if pulls {
             let heard = |heard| sounds.of_the_nest(heard);
             let tug = self.hoard.take(at, look, sits, dt, heard);
-            if tug.is_none() && sits {
-                let heard = |heard| sounds.of_the_tower(heard, up);
-                let tug = self.tower.pull(at - up, look, dt, heard);
-                tug.map(|tug| tower::Tug {
-                    at: tug.at + up,
-                    ..tug
-                })
-            } else {
-                tug
-            }
+            tug.map(|tug| tug.at)
         } else {
             None
         };
+        if tug.is_none() && pulls && strikes {
+            self.pecked = self.tower.peck(at - up, look).map(|at| at + up);
+        }
+        let met = tug.or(self.pecked.filter(|_| pulls));
         self.raven.load = if self.hoard.carries().is_some() {
             nest::LOAD
         } else {
             0.0
         };
-        self.leans += (f32::from(tug.is_some()) - self.leans) * (dt / 0.13).min(1.0);
-        self.pulls = tug.map(|tug| {
-            let before = self.pulls.map_or(0.0, |(_, before)| before);
-            let now = before + dt;
-            // Each pull is heard.
-            if (now * PULLS_HZ).fract() < (before * PULLS_HZ).fract() || before == 0.0 {
-                sounds.play(Sound::Tug, tug.at);
-            }
-            (tug.at, now)
-        });
+        if strikes && let Some(at) = met {
+            sounds.play(Sound::Tug, at);
+        }
+        let goal = met.or(pulls.then_some(at + look * 0.6));
+        self.leans += (f32::from(goal.is_some()) - self.leans) * (dt / 0.13).min(1.0);
+        self.pulls = goal.map(|goal| (goal, now));
     }
 
     /// Where a bird stands by its nest, if that is there still, and the middle of it.
@@ -1123,19 +1152,25 @@ impl Night {
         if let Some((goal, seconds)) = self.pulls {
             let jerk = (seconds * PULLS_HZ).fract();
             let back = (1.0 - jerk).powi(3) * 0.5 + 0.5;
-            at += (goal - at) * 0.44 * self.leans * back;
+            at += ((goal - at) * 0.44).clamp_length_max(0.45) * self.leans * back;
             let wag = (seconds * 31.0).sin() * 0.022 * (1.0 - jerk);
             looks *= Quat::from_euler(EulerRot::YXZ, wag, -0.04 * back, wag * 1.6);
         } else if !bird.sits && matches!(self.stage, Stage::Aloft | Stage::Dark(_)) {
             // The body rises on each stroke of the wings.
             at.y += (bird.stroke * TAU).sin() * 0.035 * bird.effort;
+            // And shakes when the wings are about to lose the air.
+            let shakes = bird.shudders * bird.shudders;
+            let [one, two] = [41.0, 53.0].map(|pace| (self.time * pace).sin() * shakes);
+            at.y += one * 0.010;
+            looks *= Quat::from_euler(EulerRot::YXZ, two * 0.004, one * 0.007, two * 0.014);
         }
         Transform::from_translation(at).with_rotation(looks)
     }
 }
 
-/// Pulls in a second.
+/// Pulls in a second, and how long the shortest peck is.
 const PULLS_HZ: f32 = 1.9;
+const PECK_S: f32 = 0.30;
 
 /// A bird that has flown into the glass falls away from it, and clears the stone below it.
 /// `at` is over the floor of the cathedral.
@@ -1210,21 +1245,26 @@ fn draw_the_birds(dream: Res<Dream>, birds: Option<ResMut<DreamtRavens>>) {
             },
             Bird::Flies(at, moves) => {
                 let climbs = moves.y.atan2(moves.xz().length());
-                let glides = ((phase * 0.9).sin() > 0.55 && climbs < 0.1) as u8 as f32;
+                let glides = ((phase * 0.9).sin() - 0.45) * 6.0;
+                let rows = 1.0 - glides.clamp(0.0, 1.0) * ((0.14 - climbs) * 12.0).clamp(0.0, 1.0);
+                let (sin, cos) = (phase * TAU * 2.9).sin_cos();
                 Pose {
                     feet: at - Vec3::Y * 0.2,
                     facing: moves.xz().normalize_or(Vec2::Y),
                     pitch: climbs.clamp(-0.9, 0.6),
                     spread: 1.0,
-                    beat: 0.12 + 0.88 * (phase * TAU * 2.9).sin() * (1.0 - 0.85 * glides),
+                    roll: banked(night.flock.turns(n)),
+                    beat: 0.12 + 0.76 * sin * rows,
+                    drive: 0.12 * (1.0 - rows) - cos * rows,
                     ..default()
                 }
             }
             Bird::Falls(at, _, turned) => Pose {
                 feet: at - Vec3::Y * 0.2,
                 facing: vec2(0.2, 1.0).normalize(),
-                spread: 0.45,
-                beat: 0.9,
+                spread: 0.5,
+                beat: -0.1,
+                limp: 1.0,
                 tumble: Quat::from_euler(
                     EulerRot::ZXY,
                     turned * (2.2 + n as f32 * 0.3),
@@ -1239,6 +1279,7 @@ fn draw_the_birds(dream: Res<Dream>, birds: Option<ResMut<DreamtRavens>>) {
                 facing: Vec2::from_angle(n as f32 * 2.2),
                 spread: 0.5,
                 beat: -0.1,
+                limp: 1.0,
                 tumble: Quat::from_rotation_x(PI - 0.25),
                 ..default()
             },
@@ -1247,15 +1288,22 @@ fn draw_the_birds(dream: Res<Dream>, birds: Option<ResMut<DreamtRavens>>) {
     let eyes = night.eyes();
     let bird = &night.raven;
     let dead = matches!(night.stage, Stage::Falls(..));
-    let stroke = (bird.stroke * TAU).sin();
+    let (sin, cos) = (bird.stroke * TAU).sin_cos();
+    // Wings that the air lets go of flap like cloth.
+    let flaps = bird.shudders * (night.time * 47.0).sin();
     birds.own = Some((
         eyes.with_rotation(eyes.rotation * Quat::from_rotation_y(FRAC_PI_2)),
         OwnBody {
-            spread: bird.spread,
+            spread: bird.spread * (1.0 - 0.10 * bird.shudders),
             beat: if dead {
                 0.75
             } else {
-                0.1 + stroke * (0.12 + 0.75 * bird.effort)
+                0.1 + sin * (0.12 + 0.75 * bird.effort) + 0.10 * flaps
+            },
+            drive: if dead {
+                -0.7
+            } else {
+                0.12 * (1.0 - bird.effort) - cos * bird.effort - 0.35 * bird.shudders
             },
             peck: night.leans,
         },
@@ -1321,6 +1369,7 @@ fn wake(
     }
     commands.remove_resource::<DreamHour>();
     commands.remove_resource::<DreamtRavens>();
+    commands.remove_resource::<Shell>();
     brought.woke(night.hoard.kinds());
     let things = night.hoard.kinds().count_ones();
     info!(
