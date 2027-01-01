@@ -614,6 +614,16 @@ pub enum EngineCommand {
         kind: crate::marks::MarkKind,
         anchor: String,
     },
+    /// The player's hand on the game scratched in the stone by the Cut, through
+    /// [`crate::merels::play`]. In [`Self::PlayerDoor`]'s shape and for its
+    /// reasons: nobody else answers by this way in, and reach is the first
+    /// thing it checks.
+    PlayerMerels {
+        request_id: String,
+        hand: crate::merels::Hand,
+        position_m: Vec3,
+        spatial_seq: i64,
+    },
     /// The player's ask control (`M4_accounts_inquiries_findings.md`): have
     /// somebody give their account of a matter under inquiry without a word
     /// being spoken. It ends in the same [`crate::knowledge::recount`] as the
@@ -1046,6 +1056,10 @@ pub enum EngineMessage {
         /// Everything within [`crate::actions::CHALK_REACH_M`], nearest first.
         anchors: Vec<ChalkableHere>,
     },
+    /// How the men lie on the stone by the Cut ([`crate::merels`]). Hot and
+    /// deduplicated like [`Self::ChalkStanding`]: sent when one is moved, and
+    /// when the street's own game has gone on at a bell.
+    Merels(crate::merels::MerelsView),
     /// The matters under inquiry as the player's record has them
     /// (`M4_accounts_inquiries_findings.md`): each one's reviewer, the review
     /// it awaits or the finding it was given, and every account in the
@@ -1478,6 +1492,8 @@ pub struct Engine {
     /// The last [`EngineMessage::ChalkStanding`] published, on the same terms:
     /// walking a whole street sends nothing until a door comes within reach.
     last_chalk_standing: Option<EngineMessage>,
+    /// The last [`EngineMessage::Merels`] published, on the same terms.
+    last_merels: Option<crate::merels::MerelsView>,
     last_ward_heat: Option<EngineMessage>,
     /// At most one diagnostic per resident/caller pair per game hour.
     door_shut_until: BTreeMap<(ActorId, ActorId), f64>,
@@ -1576,6 +1592,7 @@ impl Engine {
             ready_emitted: _,
             last_law_standing: _,
             last_chalk_standing: _,
+            last_merels: _,
             last_ward_heat: _,
             last_journal: _,
             last_journal_receipts: _,
@@ -1796,6 +1813,7 @@ impl Engine {
             ready_emitted: false,
             last_law_standing: None,
             last_chalk_standing: None,
+            last_merels: None,
             last_ward_heat: None,
             door_shut_until,
             last_journal: None,
@@ -2125,6 +2143,7 @@ impl Engine {
             ready_emitted: false,
             last_law_standing: None,
             last_chalk_standing: None,
+            last_merels: None,
             last_ward_heat: None,
             door_shut_until: BTreeMap::new(),
             last_journal: None,
@@ -2249,6 +2268,17 @@ impl Engine {
         }
         for officer in told {
             self.scheduler.prioritize(&self.world, &officer, false, now);
+        }
+        // …and has somebody come and answer the player on the scratched board
+        // by the Cut, while the player is somewhere else
+        // (`features/kvarnspelet.md`).
+        if let Some(line) = crate::merels::tick(
+            &mut self.world,
+            &mut self.round,
+            &self.config.player_id,
+            now,
+        ) {
+            out.push(EngineMessage::Diagnostic(line));
         }
         // …and the ward's other hand (`features/implemented/chalking_the_walls.md` M1):
         // a cross on the door of anyone who owes and has not paid. Gated to
@@ -2617,6 +2647,7 @@ impl Engine {
         self.publish_clock(now, &mut out);
         self.publish_law_standing(&mut out);
         self.publish_chalk_standing(&mut out);
+        self.publish_merels(&mut out);
         self.publish_journal(now, &mut out);
         self.publish_case(&mut out);
         self.publish_things(&mut out);
@@ -3261,6 +3292,34 @@ impl Engine {
                         error.message
                     ))),
                 }
+            }
+
+            EngineCommand::PlayerMerels {
+                request_id,
+                hand,
+                position_m,
+                spatial_seq,
+            } => {
+                let player = self.config.player_id.clone();
+                let mut onlooker = None;
+                let result = self
+                    .world
+                    .update_positions(
+                        spatial_seq,
+                        &[SpatialActorUpdate::new(player.clone(), position_m, None)],
+                    )
+                    .map_err(CommandError::from)
+                    .and_then(|_| {
+                        let came = crate::merels::play(&mut self.world, &player, hand, now);
+                        onlooker = came.onlooker;
+                        came.said.map_err(CommandError::from)
+                    });
+                // Whoever saw a move that is none gets the turn to say so.
+                if let Some(onlooker) = onlooker {
+                    self.scheduler
+                        .prioritize(&self.world, &onlooker, false, now);
+                }
+                self.finish_player_action(now, &request_id, result, out);
             }
 
             EngineCommand::PlayerAsk {
@@ -6415,6 +6474,15 @@ impl Engine {
     /// host owns the geometry and works out which *wall* a mark lies on, and the
     /// sim owns the places registry and is the only half that can answer which
     /// *door* is within arm's reach. Neither can do the other's half.
+    /// Sent when a man was moved on the stone, and not otherwise.
+    fn publish_merels(&mut self, out: &mut Vec<EngineMessage>) {
+        let view = self.world.merels.view();
+        if view.is_some() && self.last_merels != view {
+            out.extend(view.clone().map(EngineMessage::Merels));
+            self.last_merels = view;
+        }
+    }
+
     fn publish_chalk_standing(&mut self, out: &mut Vec<EngineMessage>) {
         let player_id = &self.config.player_id;
         let known = |owner: &ActorId| {

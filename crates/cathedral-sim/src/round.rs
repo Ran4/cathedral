@@ -8443,7 +8443,9 @@ fn run_ladder(
                 | Decision::Rehearse(target) => under_way != Some(*target),
                 Decision::SeekShelter(intent) => under_way != Some(intent.target),
                 Decision::WalkToLamp(index) => under_way != Some(round.lamps[*index].position),
-                Decision::ErrandWalk(target) => under_way != Some(*target),
+                Decision::ErrandWalk(target) | Decision::WalkToStone(target) => {
+                    under_way != Some(*target)
+                }
                 Decision::EatHeld(_)
                 | Decision::ApproachWell
                 | Decision::ApproachStall(_)
@@ -8515,6 +8517,9 @@ enum Decision {
     /// The errand rung (M6): within reach of the piece the errand wants —
     /// make its next move ([`things::errand_act`]).
     ErrandAct,
+    /// The stone's rung: to the board scratched by the Cut, to answer the
+    /// player on it ([`crate::merels`]).
+    WalkToStone(Vec3),
     /// Rungs 11 & 12: drift toward a friend, or mill about near home.
     Wander(Vec3),
     /// A short, swept walk on the Bellstand paving. End at the chosen
@@ -9081,6 +9086,19 @@ fn decide_with_clock(
                 (Decision::ErrandWalk(piece.at), None)
             }
             _ => (Decision::ErrandAct, None),
+        };
+    }
+
+    // The stone — somebody who plays and is near goes to answer the player on
+    // the board scratched by the Cut. Chosen from those with a moment to spare
+    // ([`Round::may_step_aside`]) and dropped when they no longer have it, so
+    // everything above comes first, and a conversation holds it. What is done
+    // there is [`crate::merels::tick`]'s.
+    if let Some((stand, there)) = crate::merels::called(world, id) {
+        return if there {
+            (Decision::Stay, None)
+        } else {
+            (Decision::WalkToStone(stand), None)
         };
     }
 
@@ -9744,7 +9762,7 @@ fn apply_decision(
             person.travel_target = None;
             person.travel_for_intent = false;
         }
-        Decision::ErrandWalk(target) => {
+        Decision::ErrandWalk(target) | Decision::WalkToStone(target) => {
             let position = world.characters[id].position_m();
             if let Some(path) = route_path_to_point(nav, id, position, target) {
                 set_route(world, id, path);
@@ -9789,6 +9807,46 @@ fn apply_decision(
             person.phase = Phase::Idle;
             person.travel_target = None;
             person.motion_cause = motion::MotionCause::Weather;
+        }
+    }
+}
+
+impl Round {
+    /// Whether somebody has a moment to spare for the board scratched by the
+    /// Cut ([`crate::merels`]): up and about, in no talk, and with nothing in
+    /// hand that the ladder puts before it or that they are in the middle of.
+    pub(crate) fn may_step_aside(&self, world: &World, id: &ActorId, time: WorldTime) -> bool {
+        let Some(person) = self.people.get(id) else {
+            return false;
+        };
+        world.is_present(id)
+            && matches!(person.phase, Phase::Idle | Phase::Travelling)
+            && person.food.is_none()
+            && !person.under_curfew(time)
+            && !self.owed_at_hold.contains_key(id)
+            && !self.market_errands.contains_key(id)
+            && !self.weather_shelter_intents.contains_key(id)
+            && world.characters[id].state.intent.is_none()
+            && !world.custody.holds(id)
+            && !world.custody.is_escorting(id)
+            && !things::examining(world, id)
+            && !things::walking(world, id)
+            && things::errand_live(world, id, time.game_days()).is_none()
+            && crate::orders::lead_point(world, id).is_none()
+    }
+
+    /// Stop somebody on their way to `at`, if that is where they are going:
+    /// what they set out for is no longer to be done.
+    pub(crate) fn turn_back(&mut self, world: &mut World, id: &ActorId, at: Vec3) {
+        let Some(person) = self.people.get_mut(id) else {
+            return;
+        };
+        if person.phase == Phase::Travelling && person.travel_target == Some(at) {
+            person.phase = Phase::Idle;
+            person.travel_target = None;
+            if let Some(character) = world.characters.get_mut(id) {
+                character.state.movement = None;
+            }
         }
     }
 }

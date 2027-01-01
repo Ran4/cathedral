@@ -135,6 +135,9 @@ pub struct PromptStrings {
     /// for everyone with no gating at all: there is no literacy state, and a
     /// mark's meaning is plain to anyone over seven who looks at it.
     pub marks_note: String,
+    /// What everybody knows of the game scratched in the stone by the Cut, its
+    /// rules word for word ([`crate::merels`]).
+    pub merels: crate::merels::MerelsStrings,
     /// The parenthesis after `**you_could_chalk**` — the handles `draw_mark`
     /// may name, so the model never has to invent one.
     pub chalkable_note: String,
@@ -520,6 +523,12 @@ struct Sheet<'a> {
     /// every frozen fixture's case, so the block costs the bless nothing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     what_you_know: Vec<KnownLine>,
+    /// The game scratched in the stone by the Cut ([`crate::merels`]): its
+    /// rules, and to whoever can see it how the men stand. Only for whoever is
+    /// at the stone with the player or has heard it spoken of; omitted
+    /// otherwise, which is nearly always.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    the_scratched_board: Vec<String>,
     /// The handles `draw_mark`'s `anchor` argument may name — everything
     /// chalkable within `CHALK_REACH_M`. Omitted when empty, and when the
     /// actor has no pen the verb is off the sheet anyway.
@@ -806,6 +815,7 @@ fn render_prompt_with_seated(
     // The pen gates the verb, never the rule (`features/implemented/chalking_the_walls.md`
     // §2.6): the ward's own hand chalks without one. Scrubbing needs no pen —
     // a wet sleeve is a wet sleeve — only a mark within reach.
+    let has_merels = !sheet.the_scratched_board.is_empty();
     let has_chalk_verbs =
         !sheet.you_could_chalk.is_empty() && crate::actions::holds_a_chalk_pen(world, actor_id);
     let has_scrub_verb = sheet.marks_here.iter().any(|mark| mark.in_reach);
@@ -892,6 +902,7 @@ fn render_prompt_with_seated(
                 has_scrub_verb,
                 has_raise_word,
                 has_recount,
+                has_merels,
             })
         })
         .map(|prompt| (prompt, seated))
@@ -1309,6 +1320,14 @@ fn build_sheet<'a>(
         strings,
     );
 
+    let the_scratched_board = crate::merels::sheet_lines(
+        world,
+        actor,
+        &since_your_last_turn,
+        &recent_history,
+        &strings.merels,
+    );
+
     let position = actor.position_m();
     // The areas are of the streets. Whoever works in an open house knows which one it is.
     let location_description = crate::round::at_work::room_of(actor.id(), position)
@@ -1421,6 +1440,7 @@ fn build_sheet<'a>(
         dogs_nearby,
         marks_here,
         what_you_know,
+        the_scratched_board,
         you_could_chalk,
         word_in_the_ward: ward_notice_lines(world, actor.id()),
         since_your_last_turn,
@@ -1980,6 +2000,15 @@ fn sheet_markdown(sheet: &Sheet<'_>, strings: &PromptStrings) -> String {
         sections.push(section);
     }
 
+    // The game by the Cut, for whoever is at it or has been asked about it.
+    if !sheet.the_scratched_board.is_empty() {
+        sections.push(bullet_section(
+            &format!("**the_scratched_board** ({})", strings.merels.note),
+            sheet.the_scratched_board.iter().cloned(),
+            "",
+        ));
+    }
+
     // The ward's word — omitted entirely for the carrier-less majority, like
     // `you_sell`, so the section never appears on an untouched sheet.
     if !sheet.word_in_the_ward.is_empty() {
@@ -2341,6 +2370,7 @@ mod tests {
     fn strings() -> PromptStrings {
         PromptStrings {
             conversation: toml::from_str::<PromptStrings>(include_str!("../../../../assets/prompts/strings.toml")).unwrap().conversation,
+            merels: toml::from_str::<PromptStrings>(include_str!("../../../../assets/prompts/strings.toml")).unwrap().merels,
             unknown_person_name: "a stranger (you don't know their name)".into(),
             you_see_description: "people within 20 metres, nearest first".into(),
             nothing: "nothing".into(),
@@ -2603,6 +2633,7 @@ same quarter or the same afternoon, you still do not know."#.into(),
             },
             dogs_nearby: Vec::new(),
             marks_here: Vec::new(),
+            the_scratched_board: Vec::new(),
             what_you_know: Vec::new(),
             you_could_chalk: Vec::new(),
             word_in_the_ward: Vec::new(),

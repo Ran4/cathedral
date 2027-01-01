@@ -270,6 +270,10 @@ pub struct World {
     /// never part of the public snapshot: an accepted one's put-by sparks are
     /// a commitment ([`Self::agreed_quantity`]), which no stack shows.
     pub agreements: Vec<crate::agreements::Agreement>,
+    /// The game scratched in the stone where the Cut leaves the Tallage
+    /// ([`crate::merels`]): how the men lie, and who is on the way to answer
+    /// the player. Saved, and published on its own channel when it changes.
+    pub merels: crate::merels::Merels,
     /// Measurement lever, not gameplay: run the pickup roll and the deposit gate
     /// with the salience factor **deleted from the expression**, which is the
     /// baseline `--pollen-flat` has to reproduce. Never in `config.ron`; set only
@@ -355,6 +359,7 @@ impl Default for World {
             household_doors: Arc::new(BTreeMap::new()),
             inquiries: Vec::new(),
             agreements: Vec::new(),
+            merels: crate::merels::Merels::default(),
             pollen_no_salience: false,
             events: Vec::new(),
             copies: crate::work::CountsCopies,
