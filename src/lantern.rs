@@ -706,13 +706,14 @@ fn burn(
         *value = (*value + if up { by } else { -by }).clamp(0.0, 1.0);
     };
     let held = lantern.place == Place::Hand;
-    // It is blown out before it goes to the belt.
-    if held || lantern.flame.power() < 0.02 {
+    // It is blown out before it goes to the belt, and goes there by way of the hand.
+    if held || (lantern.stand.is_none() && lantern.flame.power() < 0.02) {
         step(&mut lantern.raised, held, RAISE_SECONDS);
     }
     if lantern.stand.is_some() {
-        step(&mut lantern.travel, held, TRAVEL_SECONDS);
-        if held && lantern.travel >= 1.0 {
+        let comes = !matches!(lantern.place, Place::Standing { .. });
+        step(&mut lantern.travel, comes, TRAVEL_SECONDS);
+        if comes && lantern.travel >= 1.0 {
             lantern.stand = None;
         }
     }
@@ -747,6 +748,10 @@ fn burn(
     }
     let dark = sky.darkness(roofed);
     towards(&mut lantern.dark, dark, 1.2, dt);
+    // By day there is to be no light at all, for one that is next to nothing costs as much.
+    if (lantern.dark - dark).abs() < 0.004 {
+        lantern.dark = dark;
+    }
 }
 
 // --------------------------------------------------------------------------- what is seen of it

@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use bevy::{
-    asset::AssetPlugin, input::mouse::AccumulatedMouseMotion, mesh::VertexAttributeValues, time::TimeUpdateStrategy,
-    window::CursorOptions,
+    asset::AssetPlugin, input::mouse::AccumulatedMouseMotion, mesh::VertexAttributeValues,
+    time::TimeUpdateStrategy, window::CursorOptions,
 };
 use cathedral_sim::{ActorId as SimActorId, Office, Weekday, player_lantern::LightGiven};
 use crossbeam_channel::Receiver;
@@ -31,7 +31,7 @@ fn at(hour: f64, brightness: f64) -> WorldClockState {
 }
 
 impl Street {
-    /// At night, with the player in an open street at the origin of the plan, looking to -Z.
+    /// At night, with the player in an open street at the origin of the plan, looking to +Z.
     fn new() -> Self {
         let (sender, told) = crossbeam_channel::unbounded();
         let mut app = App::new();
@@ -201,7 +201,7 @@ fn q_takes_it_up_lights_it_at_a_fire_and_sets_it_down() {
     };
     // Before the feet, on the street, and it burns on.
     assert!(
-        at.z < -0.6 && at.x.abs() < 0.4 && at.y.abs() < 1.0e-3,
+        at.z > 0.6 && at.x.abs() < 0.4 && at.y.abs() < 1.0e-3,
         "{at}"
     );
     assert!(street.lantern().is_lit());
@@ -320,7 +320,7 @@ fn the_map_has_the_hands_and_gives_them_back() {
     let Place::Standing { at, .. } = street.lantern().place else {
         panic!("{:?}", street.lantern().place);
     };
-    assert!(at.x < -0.2 && at.xz().length() < 0.9, "{at}");
+    assert!(at.x > 0.2 && at.xz().length() < 0.9, "{at}");
     assert!(street.lantern().is_lit());
     street.tap();
     assert!(matches!(street.lantern().place, Place::Standing { .. }));
