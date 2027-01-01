@@ -57,6 +57,43 @@ def along(f, x):
 
 
 def brwood():
+    """Two woods side by side: to the left the boards and beams of the house, and to the right what a joiner has made, which is finer, and
+    smooth from many hands. Each goes on from itself up and down, and not across."""
+    return np.concatenate([old_oak()[:, :512], joined()[:, :512]], 1)
+
+
+def rare(f, share):
+    """1 in the so-many highest places of a noise, and soft round them."""
+    top, low = np.quantile(f, (1 - share * 0.4, 1 - share * 1.6))
+    return np.clip((f - low) / max(top - low, 1e-6), 0, 1)
+
+
+def joined():
+    """Close oak and walnut, planed and waxed: straight lines, hardly any pores, and lighter where hands have been."""
+    x, y = size(1024)
+    r = np.random.default_rng(350)
+    bend = (field(351, 1.5, 1, (1, 2)) - 0.5) * 0.045 + (field(352, 5, 1, (1, 4)) - 0.5) * 0.008
+    years = (x + bend) * 46
+    for c, at, wide, high in ((0.24, 0.55, 0.045, 7.0),):
+        years = years + high * np.exp(-(((x + bend - c + 0.5) % 1 - 0.5) / wide) ** 2) * (0.5 - 0.5 * np.cos(TAU * (y - at)))
+    t = years % 1
+    late = np.clip((t - 0.35) / 0.55, 0, 1) ** 1.5 * np.clip((1 - t) / 0.10, 0, 1)
+    fine = along(np.repeat((gauss_line(r, 0.7) * 0.6 + gauss_line(r, 2.2) * 0.4)[None], 1024, 0), x + bend)
+    fine = 0.5 + (fine - 0.5) * (0.30 + 0.70 * along(field(353, 90, 1, (1, 14)), x + bend))
+    fleck = np.clip(along(field(354, 200, 1.4, (1, 9)), x + bend) * 4 - 2.7, 0, 1)
+    c = mix((0.60, 0.455, 0.315), (0.66, 0.525, 0.375), layers(355, (2, 5)))
+    c = c * (1 - 0.13 * late * (0.4 + 0.6 * field(356, 5)) - 0.09 * fleck)[..., None] * (0.90 + 0.20 * fine)[..., None]
+    for a, b, s in ((0.11, 0.80, 0.010), (0.40, 0.22, 0.007)):
+        dx, dy = (x + bend * 0.5 - a + 0.5) % 1 - 0.5, ((y - b + 0.5) % 1 - 0.5) * 0.55
+        d = np.hypot(dx, dy) / s
+        c = mix(c, (0.30, 0.19, 0.115), np.clip(1.25 - d, 0, 1) ** 0.7 * 0.8)
+        c *= (1 - 0.14 * np.exp(-((d - 1.5) ** 2) * 1.6))[..., None]
+    # Small knocks and rubbed places.
+    c *= (1 - 0.20 * rare(field(357, 38), 0.0025))[..., None]
+    return c * (0.90 + 0.20 * layers(358, (3, 8, 20)))[..., None]
+
+
+def old_oak():
     """Oak from within a house. Everything in it follows one grain, which runs up and down and bends a little: the fine lines, the years,
     the pores, and the few cracks."""
     x, y = size(1024)
@@ -70,7 +107,7 @@ def brwood():
     late = np.clip((t - 0.25) / 0.65, 0, 1) ** 2 * np.clip((1 - t) / 0.10, 0, 1)
     strong = along(0.25 + 0.75 * field(304, 6, 1, (1, 4)), x + bend)
     # Lines as long as the board, some of them fainter on the way.
-    line = gauss_line(r, 1.1) * 0.55 + gauss_line(r, 3.5) * 0.45
+    line = gauss_line(r, 0.7) * 0.60 + gauss_line(r, 2.6) * 0.40
     line = along(np.repeat(line[None], 1024, 0), x + bend)
     line = 0.5 + (line - 0.5) * (0.35 + 0.65 * along(field(305, 60, 1, (1, 18)), x + bend))
     pore = along(np.clip(field(307, 330, 1.8, (1, 16)) * 3.4 - 2.45, 0, 1), x + bend)
@@ -110,14 +147,14 @@ def brlime():
     stroke = a * which + b * (1 - which)
     lump = layers(324, (9, 26, 70))
     c = mix((0.735, 0.69, 0.60), (0.80, 0.765, 0.685), layers(325, (3, 8)))
-    c = c * (0.93 + 0.085 * stroke + 0.07 * (lump - 0.5))[..., None] * lit(lump * 1.4, 0.38)[..., None]
+    c = c * (0.945 + 0.060 * stroke + 0.05 * (lump - 0.5))[..., None] * lit(lump * 1.4, 0.17)[..., None]
     c = mix(c, (0.64, 0.555, 0.43), np.clip(layers(326, (3, 7, 30)) * 1.3 - 0.55, 0, 0.36))
     # Where the lime has come off, the clay below shows through the next coat.
     flake = np.clip(layers(327, (16, 50, 120)) * 7 - 5.15, 0, 1)
     c = mix(c, (0.66, 0.60, 0.50), flake * 0.55)
     c *= (1 - 0.13 * np.clip(np.roll(flake, 2, 0) - flake, 0, 1))[..., None]
     crack = np.abs(field(328, 5) + 0.10 * (field(329, 40) - 0.5) - 0.5)
-    c *= (1 - 0.30 * np.clip(1 - crack / 0.0018, 0, 1) * (field(330, 4, 2) > 0.62))[..., None]
+    c *= (1 - 0.42 * np.clip(1 - crack / 0.0022, 0, 1) * np.clip(field(330, 4, 2) * 6 - 3.1, 0, 1))[..., None]
     return c * (0.985 + 0.03 * np.random.default_rng(331).random(x.shape))[..., None]
 
 
@@ -137,7 +174,9 @@ def wool():
 
 def linen():
     c = 0.80 * threads(411, 0.075)
-    return grey(c * (0.96 + 0.08 * layers(414, (3, 9)))) * np.array((1.0, 0.975, 0.915))
+    # It was folded, and slept in.
+    crease = layers(415, (4, 9, 18))
+    return grey(c * (0.96 + 0.08 * layers(414, (3, 9)))) * lit(crease * 1.3, 0.26)[..., None] * np.array((1.0, 0.975, 0.915))
 
 
 def ogee(x, y):
@@ -177,20 +216,20 @@ def brocade():
 
 
 def cover():
-    """A coverlet from a loom in somebody's kitchen: blocks of brown, madder and woad over a pale ground."""
+    """A coverlet from a loom in somebody's kitchen: thick wool, close beaten, in stripes that go across the bed. The dyer's lots did not
+    match, and it has been washed for twenty years."""
     x, y = paint.X, paint.Y
-    n = 32
-    i, j = np.floor(x * n).astype(int), np.floor(y * n).astype(int)
-    draft = np.array([0, 0, 1, 0, 1, 1, 2, 2, 2, 1, 1, 0, 1, 0, 0, 3])
-    a, b = draft[i % 16], draft[j % 16]
-    on = (a == b) | ((a == 3) & (b == 1)) | ((b == 3) & (a == 1)) | ((a + b) == 4)
-    half = ((i + j) % 2 == 0) & (np.abs(a - b) == 1)
-    tone = np.where(on, 1.0, np.where(half, 0.55, 0.10))
-    band = np.array([(0.30, 0.165, 0.09), (0.47, 0.155, 0.095), (0.30, 0.165, 0.09), (0.15, 0.20, 0.245)])[(j // 16 * 2 + (np.isin(j % 16, (6, 7, 8)))) % 4]
-    wave = 0.90 + 0.10 * np.sin(TAU * x * n) ** 2
-    c = mix(np.array((0.72, 0.635, 0.475)), band, tone) * wave[..., None]
-    c = mix(c, (0.52, 0.43, 0.31), np.clip(layers(431, (4, 14)) * 1.8 - 1.0, 0, 0.35))
-    return c * threads(432, 0.15)[..., None] * (0.90 + 0.18 * field(433, 60))[..., None]
+    v = (y + (field(431, 3, 1, (3, 1)) - 0.5) * 0.010) % 1
+    ground = mix((0.405, 0.265, 0.165), (0.47, 0.315, 0.20), field(432, 4, 1, (1, 6)))
+    c = ground
+    for at, half_, tone in ((0.12, 0.060, (0.66, 0.565, 0.41)), (0.12, 0.030, (0.405, 0.155, 0.105)), (0.345, 0.010, (0.66, 0.565, 0.41)), (0.385, 0.010, (0.66, 0.565, 0.41)),
+                            (0.62, 0.085, (0.215, 0.245, 0.265)), (0.62, 0.050, (0.66, 0.565, 0.41)), (0.62, 0.018, (0.215, 0.245, 0.265)), (0.855, 0.010, (0.405, 0.155, 0.105)), (0.895, 0.010, (0.405, 0.155, 0.105))):
+        d = np.abs((v - at + 0.5) % 1 - 0.5)
+        c = mix(c, np.array(tone) * (0.94 + 0.12 * field(433, 60, 1, (1, 9)))[..., None], np.clip((half_ - d) / 0.004, 0, 1))
+    rib = np.sin(TAU * (y * 72 + 0.25 * np.sin(TAU * x * 36))) * 0.5 + 0.5
+    nap = field(434, 100) * 0.5 + field(435, 40) * 0.5
+    c = c * (0.86 + 0.10 * rib + 0.16 * (nap - 0.5) + 0.06)[..., None]
+    return mix(c, (0.50, 0.41, 0.30), np.clip(layers(436, (4, 14)) * 1.8 - 0.95, 0, 0.30)) * threads(437, 0.10)[..., None]
 
 
 def fleece():
@@ -463,12 +502,13 @@ def brass():
     """Latten, scoured with sand on the days when somebody comes. In the hollows it stays brown."""
     c = mix((0.66, 0.46, 0.21), (0.84, 0.655, 0.345), 0.30 + 0.7 * layers(521, (3, 12)))
     scratch = field(524, 100, 1.5, (1, 12)) - 0.5
-    return mix(c * (1 + 0.10 * scratch)[..., None], (0.42, 0.28, 0.14), np.clip(layers(525, (2, 5)) * 1.2 - 0.45, 0, 0.16))
+    return mix(c * (1 + 0.035 * scratch)[..., None], (0.42, 0.28, 0.14), np.clip(layers(525, (2, 5)) * 1.2 - 0.45, 0, 0.16))
 
 
 def pewter():
-    scratch = field(531, 100, 1.5, (1, 12)) * 0.5 + field(532, 100, 1.5, (12, 1)) * 0.5 - 0.5
-    return grey((0.66 + 0.10 * (layers(533, (3, 9)) - 0.5)) * (1 + 0.10 * scratch) * (1 - 0.14 * np.clip(layers(536, (6, 24)) * 3 - 2, 0, 1)))
+    """Smooth, and dull where it has stood."""
+    scratch = np.clip(field(531, 110, 1.5, (1, 14)) * 5 - 3.9, 0, 1)
+    return grey((0.68 + 0.10 * (layers(533, (2, 4)) - 0.5)) * (1 + 0.07 * scratch) * (1 - 0.10 * np.clip(layers(536, (4, 11)) * 3 - 1.9, 0, 1)))
 
 
 def withy():
@@ -522,9 +562,10 @@ def glaze():
 
 
 def ash():
-    c = mix((0.53, 0.50, 0.46), (0.63, 0.60, 0.555), np.clip(layers(581, (5, 18, 90)) * 1.6 - 0.3, 0, 1))
-    c = mix(c, (0.19, 0.17, 0.155), np.clip(field(583, 60, 2) * 5 - 4.5, 0, 0.6))
-    return c * lit(layers(584, (8, 26)), 0.25)[..., None]
+    """Fine and grey as flour, with a cinder here and there."""
+    c = mix((0.565, 0.545, 0.515), (0.655, 0.635, 0.605), layers(581, (5, 18, 90)))
+    c = mix(c, (0.33, 0.30, 0.28), rare(field(583, 50), 0.02) * 0.6)
+    return c * lit(layers(584, (7, 20)), 0.16)[..., None] * (0.97 + 0.06 * field(585, 120))[..., None]
 
 
 def crust():
