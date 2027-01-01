@@ -45,10 +45,10 @@ def weave(threads, much, slub, seed):
     a, b = X * threads + spots(seed + 1, 4) * 0.12, Y * threads + spots(seed + 2, 4) * 0.12
     over = (np.floor(a) + np.floor(b)) % 2
     swell = lambda t: np.sqrt(np.clip(1 - (2 * (t % 1) - 1) ** 2, 0, 1))
-    warp, weft = (1 + r.normal(0, slub, threads) for _ in range(2))
+    warp, weft = (1 + r.normal(0, slub * 0.55, threads) for _ in range(2))
     shade = np.where(over > 0, 1 - much + much * swell(a), 0.94 - much + much * swell(b))
     shade *= warp[np.floor(a).astype(int) % threads] * weft[np.floor(b).astype(int) % threads]
-    return shade * (1 + slub * 1.3 * np.clip(spots(seed + 3, 24, (0.10, 1.2)), -1, 3)) * (1 + slub * 1.1 * np.clip(spots(seed + 4, 24, (1.2, 0.10)), -1, 3))
+    return shade * (1 + slub * 0.5 * np.clip(spots(seed + 3, 24, (0.10, 1.2)), -1, 3)) * (1 + slub * 0.45 * np.clip(spots(seed + 4, 24, (1.2, 0.10)), -1, 3))
 
 
 def twill(ribs, much, seed):
@@ -155,7 +155,7 @@ def rushes():
 def leather():
     grain = deep(110, (70, 110))
     crease = np.minimum(np.abs(spots(112, 8)), np.abs(spots(113, 14, (1.6, 0.6))))
-    return (1 + 0.13 * grain) * lit(grain, 0.03) * np.clip(0.50 + crease * 3.0, 0, 1) * (1 + 0.16 * deep(115, (5, 16)))
+    return (1 + 0.06 * grain) * lit(grain, 0.02) * np.clip(0.80 + crease * 1.1, 0, 1) * (1 + 0.10 * deep(115, (5, 16)))
 
 
 def fleece():
@@ -240,12 +240,12 @@ def lime():
     pit = np.clip(f(316, 120, 1.2) - 0.80, 0, 1) / 0.2
     coat = f(321, 24, 1.3) * 0.6 + f(322, 70) * 0.4
     off = np.clip((coat - 0.80) / 0.05, 0, 1)  # Where the last coat has come off, no larger than a nail.
-    shade = 1 + 0.024 * brush + 0.07 * (f(312, 4) - 0.5) + 0.07 * (f(313, 13) - 0.5) + 0.07 * grit - 0.10 * pit + 0.04 * bend
+    shade = 1 + 0.040 * brush + 0.15 * (f(312, 4) - 0.5) + 0.10 * (f(313, 13) - 0.5) + 0.07 * grit - 0.10 * pit + 0.04 * bend
     c = np.array((0.80, 0.775, 0.715))[None, None] * shade[..., None]
     c = paint.mix(c, np.array((0.74, 0.70, 0.61)) * shade[..., None], off * 0.8)
     high = daub + 0.028 * brush - 0.05 * off
     dx, dy = np.roll(high, -2, 1) - np.roll(high, 2, 1), np.roll(high, -2, 0) - np.roll(high, 2, 0)
-    c = c * np.clip(1 - 1.45 * (0.5 * dx + dy), 0.78, 1.20)[..., None]
+    c = c * np.clip(1 - 1.10 * (0.5 * dx + dy), 0.82, 1.16)[..., None]
     return np.clip(c, 0.02, 1) ** (1 / 2.2)
 
 
