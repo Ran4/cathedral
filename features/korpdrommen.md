@@ -129,6 +129,18 @@ i rad. Den som lägger sig mellan 04:30 och 20:00 drömmer inte. Man kan inte sp
 | D5 | Boet och de tre sakerna | Byggd. I prov bärs alla tre hem i tolv drömmar efter varandra, i båda städerna, och de ligger kvar nästa natt |
 | D6 | **Fråga Rasmus igen**, med film av raset, och en mätning från luften | Hen fick filmen och frågan 2027-01-01 (`korpdrommen/korpdrommen.mp4` i projektets filer, ritad utanför spelet) och har inte svarat än. Mätningen väntar på datorn |
 
+## Att prova själv
+
+Från en mapp där grenen är byggd, rakt in i drömmen utan att hyra rummet, utan språkmodell och utan kostnad:
+
+```sh
+CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_RES=1920x1080 CATHEDRAL_DRIVE_TIMEOUT=900 \
+  CATHEDRAL_DRIVE='wait-online; dream; sleep 800; quit' cargo run
+```
+
+Musen styr, W eller mellanslag slår med vingarna, S bromsar och landar, vänster musknapp är näbben och Esc väcker. Rasmus fick
+raden 2027-01-01 och ska flyga själv innan hen svarar på om drömmen går in i bygge 60.
+
 ## Att mäta från luften, på datorn
 
 Det dyraste stället är räcket där man vaknar som korp, för därifrån syns hela staden. Samma plats mäts vaken först, och sedan tornet när det rasar
