@@ -51,6 +51,20 @@ def weave(threads, much, slub, seed):
     return shade * (1 + slub * 0.5 * np.clip(spots(seed + 3, 24, (0.10, 1.2)), -1, 3)) * (1 + slub * 0.45 * np.clip(spots(seed + 4, 24, (1.2, 0.10)), -1, 3))
 
 
+def creases(seed, count, much, wide, long=(0.25, 0.75)):
+    """What is left in a cloth that somebody has lain on, wrung or folded: light on one side of each crease and dark on the other. They end before
+    the rim of the square, so that it can be laid either way round beside itself."""
+    r = np.random.default_rng(seed)
+    rim = lambda t: np.clip(np.minimum(t, 1 - t) / 0.14, 0, 1)
+    out = np.zeros((S, S))
+    for _ in range(count):
+        x, y, a, l, w = r.uniform(0.15, 0.85), r.uniform(0.15, 0.85), r.uniform(0, np.pi), r.uniform(*long), r.uniform(*wide)
+        u, v = (X - x) * np.cos(a) + (Y - y) * np.sin(a), (Y - y) * np.cos(a) - (X - x) * np.sin(a)
+        v = v + r.uniform(-0.5, 0.5) * u**2 + 0.006 * np.sin(u * 30 + x * 9)
+        out += r.uniform(0.5, 1.0) * np.cos(a - 0.7) * (v / w) * np.exp(-((v / w) ** 2)) * np.clip(1 - (2 * u / l) ** 2, 0, 1)
+    return 1 + much * 2.3 * out * rim(X) * rim(Y)
+
+
 def twill(ribs, much, seed):
     t = (X * ribs + Y * ribs + spots(seed, 5) * 0.16) % 1
     fuzz = deep(seed + 5, (60, 110))
@@ -58,20 +72,20 @@ def twill(ribs, much, seed):
 
 
 def linen():
-    return weave(64, 0.30, 0.026, 10) * (1 + 0.012 * spots(18, 5))
+    return weave(64, 0.30, 0.026, 10) * (1 + 0.012 * spots(18, 5)) * creases(11, 17, 0.115, (0.012, 0.045))
 
 
 def hemp():
-    return weave(44, 0.45, 0.045, 20) * (1 + 0.025 * spots(28, 6))
+    return weave(44, 0.45, 0.045, 20) * (1 + 0.025 * spots(28, 6)) * creases(21, 9, 0.09, (0.02, 0.05))
 
 
 def blanket():
-    return twill(30, 0.34, 30)
+    return twill(30, 0.34, 30) * creases(31, 9, 0.12, (0.03, 0.08))
 
 
 def felt():
     """Wool that has been walked on by the fuller, and then worn for twenty years."""
-    return 1 + 0.10 * deep(40, (90, 40, 14)) + 0.05 * spots(44, 5) + 0.10 * np.clip(spots(45, 34) - 1.6, 0, 1.5)
+    return 1 + 0.10 * deep(40, (90, 40, 14)) + 0.05 * spots(44, 5) + 0.10 * np.clip(spots(45, 34) - 1.6, 0, 1.5) + creases(41, 9, 0.10, (0.03, 0.08)) - 1
 
 
 def ticking():
@@ -82,7 +96,7 @@ def ticking():
     w = weave(52, 0.38, 0.08, 50)
     fade = 1 + 0.10 * spots(55, 7)
     c = np.broadcast_to(np.array((1.0, 0.95, 0.83)), (S, S, 3)).copy()
-    c[blue], c[brown] = (0.33, 0.43, 0.60), (0.50, 0.33, 0.20)
+    c[blue], c[brown] = (0.52, 0.47, 0.40), (0.50, 0.33, 0.20)
     return c * (w * fade)[..., None]
 
 
