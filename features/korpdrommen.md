@@ -1,5 +1,6 @@
-Status: 2027-01-01 · **I develop.** Rasmus valde vad man gör i drömmen, fick se filmen och sa ja den 1 januari 17:04. Inte sedd i
-spelet än, och mätningen från luften väntar på datorn.
+Status: 2027-01-01 · **I develop** i sin första form, efter Rasmus ja 17:04. Hen flög den samma kväll och bad om fyra saker: tyngd i flygandet,
+en snyggare korp, lättare kilar och krockar som stämmer. **De är byggda men inte i develop än**, se etapp D7. Mätningen från luften väntar på
+datorn.
 
 # Korpdrömmen
 
@@ -130,9 +131,27 @@ i rad. Den som lägger sig mellan 04:30 och 20:00 drömmer inte. Man kan inte sp
 | D1 | Korpens flygning och kamera, taken som den kan landa på | Byggd. I prov flyger den från tornet till Wickmarket och landar på ett tak där, och kommer ur trånga gårdar och ut under takfoten |
 | D2 | Drömmens utseende och ljud, somna och vakna, det ljusa fönstret | Byggd. Sedd på ritade bilder utanför spelet (`scripts/dream/README.md`). Ljuden är gjorda, men ingen har lyssnat på dem i spelet |
 | D3 | Flocken och rosfönstret | Byggd. I prov följer den med till slutet, slår i, faller och vaknar |
-| D4 | Det spruckna tornet, stöttorna och kilarna | Byggd. I prov rasar det 30 sekunder efter starten om man går raka vägen, och står kvar om två stöttor är kvar |
+| D4 | Det spruckna tornet, stöttorna och kilarna | Byggd. I prov rasar det 15 sekunder efter starten om man flyger raka vägen från kil till kil, och står kvar om två stöttor är kvar |
 | D5 | Boet och de tre sakerna | Byggd. I prov bärs alla tre hem i tolv drömmar efter varandra, i båda städerna, och de ligger kvar nästa natt |
 | D6 | **Fråga Rasmus igen**, med film av raset, och en mätning från luften | Hen fick filmen och frågan 2027-01-01 (`korpdrommen/korpdrommen.mp4` i projektets filer, ritad utanför spelet) och sa ja, in i develop. Mätningen väntar på datorn |
+| D7 | **Rasmus fyra önskemål** (1 januari 20:34), se nedan | Byggda och provade i båda städerna. Sedda på ritade bilder utanför spelet, inte i spelet |
+
+### D7: efter den första flygturen
+
+Rasmus: "Flygandet saknar 'vikt'; borde vara lite mer skill också, så man lätt 'stallar' osv. om man siktar rakt uppåt. Och lite mer glidflygande
+fokus liksom." · "Det ser... skitfult ut när man ser på korpen, gör det snyggare." · "Det är för svårt att hacka ner träbitarna vid tornet, borde
+räcka med att hacka i närheten av dem så ramlar de av" · "Kollisionen med saker på hustaken verkar lite mid, t.ex. på katedralen kan man åka
+igenom vissa delar - fixa det."
+
+* **Tyngden** (`src/dream/flight.rs`). Vingarna bär efter farten i kvadrat, och det kostar fart att bli buren. En glidning går elva meter fram per
+  meter ner, en dykning når 36 m/s, och med vingslag stiger man 3,5 m/s som bäst vid 23 grader. Rakt uppåt släpper luften efter två, tre sekunder
+  med vingslag och drygt en utan. Det känns innan, för vingarna och bilden skakar. Flocken saktar in i stigningarna och väntar på den som kommer efter.
+* **Korpen** (`src/city/ravens/model.rs` och `plumage.rs`) är omgjord fjäder för fjäder, för alla korpar i spelet: de på tornet om dagen, flocken och
+  en själv. Nära har den 17 700 hörn, på håll mindre. En oberoende granskare dömde bilderna varv för varv och godkände dem i det
+  sjätte. De egna vingarna hålls lägre än på en riktig korp, annars skymmer de vägen.
+* **Kilarna** (`src/dream/tower.rs`): ett hack inom 3,8 meter från stöttan räcker, också i farten.
+* **Krockarna** (`src/dream/shell.rs`): korpen känner varje yta som ritas. Provet `nothing_is_flown_through` dyker 1 500 gånger mot det som ritas, i upp till 36 m/s
+  och i båda städerna, och ingen får komma igenom.
 
 ## Att prova själv
 
