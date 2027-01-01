@@ -1,5 +1,5 @@
-Status: 2027-01-01 · **Byggt och inne i develop** sedan bygge 60. Att folk förklarar reglerna med egna ord är provat med den riktiga språkmodellen och ligger på
-grenen `claude/project-thread-r074w1`. Inget är sett i spelet.
+Status: 2027-01-01 · **Byggt och inne i develop** sedan bygge 60. Att folk förklarar reglerna med egna ord är provat med den riktiga språkmodellen och kom in
+i develop samma kväll, sedan användaren sagt ja. Inget är sett i spelet.
 
 # Kvarnspelet på gatan: du gör ett drag, går därifrån, och någon har svarat
 
