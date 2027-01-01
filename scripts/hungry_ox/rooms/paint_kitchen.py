@@ -185,23 +185,24 @@ def hamcut(w, h):
 
 
 def bacon(w, h):
-    """A side of a pig, the inner side, with its length up the picture: salted, smoked and stiff. Most of it is fat that went yellow, and two or
-    three streaks of dark lean go down it."""
+    """A side of a pig, the inner side, with its length up the picture: salted, smoked and stiff. The ribs were taken out and have left their
+    hollows, dark lean between them and fat that went yellow along both edges."""
     y, x = plane(w, h)
-    c = mix((0.68, 0.59, 0.42), (0.55, 0.44, 0.28), clouds(106, (h, w), (3, 12)))
-    wave = 0.030 * np.sin(x * 4 + 1) + 0.03 * (cloud(100, (h, w), 4) - 0.5)
-    for at, wide in ((0.24, 0.060), (0.47, 0.028), (0.78, 0.045)):
-        lean = step(1.3, 0.7, np.abs(y + wave - at) / (wide * (0.5 + 0.9 * cloud(107 + int(at * 10), (h, w), 5, 1.0, (0.4, 1)))))
-        c = mix(c, mix((0.40, 0.17, 0.11), (0.27, 0.12, 0.08), clouds(101, (h, w), (7, 30))), lean * 0.38)
-    c = mix(c, (0.38, 0.25, 0.13), step(0.40, 0.95, clouds(103, (h, w), (3, 9))) * 0.45)
-    c = mix(c, (0.27, 0.16, 0.085), np.clip(1 - np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) / 0.07, 0, 1) * 0.7)
+    rib = np.cos(2 * pi * (x * 9 + 0.9 * (y - 0.5) ** 2 + 0.25 * cloud(100, (h, w), 3)))
+    lean = mix((0.36, 0.19, 0.125), (0.25, 0.125, 0.085), clouds(101, (h, w), (5, 20)))
+    lean = lean * (1 + 0.16 * rib)[..., None]
+    fat = mix((0.60, 0.50, 0.34), (0.47, 0.36, 0.22), clouds(106, (h, w), (3, 12)))
+    side = np.abs(y - 0.52 + 0.05 * np.sin(x * 5)) * 2 + 0.28 * (clouds(107, (h, w), (4, 11)) - 0.5) + 0.35 * np.clip(x - 0.62, 0, 1)
+    c = mix(lean, fat, step(0.50, 0.80, side))
+    c = mix(c, (0.62, 0.55, 0.43), step(0.62, 0.95, clouds(103, (h, w), (4, 12))) * 0.35)
+    c = mix(c, (0.27, 0.16, 0.085), np.clip(1 - np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) / 0.05, 0, 1) * 0.7)
     return c * lit(clouds(105, (h, w), (10, 30)), 0.3)
 
 
 def cheese(w, h):
     """Its rind: the weave of the cloth it was pressed in, and mould."""
     x, y = plane(w, h)
-    c = mix((0.70, 0.50, 0.23), (0.54, 0.34, 0.14), clouds(110, (h, w), (5, 18, 60)))
+    c = mix((0.64, 0.55, 0.37), (0.52, 0.41, 0.25), clouds(110, (h, w), (5, 18, 60)))
     weave = 0.93 + 0.07 * np.sign(np.sin(x * w * 1.4)) * np.sign(np.sin(y * h * 1.4))
     c = c * weave[..., None] * lit(clouds(113, (h, w), (12, 50)), 0.7)
     c = mix(c, (0.52, 0.53, 0.44), step(0.60, 0.80, clouds(115, (h, w), (7, 30, 90))) * 0.55)
@@ -597,7 +598,7 @@ def linen(w, h, seed, a, b, creases=0.5):
     r = np.random.default_rng(seed)
     warp, weft = r.normal(0, 1, w), r.normal(0, 1, h)
     soft = lambda v: (v + np.roll(v, 1)) / 1.41
-    thread = 0.040 * soft(warp)[None] + 0.050 * soft(weft)[:, None] + 0.035 * r.normal(0, 1, (h, w))
+    thread = 0.014 * soft(warp)[None] + 0.018 * soft(weft)[:, None] + 0.045 * r.normal(0, 1, (h, w))
     c = mix(a, b, 0.15 + 0.7 * clouds(seed + 1, (h, w), (2, 5))) * (1 + thread)[..., None]
     fold = np.zeros((h, w))
     for at, how in ((0.27, 1.0), (0.52, -0.8), (0.76, 0.9)):
@@ -607,7 +608,7 @@ def linen(w, h, seed, a, b, creases=0.5):
         d = (x - at - 0.005 * np.sin(7 * y)) * 60
         fold += how * d * np.exp(-d * d)
     rumple = cloud(seed + 5, (h, w), 9, 1.0, (1, 0.5)) - 0.5
-    return c * (1 + creases * (0.28 * fold + 0.16 * rumple))[..., None]
+    return c * (1 + creases * (0.13 * fold + 0.22 * rumple))[..., None]
 
 
 def towel(w, h):
@@ -663,8 +664,8 @@ def steel(w, h):
     x, y = plane(w, h)
     d = np.hypot(x - 0.5, y - 0.5) * 2
     c = mix((0.24, 0.215, 0.19), (0.40, 0.375, 0.34), clouds(610, (h, w), (6, 30)) * (1 - 0.6 * d))
-    c = mix(c, (0.28, 0.15, 0.075), step(0.60, 0.85, clouds(612, (h, w), (7, 30))) * 0.5)
-    return c * (0.9 + 0.14 * np.sin(d * 90))[..., None]
+    c = mix(c, (0.28, 0.15, 0.075), step(0.55, 0.95, clouds(612, (h, w), (4, 12))) * 0.5)
+    return c * (0.95 + 0.03 * np.sin(d * 90))[..., None]
 
 
 def tinned(w, h):
@@ -764,7 +765,7 @@ def brick(w, h):
         for k in range(4):
             n, size = 4 * j + k, (h // 4, w // 4)
             x, y = plane(size[1], size[0])
-            base = np.array([(0.47, 0.305, 0.22), (0.52, 0.355, 0.26), (0.41, 0.255, 0.185), (0.51, 0.375, 0.285)][r.integers(4)]) * r.uniform(0.88, 1.1)
+            base = np.array([(0.56, 0.375, 0.27), (0.60, 0.43, 0.32), (0.49, 0.31, 0.22), (0.59, 0.455, 0.345)][r.integers(4)]) * r.uniform(0.88, 1.1)
             c = mix(base, base * (0.80, 0.74, 0.72), clouds(710 + 9 * n, size, (3, 9, 30)))
             c = mix(c, base * (1.16, 1.22, 1.25), step(0.60, 0.9, clouds(712 + 9 * n, size, (5, 18))) * 0.6)
             sand = cloud(714 + 9 * n, size, 40, 1.0, (1, 0.3))
