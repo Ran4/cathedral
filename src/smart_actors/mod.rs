@@ -41,6 +41,7 @@ mod sound;
 mod speech;
 pub(crate) mod targeting;
 
+pub(crate) use body::lanterns::Pool as CarriedLight;
 #[cfg(test)]
 pub(crate) use body::lanterns::hang_for_pictures;
 
@@ -515,6 +516,16 @@ impl SmartActorRuntime {
         self.connected && self.ready
     }
 
+    /// An engine that is there and hears what it is told.
+    #[cfg(test)]
+    pub(crate) fn ready_for_tests() -> Self {
+        Self {
+            connected: true,
+            ready: true,
+            ..Self::starting(true)
+        }
+    }
+
     fn thinking_actor(&self) -> Option<&model::ActorId> {
         self.thinking_actor_id.as_ref()
     }
@@ -661,6 +672,8 @@ impl Plugin for SmartActorsPlugin {
             // the engine's own registration below.
             .add_message::<saving::WorldLoaded>()
             .init_resource::<crate::map::WardHeatState>()
+            .init_resource::<crate::map::CityMapState>()
+            .init_resource::<crate::lantern::LanternNews>()
             .add_systems(Startup, journal_ui::spawn_journal_ui)
             .add_systems(
                 Update,
@@ -676,7 +689,7 @@ impl Plugin for SmartActorsPlugin {
                     .chain()
                     .after(config_menu::update_config_menu)
                     .after(inventory_ui::toggle_inventory)
-                    .after(crate::map::toggle_fullscreen_map),
+                    .after(crate::map::toggle_map),
             );
 
         if !self.config.enabled {
@@ -1184,6 +1197,8 @@ struct HotChannels<'w, 's> {
     journal: ResMut<'w, journal_ui::PlayerJournal>,
     case: ResMut<'w, case_ui::PlayerCase>,
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
+    city_map: ResMut<'w, crate::map::CityMapState>,
+    lantern: ResMut<'w, crate::lantern::LanternNews>,
     things: ResMut<'w, inventory_ui::PlayerThings>,
     time: Res<'w, Time>,
     drain_timer: Local<'s, DrainTimer>,
@@ -1246,6 +1261,9 @@ fn soundscape_route(sound_id: &str, position: Vec3) -> SoundscapeRoute {
         },
     }
 }
+
+/// The first messages of a loaded city come within this time, and the meetings in them are no news.
+const MEETINGS_OF_A_SAVE_SECONDS: f64 = 2.0;
 
 #[allow(clippy::too_many_arguments)]
 fn drain_bridge_messages(
@@ -1354,6 +1372,8 @@ fn drain_bridge_messages(
                     &mut hot.journal,
                     &mut hot.case,
                     &mut hot.ward_heat,
+                    &mut hot.city_map,
+                    &mut hot.lantern,
                     &mut hot.things,
                     hot.time.elapsed_secs_f64(),
                 );
@@ -1413,6 +1433,11 @@ fn drain_bridge_messages(
                 *hot.journal = default();
                 *hot.case = default();
                 *hot.ward_heat = default();
+                *hot.city_map = crate::map::CityMapState {
+                    quiet_until: hot.time.elapsed_secs_f64() + MEETINGS_OF_A_SAVE_SECONDS,
+                    ..default()
+                };
+                *hot.lantern = default();
                 *hot.things = default();
                 *world_clock = default();
                 *presentation.grips = default();
@@ -1550,6 +1575,8 @@ fn process_engine_message(
     journal: &mut ResMut<journal_ui::PlayerJournal>,
     case: &mut ResMut<case_ui::PlayerCase>,
     ward_heat: &mut ResMut<crate::map::WardHeatState>,
+    city_map: &mut ResMut<crate::map::CityMapState>,
+    lantern: &mut ResMut<crate::lantern::LanternNews>,
     things: &mut ResMut<inventory_ui::PlayerThings>,
     received_at_seconds: f64,
 ) {
@@ -1559,6 +1586,7 @@ fn process_engine_message(
             snapshot,
         } => {
             runtime.thinking_actor_id = None;
+            city_map.quiet_until = received_at_seconds + MEETINGS_OF_A_SAVE_SECONDS;
             // A rejected first snapshot means the seeded world itself is
             // unrenderable — a sim bug, not a lost message, and there is no
             // resync left to ask for. The handshake simply never completes and
@@ -2094,6 +2122,12 @@ fn process_engine_message(
                 ward_heat.wards = wards;
             }
         }
+        EngineMessage::CityMap(view) => {
+            if let Some(promise) = city_map.take(view, received_at_seconds) {
+                hud.toast(promise);
+            }
+        }
+        EngineMessage::PlayerLantern(view) => lantern.0 = view,
         EngineMessage::Things {
             papers,
             here,
@@ -5450,6 +5484,14 @@ mod tests {
         reach(&mut app, "dev_shelf", Ok(vec!["letter to the hall", PACKET]));
         assert_eq!(focus_line(&app), "U: look in the shelf");
 
+        // Nothing opens over the map, which has both hands and leaves the cursor where it is.
+        let map = |app: &mut App, open| {
+            app.insert_resource(crate::map::MapState { open, ..default() });
+        };
+        map(&mut app, true);
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        assert!(!inventory_open(&app));
+        map(&mut app, false);
         tap_overlay_key(&mut app, KeyCode::KeyU);
         assert!(inventory_open(&app));
         let mut windows = app
@@ -7217,7 +7259,7 @@ mod tests {
         assert!(
             !app.world()
                 .resource::<crate::map::MapState>()
-                .fullscreen_open
+                .open
         );
         tap_overlay_key(&mut app, KeyCode::KeyI);
         assert!(!app.world().resource::<InventoryUiState>().open);
@@ -7236,7 +7278,7 @@ mod tests {
         assert!(
             app.world()
                 .resource::<crate::map::MapState>()
-                .fullscreen_open
+                .open
         );
         tap_overlay_key(&mut app, j);
         assert!(!app.world().resource::<JournalUiState>().open);
@@ -7335,7 +7377,7 @@ mod tests {
                 world.resource::<InventoryUiState>().open
             }),
             ("map", KeyCode::KeyM, KeyCode::KeyM, |world: &World| {
-                world.resource::<crate::map::MapState>().fullscreen_open
+                world.resource::<crate::map::MapState>().open
             }),
             ("settings", KeyCode::Escape, KeyCode::Escape, |world: &World| {
                 world.resource::<ConfigMenuState>().open
@@ -7400,7 +7442,6 @@ mod tests {
             ("journal", journal_key(), journal_key()),
             ("chat", KeyCode::Enter, KeyCode::Escape),
             ("inventory", KeyCode::KeyI, KeyCode::KeyI),
-            ("map", KeyCode::KeyM, KeyCode::KeyM),
             ("settings", KeyCode::Escape, KeyCode::Escape),
         ] {
             tap_overlay_key(&mut app, open);

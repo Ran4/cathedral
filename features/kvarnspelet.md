@@ -49,6 +49,9 @@ Spelaren har alltid de vita.
 
 Raden säger bara vad handen gör, aldrig vad som är tillåtet. Ringen är likadan överallt och avslöjar inget.
 
+**Kartan och lyktan** (`fysisk_karta.md`, `egen_lykta.md`). Med kartan uppe har man inga händer över: raden är borta, E gör inget, och en sten som var lyft ligger
+där den låg. Har man lyktan i handen ställs den bredvid stenen när man börjar spela, och lyser på brädet.
+
 **Ett otillåtet drag** går inte igenom. Stenen hamnar där den låg, och spelaren får veta att det inte är ett drag i det här spelet och att folk häromkring kan
 berätta hur det går till. Regeln sägs inte.
 

@@ -84,6 +84,18 @@ Actions (each fires ~0.5 s after the previous):
   of the journal's Case page.
 
 - `shot <name>` — capture a PNG to `logs/latest_session/screenshots/<name>.png`.
+- `map point <place>` / `map point <x> <z>` / `map lift` — lay the player's finger on the map in their
+  hand (`features/fysisk_karta.md`), on a named place or on a spot of the plan, or lift it. `map point`
+  takes the map up if it is away. `key KeyM` takes it up and puts it away, and Escape puts it away. In a headless run the real
+  mouse does not move the finger, and `mouse Left` lays it where it is. The map is held and is no overlay:
+  the cursor stays grabbed, so `Enter`, walking and the rest go on as before with it up.
+  The one you talk to has to be within 4 m. The fake answers a question
+  for a place with a finger, and agrees to `Will you meet me here now?`:
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=120 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; frame Ilse 1.7; key KeyM; sleep 1; shot map_up; map point The Tallage; sleep 1; shot map_point; map lift; key Enter; type Where is the Bellstand?; key Enter; sleep 8; shot map_answer; map point The Wickmarket; key Enter; type Will you meet me here now?; key Enter; sleep 8; shot map_promise; key KeyM; sleep 1; shot map_away; quit' cargo run
+  ```
 - `sleep <seconds>` — wait on real elapsed time.
 - `sleep-sim <seconds>` — wait for that much existing virtual simulation time.
   This does not advance, accelerate, or unpause the clock. Use it for timed
@@ -246,6 +258,18 @@ Actions (each fires ~0.5 s after the previous):
   the same camera operation and log the selected id. They move only the player
   camera. A moving selector means an admitted optional route, not a measured
   displacement; inspect paired evidence for that claim.
+- `lantern up` / `lit` / `down` / `out` / `away` — do with the player's own lantern (`src/lantern.rs`) what Q does: into the left
+  hand, burning, on the ground before the feet, blown out, back at the belt. `lit` takes it up as well and needs no fire near by,
+  which Q does: `key KeyQ` beside a brazier, a street lamp or a candle is the real way, and `hold KeyQ 1` blows it out and hangs
+  it up. Its light is off by day, so a picture of it is taken after dark, and a street is darkest after 21:00, when the lamps
+  are put out. A flame takes some two seconds to grow. A run puts it out too, but a script holds only one key at a time and cannot
+  run. To lay its shadows beside none, `CATHEDRAL_LANTERN_SHADOWS=0`. In the lane north of Saint Maren's, held and then set down:
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=120 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; key KeyT; key KeyT; sleep-sim 38; key KeyT; tp -126.3 0.91 -306 -20 -10; key Quote; \
+    lantern lit; sleep 4; shot lantern_held; lantern down; sleep 2; shot lantern_down; quit' cargo run
+  ```
 - `save <slot>` — checkpoint the whole city into `saves/terraces/<slot>.save`, or
   `saves/<slot>.save` in the level city, as the F6 quicksave does (slot `quick`). The pump captures after its next poll and a
   worker thread writes the file, so leave a few seconds before `quit`; the
@@ -747,6 +771,8 @@ stand there with their hands at the belt, as before, and without tools, `src/sma
 `[work]` in the log says that it took),
 `CATHEDRAL_NO_FOOTING=1` (for measuring: everybody stands straight on both legs, as before, and not in one of the five ways of
 `src/smart_actors/body/footing.rs`. The line `[footing]` in the log says that it took),
+`CATHEDRAL_LANTERN_SHADOWS=0` (for measuring, or to lay two pictures side by side: the lantern in the player's hand throws no
+shadows, and its shadow map is not drawn),
 `CATHEDRAL_NO_LOADS=1` (for measuring: those who bring planks, sacks and pails from Coswald's Yard to the works go with
 empty hands, `src/smart_actors/body/loads.rs`. The line `[loads]` in the log says that it took),
 `CATHEDRAL_NO_VISITS=1` (for measuring: none of the extra residents goes on an errand between the bells, and none of those who

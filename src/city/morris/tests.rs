@@ -356,6 +356,33 @@ fn there_is_no_hand_from_afar_or_past_the_stone_or_in_a_menu() {
     assert_eq!((street.press(), street.line()), (None, String::new()));
 }
 
+/// The map takes both hands, and does not let go of the cursor. A pebble that was lifted goes back.
+#[test]
+fn nobody_plays_with_the_map_in_their_hands() {
+    let mut street = Street::new(Some(afternoon()));
+    street.app.init_resource::<crate::map::MapState>();
+    let map = |street: &mut Street, open| {
+        let world = street.app.world_mut();
+        world.resource_mut::<crate::map::MapState>().open = open;
+        street.frames(1);
+    };
+    street.look_at(on_the_stone(Point::B6));
+    street.press();
+    street.frames(1);
+    assert!(street.hand().is_at_work());
+
+    map(&mut street, true);
+    assert!(!street.hand().is_at_work());
+    assert_eq!((street.press(), street.line()), (None, String::new()));
+    street.look_at(on_the_stone(Point::A1));
+    assert_eq!((street.press(), street.ringed()), (None, None));
+    street.frames(60);
+    assert!(street.man(2).unwrap().distance(on_the_stone(Point::B6)) < 1e-3);
+
+    map(&mut street, false);
+    assert_eq!(street.press(), Some(Hand::Lay(Point::A1)));
+}
+
 /// The drive action `stone`. The flag is 28 cm over the street of the level
 /// city and 3 cm over that of the one that climbs.
 #[test]

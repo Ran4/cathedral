@@ -46,6 +46,12 @@ const REPLY_DANCE: &str = concat!(
 /// something done (`M4_accounts_inquiries_findings.md`, acceptance 5).
 const REPLY_PROMISE: &str = r#"say {"target": "player", "text": "I will fetch the reeve."}"#;
 
+const REPLY_LIGHT: &str = concat!(
+    r#"say {"target": "player", "text": "Hold it still, then. There."}"#,
+    "\n",
+    "give_light {}",
+);
+
 const REPLY_RAISE_WORD: &str = concat!(
     r#"say {"target": "player", "text": "Is that so. I had not heard it."}"#,
     "\n",
@@ -60,6 +66,11 @@ const REPLY_RAISE_WORD: &str = concat!(
 /// 3. anyone asked about the game scratched by the Cut → they say the rule that
 ///    bears on it, verbatim off the sheet.
 /// 4. anyone asked `… fetch the reeve?` → they say they will, and do nothing.
+///    With a map before them, anyone asked `where …?` of a place they know
+///    points at it, and anyone asked to `meet …?` promises to come to where
+///    the finger rests (`features/fysisk_karta.md`).
+///    With a lantern before them that has gone out, and a flame of their own,
+///    anyone asked for a light gives it (`features/egen_lykta.md`).
 /// 5. anyone **asked a question** who holds something → they say their first
 ///    `what_you_know` bullet back, verbatim (`features/knowledge_and_rumor/`),
 ///    and `recount` it when the sheet lists that verb.
@@ -93,6 +104,17 @@ pub fn fake_reply(prompt: &str) -> String {
     if history.contains("fetch the reeve?") {
         return REPLY_PROMISE.to_string();
     }
+    if let Some(reply) = map_reply(prompt, &history) {
+        return reply;
+    }
+    if prompt.contains("give_light {")
+        && history.contains('?')
+        && ["light", "flame", "fire"]
+            .iter()
+            .any(|word| history.contains(word))
+    {
+        return REPLY_LIGHT.to_string();
+    }
     // A holder who is asked something says the thing they hold, in the exact
     // words the sheet gave them. Read off the *rendered* block, which is the
     // only reason a phrase hook is allowed to exist in this file: a renderer
@@ -123,6 +145,46 @@ pub fn fake_reply(prompt: &str) -> String {
         return REPLY_RAISE_WORD.to_string();
     }
     REPLY_NOOP.to_string()
+}
+
+/// What somebody with a map held out to them answers, read off the sheet as
+/// the rest is: the finger's place from `map_before_you`, and the places they
+/// know from their list.
+fn map_reply(prompt: &str, history: &str) -> Option<String> {
+    let line = |label: &str| prompt.lines().find(|line| line.starts_with(label));
+    let map = line("**map_before_you** — ")?;
+    let question = history.rsplit('\n').find(|line| line.contains('?'))?;
+    if prompt.contains("agree_to_meet {") && question.contains("meet") {
+        let (_, after) = map.split_once("(pl_")?;
+        let id = after.split(')').next()?;
+        let bells = ["Kindling", "Dayspring", "High Wick", "Waning", "Lamplight"];
+        let named = bells
+            .iter()
+            .find(|bell| question.contains(&bell.to_lowercase()));
+        let (when, said) = match named {
+            Some(bell) => (*bell, format!("I will be there at {bell}.")),
+            None => ("now", "I will go there now.".to_string()),
+        };
+        return Some(format!(
+            "say {{\"target\": \"player\", \"text\": \"{said}\"}}\nagree_to_meet {{\"place_id\": \"pl_{id}\", \"when\": \"{when}\"}}"
+        ));
+    }
+    if !question.contains("where ") {
+        return None;
+    }
+    let known = prompt.lines().filter_map(|line| {
+        let (id, rest) = line.strip_prefix("- ")?.split_once(" — ")?;
+        let name = rest.split(" — ").next()?;
+        id.starts_with("pl_").then_some((id, name))
+    });
+    let asked = |name: &str| {
+        let name = name.to_lowercase();
+        question.contains(name.strip_prefix("the ").unwrap_or(&name))
+    };
+    let (id, name) = known.into_iter().find(|(_, name)| asked(name))?;
+    Some(format!(
+        "say {{\"target\": \"player\", \"text\": \"{name} is here.\"}}\npoint_on_map {{\"place_id\": \"{id}\"}}"
+    ))
 }
 
 /// The scripted **Night Office** reflection (movement M6). Like every other

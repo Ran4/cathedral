@@ -61,6 +61,9 @@
             "path": "features/folk_i_de_stangda_bladen.md"
         },
         {
+            "path": "features/fysisk_karta.md"
+        },
+        {
             "path": "features/the_cut_improvements/"
         },
         {
@@ -116,6 +119,12 @@
         },
         {
             "path": "features/kvarnspelet.md"
+        },
+        {
+            "path": "features/egen_lykta.md"
+        },
+        {
+            "path": "features/uppe_pa_stadsmuren.md"
         }
     ],
     "finished": [

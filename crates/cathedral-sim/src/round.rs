@@ -64,6 +64,7 @@ use crate::{
     WALLET_SEED_SPREAD, WATER_DRAW_SECONDS, WELL_ARRIVE_RADIUS_M,
     WELL_KEEPER_SOUND_INTERVAL_SECONDS, WELL_QUEUE_SHORT,
     character::{Character, EconomicClass, IntentTarget, Movement, RoundEdit, VendorListing},
+    city_map,
     clock::{Office, Weekday, WorldClock, WorldTime},
     event::DomainEvent,
     gate_leaves,
@@ -8265,7 +8266,8 @@ fn run_ladder(
                 leg: round_leg(&round.people[&id], time)
                     .map(|leg| round.due_point(&id, leg.at, time)),
                 lamps: lamp_window(time.office),
-                errand: things::errand_live(world, &id, time.game_days()).is_some(),
+                errand: things::errand_live(world, &id, time.game_days()).is_some()
+                    || city_map::bound_for(world, &id).is_some(),
             };
             round.owed_at_hold.insert(id.clone(), owed);
         }
@@ -8402,7 +8404,11 @@ fn run_ladder(
         // stops them for the answer (`interrupt_for_conversation`); the walk
         // resumes on the next cadence, and `stop {}` is how the mind chooses to
         // stay instead.
-        let self_willed = matches!(decision, Decision::TravelIntent(_));
+        let self_willed = match decision {
+            Decision::TravelIntent(_) => true,
+            Decision::ErrandWalk(_) => city_map::goes_at_once(world, &id),
+            _ => false,
+        };
         if held && pressure.is_none() && !self_willed {
             continue;
         }
@@ -9086,6 +9092,20 @@ fn decide_with_clock(
                 (Decision::ErrandWalk(piece.at), None)
             }
             _ => (Decision::ErrandAct, None),
+        };
+    }
+
+    // Rung 8⅜ — a promise to meet the player (`features/fysisk_karta.md`):
+    // go to the place in time for its bell, and stand there until they come
+    // or the wait is over (`city_map::tick`). Below the needs, a `go_to` and a
+    // dated errand, and above the lamps, the shelters and the round. A
+    // conversation holds it like an errand, except for the one in which they
+    // said they would come at once.
+    if let Some(at) = city_map::bound_for(world, id) {
+        return if city_map::is_there(world, position, at) {
+            (Decision::Stay, None)
+        } else {
+            (Decision::ErrandWalk(at), None)
         };
     }
 
@@ -9832,6 +9852,7 @@ impl Round {
             && !things::examining(world, id)
             && !things::walking(world, id)
             && things::errand_live(world, id, time.game_days()).is_none()
+            && city_map::bound_for(world, id).is_none()
             && crate::orders::lead_point(world, id).is_none()
     }
 

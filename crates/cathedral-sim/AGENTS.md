@@ -207,6 +207,12 @@ like `"fish"` is an error, never a fallback.
   earshot a way you hold: the id is written into *their* `places_known` (the
   sheet is the model's memory) and one inbox line tells them. Targeted, never
   broadcast; eavesdroppers learn nothing.
+- `point_on_map {"place_id": "<pl_…>"}` — lay a finger on the map that the player
+  holds out, on a place you know; the player has it on their map, and its name.
+  Listed only for a reader of the map (below).
+- `agree_to_meet {"place_id": "<pl_…>", "when": "now|<an office>"}` — promise the
+  player to be at a place at a bell, from the Kindling to Lamplight. Only a promise
+  made with this verb takes them there.
 - `recount {}` — put what you just told the player about a matter on record as
   your account of it (see Inquiries below). It takes no arguments: it records
   the inquiry facts seated on this turn's sheet, so a reply cannot recount what
@@ -234,6 +240,45 @@ it — because past 20 m neither party *can* answer an offer that accept and
 decline both need 4 m for, and the units stay committed against eating or
 selling until something resolves it. Broadcast offers never lapse: they name
 nobody to drift from.
+
+## The map in the player's hand (`city_map.rs`)
+
+`World.city_map` has what the player holds out: the map up or away, the finger on it, whoever last
+pointed back, and the meetings. The host tells it (`PlayerMap`, `PlayerMapFinger`, and `PlayerMapOver`
+for the name under a finger that is not laid down, which nobody but the player sees) and gets
+`EngineMessage::CityMap` back when something in it has changed.
+
+- **Readers** are at most three people with a model, within a hand's reach and on the same side of the
+  wall. They are told where the finger lies, in `since_your_last_turn`, with the player's words or when it
+  is lifted, at the latest 4 s after it was laid down. Then the one the player faces gets a turn even if nobody said
+  anything. A finger that lay for less than half a second only passed by. To see a place on the map is
+  to know the way there, as with `tell_way`.
+- **The finger** means the nearest named place: on it within 25 m, else near it. Homes are never named.
+- **The prompt** has `map_before_you` and the two verbs only for a reader, and `agree_to_meet` for one
+  more game hour after the map is gone. Without a map it is the same as before, byte for byte
+  (`the_sheet_has_the_map_only_while_it_is_held_out`).
+- **A meeting** is one for each person, and a new one takes the place of the old. The round walks it
+  right after the dated errand: they set off in time to be there at the bell, wait two game hours, and turn to the
+  player who comes within 12 m. Curfew, custody, an order, food and water go before it. It is saved (checkpoint
+  format 9); the map and the finger are not, so a load puts the map away.
+
+`FakeCognition` points when it is asked where a place is, and agrees when it is asked to meet here.
+
+## The player's lantern (`player_lantern.rs`)
+
+`World.player_lantern` has where the player's own lantern is (at the belt, in the hand, or standing somewhere) and whether it
+burns. The host plays it and tells (`EngineCommand::PlayerLantern`), and gets `EngineMessage::PlayerLantern` back when something in
+it has changed. `LanternView.acts` counts what the host has told, so that it knows an old answer from a new one.
+
+- **The prompt** says that the player holds a lantern, and whether it burns, to whoever stands within a hand's reach of it. Until
+  the player has taken it up once, every sheet is the same as before, byte for byte.
+- **`give_light {}`** is listed for those of them who have a flame of their own (they are out after dark, when people carry lanterns,
+  or sit in the Hungry Ox), and only while the player's is out. They may say no. The flame is then the host's to keep: a run or a
+  storm puts it out there.
+- It is saved (checkpoint format 9). One that has stood somewhere since before the last morning is back at the belt, unlit, when it
+  is asked for from afar.
+
+`FakeCognition` gives a light when it is asked for one.
 
 ## Inquiries (`inquiry.rs`)
 

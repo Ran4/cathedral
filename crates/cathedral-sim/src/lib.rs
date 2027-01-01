@@ -17,6 +17,7 @@ pub mod areas;
 pub mod attention;
 pub mod character;
 pub mod checkpoint;
+pub mod city_map;
 pub mod clock;
 pub mod conversation;
 pub mod crowd;
@@ -49,6 +50,7 @@ pub mod offer;
 pub mod orders;
 pub mod perception;
 pub mod places;
+pub mod player_lantern;
 pub mod prompt;
 /// CPython text semantics (`str.strip`, `float.__repr__`, `repr`) — internal,
 /// but shared by the action validators, the reply parser and the scheduler.

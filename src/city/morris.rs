@@ -124,6 +124,14 @@ fn spawn(
     ));
 }
 
+/// Whether a place in the street is on the stone with its heaps, so that
+/// whatever is set down there would stand on the men.
+pub(crate) fn is_on_the_stone(at: Vec3) -> bool {
+    const HALF_M: Vec2 = Vec2::new(0.34, 0.5);
+    let off = (at.xz() - centre().xz()).abs();
+    off.x < HALF_M.x && off.y < HALF_M.y
+}
+
 fn on_the_stone(point: Point) -> Vec3 {
     let [x, z] = point.offset_m();
     Vec3::new(x as f32, 0.0, z as f32)

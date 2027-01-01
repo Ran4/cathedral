@@ -18,7 +18,7 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_hud)
-            .add_systems(Update, update_flight_status)
+            .add_systems(Update, (update_flight_status, hide_the_crosshair))
             .add_systems(
                 PostUpdate,
                 update_style_hint
@@ -34,6 +34,21 @@ pub struct FlightStatusText;
 
 #[derive(Component)]
 struct StyleHint;
+
+#[derive(Component)]
+struct Crosshair;
+
+/// The middle of the picture lies on the map while the player has it up.
+fn hide_the_crosshair(
+    map: Option<Res<crate::map::MapState>>,
+    mut crosshair: Single<&mut Visibility, With<Crosshair>>,
+) {
+    crosshair.set_if_neq(if map.is_some_and(|map| map.open) {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    });
+}
 
 fn controls_line(style: ArtStyle) -> String {
     format!(
@@ -69,11 +84,14 @@ fn spawn_crosshair(commands: &mut Commands) {
         })
         .with_children(|parent| {
             parent
-                .spawn(Node {
-                    width: px(18),
-                    height: px(18),
-                    ..default()
-                })
+                .spawn((
+                    Crosshair,
+                    Node {
+                        width: px(18),
+                        height: px(18),
+                        ..default()
+                    },
+                ))
                 .with_children(|crosshair| {
                     let crosshair_color = BackgroundColor(Color::srgba(0.96, 0.95, 0.90, 0.88));
 
@@ -142,7 +160,7 @@ fn spawn_controls(commands: &mut Commands, fonts: &CathedralFonts) {
             ));
 
             panel.spawn((
-                Text::new("ENTER  chat   ·   F  fart   ·   '  flight   ·   M  map   ·   I  pockets   ·   C  chalk   ·   B  areas   ·   ESC  settings"),
+                Text::new("ENTER  chat   ·   F  fart   ·   '  flight   ·   M  map   ·   Q  lantern   ·   I  pockets   ·   C  chalk   ·   B  areas   ·   ESC  settings"),
                 TextFont {
                     font: fonts.body(),
                     font_size: FontSize::Px(12.5),

@@ -29,6 +29,8 @@ use cathedral_sim::{StatusKind, WeatherKind};
 
 use crate::controller::{EYE_OFFSET, PlayerController, TeleportPlayer};
 use crate::ground::Land;
+use crate::lantern::LanternOrder;
+use crate::map::PointOnMap;
 use crate::opening::Opening;
 use crate::session_log;
 use crate::smart_actors::SmartActorRuntime;
@@ -152,6 +154,8 @@ impl Plugin for DrivePlugin {
         // cast disabled still parses and logs `save` and `load`.
         app.add_message::<SaveRequest>();
         app.add_message::<LoadRequest>();
+        app.add_message::<PointOnMap>();
+        app.add_message::<LanternOrder>();
         app.insert_resource(DriveState {
             last_framed: None,
             scheduler: Scheduler::new(self.actions.clone()),
@@ -215,6 +219,11 @@ enum Action {
     Click(String),
     Shot(String),
     Sleep(f64),
+    /// Lay the player's finger on the map in their hands, on a place by its name
+    /// or its `x z` in the plan, or lift it. Takes the map up if it is not.
+    Map(Option<String>),
+    /// Do with the player's lantern what Q would. `lit` lights it where there is no fire.
+    Lantern(LanternOrder),
     /// Wait on the existing virtual clock; never advance or unpause it.
     SleepSim(f64),
     WaitOnline,
@@ -377,6 +386,9 @@ impl Action {
                 distance,
                 bearing_degrees,
             } => format!("frame {handle} {distance} {bearing_degrees}"),
+            Self::Map(Some(place)) => format!("map point {place}"),
+            Self::Map(None) => "map lift".into(),
+            Self::Lantern(order) => format!("lantern {order:?}").to_lowercase(),
             Self::Save(slot) => format!("save {slot}"),
             Self::Load(slot) => format!("load {slot}"),
             Self::Quit => "quit".into(),
@@ -479,6 +491,28 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
                     "`sound` needs a catalog sound id like `town_bell`, got `{statement}`"
                 ))
             }
+        }
+        "map" => match argument.split_once(char::is_whitespace) {
+            Some(("point", place)) => Ok(Action::Map(Some(place.trim().into()))),
+            None if argument == "lift" => Ok(Action::Map(None)),
+            _ => Err(format!(
+                "`map` needs `point <place>`, `point <x> <z>` or `lift`, got `{statement}`"
+            )),
+        },
+        "lantern" => {
+            let order = match argument {
+                "up" => LanternOrder::Up,
+                "lit" => LanternOrder::Lit,
+                "down" => LanternOrder::Down,
+                "out" => LanternOrder::Out,
+                "away" => LanternOrder::Away,
+                _ => {
+                    return Err(format!(
+                        "`lantern` needs `up`, `lit`, `down`, `out` or `away`, got `{statement}`"
+                    ));
+                }
+            };
+            Ok(Action::Lantern(order))
         }
         "bell" => parse_bell(argument, statement),
         "status" => parse_status(argument, statement),
@@ -820,6 +854,8 @@ enum Directive {
     Type(String),
     Click(String),
     Shot(String),
+    Map(Option<String>),
+    Lantern(LanternOrder),
     Sound(String),
     Bell(BellPattern),
     Status {
@@ -1038,6 +1074,8 @@ impl Scheduler {
                 distance,
                 bearing_degrees,
             }),
+            Action::Map(place) => Some(Directive::Map(place)),
+            Action::Lantern(order) => Some(Directive::Lantern(order)),
             Action::Save(slot) => Some(Directive::Save(slot)),
             Action::Load(slot) => Some(Directive::Load(slot)),
             Action::Quit => {
@@ -1203,10 +1241,12 @@ fn run_drive_script(
     actors: Query<(&Name, &ActorId, &Transform), With<ActorView>>,
     mut interactions: Query<(&Name, &mut Interaction)>,
     mut teleports: MessageWriter<TeleportPlayer>,
-    (mut cues, mut saves, mut loads): (
+    (mut cues, mut saves, mut loads, mut points, mut lanterns): (
         MessageWriter<SoundscapeCue>,
         MessageWriter<SaveRequest>,
         MessageWriter<LoadRequest>,
+        MessageWriter<PointOnMap>,
+        MessageWriter<LanternOrder>,
     ),
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -1509,6 +1549,12 @@ fn run_drive_script(
                 "[drive] {now:.1}s warning: `weather` needs the actor engine"
             )),
         },
+        Some(Directive::Map(place)) => {
+            points.write(PointOnMap(place));
+        }
+        Some(Directive::Lantern(order)) => {
+            lanterns.write(order);
+        }
         Some(Directive::Save(slot)) => {
             saves.write(SaveRequest { slot });
         }
@@ -1679,6 +1725,23 @@ mod tests {
             scheduler.tick(ACTION_SPACING, Some(true), true),
             Some(Directive::SeedFact { ward: None, .. })
         ));
+    }
+
+    #[test]
+    fn a_finger_is_laid_on_the_map_and_lifted() {
+        let actions = parse_script("map point The Bellstand; map point -12.5 90; map lift").unwrap();
+        let place = |place: &str| Action::Map(Some(place.into()));
+        assert_eq!(
+            actions,
+            [place("The Bellstand"), place("-12.5 90"), Action::Map(None)]
+        );
+        for action in &actions {
+            let again = parse_script(&action.describe()).unwrap();
+            assert_eq!(again, [action.clone()]);
+        }
+        for bad in ["map", "map point", "map lift now", "map fold"] {
+            assert!(parse_script(bad).is_err(), "accepted {bad}");
+        }
     }
 
     #[test]

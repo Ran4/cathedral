@@ -286,6 +286,25 @@ const NAPE: [f32; 3] = [0.993, 0.948, 0.885];
 /// The grey that stands for undyed cloth in the pictures (`NEUTRAL` in cloth_paint.py).
 const NEUTRAL: u8 = 182;
 
+/// The colour of somebody's sleeves, or of the cloth that most of them is cut from: the coat, its other
+/// colour, or the shirt of whoever has none over it.
+pub(super) fn sleeve(appearance: &AppearanceSnapshot) -> Color {
+    let (vertices, _) = tailor(BodyForm::of(appearance, Tailoring::of(appearance)));
+    let arms = vertices.iter().filter(|v| matches!(v.piece(), Piece::LeftArm | Piece::RightArm));
+    let mut of = [0; 8];
+    arms.for_each(|v| of[usize::from(v.kind & 7)] += 1);
+    let class = class_index(appearance.outfit);
+    let [r, g, b] = match appearance.bespoke.as_deref() {
+        _ if of[4] > of[1].max(of[2]) => LINEN[linen(appearance) - FIRST_LINEN],
+        _ if of[2] > of[1] => LEGS[class][hose_index(appearance.palette_seed)],
+        Some("sven") => SVEN,
+        Some("conny") => CONNY,
+        Some("ilse") => ILSE,
+        _ => COATS[class][tint_index(appearance.palette_seed)],
+    };
+    Color::srgb_u8(r, g, b)
+}
+
 /// Coat, legs, skin and linen of one person, eight bits each.
 pub(super) fn dyes(appearance: &AppearanceSnapshot) -> MeshTag {
     let class = class_index(appearance.outfit);

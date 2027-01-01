@@ -948,6 +948,7 @@ pub(super) fn tick(
             && !(curfew && r.spot.is_none())
             && (world.characters[&id].state.intent.is_none()
                 || !round.people[&id].travel_for_intent)
+            && !city_map::goes_at_once(world, &id)
         {
             if !r.weather.as_ref().is_some_and(|w| w.arrived) {
                 stop_owned(round, world, &mut residents, &id, &mut r);
@@ -990,6 +991,7 @@ pub(super) fn tick(
         };
         let external = world.characters[&id].state.intent.is_some()
             || round.weather_shelter_intents.contains_key(&id)
+            || city_map::bound_for(world, &id).is_some()
             || matches!(
                 decision,
                 Decision::TravelIntent(_) | Decision::SeekShelter(_) | Decision::WeatherPause
@@ -1003,6 +1005,8 @@ pub(super) fn tick(
                         && round.people[&id].travel_target == Some(*p)
                 }
                 Decision::SeekShelter(i) => round.people[&id].travel_target == Some(i.target),
+                // To a meeting.
+                Decision::ErrandWalk(p) => round.people[&id].travel_target == Some(*p),
                 _ => false,
             };
             if !same && now >= round.people[&id].next_decision {

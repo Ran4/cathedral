@@ -1708,6 +1708,10 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
             actor_id: SimActorId::from_raw(actor_id.0),
             sighting,
         },
+        BridgeCommand::PlayerMap { held } => EngineCommand::PlayerMap { held },
+        BridgeCommand::PlayerMapFinger(at) => EngineCommand::PlayerMapFinger(at),
+        BridgeCommand::PlayerMapOver(at) => EngineCommand::PlayerMapOver(at),
+        BridgeCommand::PlayerLantern(act) => EngineCommand::PlayerLantern(act),
         BridgeCommand::PlayerShadow(shadow) => EngineCommand::PlayerShadow(shadow),
         BridgeCommand::PlayerSound { sound_id } => EngineCommand::PlayerSound { sound_id },
         BridgeCommand::PlayerGrabbed { holder_id } => EngineCommand::PlayerGrabbed {

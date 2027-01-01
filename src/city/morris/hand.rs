@@ -7,6 +7,7 @@
 use super::{Flag, MerelsBoard, on_the_stone};
 use crate::{
     controller::{PlayerCamera, PlayerController},
+    map::MapState,
     smart_actors::SmartActorRuntime,
 };
 use bevy::{
@@ -83,6 +84,22 @@ impl MerelsHand {
 
     pub fn has_done_something(&self) -> bool {
         self.does.is_some()
+    }
+
+    /// Whether the hand is busy on the stone: it holds a man, has just put one
+    /// down, or sweeps.
+    pub fn is_at_work(&self) -> bool {
+        self.lifted.is_some() || self.waits_s > 0.0 || self.swept > 0.0
+    }
+
+    /// One that has lifted the man on a point, for the tests of what else the
+    /// player holds.
+    #[cfg(test)]
+    pub(crate) fn that_holds(point: Point) -> Self {
+        Self {
+            lifted: Some(point),
+            ..default()
+        }
     }
 
     fn empty(&mut self) {
@@ -244,10 +261,13 @@ pub(super) fn reach(
     cursor: Query<&CursorOptions, With<PrimaryWindow>>,
     players: Query<&GlobalTransform, With<PlayerController>>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
+    map: Option<Res<MapState>>,
     mut hand: ResMut<MerelsHand>,
 ) {
-    // The key is the city's only while the crosshair is, as every other one.
+    // The key is the city's only while the crosshair is, as every other one,
+    // and the map takes both hands.
     let free = runtime.is_some_and(|runtime| runtime.interactions_enabled())
+        && !map.is_some_and(|map| map.open)
         && cursor
             .single()
             .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);

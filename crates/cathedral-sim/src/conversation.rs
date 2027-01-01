@@ -166,6 +166,17 @@ impl Conversation {
             })
     }
 
+    /// Whom the player is turned to, with nothing said: the one they have
+    /// looked at for a while, or else the one they are talking with.
+    pub(crate) fn turned_to<'a>(&'a self, now: f64, world: &World) -> Option<&'a ActorId> {
+        let gazed_at = self.focus.as_ref().filter(|(_, since, last)| {
+            now - since >= FOCUS_DWELL_SECONDS && now - last <= FOCUS_STALE_SECONDS
+        });
+        gazed_at
+            .map(|(id, _, _)| id)
+            .or_else(|| self.partner(now, world))
+    }
+
     pub fn capture(&mut self, now: f64, world: &World) -> CapturedAttention {
         self.next_utterance = self.next_utterance.saturating_add(1);
         CapturedAttention {
@@ -338,6 +349,8 @@ pub(crate) fn speak(
     text: &str,
     prose: &ConversationStrings,
 ) -> Result<(String, SpeechSelection), ActionError> {
+    // What the finger on the map rests on comes before the words that mean it.
+    crate::city_map::tell(world);
     let selection = captured.select(now, world, player, at, text);
     let line = apply_player_speech_at(world, player, text, at, &selection, prose)?;
     let hearers = world.characters_within(at, HEARING_RADIUS_M, Some(player));
