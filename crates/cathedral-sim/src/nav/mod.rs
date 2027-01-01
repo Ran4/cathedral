@@ -811,8 +811,7 @@ impl NavData {
         let mut opened = 0;
         let route = ASTAR_SCRATCH.with_borrow_mut(|scratch| {
             let generation = scratch.begin(self.nodes.len());
-            scratch.g[start] = 0.0;
-            scratch.stamp[start] = generation;
+            scratch.nodes[start] = Reached { g: 0.0, came: u32::MAX, stamp: generation };
             scratch.heap.push(HeapEntry {
                 cost: heuristic(start),
                 node: start,
@@ -827,27 +826,27 @@ impl NavData {
                     let mut path = vec![goal];
                     let mut cur = goal;
                     while cur != start {
-                        cur = scratch.came[cur];
+                        cur = scratch.nodes[cur].came as usize;
                         path.push(cur);
                     }
                     path.reverse();
                     return Some(self.route_from_nodes(path));
                 }
-                let base = scratch.g[node];
+                let base = scratch.nodes[node].g;
                 for edge in &self.adjacency[node] {
                     if avoid.contains(&edge.to) || self.cuts_through(start, node, edge.to) {
                         continue;
                     }
                     let tentative = base + edge.cost;
-                    let known = if scratch.stamp[edge.to] == generation {
-                        scratch.g[edge.to]
+                    let reached = &mut scratch.nodes[edge.to];
+                    let known = if reached.stamp == generation {
+                        reached.g
                     } else {
                         f64::INFINITY
                     };
                     if tentative < known {
-                        scratch.stamp[edge.to] = generation;
-                        scratch.g[edge.to] = tentative;
-                        scratch.came[edge.to] = node;
+                        let came = node as u32;
+                        *reached = Reached { g: tentative, came, stamp: generation };
                         scratch.heap.push(HeapEntry {
                             cost: tentative + heuristic(edge.to),
                             node: edge.to,
@@ -1126,25 +1125,30 @@ thread_local! {
     static ASTAR_SCRATCH: RefCell<AStarScratch> = RefCell::new(AStarScratch::new());
 }
 
-/// Reusable `g` / `came` arrays for [`NavData::route_nodes_avoiding`], kept
+/// Reusable working set for [`NavData::route_nodes_avoiding`], kept
 /// current by a generation stamp instead of being refilled.
 struct AStarScratch {
-    /// Which search last wrote `g[node]` and `came[node]`. Anything not equal
-    /// to the current generation has not been reached by *this* search.
-    stamp: Vec<u32>,
+    nodes: Vec<Reached>,
     generation: u32,
-    g: Vec<f64>,
-    came: Vec<usize>,
     heap: BinaryHeap<HeapEntry>,
+}
+
+/// What a search knows of one node. Together, because a search goes from node to node all over
+/// the city and asks for all of it at each.
+#[derive(Clone, Copy)]
+struct Reached {
+    g: f64,
+    came: u32,
+    /// Which search last wrote this. Anything not equal
+    /// to the current generation has not been reached by *this* search.
+    stamp: u32,
 }
 
 impl AStarScratch {
     fn new() -> Self {
         Self {
-            stamp: Vec::new(),
+            nodes: Vec::new(),
             generation: 0,
-            g: Vec::new(),
-            came: Vec::new(),
             heap: BinaryHeap::new(),
         }
     }
@@ -1154,10 +1158,9 @@ impl AStarScratch {
     /// way out, because a search that finds its goal returns from the middle of
     /// the loop and leaves the rest of the frontier behind it.
     fn begin(&mut self, nodes: usize) -> u32 {
-        if self.stamp.len() != nodes {
-            self.stamp = vec![0; nodes];
-            self.g = vec![f64::INFINITY; nodes];
-            self.came = vec![usize::MAX; nodes];
+        let unreached = Reached { g: f64::INFINITY, came: u32::MAX, stamp: 0 };
+        if self.nodes.len() != nodes {
+            self.nodes = vec![unreached; nodes];
             self.generation = 0;
         }
         self.heap.clear();
@@ -1165,7 +1168,7 @@ impl AStarScratch {
         // clear the stamps that would otherwise read as current.
         self.generation = self.generation.wrapping_add(1);
         if self.generation == 0 {
-            self.stamp.fill(0);
+            self.nodes.fill(unreached);
             self.generation = 1;
         }
         self.generation

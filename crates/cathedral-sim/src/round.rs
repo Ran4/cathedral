@@ -6867,6 +6867,8 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
     // Read the office once for the whole cast — the hearth feeds only at a meal
     // office (the round's `home`/`sleep` legs then become supper).
     let meal_office = is_meal_office(clock.at(now).office);
+    // In the same order as the people, so nobody has to be looked for.
+    let mut residents = round.residents.people.iter_mut().peekable();
     for (id, person) in &round.people {
         if !world.is_present(id) {
             continue;
@@ -6904,11 +6906,10 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
         // through the meal offices and are never home, so without the tavern
         // branch they would decay to nothing forever.
         let position = character.position_m();
-        let resident_gain = round
-            .residents
-            .people
-            .get_mut(id)
-            .map(|r| residents::support_gain(r, character, nav, from_days, game_days));
+        while residents.next_if(|(other, _)| *other < id).is_some() {}
+        let resident_gain = residents
+            .next_if(|(other, _)| *other == id)
+            .map(|(_, r)| residents::support_gain(r, character, nav, from_days, game_days));
         let at_hearth = resident_gain.is_none()
             && meal_office
             && (person
