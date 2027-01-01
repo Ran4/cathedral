@@ -775,6 +775,8 @@ stand there with their hands at the belt, as before, and without tools, `src/sma
 shadows, and its shadow map is not drawn),
 `CATHEDRAL_NO_LOADS=1` (for measuring: those who bring planks, sacks and pails from Coswald's Yard to the works go with
 empty hands, `src/smart_actors/body/loads.rs`. The line `[loads]` in the log says that it took),
+`CATHEDRAL_NO_MUSIC=1` (the four at the Hungry Ox and Colm Sedge with his hurdy-gurdy stand there and are silent, and nobody is told that
+they could play. The line `[music]` in the log says that it took; `cathedral-headless` has it too),
 `CATHEDRAL_NO_VISITS=1` (for measuring: none of the extra residents goes on an errand between the bells, and none of those who
 stand together changes places with a neighbour, `crates/cathedral-sim/src/round/residents/visits.rs` and `turns.rs`; `cathedral-headless` has it too. The line `[visits]` in the log says that it took),
 `CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,

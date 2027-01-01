@@ -513,6 +513,19 @@
     {"from": "lamplight", "at": "The Bellstand", "doing": "work"},
     {"from": "snuffing", "at": "The Bellstand", "doing": "work"}
   ]},
+  "p009k": {"_who": "Colm Sedge, storyteller, with his hurdy-gurdy: the Wickmarket by day, and the Bell and Ladle on his way home (crates/cathedral-sim/src/round/players.rs)", "curfew_exempt": true, "leash_m": 8.0, "legs": [
+    {"from": "watch", "at": "home", "doing": "sleep"},
+    {"from": "dayspring", "at": "The Wickmarket", "doing": "work"},
+    {"from": "waning", "at": "The Wickmarket", "doing": "work"},
+    {"from": "lamplight", "at": "The Bellstand", "doing": "work"},
+    {"from": "snuffing", "at": "The Bellstand", "doing": "work"}
+  ]},
+  "p009l": {"_who": "Tobin Kett, seven years old, who dances to it and goes home when it gets dark", "leash_m": 8.0, "legs": [
+    {"from": "watch", "at": "home", "doing": "sleep"},
+    {"from": "dayspring", "at": "The Wickmarket", "doing": "work"},
+    {"from": "waning", "at": "The Wickmarket", "doing": "work"},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
+  ]},
   "et7rd": {"_who": "Tam Rud, fuller", "legs": [
     {"from": "kindling", "at": "The Cut", "doing": "work"},
     {"from": "dayspring", "at": "Tenterhook Lane", "doing": "work"},

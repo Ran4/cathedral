@@ -41,6 +41,7 @@ pub mod one_shadow;
 pub mod outings;
 pub mod ox_room;
 pub mod pie_basket;
+pub mod players;
 pub mod procession;
 pub mod residents;
 pub mod seated;
@@ -6388,7 +6389,7 @@ fn tick_lamps(round: &mut Round, clock: &WorldClock, now: f64) {
 
 /// A small stable hash of a square name, folded into the Belwyn roll so two
 /// squares on one keeper's beat pick independently.
-fn stable_hash(text: &str) -> u64 {
+pub(crate) fn stable_hash(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
     })

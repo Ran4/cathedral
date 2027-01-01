@@ -727,6 +727,10 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
         println!("[visits] CATHEDRAL_NO_VISITS: the extra residents stay at their places");
         engine.keep_residents_home();
     }
+    if std::env::var_os("CATHEDRAL_NO_MUSIC").is_some() {
+        println!("[music] CATHEDRAL_NO_MUSIC: nobody plays");
+        engine.stop_the_music();
+    }
     engine.world_mut().voice_directions = args.voice_directions;
 
     let mut runner = Runner {

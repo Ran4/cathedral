@@ -373,11 +373,15 @@ struct EngineSeed {
 }
 
 /// For measuring: with `CATHEDRAL_NO_VISITS=1` none of the extra residents goes on an errand
-/// between the bells.
+/// between the bells, and with `CATHEDRAL_NO_MUSIC=1` the players are silent.
 fn measured(mut engine: Engine) -> Engine {
     if std::env::var_os("CATHEDRAL_NO_VISITS").is_some() {
         info!("[visits] CATHEDRAL_NO_VISITS: the extra residents stay at their places");
         engine.keep_residents_home();
+    }
+    if std::env::var_os("CATHEDRAL_NO_MUSIC").is_some() {
+        info!("[music] CATHEDRAL_NO_MUSIC: nobody plays");
+        engine.stop_the_music();
     }
     engine
 }
@@ -463,10 +467,26 @@ impl LocalEngine {
         self.engine.as_ref().map(|engine| engine.world())
     }
 
-    /// Who the player is in an exchange with, by the host clock that [`Self::pump`] gets.
-    pub(crate) fn partner(&self, elapsed: f64) -> Option<&cathedral_sim::ActorId> {
+    /// Who lets their work be to talk with the player, by the host clock that [`Self::pump`] gets.
+    pub(crate) fn kept_from_work(&self, elapsed: f64) -> Option<&cathedral_sim::ActorId> {
         let engine = self.engine.as_ref()?;
-        engine.conversation_partner(elapsed + self.time_offset)
+        engine.kept_from_work(elapsed + self.time_offset)
+    }
+
+    /// What is being played in the city, and how far the clock that it goes by is ahead of that of
+    /// the host.
+    pub(crate) fn music(&self) -> Option<(&cathedral_sim::music::Music, f64)> {
+        let world = self.world().filter(|world| !world.music.off)?;
+        Some((&world.music, self.time_offset))
+    }
+
+    /// Who is at their place to play and has their hands at it.
+    pub(crate) fn players_ready(&self, elapsed: f64) -> Vec<cathedral_sim::ActorId> {
+        let Some((round, world)) = self.round().zip(self.world()) else {
+            return Vec::new();
+        };
+        let ready = round.players_ready(world, self.kept_from_work(elapsed)).into_iter();
+        ready.map(|(id, _)| id).collect()
     }
 
     /// Let the swallows read ahead on the very sky that feeds the bridge.

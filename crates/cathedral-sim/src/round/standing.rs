@@ -297,10 +297,16 @@ impl Round {
         post.then(|| stall.beside(at))
     }
 
-    /// Whether a body at `p` stands clear of the buyers at a stall, of the market's awnings,
-    /// which are for the rain, of what is drawn there, of the wagons, of the leaves of the great
-    /// gates, and of the room of the Hungry Ox and the places in the open houses, which all belong to somebody.
+    /// Whether `p` is clear as below, and neither in the room of the Hungry Ox nor by a place where
+    /// somebody works or plays, which all belong to somebody.
     fn leaves_room(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
+        !ox_room::inside(p) && !at_work::taken(p) && self.is_clear(world, nav, p)
+    }
+
+    /// Whether a body at `p` stands clear of the buyers at a stall, of the market's awnings,
+    /// which are for the rain, of what is drawn there, of the wagons and of the leaves of the great
+    /// gates.
+    pub(super) fn is_clear(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
         let thing = |([x, z], off): &([f64; 2], f64)| p.distance(Vec3::new(*x, p.y, *z)) < *off;
         let mut awnings = world.shelters.shelters().iter();
         let walled = p.x > LANTHORN_CORNER[0] || p.z < LANTHORN_CORNER[1];
@@ -311,8 +317,6 @@ impl Round {
             && !(taken && LANTHORN.distance(p) <= ROUND_ARRIVE_RADIUS_M)
             && cart_road::leaves_room(nav, p)
             && gate_leaves::leave_room(p)
-            && !ox_room::inside(p)
-            && !at_work::taken(p)
     }
 
     /// Where `id` stands when their round takes them to `at`, the same every day. `None`
@@ -486,6 +490,8 @@ impl Round {
     ) -> Option<Vec3> {
         self.guard_place(world, nav, id, at)
             .or_else(|| self.prayer_place(id, at))
+            .or_else(|| self.playing_place(nav, id, at, time?))
+            .or_else(|| self.listening_place(world, id, at, time?))
             .or_else(|| self.ox_place(world, nav, id, at))
             .or_else(|| self.open_work_place(nav, id, at, time?))
     }

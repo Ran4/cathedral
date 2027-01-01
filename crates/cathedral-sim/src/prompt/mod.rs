@@ -902,6 +902,8 @@ fn render_prompt_with_seated(
                 emittable_sounds,
                 voice_directions => world.voice_directions,
                 deliveries => Delivery::ALL.map(Delivery::word).join(", "),
+                you_play => crate::music::player_note(world, actor_id),
+                music => crate::music::heard_note(world, actor_id),
                 has_round,
                 has_ward_mood,
                 has_dogs,

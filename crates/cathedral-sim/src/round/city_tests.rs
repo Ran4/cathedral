@@ -256,7 +256,7 @@ fn nobody_stands_in_anybody_on_a_square() {
 }
 
 /// The whole cast and their rounds, on the morning of a market day.
-fn the_cast(nav: &NavData) -> (World, Round) {
+pub(super) fn the_cast(nav: &NavData) -> (World, Round) {
     let shelters = include_str!("../../../../assets/world/shelters.json");
     let shelters = crate::ShelterMap::from_json_str(shelters).expect("shelters.json parses");
     let mut world = base_world();
@@ -941,7 +941,7 @@ fn gile_sleeps_beside_the_way_through_bellfoot_passage() {
 }
 
 /// Both cities, with the doors and the rooms that the game has.
-fn cities_with_rooms() -> [(&'static str, NavData); 2] {
+pub(super) fn cities_with_rooms() -> [(&'static str, NavData); 2] {
     let cities = [("level", NavData::level()), ("terraced", NavData::terraced().unwrap())];
     cities.map(|(city, nav)| (city, nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap()))
 }
@@ -1330,6 +1330,7 @@ fn the_work_lies_within_reach_of_whoever_has_it() {
             Glass | Shears | Cloth | Linen => (0.60, 0.80..1.20),
             // The blade is on the ground.
             Dig | Lean => (0.90, -0.01..0.01),
+            music => unreachable!("{who} plays at work: {music:?}"),
         };
         let bench = place.bench.unwrap();
         assert!((0.3..=far).contains(&bench.ahead), "{who}: {bench:?}");

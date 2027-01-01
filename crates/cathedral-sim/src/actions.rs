@@ -176,6 +176,10 @@ fn dispatch(
         "scrub_mark" => scrub_mark(world, actor_id, args),
         "raise_word" => raise_word(world, actor_id, args),
         "recount" => recount(world, actor_id, args),
+        "play_tune" => {
+            args_object(args, &[], &["tune"])?;
+            crate::music::play_tune(world, actor_id, args)
+        }
         // Checked last, after every verb has had its chance to match.
         unknown => Err(ActionError::new(
             ActionErrorCode::UnknownVerb,

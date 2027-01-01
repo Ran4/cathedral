@@ -20,6 +20,8 @@ const MAX_EXCHANGE_WITNESSES: usize = 128;
 struct Engagement {
     actor: ActorId,
     at: f64,
+    /// When the player last said something in it.
+    spoke: f64,
     reciprocal: bool,
     witnesses: BTreeSet<ActorId>,
 }
@@ -177,6 +179,12 @@ impl Conversation {
             .or_else(|| self.partner(now, world))
     }
 
+    /// Whom the player last spoke to, when they did, and when either of the two last said anything.
+    pub fn exchange(&self) -> Option<(&ActorId, f64, f64)> {
+        let talk = self.engagement.as_ref()?;
+        Some((&talk.actor, talk.spoke, talk.at))
+    }
+
     pub fn capture(&mut self, now: f64, world: &World) -> CapturedAttention {
         self.next_utterance = self.next_utterance.saturating_add(1);
         CapturedAttention {
@@ -244,6 +252,7 @@ impl Conversation {
         self.engagement = Some(Engagement {
             actor: actor.clone(),
             at: now,
+            spoke: now,
             reciprocal,
             witnesses,
         });

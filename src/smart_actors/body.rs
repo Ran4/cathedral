@@ -1601,6 +1601,8 @@ pub(crate) struct BodyPoseState {
     // a fixed envelope, so a player who arrives mid-loop still sees it. The
     // target is a bool ramped through `dance_blend`.
     dance: bool,
+    /// How far round the sway of the boy is who dances to the hurdy-gurdy, in radians by its bars.
+    danced: Option<f64>,
     dance_blend: f32,
     // -- L4 speech & gaze (M3): the talk layer's weight and the smoothed
     // head aim, kept across frames so the head slerps instead of snapping.
@@ -1633,7 +1635,7 @@ impl BodyPoseState {
     fn right_hand_free(&self) -> bool {
         self.right_arm_target(self.last_eval).is_none()
             && self.offer_blend <= 0.001
-            && !self.dance
+            && !self.dances()
             && self.dance_blend <= 0.001
             && self.gesture.is_none_or(|g| {
                 matches!(g.kind, OneShotGesture::Nod | OneShotGesture::ShakeHead)
@@ -1659,7 +1661,7 @@ impl BodyPoseState {
             && self.offer_blend < 0.01
             && self.talk_blend < 0.01
             && self.gesture.is_none()
-            && !self.dance
+            && !self.dances()
             && self.dance_blend < 0.01
     }
 
@@ -1714,6 +1716,7 @@ impl BodyPoseState {
             gesture: None,
             needle: default(),
             dance: false,
+            danced: None,
             dance_blend: 0.0,
             talk_blend: 0.0,
             gaze_blend: 0.0,
@@ -1826,7 +1829,7 @@ impl BodyPoseState {
             && self.carry_blend < 0.01
             && self.right_arm_target(now).is_none()
             && self.offer_blend < 0.01
-            && !self.dance
+            && !self.dances()
             && self.dance_blend < 0.01
             && self.gesture.is_none_or(nods)
             && !self.uses_stick()
@@ -1860,6 +1863,10 @@ impl BodyPoseState {
     /// stops when it clears, its blend ramping either way.
     pub(super) fn set_dance(&mut self, dancing: bool) {
         self.dance = dancing;
+    }
+
+    fn dances(&self) -> bool {
+        self.dance || self.danced.is_some()
     }
 
     /// The snapshot's carriage statuses (§8), mirrored each frame. Values are
@@ -2797,10 +2804,10 @@ fn apply_one_shot(
 
 /// L3 looping dance (M4): an upper-body sway — torso roll and twist, a pelvis
 /// bob and side-sway, both arms up and swinging in opposition, and a head bob —
-/// driven while the snapshot's `active_gesture` is `dance`. Legs are left to
+/// driven while the snapshot's `active_gesture` is `dance`, or by the bars of
+/// the tune for the boy who dances to the hurdy-gurdy. Legs are left to
 /// L0/L1 (foot IK is a non-goal), so a dancer standing in place still stands.
-fn apply_dance(pose: &mut PoseDeltas, weight: f32, now: f64, seed: u32) {
-    let phase = now * DANCE_HZ * std::f64::consts::TAU + f64::from(seed % 1000) * 0.0063;
+fn apply_dance(pose: &mut PoseDeltas, weight: f32, phase: f64) {
     let swing = phase.sin() as f32;
     let bob = (phase * 2.0).sin().abs() as f32;
     let twist = (phase * 0.5).sin() as f32;
@@ -3263,7 +3270,7 @@ pub(crate) fn animate_body_pose(
             && tread.is_none()
             && !(at_stocks || playing || bears)
             && state.limp.is_none()
-            && !state.dance
+            && !state.dances()
             && state.dance_blend <= 1e-3
             // At the practice of the procession he keeps one foot off the ground.
             && actor_id.0 != cathedral_sim::round::procession::PROVOST
@@ -3571,11 +3578,12 @@ pub(crate) fn animate_body_pose(
             // during the brief blend-out.
             state.dance_blend = move_toward(
                 state.dance_blend,
-                if state.dance { 1.0 } else { 0.0 },
+                if state.dances() { 1.0 } else { 0.0 },
                 dt / DANCE_BLEND_SECONDS,
             );
             if state.dance_blend > 1e-3 {
-                apply_dance(&mut pose, state.dance_blend, now, state.seed);
+                let own = now * DANCE_HZ * std::f64::consts::TAU + f64::from(state.seed % 1000) * 0.0063;
+                apply_dance(&mut pose, state.dance_blend, state.danced.unwrap_or(own));
             }
             if let Some(gesture) = state.gesture {
                 let t = (now - gesture.started_at) as f32;
@@ -4571,9 +4579,9 @@ mod tests {
     #[test]
     fn the_dance_sways_the_upper_body_over_time_and_leaves_the_legs() {
         let mut early = PoseDeltas::default();
-        apply_dance(&mut early, 1.0, 0.10, 7);
+        apply_dance(&mut early, 1.0, 1.10);
         let mut later = PoseDeltas::default();
-        apply_dance(&mut later, 1.0, 0.45, 7);
+        apply_dance(&mut later, 1.0, 4.85);
 
         assert!(early.left_upper_arm.rotation.angle_between(Quat::IDENTITY) > 0.5);
         assert!(early.torso.rotation.angle_between(Quat::IDENTITY) > 0.05);

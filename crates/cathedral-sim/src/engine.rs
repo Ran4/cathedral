@@ -2310,6 +2310,14 @@ impl Engine {
         ) {
             out.push(EngineMessage::Diagnostic(line));
         }
+        // …and those who play begin on a tune, or end one.
+        let talks = self.kept_from_work(now).cloned();
+        let floor = self.floor.busy_for_player_reaction(now);
+        for line in
+            crate::music::tick(&mut self.world, &self.round, now, talks.as_ref(), floor)
+        {
+            out.push(EngineMessage::Diagnostic(line));
+        }
         // …and the ward's other hand (`features/implemented/chalking_the_walls.md` M1):
         // a cross on the door of anyone who owes and has not paid. Gated to
         // one beat a game day inside, so all but one of the ~60 polls a second
@@ -2742,6 +2750,11 @@ impl Engine {
         &mut self.world
     }
 
+    /// Nobody plays any music, for a run without it.
+    pub fn stop_the_music(&mut self) {
+        self.world.music.off = true;
+    }
+
     /// For measuring: no resident goes on an errand between the bells.
     pub fn keep_residents_home(&mut self) {
         self.round.keep_residents_home();
@@ -3050,6 +3063,22 @@ impl Engine {
     /// warm — the stage's reserved seat. Invitations cannot steal this seat.
     pub fn conversation_partner(&self, now: f64) -> Option<&ActorId> {
         self.conversation.partner(now, &self.world)
+    }
+
+    /// Whoever lets their work be because the player talks with them, for
+    /// [`Round::busy`]. Somebody who plays goes back to it sooner than others do, and at once when
+    /// they have said that they will play something. A word of theirs to the player, who has not
+    /// answered, stops no tune.
+    pub fn kept_from_work(&self, now: f64) -> Option<&ActorId> {
+        let who = self.conversation_partner(now)?;
+        if crate::music::Company::of(who).is_none() {
+            return Some(who);
+        }
+        let (partner, spoke, last) = self.conversation.exchange()?;
+        let talks = partner == who
+            && now - last < crate::music::BACK_TO_IT_SECONDS
+            && !self.world.music.plays_on(who, spoke);
+        talks.then_some(who)
     }
 
     /// Purges overdue awaited utterances, then answers.
@@ -4398,7 +4427,7 @@ impl Engine {
                 MOVEMENT_TICK_SECONDS * slices as f64,
                 &mut moved_ids,
             );
-            let talk = talks.zip(stage);
+            let talk = self.kept_from_work(now).cloned().zip(stage);
             self.round.face_work(
                 &mut self.world,
                 talk,

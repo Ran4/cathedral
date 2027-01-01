@@ -43,6 +43,7 @@ pub mod lore;
 pub mod marks;
 pub mod math;
 pub mod merels;
+pub mod music;
 pub mod nav;
 pub mod night;
 pub mod notices;

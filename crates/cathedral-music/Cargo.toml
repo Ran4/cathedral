@@ -1,0 +1,8 @@
+[package]
+name = "cathedral-music"
+version = "0.1.0"
+edition = "2024"
+description = "What the players of the cathedral-city play, as notes and as sound"
+license = "MIT OR Apache-2.0"
+
+[dependencies]

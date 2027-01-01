@@ -123,6 +123,8 @@ pub struct World {
     /// prompt says nothing about `how`, and a `how` that comes anyway is dropped.
     #[serde(skip)]
     pub voice_directions: bool,
+    /// What those who play are at (`features/spelman.md`).
+    pub music: crate::music::Music,
     #[serde(skip)]
     pub view_cone_degrees: f64,
     /// The rows `make_sound` and the world-sound triggers resolve against.
@@ -338,6 +340,7 @@ impl Default for World {
             spatial_sequence: -1,
             sounds_enabled: true,
             voice_directions: false,
+            music: Default::default(),
             view_cone_degrees: DEFAULT_VIEW_CONE_DEGREES,
             sound_catalog: SoundCatalog::empty(),
             current_time: None,
