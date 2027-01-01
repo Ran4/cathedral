@@ -124,7 +124,7 @@ class Canvas:
 def paint(c, m, colour, seed, thick=0.9, turn=0.0):
     """Lay a colour over what is there. The brush had more in it here than there, and its hairs show."""
     shape = m.shape
-    load = 0.60 + 0.40 * field(shape, seed, 30) + 0.16 * (field(shape, seed + 3, 2.4) - 0.5)
+    load = 0.70 + 0.30 * field(shape, seed, 30, turn + 20, 2.5) + 0.12 * (field(shape, seed + 3, 2.4) - 0.5)
     hairs = 0.94 + 0.12 * field(shape, seed + 1, 2.4, turn + 24, 5)
     tone = 0.84 + 0.32 * field(shape, seed + 2, 16)
     return mix(c, np.asarray(colour) * (tone * hairs)[..., None], m * np.clip(thick * load * 1.20, 0, 1))
@@ -144,23 +144,43 @@ def plaster(shape, seed):
     return c * lit(high, 1.3)[..., None] * (0.93 + 0.14 * field(shape, seed + 30, 1.6))[..., None]
 
 
-def strokes(shape, seed):
-    """A broad brush that went this way here and that way there, 0 to 1 with a mean of a half. No way reaches over the whole wall, or it would look like a weave."""
-    ways = [(14, 5), (52, 4), (-28, 5), (-64, 4), (83, 5)]
-    where = np.stack([field(shape, seed + 20 + j, 105, sharp=1.6) for j in range(len(ways))])
-    where = where**6 / (where**6).sum(0)
-    return sum(w * field(shape, seed + j, 8, turn, long) for j, (w, (turn, long)) in enumerate(zip(where, ways)))
+def strokes(shape, seed, wide=40, long=(110, 260), much=1.5):
+    """A broad brush, one stroke beside and over the last: how light each came out (-1 to 1), and how dry the brush was there (0 to 1). It repeats."""
+    h, w = shape
+    r = np.random.default_rng(seed)
+    tone, dry = np.zeros(shape), np.full(shape, 0.3)
+    hairs = [field((256, 512), seed + 60 + j, 2.0, 0, 30) for j in range(3)]
+    for j in range(int(h * w * much / (wide * sum(long) / 2))):
+        a = np.radians(r.choice((62, 118, 28, 150, 88, 75, 105)) + r.normal(0, 9))
+        l, b = r.uniform(*long) / 2, wide * r.uniform(0.36, 0.56)
+        cx, cy, bend = r.uniform(0, w), r.uniform(0, h), r.uniform(-0.0012, 0.0012)
+        q = int(hypot_(l, b) + 3)
+        y, x = np.mgrid[-q:q + 1, -q:q + 1]
+        u = x * cos(a) + y * sin(a)
+        v = -x * sin(a) + y * cos(a) + bend * u * u
+        edge_ = b * (1 + 0.16 * np.sin(u * 0.11 + j))
+        t = (u / l + 1) / 2  # From where it was set down to where it was lifted.
+        hair = hairs[j % 3][(np.clip((v / b + 1) * 127, 0, 255)).astype(int), (np.clip(t, 0, 1) * 500).astype(int)]
+        m = np.clip((edge_ - np.abs(v)) / 2.5, 0, 1) * np.clip(t * 14, 0, 1) * np.clip((1 - t) * 4 + (hair - 0.5) * 2.2, 0, 1)
+        m = m * (0.62 + 0.38 * hair)
+        rim = np.clip(1 - (edge_ - np.abs(v)) / 3.5, 0, 1)
+        i, k = (y + int(cy)) % h, (x + int(cx)) % w
+        own = r.normal(0, 0.45) - 0.35 * rim + 0.5 * (hair - 0.5)
+        tone[i, k] += (own - tone[i, k]) * m * 0.72
+        dry[i, k] += (np.clip(0.15 + 0.75 * t**2 + 0.5 * (hair - 0.5), 0, 1) - dry[i, k]) * m * 0.72
+    return np.clip(tone, -1, 1), dry
 
 
-def limewash(c, colour, seed, thick, thin=0.30):
+hypot_ = lambda a, b: (a * a + b * b) ** 0.5
+
+
+def limewash(c, colour, seed, thick, thin=0.30, much=1.0):
     """A wash put on with a broad brush, in coats that did not dry the same. `thin` is how much the lime shows where the brush was nearly dry."""
     shape = c.shape[:2]
-    brush = strokes(shape, seed)
-    tone = 0.90 + 0.20 * (0.6 * brush + 0.4 * field(shape, seed + 2, 90))
-    clouds = 0.88 + 0.24 * layers(shape, seed + 3, (170, 60, 20, 7))
-    dry = layers(shape, seed + 8, (130, 50, 18, 6)) + 0.45 * (brush - 0.5) + 0.30 * (field(shape, seed + 12, 1.8, 40, 7) - 0.5)
-    pale = thin * np.clip((dry - 0.50) * 4.5, 0, 1)
-    wash = mix(np.asarray(colour), np.asarray(colour) * 0.45 + np.array(LIME) * 0.55, pale) * (tone * clouds)[..., None]
+    tone, dry = strokes(shape, seed)
+    light = 1 + 0.075 * much * tone + 0.10 * (layers(shape, seed + 3, (230, 90)) - 0.5) + 0.05 * (field(shape, seed + 4, 1.6) - 0.5)
+    pale = thin * np.clip((dry - 0.50) * 2.6 + 0.35 * (field(shape, seed + 8, 60) - 0.5), 0, 1)
+    wash = mix(np.asarray(colour), np.asarray(colour) * 0.45 + np.array(LIME) * 0.55, pale) * light[..., None]
     return mix(c, wash, thick)
 
 
@@ -189,20 +209,31 @@ def wear_off(c, under, f):
 
 
 def leaf(x, y, size, turn, fat=0.24):
+    g = np.random.default_rng(int(abs(x * 7919 + y * 104729 + turn * 1299709)) % 2**31)
+    fat, bend, tip = fat * g.uniform(0.72, 1.18), g.normal(0, 0.16), g.uniform(0.50, 0.68)
     c, s = cos(turn), sin(turn)
-    spot = lambda a, b: (x + size * (a * c - b * s), y + size * (a * s + b * c))
-    out = line([(0, 0), (0.28, -fat * 0.9), (0.60, -fat), (0.85, -fat * 0.55), (1.0, 0.03), (0.82, fat * 0.60), (0.58, fat), (0.25, fat * 0.85)], True, 4)
-    return [spot(*p) for p in out], [spot(*p) for p in ((0.04, 0), (0.4, 0.025), (0.95, 0.03))]
+    spot = lambda a, b: (x + size * (a * c - (b + bend * a * a) * s), y + size * (a * s + (b + bend * a * a) * c))
+    low, up = fat * g.uniform(0.8, 1.15), fat * g.uniform(0.8, 1.15)
+    out = line([(0, 0), (0.28, -low * 0.85), (tip, -low), (0.86, -low * 0.50), (1.0, 0.0), (0.84, up * 0.55), (tip - 0.04, up), (0.25, up * 0.80)], True, 4)
+    return [spot(*p) for p in out], [spot(*p) for p in ((0.04, 0), (0.45, 0.01), (0.88, 0.0))]
 
 
 def foliage(canvas, c, leaves, seed):
-    """The leaves of a tree: each has a dark and a light half and a rib, in three greens that the painter mixed himself."""
-    greens = (np.array(LEAF), np.array(LEAF) * (1.7, 1.35, 1.1), np.array(LEAF) * (0.75, 0.85, 1.3))
+    """The leaves of a tree, each in a stroke or two: some with a dark half, some with a rib, and some that the brush hardly reached. Three greens that
+    the painter mixed himself."""
+    g = np.random.default_rng(seed)
+    greens = (np.array(LEAF), np.array(LEAF) * (1.9, 1.45, 1.1), np.array(LEAF) * (0.85, 0.85, 1.5), np.array(LEAF) * (2.6, 1.6, 0.9))
+    of, kind = g.choice(4, len(leaves), p=(0.40, 0.26, 0.22, 0.12)), g.random(len(leaves))
     for k, green in enumerate(greens):
-        own = [l for j, l in enumerate(leaves) if j % 3 == k]
-        c = paint(c, canvas.mask(lambda pen: [pen.area(a) for a, _ in own]), green, seed + 10 * k, 0.95)
-    c = paint(c, canvas.mask(lambda pen: [pen.area([*a[:len(a) // 2 + 1]]) for a, _ in leaves]), np.array(LEAF) * 0.55, seed + 40, 0.55)
-    return paint(c, canvas.mask(lambda pen: [pen.brush(b, (0.004, 0.0025, 0.001)) for _, b in leaves]), (0.32, 0.36, 0.13), seed + 50, 0.75)
+        for thick, lo, hi in ((0.95, 0.0, 0.62), (0.66, 0.62, 0.86), (0.42, 0.86, 1.0)):
+            own = [l for l, o, t in zip(leaves, of, g.permutation(len(leaves)) / max(1, len(leaves))) if o == k and lo <= t < hi]
+            if own:
+                c = paint(c, canvas.mask(lambda pen: [pen.area(a) for a, _ in own]), green * g.uniform(0.9, 1.1), seed + 10 * k + int(thick * 10), thick)
+    half = [l for l, t in zip(leaves, kind) if t < 0.45]
+    c = paint(c, canvas.mask(lambda pen: [pen.area([*a[:len(a) // 2 + 1]]) for a, _ in half]), np.array(LEAF) * 0.60, seed + 40, 0.45)
+    ribs = [l for l, t in zip(leaves, kind) if 0.28 < t < 0.62]
+    c = ink(c, canvas.mask(lambda pen: [pen.brush(b, (0.0035, 0.002, 0.0008)) for _, b in ribs[::2]]), seed + 45, 0.6)
+    return paint(c, canvas.mask(lambda pen: [pen.brush(b, (0.0035, 0.002, 0.0008)) for _, b in ribs[1::2]]), (0.24, 0.28, 0.10), seed + 50, 0.55)
 
 
 def fruit(canvas, c, them, seed):
@@ -232,7 +263,7 @@ def wall():
     c = limewash(bare, WASH, 150, np.clip(0.86 + 0.25 * (field(shape, 158, 50) - 0.5), 0, 1))
     wobble = (field(shape, 160, 160) - 0.5) * 0.012
     low = edge(1.015 + wobble - up, 0.006)
-    dado = limewash(bare, DADO, 170, np.clip(0.90 + 0.35 * (field(shape, 178, 40) - 0.5), 0, 1), 0.19)
+    dado = limewash(bare, DADO, 170, np.clip(0.95 + 0.08 * (field(shape, 178, 200) - 0.5) - 0.10 * np.exp(-((up - 1.0) / 0.05) ** 2), 0, 1), 0.34, 1.9)
     c = mix(c, dado, low)
     # Two lines along a cord, and between them a branch that winds.
     wave = lambda x: 1.145 + 0.034 * sin(2 * pi * 4 * x / M) + 0.007 * sin(2 * pi * 3 * x / M + 1)
@@ -268,7 +299,7 @@ def wall():
     c = c * (1 - 0.5 * np.clip(cracks(shape, 340, 300, 0.9) * np.clip(field(shape, 346, 200) * 6 - 3.4, 0, 1) + cracks(shape, 350, 120, 0.5) * np.clip(field(shape, 356, 160) * 6 - 4.2, 0, 1), 0, 1))[..., None]
     # Scratches of what has been set down and dragged, grime at the foot and under the beam, and runs of wet.
     scratch = np.clip(field(shape, 360, 1.3, 4, 60) * 6 - 5.15, 0, 1) * np.clip(field(shape, 364, 70) * 2 - 0.8, 0, 1) * (up < 1.0)
-    c = mix(c, LIME, 0.55 * scratch)
+    c = mix(c, LIME, 0.34 * scratch * field(shape, 366, 40))
     dirt = 0.50 * np.clip(1 - up / 0.55, 0, 1) ** 1.7 + 0.30 * np.clip(1 - (2.15 - up) / 0.45, 0, 1) ** 1.5
     dirt = np.clip(dirt * (0.6 + 0.8 * layers(shape, 370, (60, 20, 6))), 0, 1)
     runs = np.clip(field(shape, 380, 3.2, 90, 50) * 4 - 2.9, 0, 1) * np.clip(field(shape, 384, 90) * 2 - 1.0, 0, 1)
@@ -387,10 +418,20 @@ def tree():
     c = ox(canvas, c, 2.14, 0.50, 0.58, 700)
     # A face in the sun, as he has it in the red room, with a cloud for company.
     sx, sy, sr = 0.36, 1.06, 0.13
-    rays = [[(sx + sr * (0.98 * cos(a + d)), sy + sr * 0.98 * sin(a + d)) for d in (-0.13, 0.13)] + [(sx + sr * q * cos(a), sy + sr * q * sin(a))] for a, q in zip(np.linspace(0, 2 * pi, 15)[:-1], [1.75, 1.45] * 7)]
-    c = paint(c, canvas.mask(lambda pen: [pen.area(q) for q in rays] + [pen.dot(sx, sy, sr)]), (0.74, 0.40, 0.045), 760, 0.95)
-    c = paint(c, canvas.mask(lambda pen: [pen.brush([(sx + sr * cos(a), sy + sr * sin(a)) for a in np.linspace(0, 2 * pi, 40)], 0.006), pen.dot(sx - 0.042, sy + 0.030, 0.011), pen.dot(sx + 0.042, sy + 0.030, 0.011), pen.brush(line([(sx - 0.050, sy - 0.035), (sx, sy - 0.060), (sx + 0.050, sy - 0.035)]), (0.003, 0.010, 0.003)), pen.brush(line([(sx + 0.006, sy + 0.03), (sx + 0.014, sy - 0.012), (sx - 0.006, sy - 0.014)]), 0.005), *(pen.brush(line([(sx + e - 0.02, sy + 0.052), (sx + e, sy + 0.060), (sx + e + 0.02, sy + 0.052)]), 0.005) for e in (-0.042, 0.042))]), INK, 766, 0.85)
-    c = paint(c, canvas.mask(lambda pen: [pen.dot(sx + e, sy - 0.018, 0.018, n=12) for e in (-0.065, 0.065)]), np.array(FRUIT) * 1.0, 770, 0.55)
+    straight = [[(sx + sr * 0.97 * cos(a + d), sy + sr * 0.97 * sin(a + d)) for d in (-0.15, 0.15)] + [(sx + sr * 1.62 * cos(a), sy + sr * 1.62 * sin(a))] for a in np.linspace(0, 2 * pi, 9)[:-1]]
+    flames = [line([(sx + sr * q * cos(a + e), sy + sr * q * sin(a + e)) for q, e in ((0.97, 0.0), (1.16, 0.10), (1.34, -0.06), (1.56, 0.06))]) for a in np.linspace(0, 2 * pi, 9)[:-1] + pi / 8]
+    c = paint(c, canvas.mask(lambda pen: [pen.area(q) for q in straight] + [pen.brush(q, (0.040, 0.034, 0.022, 0.002)) for q in flames] + [pen.dot(sx, sy, sr)]), (0.70, 0.37, 0.045), 760, 0.92)
+    c = paint(c, canvas.mask(lambda pen: [pen.area(line([(sx + 0.02, sy + 0.10), (sx + 0.085, sy + 0.06), (sx + 0.105, sy - 0.01), (sx + 0.08, sy - 0.075), (sx + 0.02, sy - 0.11), (sx + 0.055, sy - 0.03), (sx + 0.05, sy + 0.05)], True))]), (0.52, 0.215, 0.030), 763, 0.55)
+    eye = lambda e: line([(sx + e - 0.026, sy + 0.022), (sx + e, sy + 0.036), (sx + e + 0.027, sy + 0.024), (sx + e, sy + 0.013)], True)
+    c = paint(c, canvas.mask(lambda pen: [pen.area(eye(e)) for e in (-0.044, 0.044)]), (0.66, 0.57, 0.40), 765, 0.9)
+    c = ink(c, canvas.mask(lambda pen: [
+        pen.brush([(sx + sr * cos(a), sy + sr * sin(a)) for a in np.linspace(0, 2 * pi, 40)], 0.0055), *(pen.brush([*q, q[0]], 0.003) for q in straight),
+        *(pen.brush([*eye(e), eye(e)[0]], 0.0036) for e in (-0.044, 0.044)), *(pen.dot(sx + e + 0.003, sy + 0.024, 0.0085) for e in (-0.044, 0.044)),
+        *(pen.brush(line([(sx + e - 0.032, sy + 0.042), (sx + e, sy + 0.056), (sx + e + 0.030, sy + 0.046)]), (0.002, 0.007, 0.002)) for e in (-0.044, 0.044)),
+        pen.brush(line([(sx - 0.016, sy + 0.046), (sx - 0.010, sy + 0.01), (sx - 0.019, sy - 0.030), (sx - 0.004, sy - 0.036), (sx + 0.014, sy - 0.029)]), (0.003, 0.0045, 0.006, 0.0045, 0.003)),
+        pen.brush(line([(sx - 0.034, sy - 0.058), (sx - 0.010, sy - 0.055), (sx, sy - 0.058), (sx + 0.012, sy - 0.055), (sx + 0.036, sy - 0.060)]), (0.002, 0.006, 0.0045, 0.006, 0.002)),
+        pen.brush(line([(sx - 0.016, sy - 0.072), (sx + 0.002, sy - 0.076), (sx + 0.018, sy - 0.071)]), 0.003),
+        pen.brush(line([(sx - 0.070, sy - 0.020), (sx - 0.062, sy - 0.045), (sx - 0.045, sy - 0.060)]), 0.003)]), 766, 0.95)
     # Where heads have leaned for years, over the head of the bed, it is worn and dark.
     lean = np.exp(-(((along - 1.27) / 0.24) ** 2 + ((up - 1.10) / 0.13) ** 2)) + 0.8 * np.exp(-(((along - 1.86) / 0.20) ** 2 + ((up - 1.08) / 0.12) ** 2))
     much = 0.30 + 0.30 * lean + 0.24 * np.exp(-((up - 0.15) / 0.22) ** 2) + 0.30 * np.exp(-(((along - 2.92) / 0.22) ** 2 + ((up - 0.62) / 0.35) ** 2)) + 0.16 * np.exp(-(((along - 0.05) / 0.25) ** 2))
@@ -415,8 +456,8 @@ def canopy():
     canvas = Canvas(shape, S, 31)
     r = np.random.default_rng(16)
     grain = field(shape, 900, 2.0, 90, 30) * 0.5 + field(shape, 901, 6, 90, 16) * 0.5
-    wood = mix((0.20, 0.125, 0.068), (0.36, 0.245, 0.145), grain)
-    c = mix(wood, np.array(WASH) * (0.8 + 0.4 * field(shape, 905, 3, 90, 30))[..., None] * 0.92, np.clip(0.75 + 0.5 * (field(shape, 906, 4, 90, 20) - 0.5), 0, 1))
+    wood = mix((0.24, 0.155, 0.088), (0.33, 0.225, 0.135), grain)
+    c = mix(wood, np.array(WASH) * (0.92 + 0.16 * field(shape, 905, 1.5, 90, 40))[..., None] * 0.88, np.clip(0.84 + 0.22 * (field(shape, 906, 1.6, 90, 30) - 0.5) + 0.10 * (field(shape, 907, 40) - 0.5), 0, 1))
     stems = [([(0.0, 0.36), (0.35, 0.42), (0.75, 0.34), (1.15, 0.42), (1.55, 0.36), (1.95, 0.42), (2.35, 0.38)], (0.040, 0.034, 0.028, 0.022, 0.016, 0.010, 0.004)),
              ([(0.35, 0.42), (0.55, 0.58), (0.80, 0.66)], (0.022, 0.014, 0.005)), ([(0.75, 0.34), (0.95, 0.18), (1.25, 0.10)], (0.020, 0.014, 0.005)), ([(1.15, 0.42), (1.35, 0.60), (1.65, 0.66)], (0.016, 0.011, 0.004)), ([(0.0, 0.14), (0.22, 0.17), (0.48, 0.10)], (0.022, 0.016, 0.005)),
              ([(1.55, 0.36), (1.75, 0.20), (2.0, 0.15)], (0.012, 0.008, 0.003))]
@@ -439,7 +480,7 @@ def canopy():
     c = foliage(canvas, c, leaves[1::2], 980)
     f = flakes(shape, 1000, 0.42, (30, 9, 3))
     c = wear_off(c, wood, f)
-    return c * (0.80 + 0.35 * grain)[..., None] * mix((1, 1, 1), (0.70, 0.60, 0.48), layers(shape, 1010, (80, 24)))
+    return c * (0.90 + 0.18 * grain)[..., None] * mix((1, 1, 1), (0.70, 0.60, 0.48), layers(shape, 1010, (80, 24)))
 
 
 def walls():
@@ -475,11 +516,16 @@ def weave(n, seed, over=1, rough=0.9, dark=0.30, twill=False):
     r = np.random.default_rng(seed)
     warp, weft = r.uniform(0.84, 1.12, n)[i], r.uniform(0.84, 1.12, n)[j]
     shade = np.where(on_top, (dark + (1 - dark) * bump(a)) * warp, (dark + (1 - dark) * bump(b)) * weft * 0.93)
-    return shade * (0.9 + 0.2 * layers(P, seed + 5, (50, 16)))
+    return shade * (0.95 + 0.1 * layers(P, seed + 5, (50, 16)))
 
 
 def linen():
-    return (weave(40, 2000)[..., None] * mix((1.0, 0.95, 0.84), (1.03, 1.0, 0.95), layers(P, 2010, (40, 12)))) ** 0.8
+    """Fine threads: one sees hardly more of them than that some are thicker than others, both ways."""
+    down, across = field(P, 2000, 1.15, 90, 16), field(P, 2001, 1.15, 0, 16)
+    slubs = np.clip(field(P, 2002, 1.9, 90, 20) * 5 - 3.6, 0, 1) - np.clip(field(P, 2003, 1.9, 0, 22) * 5 - 3.6, 0, 1)
+    cell = 0.5 + 0.5 * np.cos(2 * pi * GX * 64) * np.cos(2 * pi * GY * 64)
+    c = 0.84 + 0.13 * down + 0.13 * across + 0.09 * slubs + 0.06 * cell
+    return c[..., None] * mix((1.0, 0.965, 0.89), (1.02, 1.0, 0.97), 0.5 * (down + across))
 
 
 def wool():
@@ -490,14 +536,15 @@ def wool():
 
 
 def yarn():
-    """Threads side by side as they lie in a skein, each of two strands."""
-    n = 20
-    a = GX * n + (field(P, 2040, 46, 90, 2) - 0.5) * 2.2
+    """Threads side by side as they lie in a skein, each of two strands, and here and there one that has come out of its row."""
+    n = 36
+    a = GX * n + (field(P, 2040, 60, 90, 3) - 0.5) * 2.6 + (field(P, 2041, 14, 90, 3) - 0.5) * 0.9
     i = np.floor(a).astype(int) % n
     r = np.random.default_rng(8)
-    twist = 0.5 + 0.5 * np.sin(2 * pi * (GY * 26 + (a % 1) * 0.9 + r.uniform(0, 1, n)[i]))
-    c = (0.22 + 0.78 * bump(a)) * (0.72 + 0.40 * twist) * r.uniform(0.8, 1.15, n)[i] * (0.85 + 0.3 * field(P, 2045, 2, 90, 6))
-    return np.repeat(c[..., None], 3, 2)
+    twist = 0.5 + 0.5 * np.sin(2 * pi * (GY * 30 + (a % 1) * 0.9 + r.uniform(0, 1, n)[i]))
+    c = (0.34 + 0.66 * bump(a)) * (0.84 + 0.22 * twist) * r.uniform(0.78, 1.14, n)[i] * (0.84 + 0.32 * field(P, 2045, 1.6, 90, 8))
+    over = np.clip(field(P, 2047, 1.3, 78, 26) * 7 - 5.6, 0, 1)
+    return np.repeat((c * (1 - over) + 1.05 * over)[..., None], 3, 2)
 
 
 def strands(seed, count, tones, wide, long, back, spread):
@@ -535,14 +582,15 @@ def rush():
     tone = r.uniform(0.70, 1.15, (n, 2, 12))[i, (side > 0).astype(int), j % 12]
     fibre = 0.80 + 0.4 * field(P, 2060, 1.3, 50, 8) * (side > 0) + 0.4 * field(P, 2061, 1.3, -50, 8) * (side < 0)
     c = (0.15 + 0.85 * bump(s)) * (0.45 + 0.55 * np.clip(np.minimum(u, 1 - u) * 9, 0, 1)) * (0.75 + 0.25 * np.clip(np.abs(u - 0.5) * 12, 0, 1)) * tone * fibre
-    return mix((0.95, 0.80, 0.50), (0.80, 0.86, 0.55), field(P, 2066, 20))[...] * c[..., None]
+    return mix((0.93, 0.82, 0.52), (0.88, 0.84, 0.54), field(P, 2066, 20))[...] * c[..., None]
 
 
 def leather():
-    grain = layers(P, 2070, (3.2, 1.6))
-    crease = np.minimum(1, 0.35 + np.abs(field(P, 2075, 46) - 0.5) * 9)
-    c = mix((0.75, 0.72, 0.68), (1.15, 1.08, 1.0), layers(P, 2080, (60, 20))) * (lit(grain, 1.0) * (0.75 + 0.25 * crease))[..., None]
-    return mix(c, c * 1.6, np.clip(field(P, 2085, 9) * 4 - 3.1, 0, 0.6))
+    """Hide that has been oiled and handled: nearly even, with the fine lines of its grain, a few folds that have cracked and some scuffs."""
+    grain = layers(P, 2070, (2.6, 1.4))
+    crease = 1 - 0.30 * cracks(P, 2075, 40, 0.8) - 0.16 * cracks(P, 2077, 14, 0.5)
+    c = mix((0.84, 0.81, 0.77), (1.10, 1.06, 1.0), layers(P, 2080, (70, 24))) * (lit(grain, 0.30) * crease)[..., None]
+    return mix(c, c * 1.35, np.clip(field(P, 2085, 5, 25, 3) * 4 - 3.0, 0, 0.5))
 
 
 def earthenware():
@@ -662,28 +710,34 @@ def chest_front():
 
 
 def wood():
-    """Old boards that have been scoured and handled: 0.8 m across, and 1.6 m along, which is up. The lines are of the years, and go round the knots."""
+    """Old boards that have been scoured and handled: 0.8 m across, and 1.6 m along, which is up. The lines are of the years: close and straight at the
+    edges of a board, and in long tongues down its middle. They go round the knots."""
     n = 1024
     shape = (n, n)
     y, x = np.mgrid[0:n, 0:n] / n
-    warp = 0.040 * (field(shape, 3000, 330, 90, 5) - 0.5) + 0.010 * (field(shape, 3001, 90, 90, 7) - 0.5)
-    dark = np.zeros(shape)
-    for kx, ky, r in ((0.13, 0.22, 0.011), (0.61, 0.08, 0.008), (0.82, 0.55, 0.013), (0.37, 0.71, 0.009), (0.70, 0.86, 0.006)):
+    warp, dark = np.zeros(shape), np.zeros(shape)
+    for kx, ky, r in ((0.13, 0.22, 0.010), (0.61, 0.08, 0.007), (0.82, 0.55, 0.012), (0.37, 0.71, 0.009), (0.70, 0.86, 0.006), (0.47, 0.38, 0.005), (0.93, 0.93, 0.007)):
         dx, dy = (x - kx + 0.5) % 1 - 0.5, (y - ky + 0.5) % 1 - 0.5
         d = np.hypot(dx / r, dy / (r * 0.75))
         warp += -np.sign(dx) * r * 0.9 * np.exp(-np.abs(dx) / (1.6 * r)) * np.exp(-((dy / (r * 2.6)) ** 2))
         dark = np.maximum(dark, np.clip(1.25 - d, 0, 1) * (0.75 + 0.25 * np.sin(9 * d)))
-    ring = ((x + warp) * 44 + 1.3 * (field(shape, 3004, 200, 90, 3) - 0.5)) % 1
-    line = np.clip(ring, 0, 1) ** 2.6 * np.clip((1 - ring) * 9, 0, 1) * (0.35 + 0.9 * field(shape, 3005, 120, 90, 4))
-    pores = field(shape, 3006, 1.5, 90, 34)
-    fine = field(shape, 3007, 3.4, 90, 22)
-    t = np.clip(0.52 + 0.34 * (pores - 0.5) + 0.34 * (fine - 0.5) - 0.50 * line, 0, 1)
-    c = mix((0.215, 0.130, 0.070), (0.52, 0.380, 0.245), t)
-    c = mix(c, (0.105, 0.055, 0.030), 0.85 * dark)
-    crack = np.clip(field(shape, 3010, 1.7, 90, 80) * 7 - 6.25, 0, 1) * np.clip(field(shape, 3012, 120, 90, 2) * 4 - 1.9, 0, 1)
+    # Four boards' hearts lie across the picture. Near a heart the years are wide apart, and run together in tongues.
+    hearts = 4
+    u = ((x + warp) * hearts) % 1 - 0.5
+    u = u + 0.22 * (field(shape, 3000, 420, 90, 2.5) - 0.5)
+    years = 15 * (u * u * 4 + 0.10 * np.abs(u)) + 5.2 * (field(shape, 3002, 340, 90, 2.2) - 0.5) + 0.8 * (field(shape, 3003, 60, 90, 8) - 0.5) + 0.25 * (field(shape, 3004, 14, 90, 10) - 0.5)
+    ring = years % 1
+    thick = np.random.default_rng(31).uniform(0.45, 1.0, 64)[np.floor(years).astype(int) % 64]
+    late = np.clip(ring, 0, 1) ** 2.2 * np.clip((1 - ring) * 7, 0, 1) * thick
+    pores = np.clip(field(shape, 3006, 1.15, 90, 12) * 5 - 3.1, 0, 1) * (0.55 + 0.45 * (1 - late))
+    fine = field(shape, 3007, 1.3, 90, 40)
+    t = np.clip(0.60 + 0.16 * (fine - 0.5) - 0.34 * late - 0.16 * pores, 0, 1)
+    c = mix((0.200, 0.128, 0.072), (0.47, 0.360, 0.240), t)
+    c = mix(c, (0.105, 0.058, 0.032), 0.85 * dark)
+    crack = np.clip(field(shape, 3010, 1.4, 90, 90) * 7 - 6.2, 0, 1) * np.clip(field(shape, 3012, 120, 90, 2) * 4 - 1.9, 0, 1)
     c = c * (1 - 0.72 * crack)[..., None]
-    c = c * (0.84 + 0.32 * layers(shape, 3015, (260, 80, 24), turn=90, long=2))[..., None]
-    return mix(c, c * (0.72, 0.66, 0.62), np.clip(layers(shape, 3020, (70, 26, 9), turn=90, long=5) * 2.6 - 1.45, 0, 0.55))
+    c = c * (0.91 + 0.18 * layers(shape, 3015, (260, 90), turn=90, long=2))[..., None]
+    return mix(c, c * (0.80, 0.75, 0.72), np.clip(layers(shape, 3020, (90, 30, 9), turn=90, long=4) * 2.6 - 1.55, 0, 0.40))
 
 
 def props():
