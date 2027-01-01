@@ -33,17 +33,39 @@ pub(crate) struct Chamber {
 /// A mesh that has the light of the candles in its corners.
 pub(super) struct Evening {
     mesh: Handle<Mesh>,
-    at: Vec<Vec3>,
-    out: Vec<Vec3>,
+    corners: Vec<Corner>,
     colours: Vec<[f32; 4]>,
+}
+
+/// A corner of such a mesh, in the house: where it is, which way it looks, and what it has from the
+/// candle on the wall.
+struct Corner {
+    at: Vec3,
+    out: Vec3,
+    baked: f32,
+}
+
+fn corners(at: impl Iterator<Item = (Vec3, Vec3)>) -> Vec<Corner> {
+    let (boxes, wall) = (in_the_way(), in_the_house(on_the_wall()));
+    let corner = |(at, out): (Vec3, Vec3)| {
+        let turned = own(CORNER + out.xz());
+        let (at, out) = (in_the_house(at), vec3(turned.x, out.y, turned.y));
+        let baked = given(wall, at, out, &boxes);
+        Corner { at, out, baked }
+    };
+    at.map(corner).collect()
 }
 
 impl Evening {
     pub(super) fn of(mesh: &MeshData, handle: Handle<Mesh>) -> Self {
         Self {
             mesh: handle,
-            at: mesh.positions.iter().map(|at| level(*at)).collect(),
-            out: mesh.normals.iter().map(|out| Vec3::from(*out)).collect(),
+            corners: corners(
+                mesh.positions
+                    .iter()
+                    .zip(&mesh.normals)
+                    .map(|(at, out)| (level(*at), Vec3::from(*out))),
+            ),
             colours: mesh.colors.clone(),
         }
     }
@@ -155,27 +177,19 @@ fn given(from: Vec3, to: Vec3, out: Vec3, boxes: &[[Vec3; 2]]) -> f32 {
 
 /// How many times the baked light each corner gets, with the candle on the wall as strong as
 /// `lodger` and these others.
-fn times(at: &[Vec3], out: &[Vec3], lodger: f32, others: &[(Vec3, f32)]) -> Vec<f32> {
+fn times(corners: &[Corner], lodger: f32, others: &[(Vec3, f32)]) -> Vec<f32> {
     let boxes = in_the_way();
-    let wall = in_the_house(on_the_wall());
     let others: Vec<_> = others
         .iter()
         .map(|(at, by)| (in_the_house(*at), *by))
         .collect();
-    let turned = |out: Vec3| {
-        let plan = own(CORNER + out.xz());
-        vec3(plan.x, out.y, plan.y)
-    };
-    let corner = |(at, out): (&Vec3, &Vec3)| {
-        let (at, out) = (in_the_house(*at), turned(*out));
-        if others.is_empty() {
-            return lodger;
-        }
-        let baked = given(wall, at, out, &boxes);
-        let other = |(from, by): &(Vec3, f32)| by * given(*from, at, out, &boxes) / baked;
+    let corner = |corner: &Corner| {
+        let other = |(from, by): &(Vec3, f32)| {
+            by * given(*from, corner.at, corner.out, &boxes) / corner.baked
+        };
         (lodger + others.iter().map(other).sum::<f32>()).min(MOST)
     };
-    at.iter().zip(out).map(corner).collect()
+    corners.iter().map(corner).collect()
 }
 
 /// Give every corner the light of what burns now. It costs a few milliseconds, when a candle is lit
@@ -204,7 +218,7 @@ pub(super) fn relight(
         let Some(mut mesh) = meshes.get_mut(&part.mesh) else {
             continue;
         };
-        let times = times(&part.at, &part.out, lodger, &others);
+        let times = times(&part.corners, lodger, &others);
         let light = part.colours.iter().zip(times);
         let colours: Vec<[f32; 4]> = light
             .map(|([r, g, b, a], by)| [r * by, g * by, b * by, *a])
@@ -285,14 +299,15 @@ mod tests {
             at(19.1, 3.9, 24.2),
             at(15.2, 3.9, 21.5),
         ];
-        let alone = times(&places, &[up; 4], 1.0, &[]);
+        let corners = corners(places.map(|at| (at, up)).into_iter());
+        let alone = times(&corners, 1.0, &[]);
         assert_eq!(alone, [1.0; 4], "the one on the wall is as it was baked");
-        let other = times(&places, &[up; 4], 0.0, &[(flame, 1.0)]);
+        let other = times(&corners, 0.0, &[(flame, 1.0)]);
         assert!(other[0] > 3.0, "on the table: {other:?}");
         assert!(other[0] > other[1] && other[1] > other[2], "{other:?}");
         // There it has what the walls throw back, as it has of the one on the wall.
         assert!(other[2] < 1.1, "under it: {other:?}");
-        let both = times(&places, &[up; 4], 1.0, &[(flame, 1.0)]);
+        let both = times(&corners, 1.0, &[(flame, 1.0)]);
         for (both, other) in both.iter().zip(&other) {
             assert!((both - other - 1.0).abs() < 1e-3);
         }

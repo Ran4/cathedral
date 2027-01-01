@@ -280,6 +280,29 @@ it has changed. `LanternView.acts` counts what the host has told, so that it kno
 
 `FakeCognition` gives a light when it is asked for one.
 
+## The room above the Ox (`tenancy.rs` and its neighbours)
+
+The player can rent a room over the taproom from Bertran (`g5brt`). `World.tenancy` has all of it, and the host gets it as
+`EngineMessage::Lodging` when something in it has changed. Without Bertran or the door `ox_chamber_door` there is no
+tenancy, and no prompt has a word of it. `features/eget_rum.md` tells what the player sees.
+
+- **`tenancy.rs`**: the price, the lease, the key and the reckoning. `tenancy::chance` says what one press does where the player
+  stands, in words, and `tenancy::act` does that and nothing else, so a new dealing goes into both. Times are in game days,
+  and the rent falls due in the tick, never in `act`.
+- **`arrears.rs`**: what comes of rent that is not paid. `arrears::stage` is worked out from `Lease::late`. The days stand still in custody.
+- **`neighbours.rs`**: the four who sleep up there, how well they know the lodger, and the homecomings that they heard.
+- **`slate.rs`**: who owes Bertran for ale, and getting it out of them.
+- **`callers.rs`**: Nan and Clemence Pike, who come about the room on their own feet. What takes somebody there is `callers::called`,
+  which the round asks before its own legs, as it does `arrears::called_up`.
+- **`keepsakes.rs`**: what lies about in the room, and where on the surfaces that `rooms.json` has there. The candles too.
+- **`sleep.rs`**: the night lived through. The host polls at `STEP_SECONDS` for as long as it lasts, and a thing that is to wake the player calls
+  `World::rouse`.
+- **Prompts**: `let_room` is listed for Bertran alone while the room is free and the player is by him, `pay_tab` for somebody who
+  owes him while the player is after it. The paragraphs are theirs alone. Everybody else's sheet is the same as before, byte for byte.
+- `tenancy::stage` is for scripted runs (`CATHEDRAL_DRIVE`'s `room`).
+
+Everything works without a model: the lines are in these files. It is saved (checkpoint format 9).
+
 ## Inquiries (`inquiry.rs`)
 
 A **case pack** (`EngineConfig.case_packs`; `cathedral-headless --cases FILE`)

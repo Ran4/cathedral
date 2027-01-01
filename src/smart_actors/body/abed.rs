@@ -136,16 +136,24 @@ impl Bed {
             .with_rotation(Quat::from_mat3(&turn))
     }
 
+    /// How far down the bed the feet are. Whoever is too long for it draws up the knees.
+    fn soles(&self, stature: f32) -> f32 {
+        let straight = PILLOW.x + (TO_HEAD - GROUND_Y) * stature;
+        straight.min(self.long - 0.06)
+    }
+
     /// How high the blanket is over the boards at a place of the bed.
     fn cover(&self, x: f32, z: f32, stature: f32) -> f32 {
         let hips = PILLOW.x + TO_HEAD * stature;
-        let soles = hips - GROUND_Y * stature;
+        let soles = self.soles(stature);
+        let knees = (soles - hips) * 0.5;
+        let raised = ((GROUND_Y * stature * 0.5).powi(2) - knees * knees).max(0.0);
         // The chest, the belly, the knees and the toes of whoever lies under it.
         let form = [
             (PILLOW.x + CHIN, 0.20, 0.21),
             (hips - 0.34 * stature, 0.24, 0.27),
             (hips, 0.21, 0.23),
-            (hips + 0.48 * stature, 0.145, 0.19),
+            (hips + knees * 1.06, 0.145 + 0.5 * raised.sqrt(), 0.19),
             (soles - 0.03, 0.215, 0.15),
             (soles + 0.10, 0.0, 0.14),
         ];

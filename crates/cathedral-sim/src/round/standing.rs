@@ -247,8 +247,9 @@ impl Round {
         anchor: Vec3,
         open: impl Fn(Vec3) -> bool,
     ) -> Option<Vec3> {
-        // A step of a few centimetres is left to the crowd.
-        const TOUCH_M: f64 = ELBOW_ROOM_M - 0.05;
+        // A walk in a crowd may end a few centimetres beside its point. So whoever lacks only that
+        // much room goes where they have as much to spare, or stays.
+        const SLACK_M: f64 = 0.05;
         let here = world.characters[id].position_m();
         // At home at night they are drawn within, and whoever is in custody stands where the law
         // puts them.
@@ -257,10 +258,17 @@ impl Round {
                 && !world.custody.holds(who)
                 && self.home_rest(world, who).is_none()
         };
-        let near = world.characters_within_refs(here, TOUCH_M, Some(id));
-        if self.crowded || !near.into_iter().any(seen) || !seen(id) {
+        let near = |reach| {
+            let near = world.characters_within_refs(here, reach, Some(id));
+            near.into_iter().any(seen)
+        };
+        if self.crowded || !near(ELBOW_ROOM_M - 1e-6) || !seen(id) {
             return None;
         }
+        let room = match near(ELBOW_ROOM_M - SLACK_M) {
+            true => ELBOW_ROOM_M,
+            false => ELBOW_ROOM_M + SLACK_M,
+        };
         // Whoever keeps a stall has to be at its board, and the visitors are drawn apart.
         let visits = LANTHORN_VISITORS.contains(&id.as_str()) && anchor == LANTHORN;
         if visits || self.by_the_stall(id, anchor).is_some() {
@@ -272,8 +280,10 @@ impl Round {
             false => ROUND_ARRIVE_RADIUS_M,
         };
         let far = here.distance(anchor).max(radius - 0.1);
+        let others = taken_about(world, id, here, DOORSTEP_M);
         let may = |p: Vec3| {
-            let near = p.distance(anchor) <= far;
+            let near =
+                p.distance(anchor) <= far && others.iter().all(|who| p.distance(*who) >= room);
             near && open(p) && (!post || self.leaves_room(world, nav, p))
         };
         free_beside(world, nav, id, here, DOORSTEP_M, may)
