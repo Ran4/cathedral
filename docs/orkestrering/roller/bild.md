@@ -64,7 +64,8 @@ Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses
   **Se upp:** molnens färg räknas ur samma tal (`lit_clouds`), tak och hus på håll blir också ljusare, och kvällens dis är redan godkänt.
   Jämför `him-torn-vast-dag`, `him-torn-ost-dag`, `sken-1955` och `bort-1935` före och efter.
 - **Diset strax efter solnedgången** går från mörkblått till rosa i en smal, lodrät zon när man ser åt sydväst från ett torn (`sken-2005`). Den är lika
-  bred i 53 och 54, omkring 400 av 1 920 bildpunkter. Gör den gärna bredare, tillsammans med punkten ovan.
+  bred i 53 och 54, omkring 400 av 1 920 bildpunkter. **Rättat i 55** (`e7f72a17`, `GOLD_SPREADS_DEG` och `GOLD_THINS` i `src/weather/render.rs`):
+  räknat 598 bildpunkter mot 501. Bilden ur spelet är kvar att ta. `CATHEDRAL_DARK_HAZE=1` ger det gamla att jämföra med.
 - Edes röda märke på stängerna i väster var för starkt. Till 59: `RUDDLE = vec(0.098, 0.034, 0.025)` i `scripts/west/poles.py`, packat. Det röda är
   0,58 av vad det var, formen är densamma. Inte sett i spelet: `tp` till räcket vid (186; 319), mitt på dagen.
 - Lyktorna i Tanners' Slip släcks också klockan 21 (användaren, 2026-12-31). Inte sett i spelet.
