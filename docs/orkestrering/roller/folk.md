@@ -94,7 +94,7 @@ cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. svit
 **Tal i proven som ändras vid varje bakning:**
 - **`avtryck.py` skriver tre tal.** Det första och det tredje är den platta och den klättrande staden i `crates/cathedral-sim/src/nav/navigation_tests.rs`. Det i mitten är `checkpoint.geometry` i `src/smart_actors/local_engine.rs`.
 - **`tal.py`** ger platserna i `src/smart_actors/home_doors/tests.rs` (`count, distant`, nu 6824 och 24), rummen i `ROOMS` i `crates/cathedral-sim/src/street_surface/tests/city.rs`, och 989 och 932 i `src/city/home_doors/tests.rs`. Ändras 989 gäller det också `src/city/footings/tests.rs` och `src/city/foundations/tests/doors.rs`.
-- **Simuleringens prov går i båda städerna sedan 2027-01-01,** och några tal är olika i dem: `LONGER_M` i `round/city_tests.rs` (bara den platta), törsten i `checkpoints/seated.rs` och försäljningen i `checkpoints/pie_basket.rs`. `checkpoints/whole_day.rs` går en hel marknadsdag mot murar, köer, vagnen och regnet, och säger vem som fastnat och var.
+- **Simuleringens prov går i båda städerna sedan 2027-01-01,** och några tal är olika i dem: törsten i `checkpoints/seated.rs` och försäljningen i `checkpoints/pie_basket.rs`. `checkpoints/whole_day.rs` går en hel marknadsdag mot murar, köer, vagnen och regnet, och säger vem som fastnat och var.
 - **Skriv aldrig in ett tal bara för att provet ber om det.** Säger `tal.py` något annat än provet är det ett fel att hitta.
 
 ## 5. Fällor
