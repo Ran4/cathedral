@@ -38,6 +38,7 @@ pub(crate) mod local_tests;
 #[path = "local_tests.rs"]
 #[allow(clippy::duplicate_mod)] // the same tests in the other city
 mod climbing_local_tests;
+mod reach;
 pub mod residents;
 pub(crate) mod terraces;
 pub(crate) use local::LANTHORN;
@@ -732,38 +733,8 @@ impl NavData {
     /// marks the unreachable ones. One Dijkstra sweep answers a whole batch of
     /// reachability questions (every place, every door) at once.
     pub fn distances_from(&self, start: usize) -> Vec<Option<f64>> {
-        let mut dist = vec![None; self.nodes.len()];
-        let mut heap = BinaryHeap::new();
-        dist[start] = Some(0.0);
-        heap.push(HeapEntry {
-            cost: 0.0,
-            node: start,
-        });
-        let mut opened = 0;
-        while let Some(HeapEntry { cost, node }) = heap.pop() {
-            opened += 1;
-            if dist[node].is_some_and(|d| cost > d) {
-                continue;
-            }
-            for edge in &self.adjacency[node] {
-                if self.cuts_through(start, node, edge.to) {
-                    continue;
-                }
-                let next = cost + edge.cost;
-                if dist[edge.to].is_none_or(|d| next < d) {
-                    dist[edge.to] = Some(next);
-                    heap.push(HeapEntry {
-                        cost: next,
-                        node: edge.to,
-                    });
-                }
-            }
-        }
-        work::count(|work| {
-            work.routes += 1;
-            work.nodes += opened;
-        });
-        dist
+        let reach = self.reach(start).into_iter();
+        reach.map(|m| m.is_finite().then_some(m)).collect()
     }
 
     /// Approximate street distance for prompt estimates. The first query for
@@ -775,10 +746,8 @@ impl NavData {
             return None;
         }
         let row = self.distance_cache.0.get(goal)?.get_or_init(|| {
-            self.distances_from(goal)
-                .into_iter()
-                .map(|distance| distance.map_or(f32::INFINITY, |m| m as f32))
-                .collect()
+            let reach = self.reach(goal).into_iter();
+            reach.map(|m| m as f32).collect()
         });
         let distance = row[start];
         distance.is_finite().then_some(f64::from(distance))
@@ -1398,12 +1367,10 @@ impl PartialOrd for HeapEntry {
 }
 impl Ord for HeapEntry {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        // Reversed so `BinaryHeap` (a max-heap) pops the smallest cost first.
-        other
-            .cost
-            .partial_cmp(&self.cost)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| self.node.cmp(&other.node))
+        // Reversed so `BinaryHeap` (a max-heap) pops the smallest cost first. No cost is
+        // below nothing, and of such numbers the bits have the same order.
+        let [this, that] = [self.cost, other.cost].map(f64::to_bits);
+        that.cmp(&this).then_with(|| self.node.cmp(&other.node))
     }
 }
 
