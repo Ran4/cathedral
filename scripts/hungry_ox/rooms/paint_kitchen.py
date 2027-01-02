@@ -181,24 +181,24 @@ def ham(w, h):
     c = mix(c, (0.13, 0.08, 0.05), step(0.30, 0.0, y) * 0.6 + step(0.55, 0.95, clouds(89, (h, w), (3, 9))) * 0.4)
     # Where it came off the pig: dark lean that has dried to leather, with fat round it and the end of the bone.
     d = np.hypot((np.abs(x - 0.27 + 0.5) % 1 - 0.5) / 0.19, (y - 0.70) / 0.23) + 0.16 * (clouds(95, (h, w), (4, 11)) - 0.5)
-    lean = mix((0.235, 0.085, 0.055), (0.34, 0.145, 0.095), clouds(96, (h, w), (5, 20, 60), stretch=(0.6, 1)))
-    lean = mix(lean, (0.60, 0.45, 0.31), step(0.74, 0.86, cloud(98, (h, w), 24, 1.2, (0.5, 1))) * 0.45) * lit(clouds(99, (h, w), (14, 50)), 0.25)
+    lean = mix((0.170, 0.066, 0.046), (0.250, 0.108, 0.074), clouds(96, (h, w), (5, 20, 60), stretch=(0.6, 1)))
+    lean = mix(lean, (0.40, 0.27, 0.18), step(0.66, 0.96, clouds(98, (h, w), (22, 60), stretch=(0.45, 1))) * 0.5) * lit(clouds(99, (h, w), (14, 50)), 0.25)
     c = mix(c, mix((0.66, 0.54, 0.36), (0.52, 0.39, 0.23), clouds(97, (h, w), (6, 30))), step(1.12, 1.02, d))
     c = mix(c, lean, step(0.90, 0.82, d))
     b = np.hypot((x - 0.285) / 0.040, (y - 0.63) / 0.036)
-    return mix(mix(c, (0.62, 0.52, 0.37), step(1.15, 0.95, b)), (0.20, 0.10, 0.06), step(0.62, 0.45, b))
+    return mix(mix(c, (0.43, 0.34, 0.23), step(1.05, 0.55, b) * 0.85), (0.13, 0.07, 0.045), step(0.50, 0.25, b))
 
 
 def hamcut(w, h):
     x, y = plane(w, h)
     d = np.hypot(x - 0.5, y - 0.5) * 2 + 0.07 * (cloud(90, (h, w), 5) - 0.5)
-    c = mix((0.50, 0.135, 0.10), (0.66, 0.27, 0.20), clouds(91, (h, w), (7, 24), stretch=(1, 0.5)))
-    c = mix(c, (0.84, 0.66, 0.52), step(0.66, 0.78, cloud(93, (h, w), 13, 1.5, (0.4, 1))) * 0.7)
-    c = mix(c, (0.86, 0.74, 0.58), step(0.76, 0.81, d))
+    c = mix((0.25, 0.085, 0.062), (0.37, 0.155, 0.110), clouds(91, (h, w), (7, 24, 70), stretch=(1, 0.5)))
+    c = mix(c, (0.56, 0.38, 0.27), step(0.60, 0.95, clouds(93, (h, w), (16, 50), stretch=(0.4, 1))) * 0.6)
+    c = mix(c, (0.62, 0.50, 0.34), step(0.78, 0.86, d))
     c = mix(c, (0.38, 0.19, 0.08), step(0.93, 0.97, d))
     b = np.hypot(x - 0.56, y - 0.44) * 2
-    c = mix(c, (0.84, 0.76, 0.62), 1 - step(0.17, 0.20, b))
-    return mix(c, (0.45, 0.20, 0.14), 1 - step(0.08, 0.11, b))
+    c = mix(c, (0.52, 0.42, 0.29), 1 - step(0.11, 0.17, b))
+    return mix(c, (0.17, 0.08, 0.055), 1 - step(0.04, 0.09, b))
 
 
 def bacon(w, h):
@@ -241,11 +241,11 @@ def sausage(w, h):
 def roast(w, h):
     """Skin over the fire: brown and blistered, black where it came too near, and wet with its own fat."""
     x, y = plane(w, h)
-    c = mix((0.58, 0.345, 0.155), (0.36, 0.18, 0.08), clouds(140, (h, w), (3, 9, 30)) * 1.2 - 0.1)
+    c = mix((0.47, 0.275, 0.135), (0.265, 0.135, 0.070), clouds(140, (h, w), (3, 9, 30)) * 1.2 - 0.1)
     who, d, edge = cells(141, w, h, 34, 17, 0.4)
     c = c * (1 + 0.16 * np.clip(1 - d * 2.2, 0, 1) * (np.random.default_rng(142).random(34 * 17) < 0.4)[who])[..., None]
     c = mix(c, (0.085, 0.045, 0.028), step(0.52, 0.88, clouds(145, (h, w), (4, 15, 50))) * 0.8)
-    return mix(c, (0.86, 0.64, 0.36), step(0.80, 0.93, cloud(147, (h, w), 30)) * 0.4)
+    return mix(c, (0.66, 0.47, 0.27), step(0.70, 0.98, clouds(147, (h, w), (18, 60))) * 0.35)
 
 
 def fowl(w, h):
@@ -274,7 +274,7 @@ def stew(w, h):
     for k in range(60):
         a, b, s = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.006, 0.022)
         d = np.hypot(x - a, y - b)
-        c = mix(c, (0.62, 0.52, 0.27), np.exp(-(((d - s) * w / 0.9) ** 2)) * 0.45)
+        c = mix(c, (0.62, 0.52, 0.27), np.exp(-(((d - s) * w / 0.9) ** 2)) * 0.12)
     return c
 
 
@@ -519,7 +519,7 @@ def soot(w, h):
 def buff(w, h):
     """Grey ware, unglazed, with salt and ash on it."""
     x, y = plane(w, h)
-    c = mix((0.60, 0.555, 0.475), (0.47, 0.425, 0.355), 0.13 * rings(w, h, 9, 460) + 0.45 * clouds(461, (h, w), (6, 30), stretch=(2.6, 1)))
+    c = mix((0.475, 0.415, 0.335), (0.345, 0.295, 0.230), 0.13 * rings(w, h, 9, 460) + 0.45 * clouds(461, (h, w), (6, 30), stretch=(2.6, 1)))
     c = mix(c, (0.52, 0.37, 0.25), step(0.55, 0.9, cloud(463, (h, w), 3, stretch=(2.6, 1))) * 0.30)
     return mix(c, (0.25, 0.20, 0.16), step(0.80, 0.95, cloud(464, (h, w), 60)) * 0.30 + step(0.55, 1.0, clouds(465, (h, w), (3, 7))) * 0.25)
 
@@ -550,7 +550,7 @@ def wood(w, h):
     d = np.hypot(x - 0.5, y - 0.5) * 2
     grain = clouds(500, (h, w), (40, 120), stretch=(1, 0.03))
     c = mix((0.72, 0.61, 0.45), (0.58, 0.46, 0.315), grain * 1.1)
-    c = mix(c, (0.38, 0.28, 0.185), step(0.48, 0.85, clouds(503, (h, w), (3, 11))) * 0.5)
+    c = mix(c, (0.47, 0.36, 0.245), step(0.30, 1.0, clouds(503, (h, w), (3, 9, 40))) * 0.45)
     c = c * (0.97 + 0.04 * np.sin(d * 2 * pi * 24))[..., None]
     r = np.random.default_rng(18)
     for k in range(90):
@@ -809,7 +809,7 @@ def limewash(w, h):
     # Where a coat let go one sees the one before, which was yellower, and its edge throws a thin shade.
     left = clouds(810, at, (4, 11, 30, 90)) - 0.66
     gone = step(-0.03, 0.02, left)
-    c = mix(c, c * (0.88, 0.80, 0.68), gone * 0.34) * lit(cloudy(gone, 3), 0.16)
+    c = mix(c, c * (0.88, 0.80, 0.68), cloudy(gone, 5) * 0.20) * lit(cloudy(gone, 4), 0.10)
     # It is cracked as fine as old china, but not everywhere.
     _, _, rim = cells(820, w // 2, h // 2, 15, 15)
     _, _, fine = cells(821, w // 4, h // 4, 22, 22)
@@ -821,14 +821,14 @@ def limewash(w, h):
 
     near = np.clip(1 - np.kron(rim, np.ones((2, 2))) / 0.035, 0, 1) * step(0.50, 0.72, clouds(822, at, (4, 9)))
     near = np.maximum(near, 0.8 * np.clip(1 - np.kron(fine, np.ones((4, 4))) / 0.045, 0, 1) * step(0.55, 0.75, clouds(824, at, (5, 12))))
-    c = mix(c, c * (0.52, 0.44, 0.35), wander(near, 840) * 0.42)
+    c = mix(c, c * (0.52, 0.44, 0.35), wander(near, 840) * 0.20)
     # Flies, and what was spat and splashed there.
     c = mix(c, c * (0.40, 0.32, 0.24), step(0.968, 0.982, cloud(826, at, 130, 1.0)) * step(0.45, 0.7, cloud(827, at, 5)) * 0.5)
     # Brown water has run down it, more than once.
     run = step(0.62, 0.90, cloud(828, at, 26, 1.0, (1, 0.05))) * step(0.45, 0.75, clouds(829, at, (3, 7)))
     c = mix(c, c * (0.84, 0.75, 0.62), run * 0.26)
     old = step(0.52, 0.82, clouds(831, at, (2, 5, 13)))
-    c = mix(c, c * (0.86, 0.78, 0.65), old * 0.6)
+    c = mix(c, c * (0.86, 0.78, 0.65), old * 0.38)
     return c
 
 

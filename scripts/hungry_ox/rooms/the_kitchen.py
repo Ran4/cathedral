@@ -35,7 +35,9 @@ SHEETS = {name: ("kitfood", cell) for name, cell in FOOD.items()} | {name: ("kit
 # A kitchen with a fire that always burns and white walls is lighter than a room with two dips.
 TONE = dict(always=1.75, day=430.0, glare=3.0, even=0.050, about=0.55)
 FILL = [((12.6, 1.6, 14.4), 10_500), ((15.6, 1.9, 14.4), 6_000)]
-FINE = dict(stone=0.13, plaster=0.20, oak=0.30, kitlime=0.15)
+FINE = dict(stone=0.20, plaster=0.20, oak=0.30, kitlime=0.18)
+# Over how many metres the light of a corner is made one with that of those about it, so that no shadow has teeth.
+SOFT = dict(kitlime=0.085, stone=0.06)
 # Where things stand against a wall or on the floor the faces are small, for the shade of each has to have an edge.
 TOUCHES = [(HOUSE.at(*p), about, small, of) for p, about, small, of in (
     ((11.14, 1.55, 13.7), 0.75, 0.060, "kitlime"), ((11.14, 1.55, 14.9), 0.75, 0.060, "kitlime"), ((11.14, 1.45, 16.5), 0.60, 0.060, "kitlime"),
@@ -460,13 +462,18 @@ class Cook:
         out = [(r * 0.60, 0.0), (r * 0.66, high * 0.02), (r * 0.90 * b, high * 0.20), (r * 1.0 * b, high * 0.40), (r * 0.93 * b, high * 0.56), (r * 0.66, high * 0.75), (r * 0.56, high * 0.86), (r * 0.645, high)]
         rough = self.r.uniform(0.008, 0.02)
         turn = self.r.uniform(0, 2 * pi)
-        self.turned(kind, f, [*out, (r * 0.57, high * 0.995), (r * 0.48, high * 0.84), (0, high * 0.70)], n, rough, tint=tint, turn=turn, spread=0.10, tones=[0.8] + [1.0] * 7 + [0.9, 0.5, 0.15])
+        if n > 18:
+            # One looks at it from close by.
+            h_ = np.array(out)
+            e = np.linspace(0, len(out) - 1, 15)
+            out = [tuple(q) for q in np.stack([np.interp(e, np.arange(len(out)), h_[:, 0]) * (1 + 0.012 * np.sin(e * 2.6)), np.interp(e, np.arange(len(out)), h_[:, 1])], 1)]
+        self.turned(kind, f, [*out, (r * 0.57, high * 0.995), (r * 0.48, high * 0.84), (0, high * 0.70)], n, rough, tint=tint, turn=turn, spread=0.10, tones=[0.8] + [1.0] * (len(out) - 1) + [0.9, 0.5, 0.15])
         if spout:
             # The lip is drawn out over what was there.
             self.skin(kind, f, lambda s, t: (-r * (0.60 + 0.30 * (1 - t) * (1 - (2 * s - 1) ** 2)), high * (1.005 - 0.16 * t + 0.02 * np.abs(2 * s - 1)), r * 0.30 * (2 * s - 1) * (1 - 0.35 * t)), (4, 2), (0.1, 0.3), (0.02, 0.2), up=(-1, 0, 0), both=0.004, tint=tint)
         if handle:
             a = [(r * 0.55, high * 0.93, 0), (r * 1.05, high * 0.96, 0), (r * 1.50, high * 0.78, 0), (r * 1.42, high * 0.55, 0), (r * 0.98, high * 0.40, 0)]
-            self.tube(kind, world(f, bent(a, 2)), np.linspace(0.105, 0.08, 9) * r * 1.15, 5, oval=1.7, side=f.z, tint=np.asarray(tint) * 0.85)
+            self.tube(kind, world(f, bent(a, 2)), np.linspace(0.105, 0.08, 9) * r * 1.15, 6 if n < 18 else 9, oval=1.7, side=f.z, tint=np.asarray(tint) * 0.85)
 
     def pipkin(self, f, r=0.09, high=0.15, kind="soot", lid=False, n=14):
         """A pot on three feet that stands in the embers, with a hollow handle."""
@@ -739,18 +746,17 @@ class Cook:
         s = np.abs((a / (2 * pi) * 2 + 1) % 2 - 1)[None]
         t = np.linspace(1, 0, len(rows))[:, None]
         self.loft("sacking", f, ring, s, t, caps=False, tint=tint, spread=0.08)
-        if open_:
-            # Within the brim one looks at the cloth again.
-            top_, mid = np.array(ring[9]), vec(lean * sin(turn) * 0.9, high * 0.72, lean * cos(turn) * 0.9)
-            deep_ = mid * vec(1, 0, 1) + (top_ - mid) * vec(0.97, 0, 0.97) + top_ * vec(0, 1, 0) - vec(0, high * (0.10 if full else 0.24), 0)
-            self.grid("sacking", world(f, np.array([top_, (top_ + deep_) / 2, deep_])), s, np.array([[1.0], [0.95], [0.9]]), up=UP, tint=tint, tones=np.array([0.95, 0.75, 0.45])[:, None])
         if open_ and full:
-            # What is in it goes out to the cloth, whatever shape that has.
-            edge, mid = deep_, vec(lean * sin(turn) * 0.9, high * 0.84, lean * cos(turn) * 0.9)
-            d = np.array([1.0, 0.72, 0.42, 0.0])[:, None, None]
-            q = mid + (edge[None] - mid) * d
-            q[..., 1] += 0.008 * noise((q * 14).reshape(-1, 3), seed).reshape(q.shape[:2])
-            self.grid(full, world(f, q), 0.5 + 0.4 * d[..., 0] * np.cos(a)[None], 0.5 + 0.4 * d[..., 0] * np.sin(a)[None], up=UP, tint=np.asarray(tint) * 1.25, tones=(0.55 + 0.45 * np.array([0.0, 0.8, 1.0, 1.0]))[:, None] * np.ones((1, len(a))))
+            # It is full up to the brim, and somebody has dug in it.
+            edge, mid = np.array(ring[9]), vec(lean * sin(turn) * 0.9, 0, lean * cos(turn) * 0.9)
+            mid[1] = edge[:, 1].mean()
+            d = np.array([0.995, 0.93, 0.80, 0.55, 0.28, 0.0])[:, None]
+            q = mid + (edge[None] - mid) * d[..., None]
+            q[..., 1] -= high * np.array([0.006, 0.050, 0.055, 0.045, 0.03, 0.03])[:, None] + high * 0.055 * np.exp(-(((q[..., 0] - mid[0] - r * 0.3) / (r * 0.42)) ** 2) - ((q[..., 2] - mid[2]) / (r * 0.5)) ** 2) * (d < 0.9)
+            rough_ = noise((q * 17).reshape(-1, 3), seed).reshape(q.shape[:2])
+            rough_[:, -1] = rough_[:, 0]
+            q[..., 1] += 0.007 * rough_ * (d < 0.9)
+            self.grid(full, world(f, q), 0.5 + 0.45 * d * np.cos(a)[None], 0.5 + 0.45 * d * np.sin(a)[None], up=UP, tint=np.asarray(tint) * 1.15, tones=np.array([0.40, 0.55, 0.85, 1.0, 1.0, 1.0])[:, None] * (1 + 0.10 * rough_))
         if not open_:
             d = f.at(lean * sin(turn) * 0.93, high * 0.935, lean * cos(turn) * 0.93)
             for y in (-0.004, 0.008):
@@ -1046,13 +1052,13 @@ class Cook:
         for j in range(leaves):
             e = 360 * j / leaves + g.uniform(-15, 15)
             h = f.on(0, 0.004, 0, turn=e)
-            open_ = g.uniform(0.0, 0.5) * (1 if j % 2 else 0.35)
+            open_ = g.uniform(0.0, 0.30) * (1 if j % 2 else 0.2)
 
             def fn(s, t, open_=open_):
                 u = (s - 0.5) * 2
                 b = -0.5 + 1.72 * t * (1 - 0.35 * open_)
-                rr = r * (1.05 + 0.05 * (j % 3) + 0.55 * open_ * t**2)
-                w = u * 0.95 * np.sin(np.clip(0.25 + 2.5 * t, 0, pi) * 0.9 + 0.1) ** 0.7
+                rr = r * (1.045 + 0.045 * (j % 3) * (1 - t**2) + 0.55 * open_ * t**2 * (1 - t) * 2)
+                w = u * 0.95 * np.sin(np.clip(0.25 + 2.5 * t, 0, pi) * 0.9 + 0.1) ** 0.7 * np.clip((1.04 - t) * 3.2, 0.10, 1) ** 0.6
                 wave = 0.06 * r * np.sin(9 * s + 5 * t) * (np.abs(u) ** 2 + t**3)
                 return (rr + wave) * np.sin(w) * np.cos(b * 0.75), r * 0.88 + (rr + wave) * np.sin(b * 0.95) * 0.98, (rr + wave) * np.cos(w) * np.cos(b)
 
@@ -1277,7 +1283,7 @@ def walls(c):
             near_top = np.clip((y - 2.15 - 0.25 * much(1.3, 21)) / 0.75, 0, 1) ** 1.4
             tone *= 1 - near_top[..., None] * vec(0.62, 0.66, 0.70)
             foot = np.clip(1 - y / (0.42 + 0.20 * much(2.6, 9)), 0, 1) ** 1.5
-            tone *= 1 - foot[..., None] * vec(0.66, 0.70, 0.74)
+            tone *= 1 - foot[..., None] * vec(0.74, 0.75, 0.80)
             # Near the hearth it is brown, and by the sink green with damp.
             d = np.hypot(p[..., 0] - hot[0], p[..., 2] - hot[2])
             tone *= 1 - np.clip(1 - d / 5.0, 0, 1)[..., None] * vec(0.46, 0.58, 0.70) * (0.7 + 0.6 * much(1.7, 10))[..., None]
@@ -1301,7 +1307,7 @@ def walls(c):
             tone *= 1 - np.clip(old, 0, 1)[..., None] * vec(0.10, 0.16, 0.24)
             # Backs and shoulders, where people pass, and the smoke over the hearth and the oven.
             rub = np.exp(-(((y - 1.05) / 0.28) ** 2)) * np.clip(0.55 + 0.7 * much(0.8, 17), 0, 1)
-            tone *= 1 - rub[..., None] * vec(0.20, 0.27, 0.34)
+            tone *= 1 - rub[..., None] * vec(0.30, 0.37, 0.44)
             if side == "east":
                 over = np.exp(-(((x - 3.3) / 2.3) ** 4)) * np.clip((y - 1.3) / 1.5, 0, 1) * np.clip(0.7 + 0.6 * much(1.9, 18), 0, 1)
                 tone *= 1 - over[..., None] * vec(0.58, 0.64, 0.71)
@@ -1413,7 +1419,7 @@ def floor(c):
                 x, z = warp(np.array([[u]]), np.array([[v]]))
                 c.turned("stone", HOUSE.on(float(x[0, 0]), -0.005 - 0.012 * way(u, v), float(z[0, 0]), turn=g.uniform(0, 360)), [(rr * 1.02, -0.012), (rr * 0.72, 0.010), (0, 0.015)], 7, 0.10, oval=g.uniform(0.7, 1.0), tint=vec(0.230, 0.203, 0.163) * g.uniform(0.75, 1.2), tones=[0.6, 0.95, 1.05])
             continue
-        base = vec(0.355, 0.325, 0.272) * g.uniform(0.80, 1.16) * vec(1 + g.uniform(-0.01, 0.03), 1, 1 + g.uniform(-0.07, 0.01))
+        base = vec(0.318, 0.290, 0.242) * g.uniform(0.80, 1.16) * vec(1 + g.uniform(-0.01, 0.03), 1, 1 + g.uniform(-0.07, 0.01))
         pieces = [(a, b, p, q)]
         if max(b - a, q - p) > 0.66 and g.random() < 0.30:
             t = g.uniform(0.3, 0.7)
@@ -1421,21 +1427,24 @@ def floor(c):
         for a_, b_, p_, q_ in pieces:
             low, tilt = g.uniform(0, 0.005), g.uniform(-0.0035, 0.0035, 2)
             edge = [g.uniform(0.002, 0.008) if e in (a, b, p, q) else 0.0015 for e in (a_, b_, p_, q_)]
-            line = lambda lo, hi, e0, e1: np.array([lo + e0, lo + e0 + 0.011, *np.linspace(lo + e0, hi - e1, max(2, round((hi - lo) / 0.29)) + 1)[1:-1], hi - e1 - 0.011, hi - e1])
+            # From the middle of the one joint to the middle of the next: what fell between the stones lies there, trodden hard.
+            line = lambda lo, hi, e0, e1: np.array([lo, lo + e0 + 0.006, *np.linspace(lo + e0, hi - e1, max(2, round((hi - lo) / 0.30)) + 1)[1:-1], hi - e1 - 0.006, hi])
             su, sv = line(a_, b_, edge[0], edge[1]), line(p_, q_, edge[2], edge[3])
             s, t = np.meshgrid(su, sv)
-            rim = (s == su[0]) | (s == su[-1]) | (t == sv[0]) | (t == sv[-1])
+            between = (s == su[0]) | (s == su[-1]) | (t == sv[0]) | (t == sv[-1])
+            rim = ((s <= su[1]) | (s >= su[-2]) | (t <= sv[1]) | (t >= sv[-2])) & ~between
             # Corners are broken off.
             inner = ((s == su[1]) | (s == su[-2])) & ((t == sv[1]) | (t == sv[-2]))
-            off = np.where(inner, g.uniform(0.005, 0.032, s.shape) * (g.random(s.shape) < 0.45), 0)
+            off = np.where(inner, g.uniform(0.004, 0.026), 0) * (np.where(s < (a_ + b_) / 2, 1, 2) * np.where(t < (p_ + q_) / 2, 1, 3) == g.choice([1, 2, 3, 6, 9]))
             x, z = warp(s + off * np.sign((a_ + b_) / 2 - s), t + off * np.sign((p_ + q_) / 2 - t))
             path = np.clip(way(x, z) + 0.7 * work(x, z), 0, 1)
             y = -low - 0.014 * path + 0.0028 * field(x, z, 5, 4) + tilt[0] * (s - (a_ + b_) / 2) * 2 + tilt[1] * (t - (p_ + q_) / 2) * 2
-            y = np.where(rim, y - 0.022, y)
+            y = np.where(rim, y - 0.003, y)
+            y = np.where(between, -0.0115 - 0.014 * path + 0.0035 * field(x, z, 7, 41), y)
             near = lambda at, d: np.exp(-((np.hypot(x - at[0], z - at[1]) / d) ** 2))
             wall = np.minimum(np.minimum(x - u0, u1 - x), np.minimum(z - v0, v1 - z))
             tone = (1 + 0.20 * field(x, z, 1.9, 5) + 0.13 * field(x, z, 6.0, 6))[..., None] * vec(1, 1, 1)
-            tone *= 1 + (0.34 * path * (0.7 + 0.5 * field(x, z, 1.7, 7)))[..., None]
+            tone *= 1 + (0.16 * path * (0.7 + 0.5 * field(x, z, 1.7, 7)))[..., None]
             # Nobody gets at the corners with a broom, and under the table nobody tries.
             dirt = np.clip(np.exp(-wall / 0.45) + 0.75 * np.exp(-(((x - 16.46) / 0.55) ** 4) - ((z - 14.4) / 1.75) ** 6), 0, 1) * (0.75 + 0.5 * field(x, z, 2.2, 8))
             tone *= 1 - np.clip(dirt, 0, 1)[..., None] * vec(0.50, 0.55, 0.60)
@@ -1448,8 +1457,13 @@ def floor(c):
             tone += (near((17.25, 12.3), 0.55) * np.clip(0.3 + 1.2 * field(x, z, 3.5, 14), 0, 1))[..., None] * vec(0.55, 0.60, 0.68)
             # The feet and the sand have made it pale where the windows throw their light, and there one sees it.
             for at in (11.75, 16.64):
-                tone *= 1 + (np.exp(-(((x - 17.45) / 1.15) ** 2) - (((z - at) / 0.70) ** 2)) * np.clip(1 + 0.25 * field(x, z, 3.0, 15), 0, 1.3))[..., None] * vec(0.42, 0.52, 0.68)
-            tone = np.where(rim[..., None], tone * vec(0.50, 0.46, 0.41), tone)
+                tone *= 1 + (np.exp(-(((x - 17.45) / 1.15) ** 2) - (((z - at) / 0.70) ** 2)) * np.clip(1 + 0.25 * field(x, z, 3.0, 15), 0, 1.3))[..., None] * vec(0.20, 0.25, 0.34)
+            # Where they stand and work it is black with fat, all round the table and before the fire.
+            greasy = np.exp(-(((np.maximum(np.abs(x - 16.46) - 0.62, 0)) / 0.30) ** 2) - (np.maximum(np.abs(z - 14.4) - 1.75, 0) / 0.35) ** 2) * np.clip(0.75 + 0.7 * field(x, z, 2.6, 42), 0, 1)
+            tone *= 1 - greasy[..., None] * vec(0.34, 0.39, 0.44)
+            tone = np.where(rim[..., None], tone * vec(0.84, 0.81, 0.77), tone)
+            soil = vec(0.43, 0.38, 0.315) * (1 + 0.35 * field(x, z, 3.3, 43))[..., None]
+            tone = np.where(between[..., None], soil * np.clip(tone.mean(-1, keepdims=True), 0.55, 1.1), tone)
             sh, turn = g.uniform(0, 1, 2), g.random() < 0.5
             uv = np.stack([(x if turn else z) / m.tile + sh[0], (z if turn else x) / m.tile + sh[1]], -1)
             rows, cols = x.shape
@@ -1457,7 +1471,7 @@ def floor(c):
             c.put("stone", world(HOUSE, np.stack([x, y, z], -1)), np.stack([n[:-1, :-1], n[:-1, 1:], n[1:, 1:], n[1:, :-1]], -1).reshape(-1, 4), uv, base, tones=tone.reshape(-1, 3), up=UP)
     # What has been trodden into the joints.
     x, z = np.meshgrid(np.linspace(u0 - 0.05, u1 + 0.05, 29), np.linspace(v0 - 0.05, v1 + 0.05, 23))
-    c.grid("clay", world(HOUSE, np.stack([x, -0.0128 - 0.014 * np.clip(way(x, z) + 0.7 * work(x, z), 0, 1) + 0.002 * field(x, z, 2, 13), z], -1)), x, z, tint=earth, tones=1 + 0.35 * field(x, z, 1.3, 14), up=UP)
+    c.grid("clay", world(HOUSE, np.stack([x, -0.0215 - 0.014 * np.clip(way(x, z) + 0.7 * work(x, z), 0, 1) + 0.002 * field(x, z, 2, 13), z], -1)), x, z, tint=earth, tones=1 + 0.35 * field(x, z, 1.3, 14), up=UP)
     edging(c, earth)
     # And on under the door, as far as the boards of the other room.
     for a, b, v, way in ((u1 - 4.85, u1 - 3.73, v1, 1), (u0 + 2.07, u0 + 3.39, v0, -1)):
@@ -1659,7 +1673,7 @@ def hearth(c):
     # --- what is burnt and what is black
     def soot(x, y):
         d = np.hypot((x - mid) / 0.52, (y - 0.42) / 0.46)
-        clean = np.exp(-(d**2) * 1.1) * np.clip(0.55 + 1.3 * float(noise(np.array([[x * 4.0, y * 4.0, 2.0]]), 61)[0]), 0.40, 1.15)
+        clean = 1.75 * np.exp(-(d**2) * 1.1) * np.clip(0.55 + 1.3 * float(noise(np.array([[x * 4.0, y * 4.0, 2.0]]), 61)[0]), 0.40, 1.15)
         return vec(0.050, 0.046, 0.045) + clean * vec(0.36, 0.285, 0.225)
 
     back, side = 0.13, 0.10
@@ -1698,40 +1712,43 @@ def hearth(c):
     masonry(c, f, [(l, deep), (a0, deep), (a0, deep - 0.34)], (0.0, 1.50), soot=warm)
     masonry(c, f, [(l, 0.0), (l, deep), (a0, deep), (a0, deep - 0.34)], (1.50, head + 0.02), soot=warm)
     masonry(c, f, [(l, 0.0), (l, deep - 0.20)], (head + 0.02, head + 0.40), soot=warm)
-    masonry(c, f, [(a1, deep - 0.34), (a1, deep), (e1, deep), (e1, 0.0)], (0.0, head + 0.02), soot=warm)
-    masonry(c, f, [(e1, deep - 0.20), (e1, 0.0)], (head + 0.02, head + 0.40), soot=warm)
-    # Its side towards the room was limed with the walls. That holds where nobody leans and nothing drips.
-    def held(x, y):
-        q = np.stack([x * 2.7, y * 2.7, 0 * x + 5], -1).reshape(-1, 3)
-        n = noise(q, 91).reshape(np.shape(x)) + 0.50 * noise(q * 3.7, 92).reshape(np.shape(x)) + 0.22 * noise(q * 9.0, 93).reshape(np.shape(x))
-        return 0.42 + n + 0.35 * np.clip((y - 0.7) / 0.8, -1, 1) - 1.1 * np.exp(-((x + deep) / 0.07) ** 2) - 0.9 * np.exp(-(y / 0.16) ** 2)
-
-    c.scraps("kitlime", f.on(e1, 0, 0, turn=90), np.linspace(-deep + 0.012, -0.01, 27), np.linspace(0.03, head - 0.01, 38), held, lambda x, y: 0 * x + 0.0145 + 0.0015 * np.sin(31 * x) * np.sin(27 * y), tint=vec(0.50, 0.44, 0.35),
-             tones=lambda x, y: (1 + 0.20 * noise(np.stack([x * 6, y * 6, 0 * x], -1).reshape(-1, 3), 94).reshape(np.shape(x)) - 0.30 * np.exp(-(y / 0.45) ** 2) - 0.25 * np.clip((y - 1.3) / 0.4, 0, 1))[:, None] * np.ones(3))
+    masonry(c, f, [(a1, deep - 0.34), (a1, deep), (e1, deep), (e1, deep - 0.36)], (0.0, head + 0.02), soot=warm)
+    k.clay.face([f.at(e1, head, deep - 0.20), f.at(e1, head, 0.0), f.at(e1, head + 0.42, 0.0), f.at(e1, head + 0.42, deep - 0.20)], f.x, [(0, 0)] * 4)
+    # Its side towards the room was limed with the walls, thin towards the corner, where the stones come through.
+    for lo_, hi_, near_ in ((0.0, head + 0.02, deep), (head + 0.02, head + 0.42, deep - 0.20)):
+        ragged = lambda y: 0.050 + 0.030 * noise(np.stack([y * 3.1, 0 * y, 0 * y + 5], -1).reshape(-1, 3), 91).reshape(np.shape(y)) + 0.018 * noise(np.stack([y * 11, 0 * y, 0 * y], -1).reshape(-1, 3), 92).reshape(np.shape(y))
+        in_, y_ = np.meshgrid(np.array([0.0, 0.012, 0.035, 0.08, 0.15, 0.25, 0.37, 0.50, 0.64, 0.78, 0.92, 1.0]), np.linspace(lo_, hi_, max(3, round((hi_ - lo_) / 0.055)) + 1))
+        x_ = near_ - ragged(y_) - in_ * (near_ - 0.03 - 0.06)
+        q = np.stack([x_ * 2.2, y_ * 2.2, 0 * x_ + 7], -1).reshape(-1, 3)
+        n_, m_ = noise(q, 94).reshape(x_.shape), noise(q * 4.1, 95).reshape(x_.shape)
+        out_ = np.interp(in_, [0, 0.012, 0.08, 0.3], [0.001, 0.0105, 0.0165, 0.020]) + 0.003 * n_
+        tone_ = (1 + 0.16 * n_ + 0.07 * m_) * np.interp(in_, [0, 0.012, 0.05], [0.62, 0.84, 1.0]) * (1 - 0.34 * np.exp(-(y_ / 0.40) ** 2)) * (1 - 0.16 * np.exp(-((y_ - 1.05) / 0.3) ** 2))
+        smoke_ = np.clip((y_ - 1.15 + 0.25 * n_) / 0.95, 0, 1)
+        c.grid("kitlime", world(f, np.stack([e1 + out_, y_, x_], -1)), x_, -y_, tint=vec(0.50, 0.44, 0.35), tones=tone_[..., None] * (1 - smoke_[..., None] * vec(0.62, 0.68, 0.74)), up=f.x)
     # The bed of the fire, and a kerb of worn slabs.
     x = a0
     while x < a1 - 0.01:
         b = a1 if a1 - x < 0.55 else x + g.uniform(0.38, 0.62)
-        k.block(f, (x + 0.004, b - 0.004), (-0.02, bed), (deep - 0.42, deep + 0.16 + g.uniform(-0.012, 0.012)), on_stone(vec(0.112, 0.101, 0.088) * g.uniform(0.75, 1.10)), 0.022, spread=0.05, worn=0.03, skip="db")
+        k.block(f, (x + 0.004, b - 0.004), (-0.02, bed), (deep - 0.42, deep + 0.16 + g.uniform(-0.012, 0.012)), on_stone(vec(0.082, 0.073, 0.063) * g.uniform(0.75, 1.10)), 0.022, spread=0.05, worn=0.03, skip="db")
         x = b
     s, t = np.meshgrid(np.linspace(0, 1, 25), np.linspace(0, 1, 13))
     px, pz = a0 + 0.02 + (a1 - a0 - 0.04) * s, back + (deep - 0.36 - back) * t
     lump = noise(np.stack([px * 6, pz * 6, 0 * px], -1).reshape(-1, 3), 3).reshape(px.shape)
     pile = np.exp(-(((px - mid) / 0.66) ** 4) - ((pz - 0.62) / 0.24) ** 2)
     y = bed - 0.012 + 0.100 * pile * (1 + 0.7 * lump) + 0.012 * np.clip(lump, 0, 1) + 0.02 * (pz < 0.3)
-    c.grid("ash", world(f, np.stack([px, y, pz], -1)), np.abs((s * 2 + 1) % 2 - 1), t, up=UP, tint=vec(0.47, 0.45, 0.43), tones=(0.9 + 0.35 * lump) * (1 - 0.35 * np.clip(noise(np.stack([px * 9, pz * 9, 0 * px + 3], -1).reshape(-1, 3), 8).reshape(px.shape), 0, 1)))
+    c.grid("ash", world(f, np.stack([px, y, pz], -1)), np.abs((s * 2 + 1) % 2 - 1), t, up=UP, tint=vec(0.36, 0.345, 0.33), tones=(0.9 + 0.35 * lump) * (1 - 0.35 * np.clip(noise(np.stack([px * 9, pz * 9, 0 * px + 3], -1).reshape(-1, 3), 8).reshape(px.shape), 0, 1)))
     s, t = np.meshgrid(np.linspace(0, 1, 35), np.linspace(0, 1, 12))
     px, pz = a0 + 0.015 + (a1 - a0 - 0.03) * s, deep - 0.44 + 0.52 * t
     n1, n2 = (noise(np.stack([px * v, pz * v, 0 * px], -1).reshape(-1, 3), 49).reshape(px.shape) for v in (3.5, 12))
     y = bed + 0.013 - 0.026 * t**2.2 + 0.006 * n1 + 0.004 * n2
     fat = np.exp(-(((px - mid) / 0.52) ** 4) - ((pz - (deep - 0.27)) / 0.14) ** 2)
-    c.grid("ash", world(f, np.stack([px, y, pz], -1)), np.abs((s * 2 + 1) % 2 - 1), t, up=UP, tint=vec(0.40, 0.37, 0.34), tones=((0.85 + 0.35 * n2 + 0.2 * n1) * (1 - 0.42 * t**2))[..., None] * (1 - fat[..., None] * vec(0.72, 0.76, 0.80)))
+    c.grid("ash", world(f, np.stack([px, y, pz], -1)), np.abs((s * 2 + 1) % 2 - 1), t, up=UP, tint=vec(0.27, 0.25, 0.23), tones=((0.85 + 0.35 * n2 + 0.2 * n1) * (1 - 0.42 * t**2))[..., None] * (1 - fat[..., None] * vec(0.72, 0.76, 0.80)))
     k.solid(f, (a0, a1), (0.0, deep + 0.12), (0, 1.0))
     k.solid(f, (a1, e1), (0, deep), (0, 3.0))
     k.solid(f, (o0, a0), (0, deep), (0, 3.0))
     # --- the timber over it: it was the keel of something
     y0 = head
-    k.beam(f.at(o1 - 0.10, y0 + 0.17, deep - 0.12), f.at(e1 + 0.02, y0 + 0.17, deep - 0.12), 0.33, 0.34, TIMBER * vec(0.46, 0.44, 0.43), chip=0.045, cut=0.28, spread=0.05)
+    k.beam(f.at(o1 - 0.10, y0 + 0.17, deep - 0.12), f.at(e1 + 0.02, y0 + 0.17, deep - 0.12), 0.33, 0.34, TIMBER * vec(0.66, 0.62, 0.58), chip=0.022, cut=0.28, spread=0.05)
     # Its lower edge is charcoal, and the smoke has gone up over the face of it.
     s, t = np.meshgrid(np.linspace(0, 1, 17), np.linspace(0, 1, 5))
     px = o1 - 0.06 + (e1 - o1 + 0.04) * s
@@ -1926,15 +1943,15 @@ def fire(c, h):
     n_[:, -1] = n_[:, 0]
     rr = d_ * (1 + 0.16 * n_)
     c.grid("ash", world(f, np.stack([mid + 0.80 * rr * np.cos(a_), bed + np.where(d_ == 1, -0.006, 0.004 + 0.030 * (1 - d_**2) * (1 + 0.5 * n_)), z + 0.06 + 0.36 * rr * np.sin(a_)], -1)), 0.5 + 0.45 * d_ * np.cos(a_), 0.5 + 0.45 * d_ * np.sin(a_), up=UP,
-           tint=vec(0.62, 0.60, 0.58), tones=(0.85 + 0.45 * n_) * np.interp(d_, [0.3, 0.72, 1.0], [0.42, 1.0, 0.72]))
-    for j in range(165):
+           tint=vec(0.52, 0.50, 0.48), tones=(0.85 + 0.45 * n_) * np.interp(d_, [0.3, 0.72, 1.0], [0.42, 1.0, 0.72]))
+    for j in range(230):
         # Most lie along the front, where the log breaks up and they roll out into the ash.
-        x = mid + g.normal(0, 0.27)
+        x = mid + g.normal(0, 0.24)
         dz = g.normal(0.105, 0.035) if j % 3 else g.normal(0.02, 0.10)
         if abs(x - mid) < 0.74:
             near = np.exp(-(((x - mid) / 0.42) ** 2) - ((dz - 0.05) / 0.11) ** 2)
             r_ = 0.007 + 0.024 * g.random() ** 2.2
-            ember(c, f.on(x, bed - 0.35 * r_ + 0.056 * np.exp(-(((x - mid) / 0.66) ** 4) - ((dz - 0.04) / 0.24) ** 2), z + dz, turn=g.uniform(0, 360), roll=g.uniform(-25, 25)), r_, near * g.uniform(0.0, 1.0) ** 1.4)
+            ember(c, f.on(x, bed - 0.35 * r_ + 0.056 * np.exp(-(((x - mid) / 0.66) ** 4) - ((dz - 0.04) / 0.24) ** 2), z + dz, turn=g.uniform(0, 360), roll=g.uniform(-25, 25)), r_, near * g.uniform(0.10, 1.25) ** 1.2)
     # The logs on their dogs: burnt in the middle, still wood at the ends. The flames come up between the one behind and those before.
     for x0, x1, y, dz, rr, kind in ((-0.70, 0.66, 0.185, -0.17, 0.092, "bark"), (-0.58, 0.58, 0.165, 0.125, 0.066, "bark"), (-0.66, 0.30, 0.285, 0.075, 0.050, "bark"), (-0.16, 0.66, 0.290, 0.060, 0.046, "bark")):
         a, b = f.at(mid + x0, bed + y, z + dz), f.at(mid + x1, bed + y + g.uniform(-0.02, 0.04), z + dz + g.uniform(-0.04, 0.03))
@@ -1957,7 +1974,7 @@ def fire(c, h):
         hot[:, -1] = hot[:, 0]
         ash = np.clip(np.sin(e2) * 1.5 - 0.35 + 1.1 * n1 + 0.6 * n2, 0, 1)[..., None]
         ends = np.clip((0.37 - np.abs(ts2 - 0.5)) * 9, 0, 1)[:, None, None]
-        c.grid("bark", q, np.abs((e2 / (2 * pi) * 2 + 1) % 2 - 1)[None], ts2[:, None], tones=(0.16 + 0.10 * n2[..., None]) * (1 - ash * 0.85 * ends) + ash * ends * vec(1.5, 1.6, 1.75))
+        c.grid("bark", q, np.abs((e2 / (2 * pi) * 2 + 1) % 2 - 1)[None], ts2[:, None], tones=(0.10 + 0.08 * n2[..., None]) * (1 - ash * 0.85 * ends) + ash**2 * ends * vec(0.62, 0.64, 0.68))
         under = e2[5:11]
         q2 = q[2:11, 5:11] + 0.004 * (np.cos(under)[:, None] * x + np.sin(under)[:, None] * UP)
         c.grid("glow", q2, 0 * n1[2:11, 5:11], 0 * n1[2:11, 5:11], tones=vec(0.010, 0.008, 0.007) * (1 - hot[2:11, 5:11]) + hot[2:11, 5:11] * vec(1.0, 0.17, 0.025) + hot[2:11, 5:11] ** 3 * vec(0.5, 0.35, 0.05))
@@ -2190,7 +2207,7 @@ def table(c, beam):
     def tone(px, pz):
         n = lambda d, s: noise(np.stack([px * d, pz * d, 0 * px], -1).reshape(-1, 3), s).reshape(px.shape)
         out = np.ones((*px.shape, 3))
-        flour = 0.16 * np.exp(-(((px - 0.17) / 0.33) ** 4) - ((pz + 1.06) / 0.42) ** 4) * np.clip(0.55 + 1.3 * n(6, 1) + 0.7 * n(15, 4), 0, 1.3)
+        flour = 0.24 * np.exp(-(((px - 0.17) / 0.33) ** 4) - ((pz + 1.06) / 0.42) ** 4) * np.clip(0.55 + 1.3 * n(6, 1) + 0.7 * n(15, 4), 0, 1.3)
         wet = np.exp(-(((px + 0.02) / 0.40) ** 4) - ((pz - 1.10) / 0.40) ** 4) * np.clip(0.8 + 0.6 * n(3, 2), 0, 1)
         beet = np.exp(-(((px + 0.25) / 0.15) ** 2) - ((pz - 0.25) / 0.2) ** 2) * np.clip(0.4 + n(6, 3), 0, 1)
         out = out * (1 - wet[..., None] * vec(0.42, 0.46, 0.50)) * (1 - beet[..., None] * vec(0.06, 0.18, 0.17))
@@ -2240,15 +2257,15 @@ def table(c, beam):
         k.oak.face([q.at(-l_, 0, 0), q.at(0, 0, w_), q.at(l_, 0, 0), q.at(0, 0, -w_)], UP, [(0, 0), (0.01, 0.01), (0, 0.02), (0.01, 0)])
     # --- north: the dough
     d = f.on(0.22, y, -1.10)
-    e = np.linspace(0, 2 * pi, 21)
+    e = np.linspace(0, 2 * pi, 29)
     rows = []
-    for rr, y_ in ((0.176, 0.0), (0.186, 0.012), (0.180, 0.034), (0.150, 0.060), (0.100, 0.079), (0.050, 0.088), (0.0, 0.090)):
+    for rr, y_ in ((0.186, 0.0), (0.195, 0.006), (0.194, 0.016), (0.184, 0.033), (0.164, 0.049), (0.134, 0.062), (0.096, 0.072), (0.050, 0.078), (0.0, 0.080)):
         out = 1 + 0.10 * np.cos(e - 0.6) + 0.05 * np.cos(2 * e + 1)
         rows.append(np.stack([rr * out * np.cos(e), y_ * (1 + 0.16 * np.cos(e + 0.9) * rr / 0.18), rr * out * np.sin(e)], 1))
     rows = np.array(rows)
     c.loft("dough", d, rows, 0.5 + rows[..., 0] / 0.42, 0.5 + rows[..., 2] / 0.42, caps=False)
     for j, (a, b) in enumerate(((-0.13, -1.05), (-0.19, -0.87), (-0.34, -0.93))):
-        c.turned("dough", f.on(a, y, b), [(0.076, 0.0), (0.079, 0.010), (0.070, 0.028), (0.040, 0.043), (0, 0.047)], 13, 0.05, top=True, tint=g.uniform(0.92, 1.04))
+        c.turned("dough", f.on(a, y, b), [(0.080, 0.0), (0.085, 0.005), (0.084, 0.013), (0.076, 0.024), (0.060, 0.034), (0.036, 0.040), (0, 0.042)], 20, 0.07, top=True, tint=g.uniform(0.92, 1.04))
     # What it is rolled with is a piece of an ash pole.
     c.tube("split", [f.at(-0.41, y + 0.022, -0.70), f.at(-0.17, y + 0.023, -0.655), f.at(0.07, y + 0.021, -0.625)], [0.020, 0.0225, 0.021], 10, tint=0.95)
     c.bowl(f.on(-0.28, y, -1.38), 0.145, 0.085, "wood", 18, "dough")
@@ -2313,7 +2330,7 @@ def table(c, beam):
     c.fish(b.on(0.28, 0.031, -0.20, turn=-80), 0.27, "herring", 0.05)
     for a, z_, rr in ((0.20, 0.09, 0.034), (0.12, 0.135, 0.018), (0.235, 0.15, 0.011)):
         # Blood and slime, where it was opened.
-        c.turned("clay", b.on(a, 0.0312, z_, turn=40), [(rr, 0), (rr * 0.5, 0.0010), (0, 0.0012)], 11, 0.35, tint=vec(0.085, 0.030, 0.024), shine=1.3, oval=0.6)
+        c.turned("clay", b.on(a, 0.0312, z_, turn=40), [(rr, 0), (rr * 0.5, 0.0008), (0, 0.0009)], 22, 0.16, tint=vec(0.050, 0.018, 0.013), shine=0.7, oval=0.55)
     c.bowl(f.on(0.34, y, 0.72), 0.085, 0.05, "wood")
     for j in range(3):
         c.dish(f.on(-0.32, y + 0.020 * j, 0.70, turn=30 * j), 0.125, "wood", 16)
@@ -2329,6 +2346,12 @@ def table(c, beam):
     c.crock(f.on(0.10, s, 1.05), 0.10, 0.23, "glaze")
     c.pail(HOUSE.on(17.10, 0, 15.86, turn=30), 0.125, 0.23, None)
     k.drum(HOUSE.on(17.10, 0, 15.86), 0.15, (0, 0.24))
+    for j in range(26):
+        # Peelings, for the pig.
+        a, d = j * 2.4, 0.108 * np.sqrt((j % 13) / 13)
+        q = HOUSE.on(17.10 + d * cos(a), 0.165 + 0.014 * (j // 13) + 0.02 * (1 - d / 0.11), 15.86 + d * sin(a), turn=g.uniform(0, 360), roll=g.uniform(-30, 30), pitch=g.uniform(-25, 25))
+        u_, long_ = g.uniform(0, 0.6), g.uniform(0.04, 0.10)
+        c.skin(("turnip", "onion", "cabbage", "carrot", "leek")[j % 5], q, lambda s, t: ((s - 0.5) * long_, 0.014 * np.sin(pi * s) + 0.006 * np.sin(9 * s), (t - 0.5) * 0.022 + 0.012 * np.sin(5 * s)), (4, 1), (u_, u_ + 0.35), (0.3, 0.55), up=(0, 1, 0), tint=g.uniform(0.6, 1.0))
     # --- over it, on the great beam
     u, lo = beam
     for s, v, long_, kind, rr in ((1, 12.80, 0.30, "iron", 0.15), (-1, 13.00, 0.34, "iron", 0.125), (1, 13.42, 0.36, "iron", 0.18), (-1, 14.30, 0.34, "copper", 0.155), (1, 15.20, 0.30, "iron", 0.12)):
@@ -2518,7 +2541,7 @@ def under_the_hatch(c):
     for j, (a, z, t) in enumerate(((-0.08, -0.03, 20), (0.0, 0.03, 75), (0.07, -0.02, 130), (0.02, -0.05, 10))):
         c.slice(b.on(a, 0.030 + 0.016 * j, z + 0.03, turn=t, roll=g.uniform(-14, 14)), 0.082)
     c.dip(f.on(6.52, y, 0.16, turn=70), 0.10, lit=78_000)
-    c.jug(f.on(6.28, y, 0.20, turn=120), 0.095, 0.26, "buff")
+    c.jug(f.on(6.28, y, 0.20, turn=120), 0.095, 0.26, "buff", n=22, tint=vec(0.80, 0.74, 0.66))
     for j, x in enumerate((6.10, 6.05)):
         c.mug(f.on(x, y, 0.13 + 0.16 * j, turn=80 * j), 0.043, 0.105, "buff")
     c.cloth(f.on(6.44, high + 0.001, deep + 0.012), 0.34, 0.27, 0.20, "apron", 3.2, 0.006, n=(20, 15), flat=True)
@@ -2744,8 +2767,8 @@ def larder_side(c):
     # Under it.
     c.basket(f.on(x0 + 0.33, 0.197, 0.31), 0.19, 0.20, 1.18, "ears", oval=0.9, tint=0.9)
     c.heap_of(f.on(x0 + 0.33, 0.30, 0.31), "onion", 17, 0.20, 0.039, 0.07, oval=0.9, n=11)
-    c.sack(f.on(x0 + 0.80, 0.196, 0.31), 0.185, 0.42, open_=True)
-    c.heap_of(f.on(x0 + 0.80, 0.196 + 0.325, 0.31), "turnip", 14, 0.17, 0.046, 0.08, oval=0.85, n=9)
+    c.sack(f.on(x0 + 0.80, 0.196, 0.31), 0.185, 0.42, open_=True, full="turnip", tint=0.85)
+    c.heap_of(f.on(x0 + 0.80, 0.196 + 0.345, 0.31), "turnip", 14, 0.17, 0.046, 0.08, oval=0.85, n=9)
     c.crock(f.on(x0 + 1.20, 0.196, 0.31), 0.135, 0.34, "glaze", True)
     # A rail with the ladles over it, and a shelf with pots over that.
     c.plank(f, (x0 - 0.02, x1), (1.70, 1.765), (0.0, 0.028), WORN * 0.55)
@@ -3116,14 +3139,10 @@ def make(r):
     floor(c)
     beam = roof(c)
     walls(c)
-    first = len(k.plaster.p)
     r.doorways()
-    for i in range(first, len(k.plaster.p)):
-        # The wood before it wanders a few millimetres, and the lime is not to look through it.
-        k.plaster.p[i] = np.asarray(k.plaster.p[i], float) - 0.008 * np.asarray(k.plaster.n[i], float)
     r.windows()
     h = hearth(c)
-    c.dull = 0.42
+    c.dull = 0.58
     fire(c, h)
     c.dull = 1.0
     oven(c, h)
