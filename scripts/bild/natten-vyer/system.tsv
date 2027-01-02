@@ -1,0 +1,4 @@
+namn	bygge	spak	kontor	sekunder	CATHEDRAL_DRIVE
+59	59	CATHEDRAL_PERF=systems	high_wick	58	wait-online; weather clear; sleep-sim 10; tp -17.4 0.95 262 0 -4; sleep 14; tp 331 0.95 95 -90 -14; sleep 14; quit
+60	60	CATHEDRAL_PERF=systems	high_wick	58	wait-online; weather clear; sleep-sim 10; tp -17.4 0.95 262 0 -4; sleep 14; tp 331 0.95 95 -90 -14; sleep 14; quit
+med	rattad	CATHEDRAL_PERF=systems	high_wick	58	wait-online; weather clear; sleep-sim 10; tp -17.4 0.95 262 0 -4; sleep 14; tp 331 0.95 95 -90 -14; sleep 14; quit
