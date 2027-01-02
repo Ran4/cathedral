@@ -392,13 +392,15 @@ def bake(these, what, most=1.2):
 
 # Each kind of light by itself, so that `--parts FILE` can keep them: with the file there, and the same shapes, a room is toned again in
 # no time. The spill and the fill are made with the numbers of the file that kept them.
+# What one bounce of the day may bring. A large room with few windows wants less, and then a stronger `day` in its TONE.
+BOUNCE = getattr(module, "BOUNCE", 0.03)
 PARTS = want("--parts", None)
 kept = dict(np.load(PARTS)) if PARTS and Path(PARTS).exists() else {}
 if kept and kept["day"].shape[0] != len(q):
     say("the shapes have changed since", PARTS)
     kept = {}
 if not kept:
-    kept = dict(always=bake(always, "what always burns"), about=bake(about, "what the walls throw about"), day=bake(panes, "the day", 0.03), way=bake(ways, "the day from the ways in", 0.03), evening=bake(evening, "the evening"))
+    kept = dict(always=bake(always, "what always burns"), about=bake(about, "what the walls throw about"), day=bake(panes, "the day", BOUNCE), way=bake(ways, "the day from the ways in", BOUNCE), evening=bake(evening, "the evening"))
     if PARTS:
         np.savez(PARTS, **{name: light.astype(np.float32) for name, light in kept.items()})
 soft = lambda light, most: light / (1 + light.max(1, keepdims=True) / most)
