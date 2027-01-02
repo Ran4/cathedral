@@ -846,6 +846,8 @@ def wainscot(r, w, a, b, top=1.05, wood=OLD, paint=None, posts=()):
             out = [(e, f_) for lo, hi in out for e, f_ in ((lo, min(hi, q - half)), (max(lo, q + half), hi)) if f_ - e > 0.004]
         return out
 
+    own_ = np.random.default_rng(int(1000 * a) + 41)
+    backs = [(a + 0.30 + 0.56 * i + own_.normal(0, 0.07), own_.uniform(0.35, 1.0)) for i in range(max(1, int((b - a) / 0.56)))]
     k.tint(k.clay, SOOT * 0.7, 0.0)
     k.clay.face([w.f.at(*q, 0.012) for q in ((a, 0.1), (b, 0.1), (b, top), (a, top))], w.f.z, [(0, 0)] * 4)
     while x < b - 0.02:
@@ -857,7 +859,10 @@ def wainscot(r, w, a, b, top=1.05, wood=OLD, paint=None, posts=()):
         bare = (paint if paint is not None else wood) / wood
         back = wood * 1.5 / wood if paint is not None else vec(1.45, 1.4, 1.35)
         # Backs have rubbed it bare, on each board as it stands, and where the paint stops it stops at once.
-        up_, down_ = (rng.uniform(0.86, 0.94), rng.uniform(0.49, 0.61)) if paint is not None else (0.93, 0.58)
+        up_, down_ = 0.93, 0.58
+        if paint is not None:  # Each who sat there has worn a place of their own, and between them the paint is left.
+            sat = max(float(np.exp(-(((x + wide / 2 - q) / 0.25) ** 2))) * s for q, s in backs)
+            up_, down_ = 0.83 + 0.10 * sat + rng.uniform(-0.015, 0.015), 0.62 - 0.12 * sat + rng.uniform(-0.02, 0.02)
         edge_ = 0.030 if paint is not None else 0.08
         rows = [(foot, bare * 0.55), (down_ - edge_, bare * 0.95), (down_, back * rng.uniform(0.75, 0.95)), (up_ - edge_, back * rng.uniform(0.8, 1.05)), (up_, bare * 1.0), (top - rng.uniform(0.0, 0.012), bare * 0.78)]
         g = 0.003
@@ -1274,12 +1279,12 @@ def stage(r):
     for u, v, looks in ((2.06, 18.42, 24), (2.92, 17.96, 8), (3.72, 18.08, -4), (4.80, 18.40, -22)):
         r.spot("work", u, v, looks, seat=(u, v), high=top)
     g = place(0, top, 0)
-    stool(k, g.on(1.74, 0, 18.06, turn=15), 0.45, 0.17, 3)
+    stool(k, g.on(1.60, 0, 18.20, turn=15), 0.45, 0.17, 3)
     chopping_block(k, g.on(2.78, 0, 17.52, turn=20))  # The one with the tabor sits on a block.
     k.tint(k.cloth, vec(0.190, 0.120, 0.060), 0.04)  # With a cushion on it.
     k.lathe(k.cloth, g.on(2.79, 0.425, 17.53, turn=10), [(0.140, 0.0), (0.178, 0.018), (0.160, 0.040), (0.085, 0.050), (0.0, 0.041)], 11)
     cask_chair(k, g.on(3.70, 0, 17.58, turn=-10))
-    boarded_stool(k, g.on(5.02, 0, 18.00, turn=-34), 0.47)
+    boarded_stool(k, g.on(5.24, 0, 18.14, turn=-52), 0.47)
     # What is not in use has been pushed back against the wall.
     box(k, g.on(5.40, 0, 17.19, turn=7))
     foot(g.at(5.30, 0, 17.19), 0.09, g.at(5.50, 0, 17.19))
@@ -2638,7 +2643,7 @@ TONE = dict(day=215.0, even=0.095, evening=3.2, glare=1.35)
 # What the walls and bodies throw about: less than elsewhere, for here it is to be dark between the flames.
 FILL = [((1.45 + 2.0 * i * 1.5, 1.4, 18.2 + 2.9 * j), 420) for i in range(3) for j in range(4)]
 # What comes in by day from the public room, as a share of the sky: its windows and bays are on the other side of it.
-DAYSPILL = dict(dance_south=0.045, dance_north=0.045)
+DAYSPILL = dict(dance_south=0.010, dance_north=0.010)
 FINE = dict(daboard=0.25, sacking=0.25, sawn=0.30, plaster=0.178, oak=0.40)
 VIEWS = dict(
     stage=((4.6, 1.6, 22.4), (3.5, 1.2, 17.2), 62), poles=((3.2, 1.6, 23.0), (8.4, 1.25, 23.0), 62), ring=((1.6, 1.6, 26.4), (4.9, 1.9, 21.0), 70), settle=((3.0, 1.55, 21.3), (0.5, 0.9, 20.2), 60),
