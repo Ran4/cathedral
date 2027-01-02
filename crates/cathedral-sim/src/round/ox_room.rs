@@ -159,7 +159,7 @@ fn can_stand(nav: &NavData, spot: &Spot) -> bool {
 }
 
 /// How far along the front and into the house that is.
-fn own(at: Vec3) -> [f64; 2] {
+pub(super) fn own(at: Vec3) -> [f64; 2] {
     let [corner, along, into] = HOUSE;
     let from = [at.x - corner[0], at.z - corner[1]];
     [along, into].map(|way| from[0] * way[0] + from[1] * way[1])

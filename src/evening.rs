@@ -109,9 +109,9 @@ impl PlayerEvening {
     }
 }
 
-/// Run condition: the player is on their feet.
+/// Run condition: the player is on their feet, and nobody has them by the hands in the ring.
 pub fn is_up(evening: Option<Res<PlayerEvening>>) -> bool {
-    evening.is_none_or(|evening| !evening.sits())
+    evening.is_none_or(|evening| !evening.sits() && evening.view.ring.player.is_none())
 }
 
 /// Something that the player does, for the engine (`smart_actors/evening.rs`).

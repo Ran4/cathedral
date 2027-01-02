@@ -1457,7 +1457,7 @@ impl Arm {
     }
 
     /// Open, with the palm up under `at`.
-    fn under(side: f32, at: Vec3, up: Vec3, fingers: Vec3, elbow: Vec3) -> Self {
+    pub(super) fn under(side: f32, at: Vec3, up: Vec3, fingers: Vec3, elbow: Vec3) -> Self {
         let fingers = fingers.reject_from_normalized(up).normalize();
         let hand = Quat::from_mat3(&Mat3::from_cols(fingers.cross(up), -fingers, -up));
         Self::to(side, at - hand * PALM, elbow, hand)

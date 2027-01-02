@@ -67,6 +67,7 @@ pub(super) mod one_shadow;
 pub(crate) mod pillory;
 #[cfg(test)]
 mod portrait_tests;
+pub(super) mod ring_dance;
 pub(super) mod seated;
 pub(super) mod spare_shadow;
 mod treadwheel;
@@ -1578,6 +1579,7 @@ pub(crate) struct BodyPoseState {
     stooped: Option<(f64, f32)>,
     idle_arms: idle_arms::Habit,
     footing: footing::Footing,
+    ring: ring_dance::Hold,
     itch: itch::Habit,
     // -- L2 activity (M2), targets written by `hands::reconcile_hand_props`
     // (state-driven, ReconcileMirror) and blended here (cosmetic, Present).
@@ -1698,6 +1700,7 @@ impl BodyPoseState {
             seed,
             idle_arms: idle_arms::Habit::new(&actor_id.0, appearance, seed),
             footing: footing::Footing::new(seed),
+            ring: default(),
             itch: itch::Habit::new(appearance, seed),
             walk_blend: 0.0,
             yaw_rate: 0.0,
@@ -2938,7 +2941,7 @@ pub(crate) fn animate_body_pose(
     engine: Option<NonSend<super::local_engine::LocalEngine>>,
     doors: Option<Res<super::home_doors::HomeDoors>>,
     hush: Option<Res<crate::soundscape::OxHush>>,
-    drinkers: Option<Res<super::hands::OxDrinkers>>,
+    (drinkers, ring): (Option<Res<super::hands::OxDrinkers>>, Option<Res<ring_dance::Dancers>>),
     inbox: Res<MovementInbox>,
     mut reflex: ResMut<ReflexState>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
@@ -3073,6 +3076,7 @@ pub(crate) fn animate_body_pose(
             || state.itch.active()
             || (idler.is_some() && last_tier == PoseTier::A)
             || worker.as_ref().is_some_and(|worker| worker.active())
+            || state.ring.active()
             || seat.is_some_and(seated::Seat::changing);
         if state.tier != PoseTier::A {
             if wall.is_some() {
@@ -3111,6 +3115,7 @@ pub(crate) fn animate_body_pose(
                 if let Some(walk) = &mut state.limp {
                     walk.settle(&mut parts, &mut visibility);
                 }
+                state.ring.leave(rig, &mut parts);
                 if state.footing.leave() || !state.at_rest {
                     state.lay_down(rig, &mut parts);
                 }
@@ -3263,6 +3268,8 @@ pub(crate) fn animate_body_pose(
         // The stamping pair own their arms and legs on their afternoon errand.
         let playing =
             waning && cathedral_sim::round::one_shadow::CHILDREN.contains(&actor_id.0.as_str());
+        let dancer = ring.as_ref().and_then(|ring| ring.of(actor_id));
+        let in_the_ring = dancer.is_some() || state.ring.active();
         let bears = matches!(state.carry_grip, CarryGrip::Load(_))
             && (state.carry_target || state.carry_blend > 1e-3);
         let stands = locomotion_weight <= 1e-3
@@ -3272,7 +3279,7 @@ pub(crate) fn animate_body_pose(
             && seat.is_none()
             && wall.is_none()
             && tread.is_none()
-            && !(at_stocks || playing || bears)
+            && !(at_stocks || playing || bears || in_the_ring)
             && state.limp.is_none()
             && !state.dances()
             && state.dance_blend <= 1e-3
@@ -3291,7 +3298,7 @@ pub(crate) fn animate_body_pose(
             now,
             dt,
         );
-        if locomotion_weight <= 1e-3 && idle_weight <= 1e-3 && tread.is_none() {
+        if locomotion_weight <= 1e-3 && idle_weight <= 1e-3 && tread.is_none() && !in_the_ring {
             if shifted || !state.at_rest {
                 state.lay_down(rig, &mut parts);
             }
@@ -3368,6 +3375,7 @@ pub(crate) fn animate_body_pose(
             // L1 hands go underneath every activity. An incidental glance
             // can play independently, even in a crowd full of listeners.
             let reserved = at_stocks
+                || in_the_ring
                 || seated.is_some()
                 || cradling
                 || playing
@@ -3455,7 +3463,8 @@ pub(crate) fn animate_body_pose(
                     state.seed,
                 );
             }
-            let offer_at = state.right_arm_target(now);
+            let asks = || ring.as_ref()?.hand_held_out_by(actor_id);
+            let offer_at = state.right_arm_target(now).or_else(asks);
             state.carry_blend = move_toward(
                 state.carry_blend,
                 if state.carry_target { 1.0 } else { 0.0 },
@@ -3517,6 +3526,10 @@ pub(crate) fn animate_body_pose(
                         transform,
                         camera_position,
                     )
+                })
+                .or_else(|| {
+                    let laughs = ring.as_ref()?.looks_at_the_player(actor_id, now);
+                    laughs.then_some(camera_position)
                 })
                 .or_else(|| reflex.gaze_point(actor_id, &gaze_query, now, &resolve));
             let occupied = focus.is_some() || gaze_ids.contains(actor_id);
@@ -3637,6 +3650,10 @@ pub(crate) fn animate_body_pose(
             limps::support(state, transform, &mut pose, &mut parts, &mut visibility);
         } else if dark && tread.is_none() && lanterns::can_carry(state) {
             lanterns::clear_hem(&mut pose);
+        }
+        if in_the_ring {
+            let (rest, seed) = (&state.rest, state.seed);
+            state.ring.pose(dancer, &mut pose, rest, rig, &mut parts, now, dt, seed);
         }
         match wall.filter(|_| tier == PoseTier::A) {
             Some(f) => f.collar(&mut pose, &state.rest),

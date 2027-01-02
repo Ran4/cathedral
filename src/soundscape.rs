@@ -33,6 +33,7 @@ mod pigs;
 mod pillory;
 mod players;
 pub(crate) mod puppet_booth;
+mod ring_dance;
 mod swallows;
 pub(crate) use hungry_ox::OxHush;
 pub(crate) use oven::OvenFire;
@@ -582,6 +583,7 @@ impl Plugin for SoundscapePlugin {
         fiddler::install(app);
         home_doors::install(app);
         players::install(app);
+        ring_dance::install(app);
         app.add_systems(Startup, load_soundscape_assets)
             .add_systems(
                 Update,

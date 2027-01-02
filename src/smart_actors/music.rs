@@ -108,6 +108,11 @@ fn give_voices(had: &Guests, here: &[(ActorId, bool)]) -> Guests {
 }
 
 impl NowPlaying {
+    /// What to add to the clock of the game for that of the city.
+    pub(crate) fn offset(&self) -> f64 {
+        self.offset
+    }
+
     pub(crate) fn piece(&self, company: Company) -> Option<&Piece> {
         self.pieces[company as usize].as_ref()
     }

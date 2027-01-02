@@ -1150,6 +1150,7 @@ impl Plugin for SmartActorsPlugin {
         body::idle_arms::install(app);
         music::install(app);
         body::at_work::install(app);
+        body::ring_dance::install(app);
         body::fists::install(app);
         body::loads::install(app);
         body::spare_shadow::install(app);

@@ -46,7 +46,7 @@ use crate::{
 };
 
 /// When they go over to the dance hall, in hours of the evening, and how much later chance can have it.
-const SETS_H: [f64; 3] = [1.5, 3.7, 5.7];
+const SETS_H: [f64; 3] = [1.9, 4.6, 6.3];
 const LATER_H: f64 = 0.3;
 /// If there are too few to dance, they wait for more so long.
 const WAITS_H: f64 = 0.8;
@@ -82,6 +82,7 @@ const LOST_M: f64 = 6.0;
 const ASKS_S: f64 = 18.0;
 const ASKS_AFTER_S: f64 = 3.0;
 const WAITS_S: f64 = 40.0;
+const WAITS_TO_ASK_S: f64 = 7.0;
 /// How long those who are on their way are waited for, and when all of it comes to nothing.
 const COMES_S: f64 = 45.0;
 const OFF_S: f64 = 80.0;
@@ -448,7 +449,8 @@ fn tunes(night: i64, nth: usize) -> Vec<Tune> {
     if lot(night, "the other way round") < 0.5 {
         all.reverse();
     }
-    [nth, nth + 1].map(|k| all[k % all.len()]).into()
+    // None of them is the last of one time and the first of the next.
+    [2 * nth, 2 * nth + 1].map(|k| all[k % all.len()]).into()
 }
 
 /// Who of the guests could get up now. They are where they belong, have nothing in hand, and are old
@@ -689,9 +691,7 @@ fn ask(world: &mut World, round: &Round, moment: &Moment) -> Option<String> {
     if set.asked || !waits || now - set.since < ASKS_AFTER_S || has_player(world, set) {
         return None;
     }
-    let who = nearest_to_ask(world, round, moment);
-    world.evening.ring.set.as_mut()?.asked = true;
-    let who = who?;
+    let who = nearest_to_ask(world, round, moment)?;
     holds_out(world, moment, &who);
     Some(format!("{who} holds out a hand to the player"))
 }
@@ -745,8 +745,10 @@ fn nearest_to_ask(world: &World, round: &Round, moment: &Moment) -> Option<Actor
     }
     let space = crate::neighbours::space_of(world, player);
     let far = |who: &ActorId| how_far(world, player, world.characters[who].position_m());
+    // Or somebody who passes on the way to the floor.
     could_dance(world, round, moment)
         .into_iter()
+        .chain(coming(world))
         .filter(|who| crate::neighbours::space_of(world, who) == space)
         .filter_map(|who| Some((far(&who).filter(|far| *far <= ASKS_M)?, who)))
         .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -829,7 +831,7 @@ fn guests_get_up(world: &mut World, round: &Round, moment: &Moment) {
     let Some(set) = &world.evening.ring.set else {
         return;
     };
-    let asked = set.asked;
+    let asked = set.asked || moment.now - set.since > WAITS_TO_ASK_S;
     let player = has_player(world, set) || set.asks.as_ref().is_some_and(|asks| asks.taken);
     let waits = set.asks.as_ref().is_some_and(|asks| !asks.taken);
     let begun = set.phase != Phase::Gathering && set.turn != 0.0;
@@ -916,7 +918,8 @@ fn strike_up(world: &mut World, round: &Round, moment: &Moment) -> Option<String
     };
     let waits = match &set.asks {
         Some(_) => true,
-        None => !set.asked && super::player_is_in(world, &moment.player),
+        // Somebody may still come by who asks.
+        None => !set.asked && gone < WAITS_TO_ASK_S && super::player_is_in(world, &moment.player),
     };
     let first = set.turn == 0.0;
     let late = gone > COMES_S;
@@ -1139,7 +1142,8 @@ fn way_in<'w>(world: &'w World, player: &ActorId) -> Option<&'w ActorId> {
     Some(&near.who)
 }
 
-pub(super) fn chances(world: &World, player: &ActorId) -> Vec<Chance> {
+/// What the keys do about it where the player is.
+pub fn chances(world: &World, player: &ActorId) -> Vec<Chance> {
     let Some(set) = &world.evening.ring.set else {
         return Vec::new();
     };
@@ -1389,7 +1393,8 @@ pub(super) fn take_up(
     }))
 }
 
-pub(super) fn view(world: &World, player: &ActorId) -> View {
+/// What the game has to know of it.
+pub fn view(world: &World, player: &ActorId) -> View {
     let Some(set) = &world.evening.ring.set else {
         return View::default();
     };

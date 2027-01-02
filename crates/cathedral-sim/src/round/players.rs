@@ -60,12 +60,28 @@ const fn on_the_platform(who: &'static str, nth: usize) -> Place {
 const DANCE_HALL: [[f64; 2]; 2] = [[0.45, 8.45], [17.0, 27.55]];
 
 pub fn in_the_dance_hall(at: Vec3) -> bool {
-    let [corner, along, into] = ox_room::HOUSE;
-    let from = [at.x - corner[0], at.z - corner[1]];
-    let own = [along, into].map(|way| from[0] * way[0] + from[1] * way[1]);
     let storey = at.y < WALK_Y + 2.0;
-    let mut sides = DANCE_HALL.iter().zip(own);
+    let mut sides = DANCE_HALL.iter().zip(ox_room::own(at));
     storey && sides.all(|([low, high], own)| (*low..*high).contains(&own))
+}
+
+/// The boards of the platform in the same measures (`STAGE` in `scripts/hungry_ox/rooms/the_dance.py`),
+/// and how high they are over the floor.
+const BOARDS: [[f64; 2]; 2] = [[1.25, 5.85], [17.0, 18.66]];
+const BOARDS_UP_M: f64 = 0.24;
+/// So far before the edge somebody begins to step up.
+const STEP_UP_M: f64 = 0.28;
+
+/// How high over the floor of the hall somebody there stands, for whoever draws them: up on the
+/// boards, or on the way up to them. On the plan of the city the floor is flat.
+pub fn up_on_the_boards(at: Vec3) -> f64 {
+    if !in_the_dance_hall(at) {
+        return 0.0;
+    }
+    let past = |([low, high], own): (&[f64; 2], f64)| (low - own).max(own - high).max(0.0);
+    let far = BOARDS.iter().zip(ox_room::own(at)).map(past).fold(0.0, f64::max);
+    let near = (1.0 - far / STEP_UP_M).clamp(0.0, 1.0);
+    BOARDS_UP_M * near * near * (3.0 - 2.0 * near)
 }
 
 /// Those who sell candles in the middle of the market, and Sibbe Rusk, who sells this and that. They

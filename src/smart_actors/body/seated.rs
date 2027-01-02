@@ -11,7 +11,11 @@ use crate::smart_actors::{
     saving::WorldLoaded,
     targeting::ActorTarget,
 };
-use cathedral_sim::round::{ox_room::Spot, seated::Work};
+use cathedral_sim::{
+    music::Company,
+    nav::WALK_Y,
+    round::{ox_room::Spot, players, seated::Work},
+};
 
 mod models;
 #[cfg(test)]
@@ -86,6 +90,11 @@ pub(in crate::smart_actors) fn floor_lift(id: &ActorId, at: Vec3) -> f32 {
         "em3rl" | "a3crk" => spare_shadow::runner_top(at),
         // coswald_tracing is 32 × 21 m, centred at y = 0.055, 0.1 m thick.
         "b5ewk" if (at.x - 225.6).abs() <= 16. && (at.z - 117.6).abs() <= 10.5 => 0.105,
+        // The four who play for the ring at the Ox go up on a platform for it. None of them has
+        // anything to do in the rooms above it.
+        who if Company::Ox.members().contains(&who) => {
+            players::up_on_the_boards(at.as_dvec3().with_y(WALK_Y)) as f32
+        }
         _ => 0.,
     }
 }
