@@ -114,20 +114,20 @@ def fish(w, h, seed=1, back=(0.165, 0.195, 0.180), side=(0.43, 0.44, 0.395), bel
     c = mix(c, np.asarray(back) * 0.6, 0.35 * np.clip(1 - np.abs(y - 0.44 - 0.04 * np.sin(x * 4)) * h / 2.0, 0, 1) * body)
     # Head: bare skin and bone, darker than the rest, with the edge of the gill and the red under it.
     head = 1 - body
-    c = mix(c, c * (0.92, 0.87, 0.77) * (0.80 + 0.42 * clouds(seed + 4, at, (7, 22, 60)))[..., None], head)
+    c = mix(c, c * (0.88, 0.91, 0.86) * (0.84 + 0.34 * clouds(seed + 4, at, (7, 22, 60)))[..., None], head)
     c = mix(c, (0.10, 0.075, 0.06), np.exp(-(((x - gill) * w / 3.2) ** 2)) * 0.17 * step(0.10, 0.25, y) * step(0.97, 0.85, y))
-    c = mix(c, (0.34, 0.09, 0.06), np.exp(-(((x - gill - 0.007) * w / 3.5) ** 2)) * 0.16 * step(0.45, 0.6, y))
+    c = mix(c, (0.34, 0.09, 0.06), np.exp(-(((x - gill - 0.007) * w / 3.0) ** 2)) * 0.34 * step(0.45, 0.6, y))
     c = mix(c, (0.14, 0.12, 0.09), np.exp(-(((x - gill + 0.055 - 0.02 * y) * w / 2.0) ** 2)) * 0.22 * step(0.3, 0.45, y))
     d = np.hypot((x - 0.100) * w, (y - 0.38) * h)
-    c = mix(c, (0.52, 0.44, 0.26), np.clip(h * 0.060 - d, 0, 1))
-    c = mix(c, (0.012, 0.012, 0.014), np.clip(h * 0.040 - d, 0, 1))
+    c = mix(c, (0.52, 0.44, 0.26), np.clip(h * 0.074 - d, 0, 1))
+    c = mix(c, (0.012, 0.012, 0.014), np.clip(h * 0.048 - d, 0, 1))
     c = mix(c, (0.55, 0.57, 0.56), np.clip(h * 0.010 - np.hypot((x - 0.095) * w, (y - 0.355) * h), 0, 1))
     c = mix(c, (0.10, 0.06, 0.05), line(x * w, y * h, (0, 0.56 * h), (0.060 * w, 0.64 * h), h * 0.010))
     # Its tail and the fins are laid on the last piece of it.
     tail = step(0.86, 0.90, x)
     c = mix(c, np.asarray(fin) * (0.55 + 0.6 * (0.5 + 0.5 * np.sin(y * h * 0.45 + 3 * x)))[..., None], tail * 0.9)
     wet = np.exp(-(((y - 0.33 - 0.03 * np.sin(x * 9)) * 15) ** 2)) * step(0.02, 0.1, x) * step(0.35, 0.8, cloud(seed + 9, at, 20, 1, (0.5, 1)))
-    return mix(c, (0.80, 0.82, 0.79), 0.22 * wet)
+    return mix(c, (0.80, 0.82, 0.79), 0.42 * wet)
 
 
 def herring(w, h):
@@ -455,10 +455,10 @@ def stock(w, h):
 def ash(w, h):
     """White and grey and as light as flour, with what went out in it."""
     x, y = plane(w, h)
-    c = mix((0.70, 0.68, 0.65), (0.50, 0.48, 0.455), clouds(320, (h, w), (4, 12, 40), stretch=(0.5, 1)))
-    c = c * lit(clouds(323, (h, w), (26, 70), stretch=(0.5, 1)), 0.34)
-    grit = step(0.70, 0.84, cloud(325, (h, w), 60, 1.2, (0.5, 1)))
-    return mix(c, (0.20, 0.185, 0.17), grit * 0.62)
+    c = mix((0.66, 0.64, 0.61), (0.57, 0.55, 0.525), clouds(320, (h, w), (3, 7), stretch=(0.5, 1)))
+    c = c * lit(clouds(323, (h, w), (18, 60), stretch=(0.5, 1)), 0.10)
+    grit = step(0.84, 0.92, cloud(325, (h, w), 70, 1.2, (0.5, 1)))
+    return mix(c, (0.26, 0.245, 0.23), grit * 0.5)
 
 
 def straw(w, h):
