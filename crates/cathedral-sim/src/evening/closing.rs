@@ -101,7 +101,7 @@ impl Candles {
             Self::Dance => (SERVER, seats::stand([7.6, 20.05], 270.0)),
             Self::Tables => (TAPSTER, stand([-235.125, -329.875], -90.0)),
             Self::KitchenRing => (TAPSTER, stand([-233.625, -331.875], 180.0)),
-            Self::LongTable => (TAPSTER, stand([-231.625, -331.375], -150.0)),
+            Self::LongTable => (TAPSTER, stand([-231.625, -328.625], -50.0)),
         }
     }
 
@@ -119,7 +119,7 @@ impl Candles {
 }
 
 /// Where the keeper stands to cry the last round, if nothing else has brought him in by then.
-const KEEPER: Spot = stand([-230.875, -332.625], 180.0);
+const KEEPER: Spot = stand([-231.125, -333.125], 180.0);
 
 /// On the floor of the public room.
 const fn stand([x, z]: [f64; 2], looks: f64) -> Spot {

@@ -7972,6 +7972,9 @@ mod home_doors;
 #[path = "checkpoints/evening.rs"]
 mod evening;
 
+#[path = "checkpoints/evening_closing.rs"]
+mod evening_closing;
+
 #[path = "checkpoints/hungry_ox.rs"]
 mod hungry_ox;
 

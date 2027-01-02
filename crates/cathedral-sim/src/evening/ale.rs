@@ -27,8 +27,9 @@ pub const GROWN: u32 = 18;
 /// So much goes off in an hour of the game. A pot of ale is 0.16, so that one who drinks a pot an
 /// hour is merry by midnight, and never more than that.
 const AN_HOUR: f64 = 0.07;
-/// A pot of strong ale.
+/// A pot of strong ale, and one of small beer.
 pub const POT: f64 = 0.16;
+pub const SMALL_BEER: f64 = 0.03;
 /// From here on it is felt at all, and the picture of the player begins to sway.
 pub const FELT: f64 = 0.2;
 /// Merry, drunk, and so drunk that they should go home.
@@ -44,8 +45,8 @@ const SLACK: f64 = 0.1;
 const LOOK_S: f64 = 0.5;
 /// Whoever sits over a pot of their own has emptied it after so many hours, and the slowest after so
 /// many more.
-const OVER_A_POT_H: f64 = 0.9;
-const AND_MORE_H: f64 = 0.9;
+const OVER_A_POT_H: f64 = 0.85;
+const AND_MORE_H: f64 = 0.55;
 /// Whoever has had nothing for so long begins a new evening.
 const LONG_AGO_H: f64 = 6.0;
 /// From so near one sees how it is with somebody.
@@ -398,7 +399,9 @@ pub(super) fn view(world: &World, player: &ActorId) -> View {
     View { player }
 }
 
-/// `evening ale 0.5`: the player has so much in them. `evening ale Ewart Alder 0.5`: somebody else has.
+/// `evening ale 0.5`: the player has so much in them. `evening ale pot` and `evening ale small`: they
+/// drink a pot of strong ale or of small beer. With a name before it, somebody else does:
+/// `evening ale Ewart Alder 0.5`.
 pub(super) fn stage(
     world: &mut World,
     _: &mut Round,
@@ -406,7 +409,6 @@ pub(super) fn stage(
     what: &str,
 ) -> Result<String, String> {
     let (who, much) = what.rsplit_once(' ').map_or((None, what), |(who, much)| (Some(who), much));
-    let much: f64 = much.parse().map_err(|_| format!("how much is {much:?}?"))?;
     let who = match who {
         None => moment.player.clone(),
         Some(who) => world.resolve_debug_handle(who).ok_or(format!("who is {who:?}?"))?,
@@ -414,7 +416,14 @@ pub(super) fn stage(
     if !is_grown(world, &who) {
         return Err(format!("{who} gets no strong ale"));
     }
-    world.evening.ale.drunk.remove(&who);
-    swallow(world, &who, much);
+    match much {
+        "pot" => swallow(world, &who, POT),
+        "small" => swallow(world, &who, SMALL_BEER),
+        much => {
+            let much = much.parse().map_err(|_| format!("how much is {much:?}?"))?;
+            world.evening.ale.drunk.remove(&who);
+            swallow(world, &who, much);
+        }
+    }
     Ok(format!("{who} has {:.2} in them", felt(world, &who)))
 }

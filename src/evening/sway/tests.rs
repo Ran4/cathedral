@@ -42,6 +42,13 @@ fn drink(app: &mut App, ale: f64) {
     app.world_mut().resource_mut::<PlayerEvening>().view.ale.player = ale;
 }
 
+/// How far it is from one way to look to another, in degrees. `angle_between` goes by the cosine, which says
+/// nothing of less than a twentieth of a degree.
+fn between(a: Quat, b: Quat) -> f32 {
+    let turn = a.inverse() * b;
+    (2.0 * turn.xyz().length().atan2(turn.w.abs())).to_degrees()
+}
+
 /// The picture of each frame for so many seconds, as it is drawn: how far off it is turned, in
 /// degrees, how far the eyes are moved, and how much it turns from one frame to the next.
 fn watch(app: &mut App, seconds: f32) -> Vec<(f32, f32, f32)> {
@@ -56,11 +63,11 @@ fn watch(app: &mut App, seconds: f32) -> Vec<(f32, f32, f32)> {
                 .single(app.world())
                 .unwrap()
                 .to_scale_rotation_translation();
-            let step = last.replace(turn).map_or(0.0, |last| last.angle_between(turn));
+            let step = last.replace(turn).map_or(0.0, |last| between(last, turn));
             (
-                turn.angle_between(before().rotation).to_degrees(),
+                between(before().rotation, turn),
                 at.distance(before().translation),
-                step.to_degrees(),
+                step,
             )
         })
         .collect()
@@ -72,12 +79,18 @@ fn most(seen: &[(f32, f32, f32)]) -> (f32, f32, f32) {
     })
 }
 
+/// Nothing moves, as far as the numbers of a picture go.
+fn is_still(app: &mut App, seconds: f32) -> bool {
+    let (turned, aside, step) = most(&watch(app, seconds));
+    turned.max(step) < 1e-4 && aside == 0.0
+}
+
 #[test]
 fn the_picture_is_still_until_the_ale_is_felt_and_then_sways_softly() {
     let mut app = app(true);
     for sober in [0.0, 0.1, 0.18, 0.2] {
         drink(&mut app, sober);
-        assert_eq!(most(&watch(&mut app, 5.0)), (0.0, 0.0, 0.0), "{sober}");
+        assert!(is_still(&mut app, 5.0), "{sober}");
     }
     let mut last = 0.0;
     for (ale, least, at_most) in [(0.3, 0.15, 0.8), (0.5, 0.6, 1.7), (0.9, 1.6, 3.2)] {
@@ -95,7 +108,7 @@ fn the_picture_is_still_until_the_ale_is_felt_and_then_sways_softly() {
     // It goes off again, and then the camera is where it was to the last bit.
     drink(&mut app, 0.0);
     watch(&mut app, 40.0);
-    assert_eq!(most(&watch(&mut app, 5.0)), (0.0, 0.0, 0.0));
+    assert!(is_still(&mut app, 5.0));
 }
 
 /// Nobody else ever sees the camera out of its place, so that nothing of it is saved or added up.
@@ -115,7 +128,7 @@ fn it_can_be_turned_off_in_the_middle_of_it() {
     drink(&mut app, 0.8);
     watch(&mut app, 20.0);
     app.world_mut().resource_mut::<PersistedConfig>().0.evening.sway = false;
-    assert_eq!(most(&watch(&mut app, 2.0)), (0.0, 0.0, 0.0));
+    assert!(is_still(&mut app, 2.0));
     // Turned on again it comes back over some seconds, and not at once.
     app.world_mut().resource_mut::<PersistedConfig>().0.evening.sway = true;
     assert!(most(&watch(&mut app, 0.1)).0 < 0.3);
