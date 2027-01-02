@@ -2981,8 +2981,9 @@ def board(r):
         beam(k, w.f.at(x, y - 0.33, 0.02), w.f.at(x, y - 0.05, 0.24), 0.045, 0.055, DRY * 0.6, up=w.f.x, chip=0.004, ends=False)
     red, grey, brown = vec(0.200, 0.085, 0.042), vec(0.155, 0.140, 0.115), vec(0.095, 0.055, 0.032)
     on = lambda x, z=0.15, t=0.0: w.f.on(a + x, y - 0.004 * x, z, turn=t)
-    crock(k, on(0.17), 0.115, 0.20, brown, CLOTH * 0.9)
-    crock(k, on(0.45, 0.17), 0.100, 0.17, red, CLOTH * 0.7)
+    crock(k, on(0.17), 0.115, 0.20, brown)
+    rod(k, on(0.17).at(0.004, 0.200, 0), on(0.17).at(0.006, 0.214, 0.002), 0.118, DRY * 1.1, 14)  # A lid of wood.
+    crock(k, on(0.45, 0.17), 0.100, 0.17, red)
     jug(k, on(0.71, 0.14, 50), 0.085, 0.25, grey)
     jug(k, on(0.93, 0.18, -60), 0.070, 0.19, red * 0.9)
     for j in range(7):
