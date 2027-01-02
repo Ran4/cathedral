@@ -14,6 +14,7 @@ use crate::{
     error::ActionError,
     ids::ActorId,
     math::Vec3,
+    perception::identify_ids,
     round::{
         Round,
         ox_room::{self, Seat, Spot},
@@ -245,11 +246,7 @@ pub(super) fn chances(world: &World, player: &ActorId) -> Vec<Chance> {
     chance.into_iter().collect()
 }
 
-pub(super) fn act(
-    world: &mut World,
-    moment: &Moment,
-    act: Act,
-) -> Result<String, ActionError> {
+pub(super) fn act(world: &mut World, moment: &Moment, act: Act) -> Result<String, ActionError> {
     match act {
         Act::Sit(number) => {
             if world.evening.seats.player.is_some() {
@@ -314,13 +311,21 @@ pub fn company(world: &World) -> Vec<&ActorId> {
 pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
     let number = world.evening.seats.player?;
     let place = place_of(number)?;
-    let sits = company(world).contains(&actor) && !world.characters.get(actor)?.is_walking();
-    sits.then(|| {
-        format!(
-            "You sit {} in The Hungry Ox this evening, and the stranger sits there with you.",
-            place.name
-        )
-    })
+    let company = company(world);
+    let sits = company.contains(&actor) && !world.characters.get(actor)?.is_walking();
+    if !sits {
+        return None;
+    }
+    let others = company
+        .into_iter()
+        .filter(|who| *who != actor)
+        .chain(world.player_id());
+    let others: Vec<String> = others.map(|who| identify_ids(world, actor, who)).collect();
+    Some(format!(
+        "You sit {} in The Hungry Ox this evening, and with you sit {}.",
+        place.name,
+        others.join("; ")
+    ))
 }
 
 pub(super) fn view(world: &World, _: &ActorId) -> View {
@@ -337,7 +342,9 @@ pub(super) fn stage(
     _: &Moment,
     what: &str,
 ) -> Result<String, String> {
-    let number: Number = what.parse().map_err(|_| format!("which seat is {what:?}?"))?;
+    let number: Number = what
+        .parse()
+        .map_err(|_| format!("which seat is {what:?}?"))?;
     let place = place_of(number).ok_or("there is no such seat")?;
     world.evening.seats.player = Some(number);
     Ok(format!("the player sits {}", place.name))

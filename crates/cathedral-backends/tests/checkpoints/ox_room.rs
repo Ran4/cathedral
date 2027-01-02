@@ -18,7 +18,7 @@ const BEDLESS: [&str; 5] = ["p00ak", "p00al", "p00am", "p00an", "p00ao"];
 const PLAYERS: [&str; 4] = [FIDDLER, SINGER, GITTERN, PIPER];
 
 /// How far a place is along the front of the house, and into it.
-fn own(x: f64, z: f64) -> [f64; 2] {
+pub(super) fn own(x: f64, z: f64) -> [f64; 2] {
     let [corner, along, into] = HOUSE;
     let from = [x - corner[0], z - corner[1]];
     [along, into].map(|way| from[0] * way[0] + from[1] * way[1])

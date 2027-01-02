@@ -209,23 +209,31 @@ fn regulars_walk_to_the_sign_and_resume_their_round() {
     let mut after_midnight = false;
     while loaded.now < city.now + 50.0 && clock(&loaded).office != Office::Watch {
         if clock(&loaded).office == Office::Snuffing {
-            assert_eq!(here(&loaded), [true; 2]);
             after_midnight |= clock(&loaded).day == OPENING_DAY + 1;
+        } else {
+            assert_eq!(here(&loaded), [true; 2]);
         }
         loaded.step(Vec::new());
     }
     assert!(after_midnight);
+    // Since the streets were shut they have been on their way in to a seat (`evening.rs`), but at this
+    // pace there was no time to walk to it.
+    let past_the_wall = |city: &City, who: &str| {
+        let at = city.position_of(who);
+        let [along, into] = super::ox_room::own(at.x, at.z);
+        (0.0..20.0).contains(&along) && (0.0..27.55).contains(&into)
+    };
     slower(&mut loaded);
     assert_eq!(clock(&loaded).office, Office::Watch);
     assert_eq!(here(&loaded), [false; 2]);
     loaded.step_until(
-        40,
+        160,
         "both walking home",
         |_, _| vec![],
         |city, _| {
-            REGULARS
-                .iter()
-                .all(|&(who, at)| city.position_of(who).distance(at) > 2.0)
+            REGULARS.iter().all(|&(who, at)| {
+                !past_the_wall(city, who) && city.position_of(who).distance(at) > 2.0
+            })
         },
     );
     bindings(&loaded);

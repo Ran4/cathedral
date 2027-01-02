@@ -169,6 +169,13 @@ fn some_of_the_guests_sit_on_until_two() {
             guests.contains(&"g4ewt") && guests.contains(&"g8rnn"),
             "{guests:?}"
         );
+        // They know that they are to stay, and nobody else in the city has a word of it.
+        let world = city.engine.world();
+        for who in world.characters.keys() {
+            let knows = evening::briefing(world, who).is_some();
+            assert_eq!(knows, guests.contains(&who.as_str()), "{who}");
+            assert!(knows || evening::offers(world, who).is_empty(), "{who}");
+        }
         // Those of the house have eaten by then, and sit in the new rooms.
         for who in OF_THE_HOUSE {
             assert!(late.iter().any(|(id, _)| id.as_str() == who), "{who}");
@@ -239,7 +246,9 @@ fn whoever_sits_down_gets_company() {
     assert_eq!(table.room, Room::Taproom);
     for who in &company {
         let brief = evening::briefing(world, who);
-        assert!(brief.is_some(), "{who} does not know with whom they sit");
+        let brief = brief.expect("they know with whom they sit");
+        println!("EVENING: {who}: {brief}");
+        assert!(brief.contains("with you sit"), "{brief}");
     }
     // Long after the streets are shut they are still there.
     city.step_seconds = WALK_STEP;
