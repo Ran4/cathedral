@@ -561,6 +561,34 @@ def finer(batch, most, where):
         batch.i[:] = left
 
 
+def evenly(batch, most, flames):
+    """As fine as the light of the `flames` asks, with no corner left on the middle of a neighbour's side: there the light would break along
+    a hard line. It is what `divide` in the bake would have asked for, so that it finds nothing to halve there and nothing to join."""
+    flames = np.asarray(flames, float)
+    near = lambda p: np.clip(0.33 * np.min([np.linalg.norm(p - f, axis=-1) for f in flames], axis=0), 0.068, most * 0.98)
+    while True:
+        i, p = np.asarray(batch.i, int).reshape(-1, 3), np.asarray(batch.p, float)
+        t = p[i]
+        long = np.linalg.norm(t - np.roll(t, -1, 1), axis=2)
+        there = {tuple(x) for x in np.round(p * 500).astype(int).tolist()}
+        halves = np.round((t + np.roll(t, -1, 1)) * 250).astype(int)
+        high = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / np.maximum(long.max(1), 1e-9)
+        size = near(t.mean(1))
+        cut = long.max(1) > np.where(high < 0.07, 2.5 * size, size)
+        cut |= np.array([any(tuple(x) in there for x in h) for h in halves.tolist()]) & (long.max(1) > 0.06)
+        if not cut.any():
+            return
+        left = [list(x) for x in i[~cut]]
+        for (a, b, c), s in zip(i[cut], long[cut].argmax(1)):
+            a, b, c = ((a, b, c), (b, c, a), (c, a, b))[s]
+            new = len(batch.p)
+            for name in ("p", "n", "uv", "c"):
+                them = getattr(batch, name)
+                them.append((np.asarray(them[a], float) + np.asarray(them[b], float)) / 2)
+            left += [[a, new, c], [new, b, c]]
+        batch.i[:] = left
+
+
 def smudge(batch, most, much, where):
     """Darkens a surface that is there already. `much(p)` is how dark each place gets, 0 to 1."""
     if most:
@@ -2326,8 +2354,7 @@ def by_the_bed(r):
 
     k.tint(k.clay, SOOT, 0.0)
     k.clay.face([to.at(x + 0.155 + a, 1.40 + b, -0.006) for a, b in ((-0.47, -0.15), (0.47, -0.15), (0.47, 0.98), (-0.47, 0.98))], to.z, [(0, 0)] * 4)
-    finer(k.plaster, 0.12, lambda p, n: (np.abs(here(p)[0]) < 0.40) & (here(p)[1] > 0.0) & (here(p)[1] < 0.98) & (np.abs(here(p)[2]) < 0.03))
-    finer(k.plaster, 0.075, lambda p, n: (np.abs(here(p)[0] - 0.02) < 0.22) & (here(p)[1] > 0.0) & (here(p)[1] < 0.36) & (np.abs(here(p)[2]) < 0.03))
+    evenly(k.plaster, FINE["plaster"], [x[:3] for x in r.evening.lights])
     finer(k.oak, 0.22, lambda p, n: (np.linalg.norm(p - l.o, axis=1) < 0.85) & (p[:, 1] > 1.10) & (p[:, 1] < 2.15))
     smudge(k.plaster, 0, soot, plume)
     # Her beads, on a nail below.
@@ -2742,6 +2769,7 @@ def make(r):
     finer(k.deck, 0.16, lambda p, n: (p[:, 0] > P(9.1, 0, 0)[0]) & (p[:, 0] < P(9.95, 0, 0)[0]) & (p[:, 2] > P(0, 0, 24.95)[2]) & (p[:, 2] < P(0, 0, 25.95)[2]) & (n[:, 1] > 0.9))
     finer(k.walnut, 0.30, lambda p, n: (p[:, 2] < P(0, 0, 21.95)[2]) & (p[:, 0] > P(10.1, 0, 0)[0]) & (p[:, 0] < P(11.6, 0, 0)[0]) & (n[:, 2] > 0.3) & (p[:, 1] > 0.25) & (p[:, 1] < 0.85))
     finer(k.rail, 0.17, lambda p, n: (p[:, 0] > P(14.6, 0, 0)[0]) & (np.abs(p[:, 2] - P(0, 0, 24.70)[2]) < 0.55) & (p[:, 1] > 1.0))
+    evenly(k.plaster, FINE["plaster"], [x[:3] for zone in (r.always, r.evening) for x in zone.lights])
     boat = place(13.62, 1.87, 25.72, 24)
     little_boat(k, boat)
     for x in (-0.27, 0.27):
