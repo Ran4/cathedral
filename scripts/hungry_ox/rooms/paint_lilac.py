@@ -1,8 +1,8 @@
-"""Paint the pictures of the lilac room: its lime, its wood, its wool, and one picture with all the rest in it.
+"""Paint the pictures of the lilac room: its lime, its wool, its linen, and one picture with all the rest in it.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_lilac.py [--only NAME] [--png DIRECTORY]
 
-writes assets/textures/ox_lilwall.ktx2, ox_lilwood.ktx2, ox_lilwool.ktx2, ox_lillin.ktx2 and ox_lilart.ktx2. The first four repeat. The last
+writes assets/textures/ox_lilwall.ktx2, ox_lilwool.ktx2, ox_lillin.ktx2 and ox_lilart.ktx2. The first three repeat. The last
 has the window that the painter gave the room, the boards of the bed and the chest, and a square each of iron, clay,
 wicker and so on: `CELLS` says where, in pixels, and `the_lilac.py` lays them on small things, so that all those are one mesh.
 """
@@ -24,6 +24,7 @@ CELLS = dict(
     rush=(0, 704, 256, 256), yarn=(256, 704, 256, 256), paint=(512, 704, 256, 256), crust=(768, 704, 256, 256), cord=(0, 960, 1024, 64),
     spray0=(1584, 196, 150, 290), spray1=(1740, 196, 150, 290), leaf0=(1896, 196, 144, 70), leaf1=(1896, 270, 144, 70), leaf2=(1896, 344, 144, 70), leaf3=(1896, 418, 144, 70),
     hole8=(1024, 0, 560, 280), hole9=(1584, 0, 460, 190), hole3=(1024, 280, 520, 240), hole1=(1024, 520, 300, 400), hole4=(1324, 520, 320, 360), hole7=(1644, 520, 170, 420),
+    pot=(1818, 524, 228, 494),
 )
 # The holes in the lime: how many metres one pixel of them is.
 HOLE = 0.0015
@@ -71,19 +72,19 @@ def lilwall():
     sand = r.normal(0, 1, (n, n))
     sand = (sand + np.roll(sand, 1, 0) + np.roll(sand, 1, 1) + np.roll(sand, (1, 1), (0, 1))) / 2
     thick = np.clip(p.layers(15, (5, 13)) * 2.2 - 0.6, 0, 1)
-    high = swell * 0.34 + p.layers(16, (40, 90)) * 0.010 + pulls * 0.0016 * (0.45 + thick) + (p.layers(8, (260, 520)) - 0.5) * 0.0055 + sand * 0.00042
+    high = swell * 0.34 + p.layers(16, (34, 78)) * 0.017 + pulls * 0.0011 * (0.45 + thick) + (p.layers(8, (260, 520)) - 0.5) * 0.0075 + sand * 0.00062
     c = np.ones((n, n, 3)) * np.array((0.80, 0.785, 0.755))
     c = c * p.lit(high, 1.35)[..., None] * (1 + 0.020 * sand * (0.5 + thick) + 0.03 * swell)[..., None]
     # The last coat was thin, and the one under it shows through: chalk that comes off on the hand.
-    c = c * (1 + 0.05 * (p.layers(17, (4, 15, 45)) - 0.5) + 0.050 * pulls)[..., None]
-    c = p.mix(c, np.array((0.71, 0.67, 0.60)), np.clip(p.layers(12, (3, 8, 26)) * 1.4 - 0.66, 0, 0.20))
+    c = c * (1 + 0.05 * (p.layers(17, (4, 15, 45)) - 0.5) + 0.026 * pulls)[..., None]
+    c = p.mix(c, np.array((0.71, 0.67, 0.60)), np.clip(p.layers(12, (3, 8, 26)) * 1.4 - 0.66, 0, 0.11))
     # It has worn through to the coat below on what stands out, in small flecks with sharp edges.
     worn = np.clip((0.45 * p.layers(24, (18, 45)) + 0.55 * p.layers(25, (150, 330, 600)) - 0.575 - 0.05 * (1 - thick)) * 18, 0, 1)
-    c = p.mix(c, np.array((0.66, 0.61, 0.53)), worn * 0.26)
+    c = p.mix(c, np.array((0.66, 0.61, 0.53)), worn * 0.15)
     # Hair cracks, and only here and there.
     f = p.layers(20, (7, 26, 90), stretch=(1.0, 1.2))
-    line = np.clip(1 - np.abs(f - 0.5) / 0.0026, 0, 1) * np.clip(p.field(23, 4, 2.0) * 3.2 - 1.9, 0, 1)
-    c = p.mix(c, np.array((0.36, 0.31, 0.26)), line * 0.5)
+    line = np.clip(1 - np.abs(f - 0.5) / 0.0030, 0, 1) * np.clip(p.field(23, 4, 2.0) * 3.2 - 1.55, 0, 1)
+    c = p.mix(c, np.array((0.36, 0.31, 0.26)), line * 0.72)
     # Where a grain of sand or a straw has gone, and a few splashes.
     c = p.mix(c, np.array((0.40, 0.34, 0.27)), specks(n, 30, 380, (1.0, 2.6)) * 0.7)
     c = p.mix(c, np.array((0.50, 0.43, 0.33)), specks(n, 31, 120, (1.1, 2.0), 9.0, 0.6) * 0.6)
@@ -119,14 +120,18 @@ def lillin():
     """Linen that has been washed for years. Its threads are too fine to be seen from where one stands: what one sees is the slubs, and that it has
     never been ironed."""
     p, x, y = size(1024)
-    slub = (p.field(73, 330, 1.0, (1.0, 26.0)) - 0.5) * 0.075 + (p.field(74, 330, 1.0, (26.0, 1.0)) - 0.5) * 0.085
+    slub = (p.field(73, 500, 1.0, (1.0, 30.0)) - 0.5) * 0.075 + (p.field(74, 500, 1.0, (30.0, 1.0)) - 0.5) * 0.085
     weave = (p.field(76, 500, 1.0) - 0.5) * 0.05
     # It was wrung, and folded wet: flat places with a sharp bend between them, one kind over the other.
     bent = sum(a * np.sqrt((p.layers(75 + 5 * k, (n, 2 * n)) - 0.5) ** 2 + 0.030 ** 2) for k, (n, a) in enumerate(((3, 0.55), (4, 0.50), (6, 0.26), (11, 0.08))))
     v = 0.66 + slub + weave + 0.03 * (p.layers(91, (4, 9)) - 0.5)
-    v = v * np.clip(p.lit(bent, 2.5), 0.84, 1.13)
+    v = v * np.clip(p.lit(bent, 1.3), 0.91, 1.08)
+    # It lay folded in a chest all winter, and the folds are still in it.
+    for at, line in ((x, y), (y, x)):
+        off = at - 0.5 - 0.004 * (p.field(93, 5) - 0.5)
+        v = v * (1 + 0.10 * np.exp(-((off - 0.0022) / 0.0022) ** 2) - 0.15 * np.exp(-((off + 0.0016) / 0.0024) ** 2) + 0.02 * np.sign(off) * np.exp(-np.abs(off) / 0.05))
     c = np.stack([v, v * 0.98, v * 0.94], -1)
-    return grey(p.mix(c, (0.68, 0.60, 0.47), np.clip(p.layers(82, (3, 10)) * 1.2 - 0.72, 0, 0.18)), 0.46)
+    return grey(p.mix(c, (0.68, 0.60, 0.47), np.clip(p.layers(82, (3, 10)) * 1.2 - 0.72, 0, 0.07)), 0.46)
 
 
 def lilwool():
@@ -400,8 +405,6 @@ def window():
             b.dot(a + 9, y + 2, 5.5, (46, 38, 54))
             for j in range(4):
                 b.dot(a + 22 + j * (c - a - 30) / 4, y + 1.5, 1.6, (120, 108, 130))
-        for y in (150, 158, 166):
-            b.shape([(0.5 * (a + c) - 11, y), (0.5 * (a + c) + 11, y - 1), (0.5 * (a + c) + 11, y + 3), (0.5 * (a + c) - 11, y + 4)], (52, 38, 70))
     # The cat. It has seen the swallows.
     fur, dark, pale = (196, 120, 62), (142, 78, 40), (224, 156, 94)
     x, y = 392, low + 12
@@ -457,15 +460,17 @@ def window():
     c = p.mix(c, (0.69, 0.63, 0.58), lime)
     # Damp has come up the wall on one side, and there and along the crack it has let go in scales. Elsewhere it has only worn thin.
     spots = lambda a, b, e, h: np.exp(-(((X - a) / e) ** 2) - ((Y - b) / h) ** 2)
-    weak = np.clip(spots(40, 380, 170, 120) + 0.75 * spots(430, 185, 60, 90) + 0.8 * spots(600, 20, 90, 60) + 0.55 * spots(300, 440, 260, 30), 0, 1)
-    f = cut(0.62 * p.layers(119, (8, 19, 37)) + 0.38 * p.layers(120, (70, 160, 330)))
-    gone = np.clip((f - 0.765 + 0.19 * weak) * 17, 0, 1)
-    c = p.mix(c, (0.655, 0.615, 0.615), np.clip((f - 0.600 + 0.13 * weak) * 5, 0, 0.42))
+    weak = np.clip(spots(20, 400, 95, 75) + 0.55 * spots(430, 185, 40, 70) + 0.8 * spots(600, 20, 70, 40) + 0.80 * spots(300, 445, 240, 22), 0, 1)
+    f = cut(0.72 * p.layers(119, (15, 34)) + 0.28 * p.layers(120, (70, 150)))
+    gone = np.clip((f - 0.80 + 0.235 * weak) * 13, 0, 1)
+    # Each pull of the brush left less behind it than it began with.
+    dry = cut(p.layers(127, (16, 50, 140), stretch=(0.5, 1.0)))
+    c = p.mix(c, (0.655, 0.615, 0.615), np.clip((dry - 0.60 + 0.10 * weak) * 4, 0, 0.13))
     bare = np.array((0.665, 0.615, 0.625)) * (0.93 + 0.20 * (cut(p.layers(125, (20, 90, 240))) - 0.5))[..., None]
     c = p.mix(c, bare, gone * 0.86)
     # What still holds stands up a little round the bare places: light below them and dark above.
     step = np.roll(gone, 1, 0) + np.roll(gone, 1, 1) - np.roll(gone, -1, 0) - np.roll(gone, -1, 1)
-    return c * (1 + 0.055 * step)[..., None]
+    return c * (1 + 0.03 * step)[..., None]
 
 
 def head():
@@ -604,7 +609,7 @@ def iron():
     p, x, y = size(256)
     grain = p.layers(330, (6, 20, 70))
     c = p.mix((0.50, 0.50, 0.51), (0.72, 0.71, 0.70), grain) * p.lit(p.layers(334, (9, 26)), 0.34)[..., None]
-    return grey(p.mix(c, (0.72, 0.42, 0.26), np.clip(p.layers(338, (5, 18, 60)) * 2.4 - 1.5, 0, 0.55)))
+    return grey(p.mix(c, (0.66, 0.46, 0.34), np.clip(p.layers(338, (5, 18, 60)) * 2.4 - 1.5, 0, 0.28)))
 
 
 def glaze():
@@ -617,6 +622,53 @@ def glaze():
     c = np.stack([c, c * 0.99, c * 0.97], -1)
     c = p.mix(c, (0.90, 0.89, 0.86), specks(256, 347, 40, (0.8, 1.8)) * 0.22)
     return grey(p.mix(c, (0.34, 0.26, 0.20), specks(256, 348, 60, (0.6, 1.6)) * 0.5))
+
+
+def pot():
+    """Half of a pot, from its foot to its lip: bare clay, and on it a glaze that somebody dipped it in with the mouth down, and that ran."""
+    w, h = CELLS["pot"][2:]
+    p, x, y = size(512)
+    cut = lambda f: f[:h, :w]
+    X, Y = np.mgrid[0:h, 0:w][::-1].astype(float)
+    r = np.random.default_rng(77)
+    up = h - Y
+    ring = np.interp(Y[:, 0], np.arange(h), np.convolve(r.normal(0, 1, h + 8), np.ones(9) / 9, "same")[:h])[:, None]
+    fine = np.interp(Y[:, 0], np.arange(h), r.normal(0, 1, h))[:, None]
+    cloud = cut(p.layers(700, (5, 11, 30))) - 0.5
+    grit = cut(p.layers(701, (90, 200))) - 0.5
+    clay = np.array((0.62, 0.47, 0.35)) * (1 + 0.13 * ring + 0.014 * fine + 0.18 * cloud + 0.10 * grit)[..., None]
+    # Smoke of the kiln, and what many floors have left on the foot.
+    clay = clay * (1 - 0.42 * np.clip(1 - up / 46, 0, 1) - 0.20 * np.clip(cloud * 5 - 0.3, 0, 1))[..., None]
+    low = h * 0.40 + 11 * np.sin(X / 31 + 0.7) + 7 * np.sin(X / 13 + 2.0) + 16 * cloud
+    runs = np.full((h, w), 1e9)
+    for at, wide, long in ((22, 6, 40), (52, 10, 88), (66, 5, 26), (118, 8, 120), (171, 13, 52), (186, 6, 84)):
+        bow = at + 2.5 * np.sin(Y / 37 + at)
+        foot = h * 0.40 - long
+        half = wide * (0.62 + 0.38 * np.clip((foot + 26 - up) / 26 + 0.4, 0, 1))
+        d = np.hypot(np.maximum(np.abs(X - bow) - 0, 0) / half, np.clip((foot + wide - up) / wide, 0, None))
+        runs = np.minimum(runs, np.where(up > foot, d, 9.0))
+    over = np.maximum(np.clip((up - low) / 7 + 0.5, 0, 1), np.clip((1.08 - runs) * 4, 0, 1))
+    thick = np.maximum(np.clip((up - low) / 26, 0, 1) * 0.55, np.clip(1 - runs**2, 0, 1) * np.clip(1 - (up - low) / 34, 0, 1)) * over
+    # Thin on the ridges, where it has gone brown, and green and nearly black where it stands.
+    glass = p.mix(np.ones((h, w, 3)) * np.array((0.57, 0.45, 0.27)), np.array((0.43, 0.42, 0.26)), np.clip(0.50 + 0.25 * ring + 1.5 * cloud + 0.5 * thick, 0, 1))
+    glass = glass * (1 - 0.26 * thick + 0.016 * fine + 0.05 * ring + 0.10 * grit)[..., None]
+    craze = cut(p.layers(702, (24, 60)))
+    glass = p.mix(glass, np.array((0.24, 0.20, 0.10)), np.clip(1 - np.abs(craze - 0.5) / 0.012, 0, 1) * 0.30)
+    dots = specks(512, 703, 120, (0.7, 2.0))[:h, :w]
+    glass = p.mix(glass, np.array((0.20, 0.13, 0.07)), dots * 0.55)
+    # Light that stands in it, broken by the rings.
+    for at, wide, much in ((62, 7, 0.34), (74, 3, 0.20), (176, 5, 0.22)):
+        shine = np.exp(-(((X - at - 4 * np.sin(Y / 60)) / wide) ** 2)) * np.clip((up - low - 14) / 40, 0, 1) * np.clip(0.75 + 0.45 * ring + 2.0 * cloud, 0, 1)
+        glass = p.mix(glass, np.array((0.93, 0.90, 0.76)), np.clip(shine * much, 0, 1))
+    c = clay * (1 - over[..., None]) + glass * over[..., None]
+    gy, gx = np.gradient(over + 0.9 * thick)
+    c = c * (1 + np.clip((gx * 0.7 - gy) * -1.6, -0.34, 0.42))[..., None]
+    # Chips, with an edge that catches the light.
+    for a, b, q in ((38, 24, 9), (150, 9, 7), (205, 262, 6), (92, 318, 5)):
+        d = np.hypot((X - a) / 1.3, Y - b) / q + 1.5 * grit + 0.9 * cloud
+        c = p.mix(c, np.array((0.30, 0.22, 0.14)), np.clip((1.28 - d) * 6, 0, 1))
+        c = p.mix(c, np.array((0.73, 0.58, 0.45)) * (1 + 0.3 * grit[..., None]), np.clip((1.0 - d) * 6, 0, 1))
+    return np.clip(c, 0.02, 1)
 
 
 def wicker():
@@ -639,8 +691,8 @@ def wicker():
 def leather():
     p, x, y = size(256)
     crease = np.abs(p.layers(360, (5, 16)) - 0.5) * 2
-    c = p.mix((0.50, 0.44, 0.38), (0.80, 0.76, 0.70), p.layers(362, (3, 9, 26))) * p.lit(p.layers(366, (60, 110)), 0.11)[..., None]
-    c = p.mix(c, (0.90, 0.84, 0.74), np.clip(p.layers(368, (4, 14)) * 2 - 1.3, 0, 0.4))
+    c = p.mix((0.60, 0.55, 0.49), (0.75, 0.70, 0.64), p.layers(362, (3, 9, 26))) * p.lit(p.layers(366, (60, 110)), 0.11)[..., None]
+    c = p.mix(c, (0.90, 0.84, 0.74), np.clip(p.layers(368, (4, 14)) * 2 - 1.3, 0, 0.15))
     return grey(c * np.clip(0.84 + crease * 1.3, 0, 1)[..., None])
 
 
@@ -749,7 +801,7 @@ def hole(name):
     d = np.partition(np.stack([np.hypot(px - a, py - b) for a, b in g]), 1, 0)[:2]
     crack = np.clip(1 - (d[1] - d[0]) / 2.4, 0, 1) * np.clip(0.2 + f(5, 6, 20) * 3.0, 0, 1)
     high = -4.5 * lime - 7.0 * cream + cream * daub - 4.0 * crack * cream
-    c = p.mix((0.56, 0.515, 0.57), (0.68, 0.64, 0.68), 0.5 + f(7, 20, 70))
+    c = p.mix((0.47, 0.415, 0.455), (0.58, 0.53, 0.56), 0.5 + f(7, 20, 70))
     c = p.mix(c, (0.52, 0.46, 0.40), np.clip(f(8, 9, 30, 90) * 3.2 - 0.3, 0, 0.7))
     earth = p.mix((0.47, 0.405, 0.335), (0.60, 0.53, 0.455), np.clip(0.5 + f(10, 7, 24, 90) * 2.2, 0, 1))
     earth = earth * (1 - 0.42 * crack)[..., None]
@@ -779,7 +831,7 @@ def hole(name):
         high[v, u] += 1.6
     up = np.roll(high, 1, 0)
     side = np.roll(high, 1, 1)
-    shade = np.clip(1 + 0.11 * (high - up) + 0.05 * (high - side), 0.55, 1.30)
+    shade = np.clip(1 + 0.11 * (high - up) + 0.05 * (high - side), 0.45, 1.24)
     dark = np.zeros((h, w))
     for n in range(1, 15):
         over = np.vstack([np.repeat(high[:1], n, 0), high[:-n]])
@@ -822,7 +874,7 @@ def ktx2(p, rgb):
 
 def lilart():
     out = np.zeros((SIDE[1], SIDE[0], 3))
-    makers = dict(window=window, head=head, fleece=fleece, slip=slip, moss=moss, cheese=cheese, iron=iron, glaze=glaze, wicker=wicker, leather=leather, rush=rush, yarn=yarn, paint=paint_, crust=crust, cord=cord, **{name: partial(hole, name) for name in CELLS if name.startswith("hole")}, **{name: partial(spray_, name) for name in ("spray0", "spray1")}, **{name: partial(leaf_, name) for name in ("leaf0", "leaf1", "leaf2", "leaf3")})
+    makers = dict(window=window, head=head, fleece=fleece, slip=slip, moss=moss, cheese=cheese, iron=iron, glaze=glaze, pot=pot, wicker=wicker, leather=leather, rush=rush, yarn=yarn, paint=paint_, crust=crust, cord=cord, **{name: partial(hole, name) for name in CELLS if name.startswith("hole")}, **{name: partial(spray_, name) for name in ("spray0", "spray1")}, **{name: partial(leaf_, name) for name in ("leaf0", "leaf1", "leaf2", "leaf3")})
     for name, (x, y, w, h) in CELLS.items():
         out[y:y + h, x:x + w] = np.clip(makers[name](), 0, 1)
     return out
