@@ -3427,7 +3427,11 @@ pub(crate) fn animate_body_pose(
             }
             if reserved {
                 state.idle_arms.release(rig, &mut parts);
-                state.idle_arms.close_hands(rig, &mut palms);
+                if state.ring.holds() {
+                    state.ring.close_hands(rig, &mut palms);
+                } else {
+                    state.idle_arms.close_hands(rig, &mut palms);
+                }
             } else if let Some(reach) = wall.map(|f| f.fold()).filter(|&reach| reach > 0.) {
                 state.idle_arms.fold(&mut pose, rig, &mut parts, reach);
                 state.idle_arms.close_hands(rig, &mut palms);

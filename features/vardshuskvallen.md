@@ -124,6 +124,11 @@ senare.
   fot efter, medan en sjunger före och resten svarar.
 * Någon sträcker fram handen mot dig. Tar du den är du med i ringen, som går av sig själv, och du trampar i takt med en tangent. Missar man skrattar de.
 * Man kan alltid släppa och gå och sätta sig igen.
+* **Byggt så (del D, inte sett i spelet):** dansen går i danssalen, där golvet redan är fritt. Omkring kvart i åtta, tjugo i elva och tolv går de fyra i bandet dit
+  med sina instrument, och varje gång någon önskar sig en danslåt. Fyra till åtta av gästerna reser sig, tar varandra i händerna och dansar två låtar. Var och en av
+  The Butchers' Ox, The Dry Race och The Water Knows One har egna steg, räknade ur noterna, så att skorna sätts ner på slaget. Den som står
+  närmast dig sträcker fram handen. E tar den, mellanslag eller E trampar, och P eller tangenterna som man går med släpper. Blicken följer ringen
+  mjukt och gungar några centimeter. Missar du flera tramp i rad skrattar de och säger hur det ska gå.
 
 ### 7. Lite på lyran
 

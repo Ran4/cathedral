@@ -323,6 +323,13 @@ sees, and who builds what.
 - **`guests.rs`**: who comes tonight, for how long, and who moves over to the player's table.
 - **`ale.rs`**: how much somebody has in them. `swallow` is the one way in. Whoever is not `GROWN` gets nothing of it, and no part asks them to
   drink ale or to play. Tib and Ansel Mott, who are in the house every evening, sit on the bench by the dancing floor.
+- **`ring.rs`**: the ring dance. Three times in an evening, and when somebody asks them for a tune for the feet, the four of the house go over to
+  the platform of the dance hall and some of the guests get up after them. What the feet do is `ring/dances.rs`: each of the three tunes has a
+  `Dance`, and `Dance::at` says for any second of the tune how far the ring has turned, how wide it is, where each foot is and how high everybody
+  is raised. `step` lays everybody where it has them, one tick ahead, because the game draws a body where it was a tick ago. The player's body
+  is the game's, and it reads the same `View`, so a change to a dance moves all of them, and the sounds of their shoes. A stamp of the player counts
+  within `IN_TIME_S` of the beat, and whoever misses it is laughed at. None of it waits for the model: whoever is nearest holds out a hand
+  to the player once each time that they dance, and `offers` lets others get up, ask, or let go.
 - `evening::lot` is the chance of an evening: the same number whenever it is asked for, so nothing of it is saved.
 - `evening::stage` is for scripted runs (`CATHEDRAL_DRIVE`'s `evening`).
 

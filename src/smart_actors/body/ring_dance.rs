@@ -25,6 +25,10 @@ const RAISE_M: f32 = 0.46;
 const IN_THE_MIDDLE_M: f32 = 0.42;
 /// The palms lie so far before and behind where they meet.
 const PALMS_M: f32 = 0.016;
+/// How much of the way down the fingers point, beside where the arm does.
+const HANGS: f32 = 0.6;
+/// The fingers close when the hands have come so near each other.
+const CLOSE_AT: f32 = 0.85;
 /// From the middle of somebody to each of their feet, and how far the toes point out.
 const STANCE_M: f32 = 0.10;
 const TOES_RAD: f32 = 0.20;
@@ -277,6 +281,24 @@ impl Hold {
         self.within > 0.0
     }
 
+    /// Whether the fingers are about somebody else's hand.
+    pub(super) fn holds(&self) -> bool {
+        self.within > CLOSE_AT
+    }
+
+    /// Gives a loose hand the shape of one that holds another. `idle_arms` opens it again.
+    pub(super) fn close_hands(&self, rig: &BodyRig, palms: &mut needle::Palms) {
+        let assets = &palms.assets;
+        let open = [&assets.left_hand_mesh, &assets.right_hand_mesh];
+        for (k, palm) in [rig.left_palm, rig.right_palm].into_iter().enumerate() {
+            if let Ok(mut mesh) = palms.meshes.get_mut(palm)
+                && mesh.0 == *open[k]
+            {
+                mesh.0.clone_from(&assets.closed_hands[k]);
+            }
+        }
+    }
+
     /// Nobody sees it any more.
     pub(super) fn leave(&mut self, rig: &BodyRig, parts: &mut Parts) {
         if self.active() {
@@ -408,7 +430,8 @@ fn reach(dancer: &Dancer, pose: &mut PoseDeltas, rest: &RestPose, weight: f32) -
         let pole = vec3(0.35, -0.6, 1.0);
         let mut arm = Arm::under(side, at, looks, at.normalize(), pole);
         for _ in 0..2 {
-            let along = arm.upper * arm.fore * Vec3::NEG_Y;
+            // Both hang down a little from the wrist, so that the one lies across the other.
+            let along = arm.upper * arm.fore * Vec3::NEG_Y + across(Vec3A::NEG_Y) * HANGS;
             arm = Arm::under(side, at, looks, along, pole);
         }
         let joint = |rest: Transform, turn: Quat| JointDelta::from_rotation(rest.rotation.inverse() * turn);

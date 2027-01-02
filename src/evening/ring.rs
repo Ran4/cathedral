@@ -163,10 +163,10 @@ fn go_along(
         }
     };
     let seconds = f64::from(dt);
-    let (at, far) = (
-        angle + less(at, seconds, COMES_MPS / out.max(0.5)),
-        out + less(far, seconds, COMES_MPS),
-    );
+    // Both ways at once, along the floor no faster than that.
+    let long = (at * (out + far).max(0.5)).hypot(far);
+    let still = if long > 1e-6 { less(long, seconds, COMES_MPS) / long } else { 0.0 };
+    let (at, far) = (angle + at * still, out + far * still);
     (along.at, along.last) = (Some((at, far)), now);
     let (sin, cos) = at.sin_cos();
     let way = Vec3::new(cos as f32, 0.0, sin as f32);

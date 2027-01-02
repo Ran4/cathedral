@@ -158,7 +158,7 @@ fn shoes_stand_still_and_hands_meet() {
         let dance = dances::of(tune).unwrap();
         let ground = MIDDLE.y as f32 + GROUND_Y;
         let mut stood = [[None; 2]; WHO.len()];
-        let (mut most, mut apart, mut high) = ([0.0_f32; 2], 0.0_f32, 0.0_f32);
+        let (mut most, mut apart, mut high) = ([0.0_f32, -1.0], 0.0_f32, 0.0_f32);
         for _ in 0..(14_000 / TICK_MS) {
             floor.frame();
             let now = floor.now();
@@ -224,6 +224,14 @@ fn nothing_is_left_of_it() {
             world.get::<BodyPoseState>(floor.roots[nth]).unwrap().ring.active()
         };
         assert!((0..WHO.len()).all(|nth| holds(&floor, nth)));
+        let closed = |floor: &Floor, nth: usize| {
+            let world = floor.app.world();
+            let assets = world.resource::<BodyAssets>();
+            let rig = world.get::<BodyRig>(floor.roots[nth]).unwrap();
+            let shape = |palm: Entity| world.get::<Mesh3d>(palm).unwrap().0.clone();
+            [rig.left_palm, rig.right_palm].map(shape) == assets.closed_hands
+        };
+        assert!((0..WHO.len()).all(|nth| closed(&floor, nth)));
         if far {
             let away = Transform::from_xyz(900.0, 1.6, 0.0);
             let camera = floor.camera;
@@ -234,6 +242,9 @@ fn nothing_is_left_of_it() {
         for _ in 0..60 {
             floor.app.update();
         }
+        // Near by, some put their own hands together as they stand there.
+        let open = (0..WHO.len()).filter(|nth| !closed(&floor, *nth)).count();
+        assert!(open >= if far { WHO.len() } else { 2 }, "{open} have opened their hands");
         for nth in 0..WHO.len() {
             assert!(!holds(&floor, nth), "{}", WHO[nth]);
             let world = floor.app.world();
