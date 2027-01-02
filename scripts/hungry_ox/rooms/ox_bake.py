@@ -102,11 +102,14 @@ if not DRAFT:
     EYES = eyes(170)
     spots = r.dirichlet((1, 1, 1), 32)
     spots[0] = 1 / 3
+    # Of a wall, a corner may stand out from behind a post, and the rest of the piece not.
+    rim = [np.roll((0.97 - 0.94 * s, 0.01 + 0.94 * s, 0.02), k) for k in range(3) for s in np.linspace(0, 1, 7)]
     owner = [(name, k) for name, a in parts.items() for k in range(len(a["i"]))]
 
     def seen(job):
         """Of some triangles, which an eye can come to."""
         name, lo, hi = job
+        also = rim if name in ("plaster", "river", "lime", "daub") else []
         a = parts[name]
         t = a["p"].astype(float)[a["i"][lo:hi].astype(int)]
         out = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
@@ -124,7 +127,7 @@ if not DRAFT:
                 who = who[np.argsort(far[who])][:90]
                 if not len(who):
                     continue
-                for s in spots[:asked[k]]:
+                for s in [*spots[:asked[k]], *also]:
                     p = s @ t[k] + way * 0.002
                     d = EYES[who] - p
                     long = np.linalg.norm(d, axis=1).tolist()

@@ -5,7 +5,7 @@ to 20, and Z into the house, from 0 to 28. Y is 0 on its floor.
 """
 import sys
 from contextlib import contextmanager
-from math import cos, pi, sin
+from math import ceil, cos, pi, sin
 from pathlib import Path
 
 import numpy as np
@@ -172,34 +172,51 @@ class Inn(Works):
 
     def blaze(self, at, wide, high, t=1.7):
         """A fire on its logs as it is at one moment. `blaze` in src/city/hungry_ox/fire.rs is the same, line by line."""
-        m, rows, count = self.batches["blaze"], 7, max(5, round(wide * 26))
+        m, rows, count = self.batches["blaze"], 10, max(5, round(wide * 26))
+        lines = ((-1.0, 0.0), (-0.5, 0.42), (0.0, 1.0), (0.5, 0.42), (1.0, 0.0))
         side = lambda a: vec(cos(a), 0, -sin(a))
+        smooth = lambda t: min(1.0, max(0.0, t)) ** 2 * (3 - 2 * min(1.0, max(0.0, t)))
+
+        def ribbon(root, across, lean, tall, broad, strong, phase):
+            first = len(m.p)
+            for row in range(rows + 1):
+                u = row / rows
+                sway = 0.10 * u * sin(phase * 1.3 - u * 4.6) + 0.07 * u * u * sin(phase * 2.2 - u * 8.0)
+                middle = root + UP * tall * u + lean * u * u + across * sway * tall
+                half = broad * (0.60 + 0.50 * smooth(u / 0.35)) * (1 - u) ** 0.80
+                much = smooth(u / 0.18) * (1 - u**3) * strong
+                hue = vec(2.5, 0.16 + 1.15 * (1 - u) ** 2, 0.15 * (1 - u) ** 3) * much
+                for out, part in lines:
+                    m.p.append(middle + across * half * out)
+                    m.n.append(UP)
+                    m.uv.append(np.zeros(2))
+                    cool = part * (0.55 + 0.45 * part)
+                    m.c.append(hue * vec(part, cool, cool))
+            for row in range(rows):
+                for s in range(4):
+                    a = first + row * 5 + s
+                    m.i += [(a, a + 1, a + 6), (a, a + 6, a + 5)]
+
+        broadest = 0.115 * high / 0.6 + 0.03
         for i in range(count):
             own = i * 2.4
             phase = t * (6.3 + 0.9 * sin(own)) + own * 3.1
-            part, broad, strong = (0.74, 1.9, 0.42) if i % 3 == 1 else (1.0, 1.15, 0.80)
+            part, broad, strong = (0.62, 1.15, 0.40) if i % 3 == 1 else (1.0, 0.62, 0.80)
             along = 2 * (i + 0.5) / count - 1 + 0.10 * sin(own * 5.1)
-            leap = 0.80 + 0.16 * sin(phase) + 0.09 * sin(phase * 2.3 + own)
-            tall = high * part * (1 - 0.62 * min(1.0, abs(along)) ** 1.6) * leap
+            grown = 0.94 + 0.24 * sin(own * 7.7)
+            leap = 0.78 + 0.12 * sin(phase) + 0.09 * sin(phase * 2.3 + own)
+            tall = high * part * (1 - 0.50 * min(1.0, abs(along)) ** 1.6) * grown * leap
             root = at + vec(along * wide, 0, 0.16 * wide * sin(own * 1.7))
             lean = side(own) * 0.20 * tall * sin(phase * 0.6)
             for turn in (own, own + pi / 2):
-                across, first = side(turn), len(m.p)
-                for row in range(rows + 1):
-                    u = row / rows
-                    middle = root + UP * tall * u + lean * u * u + across * 0.05 * tall * u * sin(phase * 1.3 - u * 5)
-                    belly = 0.62 + 0.38 * sin(pi * min(1.0, u * 1.7))
-                    half = across * (0.115 * high / 0.6 + 0.03) * broad * max(0.0, 1 - u * u) ** 0.8 * belly
-                    much = (1 - u**4) * strong
-                    for p, c in ((middle - half, vec(0, 0, 0)), (middle, vec(2.5, 0.22 + 1.15 * (1 - u) ** 2, 0.13 * (1 - u) ** 3) * much), (middle + half, vec(0, 0, 0))):
-                        m.p.append(p)
-                        m.n.append(UP)
-                        m.uv.append(np.zeros(2))
-                        m.c.append(c)
-                for row in range(rows):
-                    for s in (0, 1):
-                        a = first + row * 3 + s
-                        m.i += [(a, a + 1, a + 4), (a, a + 4, a + 3)]
+                ribbon(root, side(turn), lean, tall, broadest * broad, strong, phase)
+        for i in range(ceil(count / 3)):
+            own = i * 3.7 + 1.0
+            way = t * (3.6 + 0.8 * sin(own)) + own * 2.3
+            gone = 0.5 - 0.5 * cos(way)
+            root = at + vec(0.55 * wide * sin(own * 2.9), high * (0.46 + 0.34 * gone), 0)
+            for turn in (own, own + pi / 2):
+                ribbon(root, side(turn), vec(0, 0, 0), high * 0.24 * (1 - 0.45 * gone), broadest * 0.42 * (1 - 0.5 * gone), 0.50 * max(0.0, sin(way)), t * 7.0 + own)
 
     def dip(self, f, high=0.10, r=0.016, lit=True):
         """A tallow dip in its dish, in a pool of its own fat."""

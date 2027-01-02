@@ -11,13 +11,13 @@ from pathlib import Path
 import numpy as np
 
 TEXTURES = Path(__file__).resolve().parents[3] / "assets/textures"
-FILES = dict(oak="ox_oak", lime="wickmarket_plaster", stone="coswald_stone", tile="wickmarket_tile", sack="tally_sacking", wicker="wickmarket_wicker")
+FILES = dict(oak="ox_oak", board="ox_board", lime="wickmarket_plaster", stone="coswald_stone", tile="wickmarket_tile", sack="tally_sacking", wicker="wickmarket_wicker")
 OWN = ("brick", "copper", "forged", "linen", "hay", "hide", "crust", "earthen")
 FILES.update({name: "ox_" + name for name in OWN})
 # The material of the kit: the mesh, and the tint that its brush is multiplied by. None is `1 / what the picture gives back`.
 LINEN, CANVAS = np.array([0.383, 0.338, 0.231]), np.array([0.36, 0.245, 0.099])
 KINDS = dict(
-    oak=("oak", (2.10, 1.96, 1.80)), plaster=("lime", (0.95, 0.94, 0.95)), stone=("stone", (0.56, 0.555, 0.57)),
+    oak=("board", (1.244, 1.468, 1.940)), plaster=("lime", (0.95, 0.94, 0.95)), stone=("stone", (0.56, 0.555, 0.57)),
     rope=("plain", LINEN), cloth=("plain", CANVAS), clay=("plain", (1, 1, 1)), straw=("plain", (1, 1, 1)), wax=("plain", (0.8, 0.8, 0.8)),
     iron=("plain", (0.016, 0.0125, 0.010)), pane=("plain", (0.05, 0.06, 0.07)), tile=("tile", (1, 1, 1)), sacking=("sack", None), wicker=("wicker", (0.8, 0.8, 0.8)),
     **{name: (name, None) for name in OWN})
@@ -25,7 +25,7 @@ SHINING = dict(glow=(2.6, 1.30, 0.39), lit=(3.0, 1.68, 0.60))
 # How many metres of a thing one picture covers.
 TILES = dict(tile=1.6, sacking=0.9, wicker=0.5, brick=0.62, copper=0.55, forged=0.5, linen=0.45, hay=0.55, hide=0.5, crust=0.4, earthen=0.5)
 # The longest side of a triangle when the light is worked out, in metres.
-FINE = dict(stone=0.25, lime=0.34, oak=0.40, plain=0.30)
+FINE = dict(stone=0.25, lime=0.34, oak=0.40, board=0.40, plain=0.30)
 
 
 def add(name, metres):

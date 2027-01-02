@@ -5,7 +5,7 @@ In a room U and V are those of the house and Y is 0 on its own floor. `place(u, 
 `r.w["east"]` one in a wall: X runs along it, from the left of whoever looks at it, and Z comes out into the room.
 """
 import sys
-from math import ceil, pi
+from math import ceil, cos, pi, sin
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +20,7 @@ from loft import BLUE, BOARDS, BONE, GOLD, GREEN, LIMED, NIGHT, OCHRE, RED, SEA,
 from room import reveal, spans  # noqa: E402
 from tools import BLACK, CLAY, FLAG, HEMP, IRON, OAK, PEWTER, STONE, TALLOW, TIMBER, UP, WAX, WORN, Inn, noise, unit, vec  # noqa: E402, F401
 from tools import HOUSE  # noqa: E402
+from grain import Grain  # noqa: E402
 from works import Marked  # noqa: E402
 
 LAP = 0.03
@@ -32,8 +33,73 @@ class Ox(Inn):
     def __init__(self, seed):
         super().__init__(seed)
         self.batches.update({name: Marked(tile, self) for name, tile in pictures.TILES.items()})
+        if pictures.KINDS["oak"][0] == "board":
+            # A room that has painted a picture of its own for its wood lays it out itself.
+            self.batches["oak"] = Grain(pictures.TILES.get("oak", self.TILES["oak"]), self)
         # Where somebody works, sits, lies or stands: see `Room.spot`.
         self.spots = []
+
+    def beam(self, a, b, wide, high, base, up=UP, chip=0.014, m=None, cut=0.0, **more):
+        """Of oak it has worn edges, that are paler, and ends where one sees across the years. A long one was hewn by eye."""
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        long = float(np.linalg.norm(b - a))
+        wood = m is None or m is self.oak
+        hewn = wood and long > 1.2 and min(wide, high) > 0.07
+        m = self.oak if wood else m
+        first = len(m.p)
+        super().beam(a, b, wide, high, base, up=up, chip=chip, m=m, cut=min(cut or 0.30, 0.30) if hewn else cut, **more)
+        if not wood or long < 1e-6:
+            return
+        axis = (b - a) / long
+        across = np.cross(axis, up)
+        across = unit(across if np.linalg.norm(across) > 1e-3 else np.cross(axis, vec(0, 0, 1)))
+        over = np.cross(across, axis)
+        for i in range(first, len(m.p)):
+            n = m.n[i]
+            if abs(n @ axis) > 0.9:
+                m.c[i] = m.c[i] * 0.74
+                m.uv[i] = m.shift + (m.uv[i] - m.shift) * (1.0, 0.10)
+            elif abs(n @ across) > 0.3 and abs(n @ over) > 0.3:
+                m.c[i] = m.c[i] * 1.22
+        if hewn:
+            p = np.array(m.p[first:])
+            off = np.stack([noise(p * 2.6 + 31.7 * j, 41 + j) for j in range(3)], 1) * 0.0045
+            m.p[first:] = list(p + off - (off @ axis)[:, None] * axis)
+
+    def ribbons(self, m, f, wide, high, *more):
+        """The flame of a candle is a drop: it is blue and dark at the wick, white in its belly, and orange where it ends. And who looks at it
+        is a little dazzled."""
+        if m is not self.batches["flame"] or wide > 0.03:
+            return super().ribbons(m, f, wide, high, *more)
+        m.brush = vec(1, 1, 1)
+        half = lambda t: wide * 0.62 * min(1.0, (t + 0.02) / 0.26) ** 0.55 * max(0.0, 1 - max(0.0, (t - 0.26) / 0.74) ** 1.5) + 0.0004
+
+        def look(s, t):
+            body = (1 - s * s) ** 1.2
+            warm = vec(2.5, 0.62 + 0.95 * body * (1 - t) ** 0.5, 0.08 + 0.62 * body**2 * (1 - t) ** 0.8)
+            return (warm * smooth((t - 0.06) / 0.20) * (1 - 0.55 * t) + vec(0.06, 0.13, 0.42) * (1 - smooth(t / 0.18))) * body * 0.62
+
+        across, up = np.linspace(-1, 1, 7), np.linspace(0, 1, 9)
+        for turn in np.arange(3) * pi / 3 + 0.3:
+            x = f.way(cos(turn), 0, sin(turn))
+            at = lambda s, t: f.at(0, high * t, 0) + x * s * half(t) + f.x * 0.0025 * sin(3 * t) * t
+            for s0, s1 in zip(across, across[1:]):
+                for t0, t1 in zip(up, up[1:]):
+                    m.face([at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)], np.cross(x, UP), [(0, 0)] * 4, tones=[look(s0, t0), look(s1, t0), look(s1, t1), look(s0, t1)])
+        heart = f.at(0, high * 0.42, 0)
+        rings, turns = (0.0, 0.014, 0.030, 0.052, 0.082, 0.122, 0.175), np.linspace(0, 2 * pi, 13)
+        shine = lambda d: vec(1.0, 0.52, 0.18) * (0.17 * np.exp(-((d / 0.030) ** 2)) + 0.040 * np.exp(-((d / 0.085) ** 2))) * smooth((0.175 - d) / 0.06)
+        for turn in np.arange(3) * pi / 3 + 0.8:
+            x = vec(cos(turn), 0, sin(turn))
+            at = lambda d, q: heart + x * d * cos(q) + UP * d * sin(q)
+            for d0, d1 in zip(rings, rings[1:]):
+                for q0, q1 in zip(turns, turns[1:]):
+                    m.face([at(d0, q0), at(d1, q0), at(d1, q1), at(d0, q1)], np.cross(x, UP), [(0, 0)] * 4, tones=[shine(d) for d in (d0, d1, d1, d0)])
+
+
+def smooth(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
 
 
 class Wall:

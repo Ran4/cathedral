@@ -235,12 +235,12 @@ pub(super) fn beat(hearth: &Hearth, k: usize) -> BatchScratch {
         let mut flames = BatchScratch::default();
         fire::blaze(&mut flames, hearth, k / BEATS_HZ);
         // A tongue is flat, and seen from its edge it would be a bright line. So it turns on its way
-        // up. Its corners come in threes: an edge, the spine and the other edge.
-        for row in flames.positions.chunks_exact_mut(3) {
-            let spine = Vec3::from(row[1]);
+        // up. Its corners come from side to side, with the spine in their middle.
+        for row in flames.positions.chunks_exact_mut(fire::LINES.len()) {
+            let spine = Vec3::from(row[fire::LINES.len() / 2]);
             let turn = Quat::from_rotation_y(TWIST * spine.y / hearth.high);
-            for edge in [0, 2] {
-                row[edge] = (spine + turn * (Vec3::from(row[edge]) - spine)).to_array();
+            for at in row {
+                *at = (spine + turn * (Vec3::from(*at) - spine)).to_array();
             }
         }
         flames
