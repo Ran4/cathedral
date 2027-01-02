@@ -163,7 +163,9 @@ def ham(w, h):
     """Round it goes across, and from the hock at the top to the thick end down: a rind that the smoke made brown, in wrinkles that go up to the
     string, and pale fat where the knife trimmed it."""
     x, y = plane(w, h)
-    c = mix((0.40, 0.25, 0.135), (0.29, 0.17, 0.09), clouds(80, (h, w), (3, 8)))
+    c = mix((0.38, 0.265, 0.165), (0.285, 0.185, 0.11), clouds(80, (h, w), (3, 8)))
+    # Salt that has come out of it, and mould.
+    c = mix(c, (0.56, 0.49, 0.38), step(0.50, 0.90, clouds(82, (h, w), (5, 18, 50))) * 0.45)
     c = c * lit(clouds(83, (h, w), (16, 40), stretch=(1, 0.22)), 0.55)
     round_ = step(0.35, 0.6, 0.5 + 0.5 * np.cos(2 * pi * (x - 0.3)))
     brim = y + 0.12 * (cloud(86, (h, w), 4) - 0.5)
@@ -190,10 +192,10 @@ def bacon(w, h):
     y, x = plane(w, h)
     rib = np.cos(2 * pi * (x * 9 + 0.9 * (y - 0.5) ** 2 + 0.25 * cloud(100, (h, w), 3)))
     lean = mix((0.36, 0.19, 0.125), (0.25, 0.125, 0.085), clouds(101, (h, w), (5, 20)))
-    lean = lean * (1 + 0.26 * rib)[..., None]
+    lean = lean * (1 + 0.13 * rib)[..., None]
     fat = mix((0.76, 0.66, 0.49), (0.62, 0.49, 0.32), clouds(106, (h, w), (3, 12)))
     side = np.abs(y - 0.52 + 0.05 * np.sin(x * 5)) * 2 + 0.28 * (clouds(107, (h, w), (4, 11)) - 0.5) + 0.35 * np.clip(x - 0.62, 0, 1)
-    c = mix(lean, fat, step(0.50, 0.80, side))
+    c = mix(lean, fat, step(0.38, 0.62, side))
     c = mix(c, (0.62, 0.55, 0.43), step(0.62, 0.95, clouds(103, (h, w), (4, 12))) * 0.35)
     c = mix(c, (0.27, 0.16, 0.085), np.clip(1 - np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) / 0.05, 0, 1) * 0.7)
     return c * lit(clouds(105, (h, w), (10, 30)), 0.3)

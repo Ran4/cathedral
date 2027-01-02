@@ -563,7 +563,7 @@ class Cook:
             self.turned("steel", g, [(r, 0.004), (r * 0.90, -0.002), (r * 0.55, -0.018), (0, -0.025)], 12, top=True, shine=0.5)
         elif kind == "skimmer":
             g = f.on(0, foot - r * 0.5, 0.008, pitch=90)
-            self.turned("iron", g, [(r * 1.45, 0.004), (r * 1.35, 0.0), (0, -0.006)], 14, top=True, shine=0.8, tint=DARK * 3.0)
+            self.turned("iron", g, [(r * 1.45, 0.004), (r * 1.35, 0.0), (0, -0.006)], 14, top=True, shine=0.8, tint=DARK * 1.5)
             self.turned("iron", g, [(0, -0.008), (r * 1.4, -0.002), (r * 1.45, 0.004)], 14, tint=tint)
             self.k.tint(self.k.clay, SOOT * 0.6, 0)
             for q, m in ((0.35, 5), (0.75, 9), (1.1, 13)):
@@ -813,7 +813,7 @@ class Cook:
             self.put("split", ends[e], [(0, 1, 2), (0, 2, 3), (0, 3, 4)], self.spot("endgrain", u[:, 0] * 0.5 + 0.4, u[:, 1] * 0.5 + 0.3), tone * 1.02, up=w)
 
     # --------------------------------------------------------------------------------------------- what one eats
-    def draped(self, f, rows, kind="apron", tint=1.0, fine=(12, 17), both=True, turn=False):
+    def draped(self, f, rows, kind="apron", tint=1.0, fine=(12, 17), both=True, turn=False, pane=None):
         """A cloth that `drape.py` has let fall, in a frame."""
         rows = np.asarray(rows, float)
         # Folds narrower than the net would only be a flicker in it.
@@ -835,9 +835,11 @@ class Cook:
             s, t = t, s
         deep = p[..., 2] - p[..., 2].mean(1, keepdims=True)
         tone = 0.95 + np.clip(deep / max(np.abs(deep).max(), 1e-6), -1, 1) * 0.16
-        self.grid(kind, world(f, p + n * 0.0016), s, t, up="so", tint=tint, tones=tone)
+        # Before a window the light goes through thin linen: the side towards it, `pane` in the world, gives less back, and the other glows.
+        through = np.zeros(tone.shape) if pane is None else np.clip((n[..., :1] * f.x + n[..., 1:2] * f.y + n[..., 2:] * f.z) @ np.asarray(pane, float) * 2, -1, 1)
+        self.grid(kind, world(f, p + n * 0.0016), s, t, up="so", tint=tint, tones=tone * (1.05 - 0.50 * through))
         if both:
-            self.grid(kind, world(f, (p - n * 0.0016)[:, ::-1]), s, t, up="so", tint=np.asarray(tint) * 0.9, tones=tone[:, ::-1])
+            self.grid(kind, world(f, (p - n * 0.0016)[:, ::-1]), s, t, up="so", tint=np.asarray(tint) * 0.9, tones=(tone * (1.05 + 0.50 * through))[:, ::-1])
 
     def fish(self, f, long=0.30, kind="fish", bend=0.02, tint=1.0, fat=1.0, n=8):
         """It lies on its right side along X, head first, with its belly to +Z. `f` is under it."""
@@ -1940,11 +1942,11 @@ def fire(c, h):
         lump = 1 + 0.10 * noise(np.stack([np.cos(a) * 1.8, 0 * a + t * 6, np.sin(a) * 1.8], 1), 31)
         lump[-1] = lump[0]
         rows.append(np.stack([np.full_like(a, mid - 0.40 + 0.40 * t), y + 0.072 * s * lump * np.cos(a), sz + 0.086 * s * lump * np.sin(a)], 1))
-    c.loft("roast", f, rows, tint=vec(1.1, 1.0, 0.95), shine=0.7)
+    c.loft("roast", f, rows, tint=vec(0.66, 0.66, 0.68), shine=0.9)
     for t in (0.2, 0.4, 0.6, 0.8):
         c.rope([f.at(mid - 0.40 + 0.40 * t, y + 0.078 * cos(e), sz + 0.092 * sin(e)) for e in np.linspace(0, 2 * pi, 11)], 0.0022, 0, 4, tint=0.6)
     for x in (mid + 0.05, mid + 0.30):
-        c.fowl(f.on(x, y - 0.062, sz, roll=0), 0.21, vec(1.15, 1.05, 1.0), "roast")
+        c.fowl(f.on(x, y - 0.062, sz, roll=0), 0.21, vec(0.74, 0.74, 0.76), "roast")
     pan = f.on(mid - 0.02, bed + 0.02, deep - 0.28)
     for dx, dz, lx, lz in ((0, 0, 0.44, 0.10),):
         q = lambda a, b, y_: (a * lx, y_, b * lz)
@@ -2195,8 +2197,8 @@ def table(c, beam):
         q = b.on(-0.135 + s * 1.15, by, 0.195 + s * 0.6, turn=g.uniform(0, 180))
         c.turned("onion", q, [(0.035, 0.0), (0.033, 0.015), (0.020, 0.031), (0, 0.036)] if s else [(0.0, 0.0), (0.02, 0.004), (0.033, 0.021), (0.035, 0.034), (0.0, 0.0345)], 12, 0.02)
         if not s:
-            for rr in (0.032, 0.025, 0.018, 0.010):
-                c.turned("clay", q.on(0, 0.0348 + 0.0003 * (0.032 - rr) * 50, 0), [(rr, 0), (rr * 0.9, 0.0001), (0, 0.0002)], 13, tint=vec(0.50, 0.475, 0.34), tones=[0.42, 1.0, 0.90])
+            cut = [(0.0325, 0.70), (0.0305, 1.0), (0.0262, 0.96), (0.0255, 0.72), (0.0248, 1.0), (0.0192, 0.95), (0.0186, 0.74), (0.0180, 1.0), (0.0110, 0.93), (0.0104, 0.76), (0.0098, 0.97), (0, 0.80)]
+            c.turned("clay", q.on(0, 0.0349, 0), [(rr, 0) for rr, _ in cut], 13, 0.07, tint=vec(0.40, 0.385, 0.25), tones=[much for _, much in cut], oval=0.93)
     for _ in range(16):
         q = f.on(g.uniform(-0.40, 0.25), y, g.uniform(-0.55, 0.25), turn=g.uniform(0, 360))
         c.skin("onion", q, lambda s, t: ((s - 0.5) * 0.046, 0.002 + 0.007 * np.sin(pi * s), (t - 0.5) * 0.026 * np.sin(pi * np.clip(s, 0.06, 0.94)) ** 0.7 + 0.008 * np.sin(4 * s)), (4, 1), (0, 0.3), (0.3, 0.6), up=(0, 1, 0), tint=0.9)
@@ -2602,7 +2604,7 @@ def wet(c):
         h = HOUSE.on()
         h.o, h.x, h.y = line(t) + UP * 0.004, way, UP
         h.z = np.cross(h.x, h.y)
-        c.draped(h, drape.over(int(t * 100), wide * 1.25, front, back, askew=0.25, sag=0.012, gather=0.70, bend=0.09), kind, tint, (17, 20))
+        c.draped(h, drape.over(int(t * 100), wide * 1.25, front, back, askew=0.25, sag=0.012, gather=0.70, bend=0.09), kind, tint, (11, 13), pane=-f.z)
     for u, v, rr in ((17.95, 16.62, 0.20), (17.60, 16.72, 0.11), (18.30, 16.28, 0.15)):
         c.turned("clay", HOUSE.on(u, -0.004, v), [(rr, 0), (rr * 0.5, 0.0012), (0, 0.0012)], 15, 0.30, tint=vec(0.050, 0.046, 0.038), shine=1.5, oval=0.7)
 
