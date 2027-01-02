@@ -66,9 +66,11 @@ struct BoardPlacement {
 /// from that edge's plane along its outward normal, so the backing hangs
 /// [`BOARD_STANDOFF_M`] proud of real masonry and the map faces the public side:
 ///
-/// - Wool Gate: `gate_wool_1` edge 3, the northern tower's passage wall, under
-///   the gatehouse — the west approach road starts at (-24.5, 357) between it
-///   and its twin, and the passage is 14 m of clear ground to read from;
+/// - Wool Gate: `gate_wool_1` edge 3, the northern tower's passage wall, on the
+///   city's side of the gatehouse — the west approach road starts at
+///   (-24.5, 357) between it and its twin, and the passage is 14 m of clear
+///   ground to read from. Under the gatehouse the grate comes down at z 358.3
+///   and the vault begins at z 353.5, lower than the top of the frame;
 /// - Stone Gate: `gate_stone_1` edge 3, the eastern tower's city-facing wall
 ///   (*not* the passage wall — the working leaves fold flat against that one
 ///   whenever the gate stands open, `gates.rs`);
@@ -87,7 +89,7 @@ const PLACEMENTS: [BoardPlacement; 4] = [
         location: "The Wool Gate",
         building: "gate_wool_1",
         // gate_wool_1 spans x -17.5..4.5, z 344.5..369.5; edge 3 is x = -17.5.
-        position: [-17.60, BOARD_CENTER_Y_M, 357.00],
+        position: [-17.60, BOARD_CENTER_Y_M, 350.35],
         front_xz: [-1.0, 0.0],
     },
     BoardPlacement {
@@ -125,6 +127,22 @@ pub(super) fn beside() -> impl Iterator<Item = (&'static str, Vec2, Vec2)> {
         let at = middle + left * (BOARD_HALF_SPAN_M + LANTERN_BESIDE_M);
         (board.building, at, out)
     })
+}
+
+/// The two ends of the frame of each board, and of what hangs beside it, in the plan.
+#[cfg(test)]
+pub(super) fn spans() -> impl Iterator<Item = (&'static str, [Vec2; 2])> {
+    PLACEMENTS
+        .iter()
+        .zip(beside())
+        .map(|(board, (_, lantern, out))| {
+            let middle = Vec2::new(board.position[0], board.position[2]);
+            let right = Vec2::new(out.y, -out.x);
+            (
+                board.location,
+                [lantern, middle + right * BOARD_HALF_SPAN_M],
+            )
+        })
 }
 
 pub(super) fn spawn_route_boards(
