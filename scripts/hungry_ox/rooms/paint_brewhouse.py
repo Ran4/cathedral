@@ -42,7 +42,7 @@ def bhmalt():
     for k in range(11_000):
         turn, long, wide = r.uniform(0, np.pi), r.uniform(6.0, 8.6), r.uniform(2.5, 3.5)
         tone = mix((0.60, 0.48, 0.32), (0.93, 0.83, 0.63), np.array([r.beta(2.5, 2)]))[0]
-        if r.random() < 0.05:
+        if r.random() < 0.02:
             tone = tone * (0.5, 0.42, 0.36)
         level, crease, tilt = r.uniform(0, 1.0), r.random() < 0.5, r.uniform(-0.25, 0.25)
 
@@ -64,14 +64,14 @@ def bhmalt():
 
 def bhbarm():
     """Barm: bubbles of every size that press against each other, as fine as cream here and as wide as a thumb there, with brown scum between
-    the large ones and a hole where one has burst."""
+    the large ones."""
     r = np.random.default_rng(302)
     high = np.full((N, N), -9.0)
     coarse = np.clip((layers(350, (3, 7, 15, 40)) - 0.40) * 3.0, 0, 1)
     warm = layers(320, (4, 11, 34))
     # Where it is fine one sees no bubbles, only that it is not smooth.
-    fine = (0.78 + 0.16 * field(351, 170) + 0.22 * field(352, 330)) * (0.66 + 0.34 * lit(0.5 * layers(353, (60, 130, 260)) + layers(354, (14, 30)), 1.6))
-    out = mix(mix((0.84, 0.735, 0.555), (0.96, 0.905, 0.785), warm) * np.clip(fine, 0, 1.1)[..., None], np.array((0.50, 0.37, 0.22)) * np.ones((N, N, 3)), coarse)
+    fine = (0.90 + 0.06 * field(351, 170) + 0.08 * field(352, 330)) * (0.74 + 0.26 * lit(0.5 * layers(353, (60, 130, 260)) + layers(354, (14, 30)), 1.6))
+    out = mix(mix((0.84, 0.735, 0.555), (0.96, 0.905, 0.785), warm) * np.clip(fine, 0, 1.1)[..., None], np.array((0.73, 0.61, 0.43)) * np.ones((N, N, 3)), coarse)
     e = N / 1024
     for k in range(int(34_000)):
         a, b = r.uniform(0, N, 2)
@@ -87,16 +87,16 @@ def bhbarm():
         on = (d < 1) & (level > high[q, w])
         if not on.any():
             continue
-        light = 0.63 + 0.30 * dome + 0.24 * np.clip(-(dx + dy) * 0.7, -1, 1) * np.sqrt(np.clip(d, 0, 1))
+        light = 0.78 + 0.17 * dome + 0.13 * np.clip(-(dx + dy) * 0.7, -1, 1) * np.sqrt(np.clip(d, 0, 1))
         tone = mix((0.84, 0.735, 0.555), (0.96, 0.905, 0.785), np.array([warm[int(b), int(a)] + r.uniform(-0.25, 0.25)]))[0]
         if size > 5 * e:  # One sees into a large one: its skin is thin, and its foot is a bright ring.
-            light = light * (0.80 + 0.20 * d**2) + 0.34 * np.exp(-((dx + 0.36) ** 2 + (dy + 0.36) ** 2) / 0.022)
-            if r.random() < 0.10:
-                light, tone = light * (0.55 + 0.42 * d**4), tone * (0.94, 0.84, 0.68)
+            light = light * (0.90 + 0.12 * d**2) + 0.26 * np.exp(-((dx + 0.36) ** 2 + (dy + 0.36) ** 2) / 0.022)
+            if r.random() < 0.02:
+                light, tone = light * (0.72 + 0.28 * d**4), tone * (0.96, 0.88, 0.74)
         c = tone * np.clip(light, 0.1, 1.15)[..., None]
         out[q[on], w[on]], high[q[on], w[on]] = c[on], level[on]
     out = out * (0.72 + 0.28 * lit(layers(330, (4, 9, 20)), 1.1))[..., None]
-    dry = np.clip(layers(340, (3, 7, 18, 50)) * 3.2 - 1.75, 0, 0.55)
+    dry = np.clip(layers(340, (3, 7, 18)) * 1.9 - 1.0, 0, 0.36)
     return np.clip(mix(out, out * (0.72, 0.53, 0.34), dry), 0, 1)
 
 
