@@ -345,7 +345,11 @@ def lay(k, name, f, p, colour, per=(8, 8), both=True, thick=0.005, alive=None, a
     cells = []  # (i, j, how many along, how many across)
     same = lambda i, j, a, b: not callable(colour) or all(np.allclose(colour(i, j), colour(i + x, j + y)) for x in range(a) for y in range(b) if x or y)
     turned = lambda s, t: way[s] @ way[t] < 0.84
-    seam = np.zeros((N, w - 1), bool)
+    seam, steep = np.zeros((N, w - 1), bool), np.zeros((N, w - 1), bool)
+    if tone is not None and alive is not None:
+        t_ = np.broadcast_to(tone, (n, w))
+        t_ = np.stack([e[:, :-1] for e in at(t_)] + [e[:, 1:] for e in at(t_)])
+        steep = t_.max(0) - t_.min(0) > 0.15
     if callable(colour):
         hue = np.array([[np.asarray(colour(i, j), float) for j in range(w - 1)] for i in range(N)])
         d = np.abs(np.diff(hue, axis=1)).sum(2) > 0.02
@@ -357,7 +361,7 @@ def lay(k, name, f, p, colour, per=(8, 8), both=True, thick=0.005, alive=None, a
             if i % per[0] % a or i % per[0] + a > per[0]:
                 continue
             for j in range(0, w - b):
-                if j % per[1] % b or j % per[1] + b > per[1] or not left[i:i + a, j:j + b].all() or (a > 2 and seam[i:i + a, j:j + b].any()):
+                if j % per[1] % b or j % per[1] + b > per[1] or not left[i:i + a, j:j + b].all() or (a > 2 and seam[i:i + a, j:j + b].any()) or steep[i:i + a, j:j + b].any():
                     continue
                 e, g = (i + a) % n, j + b
                 x, y = np.meshgrid(np.arange(a + 1) / a, np.arange(b + 1) / b, indexing="ij")
@@ -1174,7 +1178,7 @@ def clog(k, f, side=1, colour=vec(0.30, 0.215, 0.135), seed=1):
 
 def hat(k, f, colour, r=0.085, high=0.11, brim=0.055, droop=0.02, seed=1, dent=0.0):
     """Felt, and not new. It hangs by its crown, so the frame looks out of the wall."""
-    n = 17
+    n = 23
     a = 2 * pi * np.arange(n) / n
     rows = [(r + brim * 0.80, 0.030 - droop), (r + brim * 0.62, 0.008 - droop * 0.4), (r + 0.008, 0.0), (r, 0.012), (r * 0.99, high * 0.45), (r * 0.90, high * 0.78), (r * 0.62, high * 0.98), (r * 0.006, high * 1.04)]
     p = np.array([[(rr * cos(q) * (1 + 0.05 * sin(2 * q + seed)), y + (0.016 * sin(2 * q + seed * 3) + 0.008 * sin(3 * q + seed)) * (rr > r), rr * sin(q)) for rr, y in rows] for q in a])
@@ -1476,6 +1480,16 @@ def sewn_on(k, f, p, patches, thick, seed=1):
             m.face([f.at(*q) for q in (a - s, b - s, b + s, a + s)], f.way(*n_), [(0, 0), (0.01, 0), (0.01, 0.004), (0, 0.004)])
 
 
+def beside(p, over, much=0.40, far=0.055):
+    """How dark a sheet is along the edge of the blanket that lies on it."""
+    c, q = finer(over).reshape(-1, 3), p.reshape(-1, 3)
+    d = np.empty(len(q))
+    for j in range(0, len(q), 200):
+        e = ((q[j:j + 200, None, (0, 2)] - c[None, :, (0, 2)]) ** 2).sum(2)
+        d[j:j + 200] = np.where(c[None, :, 1] > q[j:j + 200, None, 1] - 0.05, e, 9.0).min(1)
+    return (1 - much * np.exp(-d / far ** 2)).reshape(p.shape[:2])
+
+
 def soil(p, b, much=0.16):
     """Where a body lies and hands take hold the linen is greyer."""
     lie = np.exp(-(((p[:, :, 2] - b.wide / 2) / 0.24) ** 2)) * np.clip((1.6 - p[:, :, 0]) / 1.2, 0, 1)
@@ -1483,14 +1497,14 @@ def soil(p, b, much=0.16):
     return (1 - much * lie - 0.25 * low) * (1 + 0.03 * noise(p.reshape(-1, 3) * 3.3, b.seed % 71).reshape(p.shape[:2]))
 
 
-MARKS = ("fish", "moon", "key", "pear", "wheel", "star", "cup", "boot", "goose")
+MARKS = ("fish", "moon", "key", "pear", "wheel", "star", "cup", "apple", "goose")
 
 
 @made_of(SMOKED)
 def mark(k, w, x, y, what, colour, tilt=0.0, ground=vec(0.24, 0.185, 0.125)):
     """A small board over a bed with the picture that it goes by."""
     f = w.on(x, y, 0.0, roll=tilt)
-    s, t = dict(fish=(0.115, 0.066), moon=(0.088, 0.095), key=(0.115, 0.060), pear=(0.074, 0.095), wheel=(0.098, 0.090), star=(0.085, 0.085), cup=(0.078, 0.095), boot=(0.092, 0.086), goose=(0.112, 0.092)).get(what, (0.1, 0.09))
+    s, t = dict(fish=(0.115, 0.066), moon=(0.088, 0.095), key=(0.115, 0.060), pear=(0.074, 0.095), wheel=(0.098, 0.090), star=(0.085, 0.085), cup=(0.078, 0.095), apple=(0.086, 0.088), goose=(0.112, 0.092)).get(what, (0.1, 0.09))
     big = min(s / 1.05, t / 0.92 if what not in ("fish", "key") else 1)
     k.beam(f.at(-s, 0, 0.013), f.at(s, k.r.uniform(-0.004, 0.004), 0.013), 0.018, 2 * t, on_oak(ground), up=f.y, chip=0.007, cut=0.08, ends=True)
     z, c = 0.0240, np.asarray(colour)
@@ -1544,12 +1558,10 @@ def mark(k, w, x, y, what, colour, tilt=0.0, ground=vec(0.24, 0.185, 0.125)):
     elif what == "cup":
         P([(-0.48, 0.62), (0.48, 0.62), (0.34, 0.05), (0.09, -0.10), (-0.09, -0.10), (-0.34, 0.05)])
         P([(-0.07, -0.08), (0.07, -0.08), (0.08, -0.45), (0.38, -0.66), (-0.38, -0.66), (-0.08, -0.45)])
-    elif what == "boot":
-        P([(-0.45, 0.82), (0.16, 0.86), (0.14, 0.30), (-0.40, 0.30)])
-        P([(-0.40, 0.30), (0.14, 0.30), (0.20, -0.08), (0.02, -0.34), (-0.50, -0.34), (-0.52, -0.10)])
-        P([(0.20, -0.08), (0.58, -0.22), (0.92, -0.36), (1.0, -0.52), (0.90, -0.66), (0.02, -0.60), (0.02, -0.34)])
-        P([(-0.50, -0.34), (0.02, -0.34), (0.02, -0.60), (-0.10, -0.72), (-0.50, -0.72)])
-        P([(-0.48, 0.84), (0.20, 0.90), (0.18, 0.66), (-0.45, 0.62)], c * 1.6, 0.001)
+    elif what == "apple":
+        P([(0.0, 0.34), (0.30, 0.46), (0.62, 0.34), (0.74, 0.02), (0.62, -0.38), (0.34, -0.68), (0.05, -0.66), (-0.30, -0.70), (-0.60, -0.40), (-0.74, 0.0), (-0.60, 0.36), (-0.28, 0.46)])
+        P([(-0.03, 0.34), (0.04, 0.34), (0.12, 0.74), (0.05, 0.78)], vec(0.12, 0.08, 0.05), 0.001)
+        P([(0.08, 0.56), (0.28, 0.82), (0.58, 0.84), (0.40, 0.58)], GREEN * 1.2, 0.001)
     elif what == "goose":
         P([(-0.75, 0.15), (-0.35, 0.10), (0.15, 0.10), (0.35, -0.10), (0.20, -0.38), (-0.25, -0.42), (-0.60, -0.15)])
         P([(0.10, 0.05), (0.33, -0.10), (0.48, 0.45), (0.62, 0.66), (0.46, 0.80), (0.32, 0.66), (0.28, 0.35)])
@@ -1679,7 +1691,7 @@ def make_bed(k, b, cloths):
         mattress(k, f, b, [p, p] if linen else [cover, cover], *tick)
         white = [WHITE * 0.86, CREAM * 0.98, GREIGE * 1.30][b.seed % 3]
         if linen:
-            lay(k, "linen", f, p, white, per=(6, 6), both=True, thick=0.003, tone=soil(p, b), folds=0.55, flat=0.0230, alive=there)
+            lay(k, "linen", f, p, white, per=(6, 6), both=True, thick=0.003, tone=soil(p, b) * beside(p, cover), folds=0.55, flat=0.0230, alive=there)
         name, colour, per = COVERS[b.name]
         p, way = cover.copy(), ways_of(cover)
         on = (p[:, :, 1] > b.top - 0.02) & (p[:, :, 2] > 0) & (p[:, :, 2] < b.wide)
@@ -1701,7 +1713,7 @@ def make_bed(k, b, cloths):
     top = p[:, :, 1] > (p[:, :, 1].max() + p[:, :, 1].min()) / 2
     g = np.random.default_rng(b.seed * 7 + 3)
     mid, (big, far, deep_) = p.reshape(-1, 3).mean(0) + (g.uniform(-0.05, 0.05), 0, g.uniform(-0.15, 0.15)), (g.uniform(0.10, 0.17), g.uniform(0.12, 0.24), g.uniform(0.018, 0.052))
-    p = p - np.stack([0 * top, top * deep_ * np.exp(-((p[:, :, 0] - mid[0]) / big) ** 2 - ((p[:, :, 2] - mid[2]) / far) ** 2), 0 * top], -1) * (b.sleep not in ("made", "bare") and b.seed % 3 != 1)
+    p = p - np.stack([0 * top, top * deep_ * np.exp(-((p[:, :, 0] - mid[0]) / big) ** 2 - ((p[:, :, 2] - mid[2]) / far) ** 2), 0 * top], -1) * {"west_2": 0.8, "east_3": 1.0, "corner": 0.35}.get(b.name, 0.0)
     colour = dict(west_2=GREIGE * 1.15, corner=CREAM * 0.9, east_2=CREAM * 0.9, window=GREIGE * 1.3).get(b.name, WHITE * 0.88)
     way = np.clip(1 - 0.25 * np.exp(-((p[:, :, 2] - p[:, :, 2].mean()) ** 2) / 0.012), 0, 1)
     if not bare:
@@ -1991,7 +2003,7 @@ def white(r, side, stains=(), posts=(), gone=(), signs=(), hangs=()):
     lapped(w.f.at(-0.02, r.high - 0.220, 0.015), w.f.at(w.long + 0.02, r.high - 0.220, 0.015), 0.15)  # the joists lie on it
     for a, b in r.clear(side, 0.0, 0.14):
         # The sill that the house stands on, limed with the rest, and kicked bare again.
-        timber(k, w.f.at(a - 0.01, 0.055, 0.010), w.f.at(b + 0.01, 0.062, 0.010), 0.17, 0.075, wash * 0.62, up=w.f.z, seg=0.55, bow=0.012, rough=0.009, edge=0.022, bare=bare * 1.1)
+        timber(k, w.f.at(a - 0.01, 0.055, 0.012), w.f.at(b + 0.01, 0.062, 0.012), 0.17, 0.075, wash * 0.62, up=w.f.z, seg=0.27, bow=0.003, rough=0.0035, edge=0.016, bare=bare * 1.1)
     for x in posts:
         lapped(w.f.at(x, 0.0, 0.015), w.f.at(x + k.r.uniform(-0.03, 0.03), r.high - 0.27, 0.015), k.r.uniform(0.14, 0.19), hem=(0.47, 0.62) if any(abs(x - q) < 0.1 for q, _ in hangs) else ())
     return hue
@@ -2491,17 +2503,17 @@ def by_the_door(r, got):
     garment(k, "felt", f, spots[7], 1.66, got["cloak", "e"], GREY_WOOL * 1.15, z=0.0)
     # The board for the boots lies on three ends of a beam.
     x0, x1, z = w.at(1.15), w.at(3.78), 0.19
-    timber(k, f.at(x0, 0.085, z), f.at(x1, 0.085, z), 0.27, 0.034, vec(0.52, 0.40, 0.29), seg=0.45, bow=0.006, rough=0.004, edge=0.010, ends=True)
+    timber(k, f.at(x0, 0.085, z + 0.014), f.at(x1, 0.085, z + 0.014), 0.305, 0.034, vec(0.52, 0.40, 0.29), seg=0.45, bow=0.006, rough=0.004, edge=0.010, ends=True)
     for x in (x0 + 0.22, (x0 + x1) / 2 + 0.1, x1 - 0.25):
-        k.beam(f.at(x, 0.030, 0.06), f.at(x, 0.030, 0.31), 0.08, 0.076, WORN * 0.55, chip=0.010, ends=True)
-    k.solid(f, (x0, x1), (0.05, 0.34), (0, 0.42))
+        k.beam(f.at(x, 0.030, 0.06), f.at(x, 0.030, 0.34), 0.08, 0.076, WORN * 0.55, chip=0.010, ends=True)
+    k.solid(f, (x0, x1), (0.05, 0.36), (0, 0.42))
     top = 0.103
     brown, black, tan, red = vec(0.300, 0.180, 0.105), vec(0.165, 0.135, 0.112), vec(0.400, 0.270, 0.165), vec(0.330, 0.150, 0.095)
     for x, high, size, c, slump, turn, lean, cuff, seed in (
         (0.16, 0.20, 1.02, brown, 1.0, 16, 0.3, None, 1), (0.50, 0.29, 1.06, black, 1.5, 9, -0.30, None, 13), 
         (1.36, 0.13, 0.84, red, 0.4, 31, 0.0, None, 22), (1.92, 0.19, 1.0, tan * 0.8, 1.1, -13, 0.4, None, 31)):
         for s in (-1, 1):
-            g = f.on(x0 + x + s * 0.064 * size, top, z + 0.005 + k.r.uniform(-0.035, 0.030), turn=turn + s * 4 + k.r.uniform(-13, 13))
+            g = f.on(x0 + x + s * 0.064 * size, top, z - 0.020 + k.r.uniform(-0.030, 0.022), turn=turn + s * 4 + k.r.uniform(-13, 13))
             boot(k, g, high * size, size, c * k.r.uniform(0.85, 1.08), slump * k.r.uniform(0.5, 1.5), lean * k.r.uniform(0.6, 1.3) + 0.15 * s, s, cuff, 1.0, seed + (s > 0), n=16)
     # The tall ones of whoever came last are where they came off: one stands, and the other leans on it.
     boot(k, f.on(x0 + 2.62, 0, 0.50, turn=38), 0.36, 1.05, brown * 0.9, 0.9, 0.4, -1, tan * 0.8, 1.0, 44, n=12)
@@ -2924,7 +2936,7 @@ def horse(r, got):
     (f, a), (g, b) = halves
     ends = lambda p: np.minimum(np.arange(p.shape[1]), p.shape[1] - 1 - np.arange(p.shape[1]))
     for key, h, x, y, name, colour, trim in (("wet", f, 0.44, 1.163, "blanket", vec(0.190, 0.140, 0.095), vec(0.34, 0.285, 0.20)), ("sheet", g, 0.40, 1.163, "linen", CREAM * 1.1, WHITE), ("cloth", f, 0.30, 0.683, "check", DUN * 1.2, DUN * 1.2)):
-        p = limp(got["horse", key], len(key), 0.9)
+        p = limp(got["horse", key], len(key), 1.5 if key == "wet" else 0.9)
         p = p + (0, 0.012, 0)
         lay(k, name, h.on(x, y, 0), p, lambda i, j, e=ends(p), c=colour, t=trim: t if e[j] in (1, 2) else c, per=(6, 6), both=True, thick=0.005, flat=0.0115, folds=0.8, tone=1 - 0.15 * np.clip((-p[:, :, 1] - 0.4) / 0.4, 0, 1))
     for h, long in halves:
@@ -3146,9 +3158,9 @@ def strewn(r, beds):
 
     f = place(3.72, 0, 21.55, 35)
     k.tint(k.clay, vec(0.115, 0.088, 0.060), 0.05)
-    a = np.arange(13) * 2 * pi / 13
-    ring = [(0.16 + 0.15 * cos(e) * (1 + 0.20 * sin(2 * e + 1) + 0.12 * sin(5 * e)), 0.085 * sin(e) * (1 + 0.25 * sin(3 * e))) for e in a]
-    k.clay.face([f.at(x, 0.0022, z) for x, z in ring], UP, [(0, 0)] * 13, tones=[0.8 + 0.5 * (cos(e) > 0.3) for e in a])
+    a = np.arange(20) * 2 * pi / 20
+    ring = [(0.115 + 0.105 * cos(e) * (1 + 0.10 * sin(2 * e + 1)), 0.010 + 0.072 * sin(e) * (1 + 0.14 * sin(3 * e) + 0.10 * cos(2 * e))) for e in a]
+    k.clay.face([f.at(x, 0.0022, z) for x, z in ring], UP, [(0, 0)] * 20, tones=[1.05 + 0.35 * cos(e) for e in a])
     pot(k, f.on(-0.05, 0.043, 0.0, roll=-88), "mug", vec(0.30, 0.25, 0.18), 0.95)
     f = by["east_2"].on(1.15, 0.004, 1.14, turn=20)
     strap(k, f, [(0.0, 0.004, 0.0), (0.10, 0.004, 0.055), (0.24, 0.004, 0.045), (0.34, 0.004, -0.02), (0.33, 0.006, -0.11), (0.22, 0.008, -0.13), (0.15, 0.010, -0.05), (0.19, 0.008, 0.06), (0.30, 0.006, 0.15)], 0.028, vec(0.11, 0.060, 0.033), (0, 1, 0.05))
@@ -3186,5 +3198,5 @@ VIEWS = dict(
 )
 FINE = dict(dormclo=0.3, oak=2.0, dormlim=2.0)
 # The daylight falls off from the windows, and little comes back from the corners.
-TONE = dict(always=6.0, day=105.0, even=0.006, evening=2.1, glare=7.0, about=0.33)
+TONE = dict(always=6.0, day=105.0, even=0.006, evening=2.1, glare=7.0, about=0.30)
 FILL = [((u, 1.32, v), 9_500 if u < 2 and v < 19 else 2_800 if v < 19 or (u < 2 and v < 22) else 750) for u in (1.85, 4.67, 7.49) for v in (18.7, 21.2, 23.7, 26.2)]
