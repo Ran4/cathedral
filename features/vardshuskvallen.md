@@ -1,5 +1,6 @@
-Status: 2027-01-02 · **Rummen i del 9 är i develop, men inte sedda i spelet. Resten av kvällen byggs nu: utvecklaren sa ja till det 11:54.** Det som fanns före
-rummen är läst och räknat i bygge 59 (`037416e1`). Vem som bygger vad står under "Så byggs den".
+Status: 2027-01-02 · **Rummen i del 9 och grunden är inne i develop, men inte sedda i spelet: man sätter sig vid ett bord, får sällskap, och några gäster sitter
+kvar till 02.** Kvar att bygga är delarna A till E under "Så byggs den". Utvecklaren sa ja till dem 11:54. Det som fanns före rummen är läst och räknat i bygge 59
+(`037416e1`).
 
 # En lång kväll på värdshuset
 
@@ -191,7 +192,7 @@ och rör inte de andras.
 
 | Del | Innehåll | Filer |
 |---|---|---|
-| Grunden | Sätta sig, sällskapet vid bordet, båtfolket in i rummet, gäster från klockan 18 och till 02 | `evening.rs`, `evening/seats.rs`, `evening/guests.rs`, `round/ox_room.rs`, `src/evening.rs` |
+| Grunden | **Byggd.** Sätta sig, sällskapet vid bordet, båtfolket in i rummet, gäster från klockan 18 och till 02 | `evening.rs`, `evening/seats.rs`, `evening/guests.rs`, `round/ox_room.rs`, `src/evening.rs` |
 | A | Dryckerna, klunken, rundan, skålen och kritan | `evening/drinks.rs`, `src/evening/mug.rs`, `items.json`, `food.json`, `slate.rs`, en rad i loren |
 | B | Minnet av kvällen, och Bertran inne vid tunnorna | `evening/memory.rs`, `evening/keeper.rs`, `strings.toml` |
 | C | Skjuta slant, sedan tärning, sedan kvarn vid bordet | `evening/shove.rs`, `src/evening/shove.rs` |

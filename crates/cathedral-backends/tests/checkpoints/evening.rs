@@ -278,25 +278,30 @@ fn company_comes_to_every_table() {
         let spot = seat(free);
         let said = city.press(EveningAct::Seats(Act::Sit(free)), spot.at);
         assert!(succeeded(&said, "evening"), "{}: {said:?}", table.name);
-        for _ in 0..(100.0 / WALK_STEP) as usize {
+        // Those of the house can have a long way in, and the others leave their seats to them.
+        let wanted = (table.end - table.first - 1).min(2);
+        let sit = |city: &City| {
+            let world = city.engine.world();
+            let company = seats::company(world).into_iter();
+            company
+                .filter(|who| !world.characters[*who].is_walking())
+                .count()
+        };
+        let since = city.now;
+        while sit(&city) < wanted {
+            let waited = city.now - since;
+            assert!(
+                waited < 240.0,
+                "{}: {:?}",
+                table.name,
+                seats::company(city.engine.world())
+            );
             city.step(Vec::new());
         }
-        let world = city.engine.world();
-        let company = seats::company(world);
-        let there = company.iter().filter(|who| {
-            let who = &world.characters[**who];
-            !who.is_walking()
-        });
-        let there = there.count();
         println!(
-            "EVENING: {there} of {} sit {}",
-            table.end - table.first - 1,
-            table.name
-        );
-        assert!(
-            there >= (table.end - table.first - 1).min(2),
-            "{} {company:?}",
-            table.name
+            "EVENING: {wanted} sit {} after {:.0} s",
+            table.name,
+            city.now - since
         );
     }
 }

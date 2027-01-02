@@ -251,6 +251,14 @@ Actions (each fires ~0.5 s after the previous):
   of the long table (0 to 22 are in the taproom, 23 to 45 in Ede Rook's room, 46 to 64 by the dancing floor; `tp` into the house first), and
   `evening ale 0.5` has the player drunk so much, from 0 to 1. By hand, E sits down on the nearest seat, and the keys that one walks with, or P, get
   up. The `[evening] …` lines in `logs.jsonl` say who came, moved over and went home.
+  From a Dayspring start to the long table, with the company that comes over, and up again (not run yet when this was written):
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=400 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; key KeyT; key KeyT; sleep-sim 29; key KeyT; evening guests now; sleep-sim 150; \
+    tp -229.375 0.91 -328.125 7 -12; key Quote; sleep 1; key KeyE; sleep 2; shot sits; sleep-sim 60; shot company; \
+    key KeyW; sleep 2; shot up; quit' cargo run
+  ```
 - `frame <name-or-id> [distance [bearing_deg]]` — photograph a named actor:
   stand off their *front* by `distance` metres (default 2.6) at eye height and
   look back at them. The handle is a case-insensitive substring of the display
