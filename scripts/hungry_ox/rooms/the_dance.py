@@ -415,7 +415,7 @@ def boards(r):
                     base = base * (1 - much * np.exp(-((hypot(u - u2, (v - v2) * 0.8) / s2) ** 4)))
                 if new:
                     base = vec(0.285, 0.226, 0.160) * (1 - 0.35 * max(0.0, 1 - near / 0.75)) * (1 - 0.5 * max(0.0, grime))
-                return under_foot(u, v) * base * own * warm * (1 + 0.08 * float(noise([(u * 0.9, 0.7, v * 0.9)], seed + 1)[0]))
+                return under_foot(u, v) * base * own ** (1.15 - 0.75 * min(1.0, max(0.0, w))) * warm * (1 + 0.08 * float(noise([(u * 0.9, 0.7, v * 0.9)], seed + 1)[0]))
 
             for i in range(parts):
                 p, q = (c + g + (d - c - 2 * g) * (i + e) / parts for e in (0, 1))
@@ -700,7 +700,7 @@ def lime_wall(r, side, dado=(), frieze=True):
         # Where the lime has shrunk from the post there is a dark gap, wider here and nothing there.
         for s_ in (-1, 1):
             e, ys_ = x + s_ * (half - 0.004), np.linspace(0.22, high - 0.3, 6)
-            gaps = [max(0.004, 0.004 + 0.011 * float(noise([(x * 3.0, y * 1.7, s_)], seed + 3)[0]) + 0.006) for y in ys_]
+            gaps = [max(0.0015, 0.001 + 0.011 * float(noise([(x * 3.0, y * 1.7, s_)], seed + 3)[0]) + 0.002) for y in ys_]
             if not all(w.free(e + s_ * 0.02, 0.02) for _ in (0,)):
                 continue
             k.tint(k.clay, SOOT * 1.3, 0.0)
@@ -804,7 +804,7 @@ def mended(r, side, tone):
         n = 30
         p = [(a + rng.normal(0, 0.05) * size, b + rng.normal(0, 0.05) * size) for a, b in ring(x, y, size, n, 0.33)]
         near = lambda e, dy=0.0: [(x + (a - x) * e, y + (b - y) * e + dy) for a, b in p]
-        lip, hole = [(x + (a - x) * e_, y + (b - y) * e_) for (a, b), e_ in zip(p, 1.02 + 0.05 * rng.random(n))], [(x + (a - x) * e_, y + (b - y) * e_ - 0.002) for (a, b), e_ in zip(p, rng.uniform(0.90, 0.985, n))]
+        lip, hole = [(x + (a - x) * e_, y + (b - y) * e_) for (a, b), e_ in zip(p, 1.005 + 0.07 * rng.random(n) ** 2.5)], [(x + (a - x) * e_, y + (b - y) * e_ - 0.002) for (a, b), e_ in zip(p, rng.uniform(0.925, 0.995, n))]
         daub = vec(0.195, 0.145, 0.095) * c
         k.tint(k.clay, daub, 0.05)
         fan(k.clay, [w.f.at(a, b, 0.0032) for a, b in hole], w.f.z, hole, w.f.at(x, y, 0.0032), (x, y), tone=1.0)
@@ -820,7 +820,7 @@ def mended(r, side, tone):
         for (a, b), (d, e), (f_, g), (h, i) in zip(lip, lip[1:] + lip[:1], hole[1:] + hole[:1], hole):
             # The broken edge of the lime: in the shade above, and below it takes the light.
             up_ = ((b + e) / 2 - y) / size
-            k.tint(k.clay, (WASH * 1.0 if up_ < 0.1 else WASH * 0.62) * c, 0.10)
+            k.tint(k.clay, (WASH * 0.92 if up_ < 0.1 else WASH * 0.50) * c, 0.16)
             k.clay.face([w.f.at(a, b, 0.0028), w.f.at(d, e, 0.0028), w.f.at(f_, g, 0.0036), w.f.at(h, i, 0.0036)], w.f.z, [(a, b), (d, e), (f_, g), (h, i)])
         for dy in np.arange(-0.62, 0.7, 0.036 / size):  # And the laths in the daub.
             inside = [a for a, b in hole if abs(b - y - dy * size) < size * 0.22]
@@ -2637,6 +2637,8 @@ def make(r):
 TONE = dict(day=215.0, even=0.095, evening=3.2, glare=1.35)
 # What the walls and bodies throw about: less than elsewhere, for here it is to be dark between the flames.
 FILL = [((1.45 + 2.0 * i * 1.5, 1.4, 18.2 + 2.9 * j), 420) for i in range(3) for j in range(4)]
+# What comes in by day from the public room, as a share of the sky: its windows and bays are on the other side of it.
+DAYSPILL = dict(dance_south=0.045, dance_north=0.045)
 FINE = dict(daboard=0.25, sacking=0.25, sawn=0.30, plaster=0.178, oak=0.40)
 VIEWS = dict(
     stage=((4.6, 1.6, 22.4), (3.5, 1.2, 17.2), 62), poles=((3.2, 1.6, 23.0), (8.4, 1.25, 23.0), 62), ring=((1.6, 1.6, 26.4), (4.9, 1.9, 21.0), 70), settle=((3.0, 1.55, 21.3), (0.5, 0.9, 20.2), 60),

@@ -21,9 +21,10 @@ def curve(x):
     return np.where(v <= 0.0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - 0.055)
 
 
-def divide(a, most, flames):
+def divide(a, most, flames, touches=()):
     """Halve the longest side of every triangle that has one over `most`, or over a third of the way to the nearest of
-    the `flames`. A narrow one may be longer. Gives the halvings: the face, its two halves, the new corner and the two that it lies between. `a["i"]` has every face
+    the `flames`. A narrow one may be longer. Near one of the `touches`,
+    a place and how far about it, all are small, for the shadow of what stands there. Gives the halvings: the face, its two halves, the new corner and the two that it lies between. `a["i"]` has every face
     there ever was, and `a["leaf"]` tells which are left."""
     i, leaf = a["i"].astype(int), np.ones(len(a["i"]), bool)
     cuts, todo = [], np.arange(len(i))
@@ -35,7 +36,10 @@ def divide(a, most, flames):
         middle = t.mean(1)
         far = np.min([np.linalg.norm(middle - f, axis=1) for f in flames], axis=0)
         side = np.clip(0.34 * far, 0.07, most)
-        cut = long.max(1) > np.where(high < 0.07, 2.6 * side, side)
+        side = np.where(high < 0.07, 2.6 * side, side)
+        for p, about in touches:
+            side = np.where(np.linalg.norm(middle - p, axis=1) < about + 0.4 * long.max(1), np.minimum(side, 0.030), side)
+        cut = long.max(1) > side
         todo, k = todo[cut], k[cut]
         if not len(todo):
             break

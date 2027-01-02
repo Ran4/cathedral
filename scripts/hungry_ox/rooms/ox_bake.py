@@ -267,7 +267,8 @@ for key, door, shut, open_ in room.leaves():
 rough = 1.7 if DRAFT else 1.0
 FINE = {name: pictures.FINE.get(pictures.KINDS[name][0], 0.3) * rough for name in ("oak", "plaster", "stone", "brick") if name in parts}
 FINE.update({name: size * rough for name, size in getattr(module, "FINE", {}).items() if name in parts})
-cuts = {name: divide(a, FINE[name], flames) if name in FINE else None for name, a in parts.items()}
+TOUCHES = [(np.asarray(p, float), far) for p, far in getattr(module, "TOUCHES", [])]
+cuts = {name: divide(a, FINE[name], flames, TOUCHES if name == "oak" else ()) if name in FINE else None for name, a in parts.items()}
 where, way, count = [], [], {}
 for name, a in parts.items():
     if name in SHINING:
@@ -340,6 +341,20 @@ for p, to, wide, high, much in skies:
     o.rotation_euler = Vector((to[0] - p[0], -(to[2] - p[2]), to[1] - p[1])).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(o)
     panes.append(o)
+# What comes in by day through a way that has no leaf, or one that stands open, as a share of the sky.
+for w in room.w.values():
+    for key, a, b, lo, hi, what in w.holes:
+        much = getattr(module, "DAYSPILL", {}).get(key, 0.0)
+        if much:
+            light = bpy.data.lights.new("way", "AREA")
+            light.shape, light.size, light.size_y = "RECTANGLE", b - a, hi - lo
+            light.energy = pi * (b - a) * (hi - lo) * much
+            o = bpy.data.objects.new("way", light)
+            p, to = w.f.at((a + b) / 2, (lo + hi) / 2, -0.15), w.f.at((a + b) / 2, (lo + hi) / 2, 1.0)
+            o.location = (p[0], -p[2], p[1])
+            o.rotation_euler = Vector((to[0] - p[0], -(to[2] - p[2]), to[1] - p[1])).to_track_quat("-Z", "Y").to_euler()
+            scene.collection.objects.link(o)
+            panes.append(o)
 world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
