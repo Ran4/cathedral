@@ -82,13 +82,19 @@ fn the_cooks_and_the_brewers_stand_where_the_rooms_have_them() {
         let nodes = &nav.rooms().nodes;
         for place in &ox_staff::PLACES {
             let who = place.who;
-            let node = nodes.iter().find(|node| {
-                node.id.contains("_work_") && node.at.distance(place.at) < 0.011
-            });
+            let node = nodes
+                .iter()
+                .find(|node| node.id.contains("_work_") && node.at.distance(place.at) < 0.011);
             let node = node.unwrap_or_else(|| panic!("{who} works at {:?}", place.at));
-            let way = nav.connected_route(LANE, place.at, 0.0);
+            let way = nav.route_between(LANE, place.at);
             let way = way.unwrap_or_else(|| panic!("{who} finds no way to {}", node.id));
-            assert!(way.length_m < 60.0, "{who} walks {:.1} m", way.length_m);
+            let way = nav.offset_route(&way, 0.0);
+            assert!(
+                way.last().is_some_and(|end| end.distance(place.at) < 0.011),
+                "{who}"
+            );
+            let long: f64 = way.windows(2).map(|step| step[0].distance(step[1])).sum();
+            assert!(long < 60.0, "{who} walks {long:.1} m");
         }
     }
 }

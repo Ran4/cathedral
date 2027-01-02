@@ -26,9 +26,9 @@ door	ox_brew_door	4	-1	0	8.86	9.06	5.35	6.35	0	2.1	closed
 leaf	ox_brew_door	4	8.8300	5.3500	7.8338	5.2628	low	95	0.2	0.115	0.05
 door	ox_landing_door	5	-3	0	11.05	11.25	16.05	17.15	0	2.2	none
 door	ox_orange_door	6	5	1	15.8	16	2.15	3.05	0	2.05	closed
-leaf	ox_orange_door	6	2.1500	15.7700	2.0716	14.8734	low	95	0.6	0.19	0.025
+leaf	ox_orange_door	6	2.1500	15.7700	2.0716	14.8734	low	95	0.42	0.145	0.045
 door	ox_lilac_door	7	5	1	15.8	16	6.45	7.35	0	2.05	closed
-leaf	ox_lilac_door	7	6.4500	15.7700	6.3716	14.8734	low	95	0.24	0.11	0.34
+leaf	ox_lilac_door	7	6.4500	15.7700	6.3716	14.8734	low	95	0.2	0.135	0.235
 door	ox_white_door	5	8	1	17.2	17.4	4.2	5.3	0	2.05	closed
 leaf	ox_white_door	8	4.2000	17.4300	4.1041	18.5258	low	95	0.6	0.56	0.46
 door	ox_closet_door	10	-3	0	11.05	11.25	19.4	20.25	0	2	closed

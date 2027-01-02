@@ -5,7 +5,10 @@ use super::*;
 use cathedral_sim::{
     HUNGER_MAX, THIRST_MAX,
     engine::DEFAULT_NIGHT_BRIGHTNESS,
-    round::at_work::{PLACES, Place},
+    round::{
+        at_work::{PLACES, Place},
+        ox_staff,
+    },
 };
 
 /// Who has a place at an hour of an ordinary day.
@@ -138,9 +141,15 @@ fn a_day_at_work(nav: &Arc<NavData>) {
     feed(&mut city);
     until_all_have_come(&mut city, Office::HighWick);
 
-    // Nobody works there in the evening.
+    // Nobody works there in the evening, but those behind the room of the Hungry Ox.
     city.step_until(200, "the evening", sixty_times, |city, _| {
         office(city) == Office::Lamplight
     });
-    assert!(at_work(&city).is_empty());
+    let late = ids(&at_work(&city));
+    let of_the_ox = |who: &ActorId| {
+        ox_staff::PLACES
+            .iter()
+            .any(|place| place.who == who.as_str())
+    };
+    assert!(late.iter().all(of_the_ox), "{late:?}");
 }

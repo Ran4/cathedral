@@ -32,10 +32,9 @@ static NAV: LazyLock<Arc<NavData>> = LazyLock::new(|| {
     )
 });
 
-/// Some way into the street, where the two deal. Nothing here asks where the
-/// pot is.
-const BY_THE_POT: Vec3 = Vec3::new(-230.0, WALK_Y, -345.0);
-const BEFORE_IT: Vec3 = Vec3::new(-228.0, WALK_Y, -345.0);
+/// In the public room, where the two deal. Nothing here asks where the pot is.
+const BY_THE_POT: Vec3 = Vec3::new(-233.8, WALK_Y, -330.9);
+const BEFORE_IT: Vec3 = Vec3::new(-231.8, WALK_Y, -330.9);
 const OFF_DOWN_THE_CUT: Vec3 = Vec3::new(-190.0, WALK_Y, -345.0);
 
 /// Dayspring on day 3, a Fourth.

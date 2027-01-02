@@ -6,6 +6,7 @@ use cathedral_sim::{
     callers::{self, NAN, PIKE},
     neighbours::{self, NEIGHBOURS},
     rooms::DoorState,
+    round::ox_staff::PLACES,
     sleep::{BED, STEP_SECONDS, Waking},
     tenancy::{HOST, LodgingAct},
 };
@@ -212,11 +213,12 @@ fn the_neighbours_sleep_over_the_ox_and_come_down_again() {
     for one in &NEIGHBOURS {
         let at = city.position_of(one.id);
         let nav = city.engine.world().nav.as_deref().unwrap();
-        assert!(
-            at.y < 0.92 && nav.is_walkable(at.x, at.z) && at.distance(foot) > 4.0,
-            "{} is at {at:?}",
-            one.id
-        );
+        // One of them has the dough in the kitchen below.
+        let kneads = PLACES
+            .iter()
+            .any(|place| place.who == one.id && place.at.distance(at) < 0.5);
+        let out = at.y < 0.92 && nav.is_walkable(at.x, at.z) && at.distance(foot) > 4.0;
+        assert!(out || kneads, "{} is at {at:?}", one.id);
     }
     let known = &city.engine.world().tenancy.as_ref().unwrap().neighbours;
     assert!(known.homecomings.is_empty());
