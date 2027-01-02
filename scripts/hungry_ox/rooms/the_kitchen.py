@@ -1194,6 +1194,13 @@ def walls(c):
     posts = dict(front=(0.10, 0.80, 3.60, 7.0, 8.33), east=(0.09, 6.61), end=(0.09, 1.75, 5.95, 8.34), west=(0.09, 1.9, 5.22, 6.61))
     hot, wet = HOUSE.at(18.9, 0, 14.7), HOUSE.at(19.0, 0, 17.3)
     for side, w in r.w.items():
+        # Dark clay close behind the lime, in large pieces, for here and there one sees past the edge of a piece that no ray found.
+        k.tint(k.clay, vec(0.055, 0.042, 0.030), 0.0)
+        gx, gy = (sorted({0.0, top_, *(e for h_ in w.gaps for e in h_[i:i + 2] if 0 < e < top_)}) for i, top_ in ((0, w.long), (2, r.high + LAP)))
+        for xa, xb in zip(gx, gx[1:]):
+            for ya, yb in zip(gy, gy[1:]):
+                if not any(a < (xa + xb) / 2 < b and lo < (ya + yb) / 2 < hi for a, b, lo, hi in w.gaps):
+                    k.clay.face([w.f.at(x_, y_, -0.012) for x_, y_ in ((xa, ya), (xb, ya), (xb, yb), (xa, yb))], w.f.z, [(0, 0)] * 4)
         ps = sorted(posts[side])
         wides = {x: 0.18 if x in (ps[0], ps[-1]) else r.r.uniform(0.15, 0.20) for x in ps}
         bays = [0.0, *ps[1:-1], w.long]
@@ -1728,6 +1735,8 @@ def hearth(c):
         curve = [(ox - 0.43, foot - 0.03), *((ox + (half + 0.07) * cos(t), foot + (up + 0.07) * sin(t)) for t in e), (ox + 0.43, foot - 0.03)]
         for (xa, ya), (xb, yb) in zip(curve, curve[1:]):
             k.clay.face([f.at(xa, ya, deep - 0.0155), f.at(xb, yb, deep - 0.0155), f.at(xb, top_, deep - 0.0155), f.at(xa, top_, deep - 0.0155)], f.z, [(0, 0)] * 4)
+    for y0_, y1_ in ((sill + rise + 0.17 + 0.05, 1.555), (0.40 + 0.19 + 0.05, sill - 0.03)):
+        k.clay.face([f.at(ox - 0.43, y0_, deep - 0.0165), f.at(ox + 0.43, y0_, deep - 0.0165), f.at(ox + 0.43, y1_, deep - 0.0165), f.at(ox - 0.43, y1_, deep - 0.0165)], f.z, [(0, 0)] * 4)
     # Its two arches, of bricks on edge.
     for half, foot, up, count, hot in ((wide, sill + rise, 0.17, 11, True), (0.33, 0.40, 0.19, 12, False)):
         e = np.linspace(pi, 0, 13)
