@@ -4216,6 +4216,14 @@ mod tests {
     /// The same city with case packs laid over it, not yet pumped: a pack the
     /// loader refuses never comes online.
     fn fake_plugin_app(saves: std::path::PathBuf, case_packs: &[&str]) -> App {
+        fake_plugin_app_at("dayspring", saves, case_packs)
+    }
+
+    fn fake_plugin_app_at(
+        office: &str,
+        saves: std::path::PathBuf,
+        case_packs: &[&str],
+    ) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
             .init_asset::<Mesh>()
@@ -4255,6 +4263,10 @@ mod tests {
                 pause_microphone_during_npc_voice: true,
                 knowledge: KnowledgeSettings {
                     case_packs: case_packs.iter().map(|path| path.to_string()).collect(),
+                    ..default()
+                },
+                clock: ClockSettings {
+                    start_office: office.into(),
                     ..default()
                 },
                 ..SmartActorsConfig::default()
@@ -4404,6 +4416,62 @@ mod tests {
             press(app, KeyCode::KeyP);
         }
         update_until(app, "the key", |app| lodging(app).is_let);
+    }
+
+    /// In the evening E sits the player down in the taproom of the Ox and the eyes come down to the
+    /// seat. The keys that one walks with get up again.
+    #[test]
+    fn the_keys_seat_the_player_at_the_ox() {
+        use crate::{controller, evening::PlayerEvening};
+        use cathedral_sim::evening::seats;
+        fn be_moved(
+            mut moves: MessageReader<controller::TeleportPlayer>,
+            mut body: Single<&mut Transform, With<controller::PlayerController>>,
+        ) {
+            for to in moves.read() {
+                body.translation = to.position;
+            }
+        }
+        let mut app = fake_plugin_app_at("lamplight", test_saves_dir(), &[]);
+        app.add_message::<controller::TeleportPlayer>()
+            .add_plugins(crate::evening::EveningPlugin)
+            .add_systems(First, be_moved);
+        let mut app = ready(app);
+        let evening = |app: &App| app.world().resource::<PlayerEvening>().clone();
+        let eyes = |app: &mut App| {
+            let world = app.world_mut();
+            let mut body = world.query_filtered::<&Transform, With<controller::PlayerController>>();
+            let body = *body.single(world).unwrap();
+            let mut camera = world.query_filtered::<&Transform, With<controller::PlayerCamera>>();
+            body.transform_point(camera.single(world).unwrap().translation)
+        };
+        // Whoever is in the house of an evening has some of the seats.
+        let free = |app: &App| {
+            let engine = app.world().non_send::<local_engine::LocalEngine>();
+            let world = engine.world().expect("a city");
+            (0..9).find(|&k| seats::taken_by(world, k).is_none())
+        };
+        let number = free(&app).expect("a free seat at the long table");
+        let spot = seats::seat(number);
+        update_until(&mut app, "the key", |app| {
+            stand(app, spot.at);
+            let hud = app.world().resource::<hud::SmartActorHudState>();
+            hud.focus_hint.contains("E: sit down at the long table")
+        });
+        press(&mut app, KeyCode::KeyE);
+        update_until(&mut app, "the seat", |app| evening(app).is_down());
+        let (taken, at) = evening(&app).view.seats.player.unwrap();
+        assert_eq!(at, seats::seat(taken));
+        let seat = at.seat.unwrap();
+        let down = eyes(&mut app);
+        assert!((down.y - seat.high as f32 - 0.74).abs() < 0.05, "{down}");
+        assert!(sim_player(&app).distance(at.at) < 0.1);
+        let hint = app.world().resource::<hud::SmartActorHudState>().focus_hint.clone();
+        assert!(hint.contains("P: get up"), "{hint}");
+
+        press(&mut app, KeyCode::KeyW);
+        update_until(&mut app, "the feet", |app| !evening(app).sits());
+        assert!(eyes(&mut app).y > down.y + 0.2);
     }
 
     /// A place in the house of the Ox, as `rooms.json` counts.

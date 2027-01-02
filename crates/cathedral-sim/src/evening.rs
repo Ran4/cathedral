@@ -41,6 +41,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     clock::{Office, WorldTime},
     error::{ActionError, ActionErrorCode},
+    event::DomainEvent,
     ids::ActorId,
     math::Vec3,
     round::{Round, ox_room::Spot},
@@ -64,6 +65,8 @@ pub struct Evening {
     pub closing: closing::Closing,
     /// The last thing that the player is to be told, and how many there have been.
     notice: Option<(u32, String)>,
+    /// Who is to have the next word, before the turn that the clock would give them.
+    pub(crate) turns: Vec<ActorId>,
 }
 
 /// The parts that send people about, and which of them comes first: the last.
@@ -263,6 +266,21 @@ pub(crate) fn tell_player(world: &mut World, line: impl Into<String>) {
     *notice = Some((count, line.into()));
 }
 
+/// Somebody is to have the next word: to answer a press of a key, to greet, or to drink to somebody.
+/// What they say is their own.
+#[allow(dead_code, reason = "for the parts that are not built yet")]
+pub(crate) fn wants_a_word(world: &mut World, who: &ActorId) {
+    let turns = &mut world.evening.turns;
+    if !turns.contains(who) {
+        turns.push(who.clone());
+    }
+}
+
+/// Something has been said, by the player or by anybody else, wherever in the city.
+pub(crate) fn heard(world: &mut World, player: &ActorId, said: &DomainEvent) {
+    memory::heard(world, player, said);
+}
+
 /// Whether it is the evening and the player is within the walls of the house.
 #[allow(dead_code, reason = "for the parts that are not built yet")]
 pub(crate) fn player_is_in(world: &World, player: &ActorId) -> bool {
@@ -273,10 +291,14 @@ pub(crate) fn player_is_in(world: &World, player: &ActorId) -> bool {
 }
 
 /// What each key does where the player is. The room above and its keeper have P and H before the
-/// evening has, and of its own parts the game comes before the dance, and the seat last.
+/// evening has, where they say something of them. Of its own parts the game comes before the
+/// dance, and the seat last.
 pub(crate) fn chances(world: &World, player: &ActorId) -> Vec<Chance> {
     let lodging = crate::tenancy::chance(world);
-    let mut all = lodging.map_or_else(Vec::new, |_| vec![Key::P, Key::H]);
+    let says = |it: &crate::tenancy::Chance| it.act.is_some() || !it.line.is_empty();
+    let pays = lodging.as_ref().is_some_and(says).then_some(Key::P);
+    let asks = lodging.and_then(|it| it.aside).map(|_| Key::H);
+    let mut all: Vec<Key> = pays.into_iter().chain(asks).collect();
     let parts = [
         closing::chances(world, player),
         shove::chances(world, player),
@@ -349,6 +371,7 @@ pub fn briefing(world: &World, actor: &ActorId) -> Option<String> {
     let mut parts: Vec<String> = kept.into_iter().flatten().collect();
     if world.current_time.is_some_and(is_on) {
         let now = [
+            guests::briefing(world, actor),
             seats::briefing(world, actor),
             drinks::briefing(world, actor),
             keeper::briefing(world, actor),

@@ -169,6 +169,13 @@ fn some_of_the_guests_sit_on_until_two() {
             guests.contains(&"g4ewt") && guests.contains(&"g8rnn"),
             "{guests:?}"
         );
+        // They know that they are to stay, and nobody else in the city has a word of it.
+        let world = city.engine.world();
+        for who in world.characters.keys() {
+            let knows = evening::briefing(world, who).is_some();
+            assert_eq!(knows, guests.contains(&who.as_str()), "{who}");
+            assert!(knows || evening::offers(world, who).is_empty(), "{who}");
+        }
         // Those of the house have eaten by then, and sit in the new rooms.
         for who in OF_THE_HOUSE {
             assert!(late.iter().any(|(id, _)| id.as_str() == who), "{who}");
@@ -239,7 +246,9 @@ fn whoever_sits_down_gets_company() {
     assert_eq!(table.room, Room::Taproom);
     for who in &company {
         let brief = evening::briefing(world, who);
-        assert!(brief.is_some(), "{who} does not know with whom they sit");
+        let brief = brief.expect("they know with whom they sit");
+        println!("EVENING: {who}: {brief}");
+        assert!(brief.contains("with you sit"), "{brief}");
     }
     // Long after the streets are shut they are still there.
     city.step_seconds = WALK_STEP;
@@ -250,6 +259,46 @@ fn whoever_sits_down_gets_company() {
     let said = city.press(EveningAct::Seats(Act::Rise), spot.at);
     assert!(succeeded(&said, "evening"), "{said:?}");
     assert!(seats::company(city.engine.world()).is_empty());
+}
+
+/// Somebody comes over wherever the player sits down. The slow run of it has every table in the three
+/// rooms, and the everyday one a few.
+#[test]
+fn company_comes_to_every_table() {
+    let tables = seats::PLACES.iter().filter(|table| !table.name.is_empty());
+    for table in tables.step_by(if LEVEL.get() { 1 } else { 5 }) {
+        let mut city = before_the_bell(FAR_CORNER);
+        until(&mut city, 2.0);
+        let world = city.engine.world();
+        let free = (table.first..table.end).find(|&k| seats::taken_by(world, k).is_none());
+        let Some(free) = free else {
+            println!("EVENING: no seat {}", table.name);
+            continue;
+        };
+        let spot = seat(free);
+        let said = city.press(EveningAct::Seats(Act::Sit(free)), spot.at);
+        assert!(succeeded(&said, "evening"), "{}: {said:?}", table.name);
+        for _ in 0..(100.0 / WALK_STEP) as usize {
+            city.step(Vec::new());
+        }
+        let world = city.engine.world();
+        let company = seats::company(world);
+        let there = company.iter().filter(|who| {
+            let who = &world.characters[**who];
+            !who.is_walking()
+        });
+        let there = there.count();
+        println!(
+            "EVENING: {there} of {} sit {}",
+            table.end - table.first - 1,
+            table.name
+        );
+        assert!(
+            there >= (table.end - table.first - 1).min(2),
+            "{} {company:?}",
+            table.name
+        );
+    }
 }
 
 /// An evening goes on where it was after a save, and a save from before there were any has none of it.
@@ -271,7 +320,8 @@ fn an_evening_is_the_same_after_a_save() {
 
 on_level_ground![
     some_of_the_guests_sit_on_until_two,
-    whoever_sits_down_gets_company
+    whoever_sits_down_gets_company,
+    company_comes_to_every_table,
 ];
 
 /// For a person to read: what an evening asks of the model when the player sits there and is silent,

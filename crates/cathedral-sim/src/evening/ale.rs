@@ -123,8 +123,7 @@ pub fn is_grown(world: &World, who: &ActorId) -> bool {
 
 /// How much is in somebody now, from 0 to 1: at 0.3 one is merry, and at 0.7 one should go home.
 pub fn felt(world: &World, who: &ActorId) -> f64 {
-    let (Some((much, at)), Some(time)) =
-        (world.evening.ale.drunk.get(who), world.current_time)
+    let (Some((much, at)), Some(time)) = (world.evening.ale.drunk.get(who), world.current_time)
     else {
         return 0.0;
     };
