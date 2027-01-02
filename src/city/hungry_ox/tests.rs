@@ -473,8 +473,8 @@ fn only_what_was_in_the_way_is_walled_up() {
         .collect();
     // Three of the Cut are those of the loft, and the rest those of the newer rooms, which have their own.
     let newer = |edge| rooms::panes_on(edge).count();
-    // One on the yard had its painted room where people dance now.
-    assert_eq!(gone, [1 + newer(0), 4 + newer(1), 1 + newer(2), newer(3) + 1]);
+    // Two on the yard had their painted rooms where people dance now, and where the lodger has their bed.
+    assert_eq!(gone, [1 + newer(0), 4 + newer(1), 2 + newer(2), newer(3) + 1]);
     for (edge, window) in new
         .iter()
         .enumerate()
@@ -496,6 +496,12 @@ fn only_what_was_in_the_way_is_walled_up() {
         assert!(
             !real || floor > CEILING + RISE,
             "the room behind {edge}, {}",
+            window.along
+        );
+        // One of the yard had its room between the bed of the lodger and the chimney.
+        assert!(
+            !loft::is_cut_by(painted, [floor, window.max_y() + 0.45]),
+            "a room of the loft behind the window {edge}, {}",
             window.along
         );
         assert!(

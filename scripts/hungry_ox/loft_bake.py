@@ -90,6 +90,8 @@ EYES = [np.concatenate([within(*HALL, 9.3, 21.0), within(*loft.TURN[:2], loft.TU
 # And whoever looks in from the new rooms.
 ways = [within(8.0, 11.4, 15.95, 17.25), within(10.9, 11.3, 19.4, 20.25, edge=0.08, n=20), within(12.6, 13.6, 20.9, 21.3, edge=0.08, n=20)]
 EYES[0] = np.concatenate([EYES[0], *ways])
+# And whoever lies in the bed of the chamber.
+EYES[4] = np.concatenate([EYES[4], np.stack([r.uniform(15.35, 15.75, 30), r.uniform(0.66, 0.95, 30), r.uniform(25.9, 26.5, 30)], 1)])
 EYES = [np.array([HOUSE.at(*e) for e in eyes]) for eyes in EYES]
 spots = r.dirichlet((1, 1, 1), 32)
 spots[0] = 1 / 3
@@ -228,6 +230,14 @@ for key, a in parts.items():
     where.append(q + into + n * 0.006)
     way.append(n)
     count[key] = len(q)
+# What stands on the flats of the chamber and lies in the beds, and who walks there, is no part of these meshes. How much of the
+# day a white leaf has there is for the game, which has a lamp in each window for them.
+LOOSE = [(z, u, y, v, d) for z, u, y, v in (
+    (4, 19.15, 0.82, 24.17), (4, 19.15, 0.82, 23.70), (4, 18.42, 0.54, 24.15), (4, 15.50, 0.66, 25.60), (4, 15.31, 0.66, 23.25), (4, 18.50, 1.50, 27.42), (4, 16.80, 1.30, 26.80),
+    (4, 19.64, 0.70, 22.53), (4, 17.30, 0.10, 23.40), (4, 17.30, 1.45, 23.40), (4, 18.60, 1.45, 22.50), (1, 17.60, 0.80, 13.41), (1, 17.20, 0.80, 9.92), (1, 16.50, 1.45, 11.60), (2, 18.40, 0.80, 19.01), (2, 16.50, 1.45, 16.80))
+    for d in ((0, 1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1))]
+where.append(np.array([HOUSE.at(*l[1:4]) for l in LOOSE]))
+way.append(np.array([HOUSE.at(*np.add(l[1:4], l[4])) - HOUSE.at(*l[1:4]) for l in LOOSE]))
 q, n = np.concatenate(where), np.concatenate(way)
 print("probes", len(q), flush=True)
 x = np.cross(n, np.where(np.abs(n[:, 1:2]) < 0.9, (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)))
@@ -441,6 +451,8 @@ for z, zone in enumerate(zones):
         rows.append(f"thing\t{z}\t" + numbers(low + FLOOR, high + FLOOR, *np.asarray(ring, float).ravel()))
     for word, them in (("lamp", zone.always.lights), ("candle", zone.evening.lights)):
         rows += [f"{word}\t{z}\t" + numbers(l[0], l[1] + FLOOR, l[2], l[4]) for l in them]
+# For each of LOOSE: where it is and which way it looks, and the three lights on it, with that of the day as one number.
+rows += [f"white\t{z}\t" + numbers(u, y + FLOOR, v, *d, *much) for (z, u, y, v, d), much in zip(LOOSE, LIGHT[-len(LOOSE):])]
 (places / "hungry_ox_loft.tsv").write_text("\n".join(rows) + "\n")
 OUT.parent.mkdir(parents=True, exist_ok=True)
 np.savez_compressed(OUT, **keep)

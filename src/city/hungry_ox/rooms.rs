@@ -442,6 +442,11 @@ fn against(edge: usize, at: Vec2) -> [f32; 2] {
     }
 }
 
+/// Which way is in from an edge of the plan: along the front, and into the house.
+pub(super) fn way_in(edge: usize) -> Vec2 {
+    [Vec2::Y, -Vec2::X, -Vec2::Y, Vec2::X][edge]
+}
+
 /// A place on an edge of the plan, so far along it.
 fn on_the_edge(edge: usize, along: f32) -> Vec2 {
     match edge {
@@ -472,20 +477,21 @@ pub(super) fn wall_up(openings: &mut [Vec<FacadeOpening>]) {
     }
 }
 
-/// Whether the room that is painted behind a window of the plan would stand in one of the new ones.
+/// Whether the room that is painted behind a window of the plan would stand in one of the new ones, or in one of the loft.
 /// `super::super::add_window_room` has how large it is.
 pub(super) fn paints_over_a_room(edge: usize, opening: &FacadeOpening) -> bool {
     let half = opening.width * 0.5 + 0.45;
     let ends = [(-half, 0.0), (half, 1.5)].map(|(aside, deep)| {
-        let into = [Vec2::Y, -Vec2::X, -Vec2::Y, Vec2::X][edge];
-        on_the_edge(edge, opening.along + aside) + into * deep
+        on_the_edge(edge, opening.along + aside) + way_in(edge) * deep
     });
     let painted = Rect::from_corners(ends[0], ends[1]);
-    PLAN.rooms.iter().any(|room| {
+    let [floor, ceiling] = [opening.min_y() - 0.75, opening.max_y() + 0.45];
+    let new = PLAN.rooms.iter().any(|room| {
         let meets = room.boxes.iter().any(|part| !part.intersect(painted).is_empty());
         let (low, high) = (room.lift(false), room.lift(true) + room.high);
-        meets && opening.min_y() - 0.75 < high && opening.max_y() > low
-    })
+        meets && floor < high && ceiling > low
+    });
+    new || loft::is_cut_by(painted, [floor, ceiling])
 }
 
 /// The windows on the ground, as holes in the walls of the house. Through their glass one sees out from near by.

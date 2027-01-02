@@ -148,6 +148,12 @@ pub(super) fn holds(at: Vec2, up: bool) -> bool {
     STAIR.contains(at) || (up && ROOMS.iter().any(near))
 }
 
+/// Does something that stands here in the plan of the house, from this height to that, come into one of these rooms?
+pub(super) fn is_cut_by(what: Rect, [low, high]: [f32; 2]) -> bool {
+    let meets = |(_, room): &(usize, Rect)| !room.intersect(what).is_empty();
+    low < HIGH && high > FLOOR && ROOMS.iter().any(meets)
+}
+
 /// How much of the sky somebody has before them who stands up here. Only the windows let any in.
 pub(super) fn sky_within(zone: usize, plan: Vec2) -> f32 {
     let at = own(plan);
