@@ -26,9 +26,9 @@ pictures.add("brcop", 0.60)
 pictures.add("brlime", 2.20)
 pictures.add("brstone", 1.25)
 pictures.add("brsack", 0.50)
-# The iron here is thin and black, and its rust lies in the corners. So it takes no mesh of its own, and the kettle has its own copper.
-pictures.KINDS["forged"] = pictures.KINDS["clay"]
-pictures.KINDS["copper"] = pictures.KINDS["brcop"]
+# The marks of the hammer are the same in iron as in copper, so that one picture does for both.
+pictures.KINDS["copper"] = pictures.KINDS["forged"] = pictures.KINDS["brcop"]
+pictures.TILES["forged"] = pictures.TILES["brcop"]
 pictures.KINDS["plaster"] = ("brlime", tuple(np.array((0.390, 0.330, 0.244)) / pictures.even("brlime")))
 # Its stone is rougher than the cut stone of Coswald, and gives back as much on the whole.
 pictures.KINDS["stone"] = ("brstone", tuple(np.array((0.3189, 0.2848, 0.2325)) / pictures.even("brstone")))
@@ -281,7 +281,7 @@ def hoop(k, f, r, y, wide=0.03, kind="iron", n=20, slope=0.0, at=None):
         c = blend(STEEL, RUST * 1.3, soft(0.5 + 0.9 * lumps(turned(r, y + k.r.uniform(0, 9), w), 15, 0.12)))[:-1]
         c = np.concatenate([c, c[:1]])
         rows = [turned(r + more + d, h, w) for d, h in ((t, y - wide / 2), (t + slope, y + wide / 2), (slope - 0.004, y + wide / 2))]
-        sheet(k, "clay", f, rows, np.array([c, c * 1.1, c * 1.5]), loop=True)
+        sheet(k, "copper", f, rows, np.array([c, c * 1.1, c * 1.5]), loop=True)
         # It has worked its way down, and where it was, the wood is paler.
         g = f.on((r + lie + t) * cos(a), y, (r + lie + t) * sin(a), turn=90 - a * 180 / pi)
         for s in (-0.02, 0.02):
@@ -304,7 +304,7 @@ def hoop(k, f, r, y, wide=0.03, kind="iron", n=20, slope=0.0, at=None):
         k.pole(g.at(s, -wide * 0.56, 0.003), g.at(s + 0.008, wide * 0.58, 0.003), 0.0060, vec(0.20, 0.145, 0.08) * k.r.uniform(0.7, 1.2), k.clay, 3, 1.0, ends=False)
 
 
-def vat(k, f, profile, staves, colour, hoops=(), kind="iron", thick=0.032, down=None, wide=0.03, stain=None, new=0.06, rough=0.005, inside=None, n=None, foot=True, brim=1.0):
+def vat(k, f, profile, staves, colour, hoops=(), kind="iron", thick=0.032, down=None, wide=0.03, stain=None, new=0.06, rough=0.005, inside=None, n=None, foot=True, brim=1.0, knots=None):
     """A vessel of staves that stands open. `profile` is its outside as (radius, height) from below; one sees into it as far down as `down`.
     `stain(y)` is how dark it is at a height, and every now and then a stave is `new`."""
     r = k.r
@@ -327,13 +327,13 @@ def vat(k, f, profile, staves, colour, hoops=(), kind="iron", thick=0.032, down=
                 y = h + wide * 0.62 + 0.013
         return y
 
-    knots = [y0[0], *((clear(0.33 * top), clear(0.67 * top)) if len(profile) > 4 else (clear(y0[0] + 0.13 * top), clear(0.55 * (y0[0] + top)))), top] if big else [y0[0], *(clear(y) for y in y0[1:-1]), top]
+    knots = knots or [y0[0], *((clear(0.33 * top), clear(0.67 * top)) if len(profile) > 4 else (clear(y0[0] + 0.13 * top), clear(0.55 * (y0[0] + top)))), top] if big else [y0[0], *(clear(y) for y in y0[1:-1]), top]
     skin = lambda y: np.interp(y, knots, radius(np.array(knots)))
     proud = []
     for a, b in zip(cuts, cuts[1:]):
         fresh = r.random() < new * 0.6
         c = (NEW * 0.85 if fresh else colour * (1 + r.uniform(-0.13, 0.13)) * (1 + vec(0.03, 0, -0.04) * r.uniform(-1, 1)))
-        out, tip, gap = r.uniform(-0.002, rough), r.uniform(-0.010, 0.004), 0.0011 / max(r0.max(), 0.36)
+        out, tip, gap = r.uniform(-0.002, rough), r.uniform(-0.010, 0.004) if n is None else r.uniform(-0.002, 0.004), 0.0011 / max(r0.max(), 0.36)
         proud.append(out)
         row = np.linspace(a + gap, b - gap, 3 if staves < 18 else 2)
         dark = lambda y: (1 - (stain(y) if stain else 0) * (0.5 if fresh else 1)) * r.uniform(0.93, 1.07)
@@ -573,7 +573,10 @@ def cask(k, f, r=0.29, long=0.84, colour=OLD, hoops=5, staves=18, kind=None, mar
     for e in range(hoops):
         at += [0.035 + 0.062 * e] if kind == "withy" else [0.05 + 0.20 * e / max(hoops - 1, 1) * 1.1]
     at = at + [1 - t for t in at]
-    vat(k, w, [(bulge(t), t * long) for t in ts], staves, colour, [t * long for t in at], kind, 0.026, long - 0.045, 0.028, new=new, stain=lambda y: stain * soft((y / long - 0.75) / 0.25), n=22, brim=0.62)
+    # The light is taken up to 35 mm in from where a stave is cut. So it is cut right before the first hoop, and then not until all the hoops are past.
+    last = at[hoops - 1] * long + 0.050
+    knots = [0.0, 0.30 * long, 0.55 * long, long - last, long - at[0] * long + 0.0165, long]
+    vat(k, w, [(bulge(t), t * long) for t in ts], staves, colour, [t * long for t in at], kind, 0.026, long - 0.045, 0.028, new=new, stain=lambda y: stain * soft((y / long - 0.75) / 0.25), n=22, brim=0.62, knots=knots)
     # The head: boards let in behind the chime.
     R, z = bulge(1) - 0.022, -0.042
     n = 5
@@ -644,7 +647,9 @@ def sack(k, f, high=0.74, wide=0.25, deep=0.19, colour=SACK, lean=(0.0, 0.0), ne
         p = p + vec(cos(phase[2]), 0, sin(phase[2])) * hang * (0.035 + 0.05 * full) - UP * (hang * (0.018 + 0.05 * np.clip(ca * cos(phase[2]) + sa * sin(phase[2]), 0, 1)))[:, None]
         g.append(p)
         shade = 1 - 0.35 * fold * (np.sin(5 * a + phase[0]) < -0.2) + 0.10 * lumps(p * 1.0 + s % 97, 12, 0.09) - 0.25 * soft((0.10 - t) / 0.10)
-        c.append(tone * shade[:, None])
+        look = tone * shade[:, None]
+        look = blend(look, vec(0.52, 0.44, 0.32), 0.42 * soft(0.9 * lumps(p + s % 89, 208, 0.13) + 0.5 * soft((t - 0.35) / 0.35) - 0.28))
+        c.append(blend(look, tone * vec(0.42, 0.38, 0.34), 0.75 * soft(0.9 - t / 0.16 + 0.6 * lumps(p + s % 71, 209, 0.10))))
     g, c = np.array(g), np.array(c)
     g[:, -1], c[:, -1] = g[:, 0], c[:, 0]
     sheet(k, "sacking", f, g, c, loop=True)
@@ -932,7 +937,7 @@ def render(r, side):
             # No hole as small as a fist, and no crumb of lime that hangs on by itself.
             bare = np.pad(hold < 0, 1, mode="edge")
             about_ = sum(bare[i:i + X.shape[0], j:j + X.shape[1]].astype(int) for i in range(3) for j in range(3))
-            hold = np.where((hold < 0) & (about_ <= 3), 0.04, np.where((hold >= 0) & (about_ >= 7), -0.04, hold))
+            hold = np.where((hold < 0) & (about_ <= 3), 0.04, np.where((hold >= 0) & (about_ >= 6), -0.04, hold))
             z = 0.029 + 0.012 * soft(hold / 0.30) + 0.005 * lumps(p, 133, 0.22)
             z = np.where(np.array([[framed(w, x, y) for x, y in zip(*row)] for row in zip(X, Y)]), np.minimum(z, 0.013), z)
             at = vec(o @ HOUSE.x, 0, o @ HOUSE.z) + vec(w.f.x @ HOUSE.x, 0, w.f.x @ HOUSE.z) * X[..., None] + UP * Y[..., None]
@@ -1034,7 +1039,7 @@ def pool_on(k, u, v, full, seed):
     who stands where he sees it. That goes out when the evening comes. `full` is over nothing where there is water."""
     y, c = floor_at(u, v)
     wet_ = soft(full / 0.35)
-    dark, best = c * (1 - 0.55 * wet_[..., None]) * blend(vec(1, 1, 1), vec(0.92, 0.95, 1.0), wet_), None
+    dark, best = c * (1 - 0.46 * wet_[..., None]) * blend(vec(1, 1, 1), vec(0.92, 0.95, 1.0), wet_), None
     level = float((y * (full > 0)).sum() / max((full > 0).sum(), 1))
     g = np.stack([u, np.maximum(y, level - 0.002) + 0.0034, v], -1)
     for eye in EYES:
@@ -1048,7 +1053,7 @@ def pool_on(k, u, v, full, seed):
     if best is not None:
         _, n, more = best
         lie = np.clip(more / max((more * (full > 0)).max(), 1e-6), 0, 1) * soft(full / 0.55)
-        lie = soft((lie - 0.12) / 0.80) * (0.78 + 0.45 * lumps(g + seed, 166, 0.07))
+        lie = soft((lie - 0.22) / 0.50) * (0.78 + 0.45 * lumps(g + seed, 166, 0.07))
         dark = dark + vec(0.060, 0.059, 0.057) * lie[..., None]
         n = UP + (n - UP) * soft(lie * 1.6)[..., None]
         n = n / np.linalg.norm(n, axis=-1, keepdims=True)
@@ -1078,7 +1083,7 @@ def stand(k, way, loop=True, reach=0.13, deep=0.40):
     pts, out = bent_p + bent_p[:1] if loop else bent_p, bent_o + bent_o[:1] if loop else bent_o
     pts, out = np.array(pts), np.array(out)
     wide = reach * np.clip(1 + 0.8 * lumps(np.stack([pts[:, 0], 0 * pts[:, 0], pts[:, 1]], -1), 144, 0.16), 0.55, 1.6)
-    at = [pts + out * (t * wide)[:, None] if t > 0 else pts - out * 0.02 for t in (0, 0.16, 0.45, 1.0)]
+    at = [pts + out * (t * wide)[:, None] if t > 0 else pts + out * 0.002 for t in (0, 0.16, 0.45, 1.0)]
     dark = np.array([deep, 0.16 + deep * 1.05, 0.80, 1.0])[:, None] * np.ones(len(pts))
     g = np.array(at)
     over_floor(k, g[..., 0], g[..., 1], dark, 0.0034)
@@ -1095,30 +1100,55 @@ def cast(k, u, v, r, long=0.8, dark=0.50, fire=(2.75, 2.75)):
     over_floor(k, U, V, 1 - dark * (1 - T) ** 0.8 * (np.abs(S) < 1), 0.0030)
 
 
-def sheen(k):
-    """What is wet shines: a little of all the lamps lies on the flags by the well and along the drain, in spots, as the stone is uneven."""
-    us, vs = np.arange(2.3, 8.35, 0.115), np.arange(2.45, 5.35, 0.115)
-    U, V = np.meshgrid(us, vs, indexing="ij")
-    q = np.stack([U, 0 * U, V], -1)
-    much = 1.05 * soft(wet(U, V) * 1.5 - 0.70) * soft(1.5 * lumps(q, 201, 0.21) + 0.9 * lumps(q, 202, 0.08) - 0.12)
-    much = much * (np.abs(V - DRAIN) > 0.10) * (np.hypot(U - WELL[0], V - WELL[1]) > 0.80)
-    y, _ = floor_at(U, V)
-    warm = np.exp(-np.hypot(U - 3.1, V - 3.1) / 1.4)[..., None]
-    c = (vec(0.030, 0.028, 0.025) * (1 - warm) + vec(0.085, 0.036, 0.012) * warm) * much[..., None]
+LAMPS = (((4.77, 4.55), (1.0, 0.62, 0.30), 1.0), ((4.77, 7.15), (1.0, 0.62, 0.30), 1.0), ((8.60, 5.23), (1.0, 0.62, 0.30), 0.7), ((2.75, 2.75), (1.0, 0.40, 0.11), 1.7))  # Where each stands, its colour, and how strong it is.
+
+
+def streak(k, u, y, v, long, wide, much):
+    """The image of a lamp or of the fire in something wet: drawn out towards whoever looks, and so away from the lamp, broken and soft."""
+    best = max(LAMPS, key=lambda l: l[2] / (0.5 + (u - l[0][0]) ** 2 + (v - l[0][1]) ** 2))
+    d = vec(u - best[0][0], v - best[0][1])
+    far = np.linalg.norm(d)
+    if far < 0.35:
+        return
+    d /= far
+    c = vec(*best[1]) * much * best[2] / (1 + (far / 2.3) ** 2)
     m = k.batches["flame"]
-    for i in range(len(us) - 1):
-        for j in range(len(vs) - 1):
-            e = ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))
-            if sum(much[a] for a in e) < 0.12:
-                continue
-            n = len(m.p)
-            for a in e:
-                m.p.append(HOUSE.at(U[a], y[a] + 0.0052, V[a]))
-                m.n.append(UP)
-                m.uv.append(np.zeros(2))
-                m.c.append(c[a])
-            m.i += [(n, n + 1, n + 2), (n, n + 2, n + 3)]
+    first = len(m.p)
+    for x, z, t in ((0, 0, 1.0), (1, 0, 0), (0.45, 1, 0), (-0.45, 1, 0), (-1, 0, 0), (-0.45, -1, 0), (0.45, -1, 0)):
+        m.p.append(HOUSE.at(u + d[0] * x * long - d[1] * z * wide, y, v + d[1] * x * long + d[0] * z * wide))
+        m.n.append(UP)
+        m.uv.append(np.zeros(2))
+        m.c.append(c * t)
+    m.i += [(first, first + 1 + j, first + 1 + (j + 1) % 6) for j in range(6)]
     m.w += [0] * (len(m.p) - len(m.w))
+
+
+def sheen(k):
+    """What is wet shines: the lamps and the fire lie in it in streaks, by the well, along the drain and where it was spilt."""
+    r = np.random.default_rng(91)
+    left = 64
+    inside = lambda u, v: any(a0 - 0.03 < u < a1 + 0.03 and c0 - 0.03 < v < c1 + 0.03 for (a0, a1, b0, b1, c0, c1), _ in MASSES) or COOLER[0] - 0.1 < u < COOLER[1] + 0.1 and COOLER[2] - 0.1 < v < COOLER[3] + 0.1
+    for _ in range(9000):
+        if r.random() < 0.20:  # In the pools too.
+            a, b, c, d, turn = POOLS[int(r.integers(len(POOLS)))]
+            t, q = r.uniform(0, 2 * pi), 0.80 * r.random() ** 0.5
+            x, z = c * q * cos(t) * 0.7, d * q * sin(t) * 0.7
+            w = turn * pi / 180
+            u, v, much = a + x * cos(w) + z * sin(w), b - x * sin(w) + z * cos(w), 1.5
+        else:
+            u, v = r.uniform(0.9, 8.3), r.uniform(2.3, 8.0)
+            much = float(wet(np.array(u), np.array(v)))
+            if much < 0.62 or lump((u, 0, v), 201, 0.35) < 0.05:
+                continue
+        if inside(u, v) or abs(v - DRAIN) < 0.09:
+            continue
+        y = float(floor_at(np.array([u]), np.array([v]))[0][0])
+        if y < -0.010:
+            continue
+        streak(k, u, y + 0.0062, v, r.uniform(0.10, 0.26), r.uniform(0.030, 0.065), much * r.uniform(0.022, 0.060))
+        left -= 1
+        if not left:
+            break
 
 
 def paving(r):
@@ -1398,8 +1428,10 @@ def bricks(k, f, x, y, look, gap=lambda lo, hi: (), course=0.078, long=0.245, z=
             free = [p for s, t in free for p in ((s, min(t, a)), (max(s, b), t)) if p[1] - p[0] > 0.02]
         for s, t in free:
             ready(k, k.clay)
-            q = ((s, lo), (t, lo), (t, hi), (s, hi))
-            k.clay.face([f.at(a, b, z - 0.007) for a, b in q], f.z, [(0, 0)] * 4, None, [look(a, b) * 0.22 + vec(0.150, 0.126, 0.096) * min(look(a, b).mean() / 0.125, 1.1) for a, b in q])
+            cuts = np.linspace(s, t, max(1, round((t - s) / 0.40)) + 1)
+            for s_, t_ in zip(cuts, cuts[1:]):
+                q = ((s_, lo), (t_, lo), (t_, hi), (s_, hi))
+                k.clay.face([f.at(a, b, z - 0.0045) for a, b in q], f.z, [(0, 0)] * 4, None, [look(a, b) * 0.22 + vec(0.150, 0.126, 0.096) * min(look(a, b).mean() / 0.125, 1.1) for a, b in q])
             e = s - r.uniform(0.02, 0.06) - (0.5 if j % 2 else 0.0) * long + (0.0 if s == x[0] else r.uniform(-0.02, 0.07))
             while e < t - 0.015:
                 wide = long * r.uniform(0.93, 1.05) * (0.5 if r.random() < 0.14 else 1)
@@ -1598,7 +1630,7 @@ def within(r, f):
     k.stone.face(back, f.z, [(x, y) for x, y in arch], None, [vec(0.03, 0.018, 0.012) * _share("stone")] * len(back))
     # Ash under the bars, the bars, and the fire on them.
     p = np.array([[(x, 0.038 + 0.075 * soft(-z / 0.22) * soft(1.15 - abs(x + 0.03) / half) + 0.016 * lump((x, z, 0), 45, 0.06), z) for x in np.linspace(-half, half, 12)] for z in np.linspace(0.02, -0.5, 9)])
-    sheet(k, "stone", f, p, vec(0.215, 0.195, 0.175) * (1 + 0.7 * lumps(p, 47, 0.05))[..., None], out=(0, 1, 0), uv=p[..., (0, 2)] * 2)
+    sheet(k, "stone", f, p, vec(0.100, 0.088, 0.078) * (1 + 0.7 * lumps(p, 47, 0.05))[..., None], out=(0, 1, 0), uv=p[..., (0, 2)] * 2)
     for j in range(8):
         x = -half + 0.040 + (2 * half - 0.08) * j / 7
         rod(k, f.at(x, bed, 0.005 + x_.uniform(-0.012, 0.008)), f.at(x + x_.uniform(-0.008, 0.008), bed - 0.005 - x_.uniform(0, 0.012), -0.60), 0.0125, vec(0.050, 0.030, 0.020), 6, m=k.forged)
@@ -1610,6 +1642,21 @@ def within(r, f):
     sheet(k, "clay", f, ash, blend(vec(0.105, 0.085, 0.072), vec(0.022, 0.016, 0.014), soft(0.55 + 1.1 * lumps(ash, 153, 0.05))), out=(0, 1, 0))
     for x0, z0, x1, z1, y, rr in ((-0.15, -0.03, -0.02, -0.62, 0.045, 0.044), (0.13, -0.05, 0.06, -0.66, 0.045, 0.040), (0.02, -0.10, 0.00, -0.60, 0.050, 0.034)):
         billet(k, f.at(x0, bed + y + 0.02, z0), f.at(x1, bed + y + 0.05, z1), rr * 1.35, x_.uniform(0, 6), char=True)
+        # Where it has burned through to the heart it glows in its cracks.
+        p0, p1 = f.at(x0, bed + y + 0.02, z0), f.at(x1, bed + y + 0.05, z1)
+        d_ = unit(p1 - p0)
+        o_ = unit(np.cross(d_, UP))
+        for _ in range(9):
+            t0, w0 = x_.uniform(0.03, 0.75), x_.uniform(-1.25, 1.25)
+            last = None
+            for t_ in t0 + np.cumsum(x_.uniform(0.02, 0.07, 4)):
+                w0 += x_.normal(0, 0.16)
+                here = p0 + (p1 - p0) * min(t_, 0.98) + (o_ * sin(w0) + UP * cos(w0)) * rr * 1.40
+                if last is not None:
+                    e_ = unit(np.cross(here - last, o_ * sin(w0) + UP * cos(w0))) * x_.uniform(0.0012, 0.0035)
+                    k.glow.brush, k.glow.shift = vec(1, 1, 1), vec(0, 0)
+                    k.glow.face([last - e_, last + e_, here + e_, here - e_], o_ * sin(w0) + UP * cos(w0), [(0, 0)] * 4, None, [vec(0.95, 0.22, 0.03) * x_.uniform(0.3, 1.1)] * 4)
+                last = here
     k.fires.append((f.at(0, bed + 0.09, -0.33), 0.21, 0.46))
     k.blaze(*k.fires[-1])
     k.light(f.at(0, bed + 0.24, -0.10), 0.12, FIRE, True)
@@ -1680,7 +1727,7 @@ def within(r, f):
         m_.p.append(f.at(x, y, z))
         m_.n.append(f.y)
         m_.uv.append(np.zeros(2))
-        m_.c.append(vec(0.230, 0.078, 0.016) * float(t) * (0.8 + 0.4 * lump((x, 0, z), 190, 0.12)))
+        m_.c.append(vec(0.330, 0.108, 0.021) * float(t) * (0.8 + 0.4 * lump((x, 0, z), 190, 0.12)))
     for i in range(X.shape[0] - 1):
         for j in range(X.shape[1] - 1):
             q = first + i * X.shape[1] + j
@@ -1716,7 +1763,7 @@ def coals(k, f, y):
                 m.face([f.at(*p) for p in three], f.way(*way), [(0, 0)] * 3, None, list(cs))
 
 
-FIRE = 8_500_000
+FIRE = 11_000_000
 
 
 def kettle(r, f):
@@ -1731,7 +1778,7 @@ def kettle(r, f):
         p = turned(q * dent, y + 0.004 * np.sin(2 * a + 1), a)
         g.append(p)
         rub = soft(0.45 + 0.55 * lumps(p, 51, 0.30) + 0.25 * lumps(p, 65, 0.09)) * (0.95 if 4 <= j <= 9 else 0.45)
-        col = blend(DULL, COPPER, rub)
+        col = blend(DULL * 0.75, COPPER * 0.62, rub)
         col = blend(col, GREENED, soft(0.9 * lumps(p + 5, 52, 0.28) - 0.12) * (0.8 if j in (0, 1, 2) else 0.0))
         # Smoke, grease, and wort that has burnt on: it is bright only where they lean on it.
         col = blend(col, vec(0.040, 0.027, 0.020), soft(0.25 + 0.9 * lumps(p + 3, 66, 0.22) + 0.25 * (j < 3)) * 0.70)
@@ -1745,9 +1792,9 @@ def kettle(r, f):
     # Its inside, in pieces so large that none is left out: bright where the ladle goes, and brown with scale at the wort.
     e_ = np.linspace(0, 2 * pi, 21)
     rub_ = (1 + 0.16 * np.sin(2 * e_ + 1) + 0.12 * np.sin(5 * e_))[:, None]
-    spun(k, "clay", f, [(R - 0.019, TOP + 0.168), (R - 0.050, TOP - 0.062)], np.array([blend(DULL, COPPER, 0.55) * 0.85 * rub_, vec(0.090, 0.050, 0.027) * rub_]), 20, inside=True)
-    glint = np.array([(0.0, 0.30, 1.0, 0.25, 0.0)[j_] * np.clip(np.sin(a * 2 + 0.4) ** 8 * 0.9 + 0.35 * np.exp(-((a - 0.9) / 0.20) ** 2) + 0.10 + 0.10 * lumps(turned(1, j_, a), 57, 0.2), 0, 1.3) for j_ in range(5)])
-    film(k, f, [g[j_] * (1.002, 1, 1.002) + (0, 0.0015, 0) for j_ in range(4, 9)], 0.16 * glint, 5, 0.3)
+    spun(k, "clay", f, [(R - 0.020, TOP + 0.172), (R - 0.064, TOP - 0.062)], np.array([blend(DULL, COPPER, 0.55) * 0.85 * rub_, vec(0.090, 0.050, 0.027) * rub_]), 20, inside=True)
+    glint = np.array([(0.0, 0.30, 1.0, 0.25, 0.0)[j_] * np.clip(np.sin(a * 2 + 0.4) ** 10 * 1.0 + 0.8 * np.clip(np.sin(a * 3 + 1.7), 0, 1) ** 24 + 0.35 * np.exp(-((a - 0.9) / 0.20) ** 2) + 0.10 + 0.10 * lumps(turned(1, j_, a), 57, 0.2), 0, 1.3) for j_ in range(5)])
+    film(k, f, [g[j_] * (1.002, 1, 1.002) + (0, 0.0015, 0) for j_ in range(4, 9)], 0.27 * glint, 5, 0.3, vec(1.0, 0.70, 0.46))
     for j in range(26):
         t = 2 * pi * (j + 0.5) / 26
         drop(k, f.on((R - 0.035) * cos(t), TOP + 0.115, (R - 0.035) * sin(t), turn=-90 - t * 180 / pi), 0.010, COPPER * 0.7, 0.5)
@@ -1755,7 +1802,7 @@ def kettle(r, f):
     wells = [(0.16, 0.13, 0.20), (-0.24, 0.10, 0.17), (0.00, -0.25, 0.20), (0.36, -0.16, 0.13), (-0.10, 0.38, 0.15), (-0.40, -0.18, 0.13), (0.33, 0.34, 0.12)]
     m_, level = 30, TOP - 0.035
     x, z, _ = disc(m_)
-    g = np.stack([x * (R - 0.044), 0 * x, z * (R - 0.044)], -1)
+    g = np.stack([x * (R - 0.050), 0 * x, z * (R - 0.050)], -1)
     swell = lambda x, z: sum(np.exp(-((np.hypot(x - p, z - q) / w) ** 2) * 1.6) for p, q, w in wells)
     far = lambda x, z: np.hypot(x, z) / R
 
@@ -1777,7 +1824,7 @@ def kettle(r, f):
     # The foam is driven off to the side where it does not boil, and breaks up into strings and islands on the way.
     m_ = 33
     x, z, _ = disc(m_)
-    x, z = x * (R - 0.040), z * (R - 0.040)
+    x, z = x * (R - 0.049), z * (R - 0.049)
     p = np.stack([x, 0 * x, z], -1)
     side_ = (-0.62 * x + 0.78 * z) / R
     hold = 0.42 + 0.80 * side_ - 0.95 * np.clip(swell(x, z), 0, 1) + 0.55 * soft((far(x, z) - 0.80) / 0.16) + 0.55 * lumps(p, 54, 0.15) + 0.24 * lumps(p, 60, 0.05) - 0.36
@@ -1959,7 +2006,7 @@ def mash_tun(r):
     stream = [d.at(0, 0.045, 0.985), d.at(0, 0.0, 1.01), d.at(0, -0.06, 1.028), d.at(0, -0.102, 1.034)]
     for a, b, rr in zip(stream, stream[1:], (0.0052, 0.0040, 0.0032)):
         k.pole(a, b, rr, vec(0.085, 0.040, 0.013), k.clay, 6, 0.9, ends=False, spread=0.0)
-        k.pole(a + d.z * 0.004, b + d.z * 0.004, 0.0012, vec(0.55, 0.38, 0.20), k.clay, 3, 0.9, ends=False, spread=0.0)
+        k.pole(a + d.z * 0.004, b + d.z * 0.004, 0.0010, vec(0.24, 0.150, 0.070), k.clay, 3, 0.9, ends=False, spread=0.0)
     ripples(k, d.on(0, -0.099, 1.034))
     g = d.on(0, -0.30, 1.14)
     vat(k, g, [(0.33, 0), (0.35, 0.13), (0.365, 0.285)], 17, vec(0.165, 0.118, 0.076), (0.06, 0.225), "withy", 0.026, 0.155, 0.034)
@@ -1974,9 +2021,10 @@ def blanket(k, w, x, z, y):
         X, Z = np.meshgrid(np.linspace(a, b, 12), np.linspace(c, d, 10))
         p = np.stack([X, 0 * X, Z], -1)
         rim = np.minimum(np.minimum(X - a, b - X) / 0.05, np.minimum(Z - c, d - Z) / 0.05)
-        Y = y + 0.014 * j + 0.018 * np.clip(lumps(p + j * 7, 84, 0.13) + 0.3, 0, 1) + 0.006
+        fold_ = np.clip(1 - np.abs(lumps(p * (1, 1, 0.55) + j * 7, 84, 0.17)) * 4.5, 0, 1)
+        Y = y + 0.014 * j + 0.026 * fold_ + 0.010 * np.clip(lumps(p + j * 7, 84, 0.13) + 0.3, 0, 1) + 0.006
         Y = np.where(rim < 0.5, y + 0.014 * j * soft((rim + 0.1) * 2) + 0.002, Y)
-        col = SACK * tone * (0.95 + 0.25 * lumps(p + 3 + j, 85, 0.11))[..., None]
+        col = SACK * tone * (0.80 + 0.30 * fold_ + 0.25 * lumps(p + 3 + j, 85, 0.11))[..., None]
         sheet(k, "sacking", w, np.stack([X, Y, Z], -1), blend(col, WORT * 2, soft(lumps(p + 11, 86, 0.2) - 0.1) * 0.5), out=(0, 1, 0), uv=np.stack([X, Z], -1))
 
 
@@ -2077,7 +2125,7 @@ def head(k, f, R, high):
     p = np.stack([x * R, 0 * x, z * R], -1)
     billow = 1 - np.abs(lumps(p + ph, 87, 0.15)) * 1.7 + 0.5 * lumps(p + ph, 89, 0.07)
     inner = soft((1 - far) * 7)
-    p[..., 1] = high - 0.030 + 0.030 * (1 - far**3) + 0.046 * billow * inner + over(a) * 0.045 * far**2
+    p[..., 1] = high - 0.030 + 0.030 * (1 - far**3) + 0.030 * billow * inner + over(a) * 0.045 * far**2
     fresh = soft(0.5 + 1.0 * lumps(p + ph, 88, 0.24))
     c = blend(blend(FOAM * 1.05, CRUST * 1.5, (1 - fresh) * 0.30), CRUST * 1.0, 0.80 * soft(0.62 - billow) * inner)
     c = blend(c, CRUST * 0.8, 0.5 * (1 - inner) * (1 - over(a)))
@@ -2167,13 +2215,10 @@ def cooler(r):
     # Where it runs in, it foams, and the foam goes out over the rest in rafts.
     for x, z, size in ((-A + 0.24, -B + 0.20, 0.24), (-A + 0.50, -B + 0.26, 0.17), (-A + 0.26, -B + 0.55, 0.15), (-A + 0.85, -B + 0.45, 0.10)):
         raft(k, f, x, z, size, top + 0.003, WORT * 1.35)
-    for _ in range(3):
-        x, z = x_.uniform(-A + 0.15, A - 0.6), x_.uniform(-B + 0.12, B - 0.12)
-        raft(k, f, x, z, 0.018 + 0.05 * x_.random() ** 2.5, top + 0.002, WORT * 1.35)
     for s in (-1, 1):
         for e in (-1, 1):
             beam(k, f.at(e * (b - 0.02) * 0 + s * (a - 0.32), y0 - 0.10, e * 0.30), f.at(s * (a - 0.32) + 0.02 * s, -0.01, e * (b - 0.03)), 0.075, 0.075, wood * 0.75, up=f.x, pale=True, chip=0.01, ends=False)
-        beam(k, f.at(s * (a - 0.32), y0 - 0.05, -b - 0.02), f.at(s * (a - 0.32), y0 - 0.05, b + 0.02), 0.11, 0.10, wood * 0.9, pale=True, chip=0.012)
+        beam(k, f.at(s * (a - 0.32), y0 - 0.05, -b + 0.03), f.at(s * (a - 0.32), y0 - 0.05, b - 0.03), 0.11, 0.10, wood * 0.9, pale=True, chip=0.012)
         beam(k, f.at(s * (a - 0.32), 0.24, -b * 0.72), f.at(s * (a - 0.32), 0.24, b * 0.72), 0.05, 0.07, wood * 0.7)
     beam(k, f.at(-a + 0.32, 0.30, 0), f.at(a - 0.32, 0.30, 0), 0.06, 0.07, wood * 0.7, cut=0.5)
     k.solid(f, (-a, a), (-b, b), (0, y1))
@@ -2253,7 +2298,7 @@ def well(r):
             sheet(k, "stone", f, g, col, out=(cos(m), 0.8 if row == 2 else 0, sin(m)) if row < 2 else None, uv=np.stack(np.broadcast_arrays(arc[None] * R1, np.cumsum([0, *np.hypot(*np.diff(np.array(rings), axis=0).T)])[:, None]), -1)) if row < 2 else cope(k, f, g, col, arc, rings, R1)
     # It goes down into the dark.
     a = np.linspace(0, 2 * pi, 25)
-    sheet(k, "stone", f, [turned((R0 + 0.006) * np.ones(25), y, a) for y in (0.56, 0.40, 0.22, 0.06)], np.array([(0.035, 0.038, 0.026), (0.016, 0.016, 0.012), (0.005, 0.005, 0.004), (0.001, 0.001, 0.001)]), inside=True, loop=True)
+    sheet(k, "stone", f, [turned((R0 + 0.022) * np.ones(25), y, a) for y in (0.56, 0.40, 0.22, 0.06)], np.array([(0.035, 0.038, 0.026), (0.016, 0.016, 0.012), (0.005, 0.005, 0.004), (0.001, 0.001, 0.001)]), inside=True, loop=True)
     k.tint(k.clay, vec(0.0008, 0.0008, 0.001), 0)
     k.clay.face([f.at(*(lambda q: (q[0], 0.06, q[1]))(edge(R0 + 0.01, t))) for t in a[:-1]], UP, [(0, 0)] * 24)
     spun(k, "stone", f, [(R1 - 0.026, 0.0), (R1 - 0.024, 0.25), (R1 - 0.024, 0.55), (R1 + 0.008, 0.60), (R1 + 0.006, 0.675)], np.array([vec(0.105, 0.092, 0.070) * t for t in (0.5, 0.8, 1, 1, 1)]), 28)
@@ -2421,7 +2466,7 @@ def stillage(r):
     for j, (u, y, R) in enumerate(spots):
         if j == 3:  # It was drunk last week, and its bed is empty.
             continue
-        cask(k, place(u, y, 8.88 + (0, 0.03, -0.02, 0, 0.05, 0.01)[j], 180 + (1.5, -3, 2, 0, -5, 3)[j]).on(0, 0, 0, roll=x_.uniform(-16, 16)), R, 0.84, tones[j], 5 if j != 2 else 2, 20, ("withy", "withy", "iron", "withy", "withy", "iron")[j], mark=(3, 0, 5, 0, 4, 2)[j], tap=j in (1, 4), stain=0.25)
+        cask(k, place(u, y, 8.88 + (0, 0.03, -0.02, 0, 0.05, 0.01)[j], 180 + (1.5, -3, 2, 0, -5, 3)[j]).on(0, 0, 0, roll=x_.uniform(-16, 16)), R, 0.84, tones[j], 4 if j != 2 else 2, 20, ("withy", "withy", "iron", "withy", "withy", "iron")[j], mark=(3, 0, 5, 0, 4, 2)[j], tap=j in (1, 4), stain=0.25)
         for s in (-1, 1):
             for v in (9.02, 9.58):
                 if base - y - R > 0.02:
@@ -2477,9 +2522,9 @@ def malt(r):
     H = HOUSE
     for j in range(5):
         u = 7.56 + 0.26 * j
-        beam(k, H.at(u, 0.105, 6.72), H.at(u, 0.105, 9.72), 0.25, 0.03, DRY * x_.uniform(0.75, 1.1), chip=0.006, cut=0.5)
+        beam(k, H.at(u, 0.105, 6.69 - x_.uniform(0, 0.02)), H.at(u, 0.105, 9.72), 0.25, 0.03, DRY * x_.uniform(0.75, 1.1), chip=0.006, cut=0.5)
     beam(k, H.at(7.445, 0.044, 6.71), H.at(7.445, 0.046, 9.74), 0.028, 0.088, DRY * 0.62, chip=0.010, cut=0.5)
-    beam(k, H.at(7.45, 0.044, 6.725), H.at(8.76, 0.045, 6.725), 0.028, 0.088, DRY * 0.55, chip=0.010, cut=0.5)
+    beam(k, H.at(7.45, 0.044, 6.725), H.at(8.76, 0.045, 6.725), 0.028, 0.088, DRY * 0.9, chip=0.010, cut=0.5)
     for v in (6.84, 8.2, 9.6):
         beam(k, H.at(7.47, 0.045, v), H.at(8.74, 0.045, v), 0.10, 0.09, WET * 1.5)
     y = 0.122
@@ -2768,7 +2813,7 @@ def wood(r):
 
 
 # ------------------------------------------------------------------------------------------------- small things
-def bunch(k, p, long=0.42, colour=vec(0.060, 0.066, 0.028), count=46, wide=0.11, stems=9):
+def bunch(k, p, long=0.42, colour=vec(0.125, 0.130, 0.066), count=46, wide=0.11, stems=9):
     """Herbs tied by their stalks, hung to dry with their heads down."""
     r = k.r
     p = np.asarray(p, float)
@@ -2976,7 +3021,7 @@ def over_the_casks(r):
     a = np.linspace(0, 2 * pi, 41)
     straw = vec(0.27, 0.195, 0.105)
     g = np.array([turned(0.32 * t * (1 + 0.10 * np.sin(a)) * np.ones(41), 0.09 * t**4 + 0.004 * (i % 2), a) for i, t in enumerate(np.linspace(0, 1, 15))])
-    c = np.array([straw * (0.75 + 0.35 * ((np.arange(41) + i) % 2))[:, None] for i in range(15)])
+    c = np.array([straw * (0.62 + 0.42 * (i % 2) + 0.16 * ((np.arange(41) + 3 * i) % 4 == 0) + 0.10 * lumps(turned(0.3 * i / 14 + 0.02, 0, a), 210, 0.11))[:, None] for i in range(15)])  # Coils of straw, sewn to each other.
     sheet(k, "clay", f, g, c, out=(0, 1, 0))
     ring = [f.at(*p) for p in turned(0.322 * (1 + 0.10 * np.sin(a[::2])), 0.092, a[::2])]
     bent(k, ring, 0.010, straw * 0.8, 5, k.clay)
@@ -2986,8 +3031,8 @@ def over_the_casks(r):
         # They have hung there since they were wet, and stand out in folds.
         fold = lumps(np.stack([g[..., 0] * 2.6 + v, 0 * g[..., 0], g[..., 1] * 0.35], -1), 206, 0.20)
         down = soft(-g[..., 1] / 0.35)
-        g = g + np.stack([0.014 * lumps(g + v, 207, 0.25) * down, 0.02 * fold * down * (g[..., 1] < -0.3), 0.034 * np.clip(fold + 0.25, 0, 1) * down], -1)
-        c = SACK * t * (0.85 + 0.30 * lumps(g + v, 18, 0.15) + 0.35 * fold * down)[..., None]
+        g = g + np.stack([0.014 * lumps(g + v, 207, 0.25) * down, 0.02 * fold * down * (g[..., 1] < -0.3), 0.058 * np.clip(fold + 0.30, 0, 1) * down], -1)
+        c = SACK * t * (0.85 + 0.30 * lumps(g + v, 18, 0.15) + 0.55 * fold * down)[..., None]
         sheet(k, "sacking", e.f.on(e.at(v), 1.862, 0.09), g, blend(c, c * 0.55, soft(0.9 * lumps(g + v, 17, 0.2) - 0.1)), out=None)
     rod(k, e.f.at(e.at(8.74), 1.865, 0.09), e.f.at(e.at(9.56), 1.855, 0.09), 0.016, DRY, 7)
     for v in (8.80, 9.50):
@@ -3419,5 +3464,5 @@ VIEWS = dict(
     kettle=((2.95, 1.80, 2.95), (1.7, 1.05, 1.7), 62),
 )
 # The room is dark, and the eye gets used to it. The steam throws the light of the fire about, so that no corner is black.
-TONE = dict(always=3.5, day=330.0, even=0.045)
+TONE = dict(always=3.3, day=470.0, even=0.045)
 FILL = [((u, 1.5, v), 10_500) for u in (1.9, 4.6, 7.4) for v in (1.9, 5.0, 8.2)]
