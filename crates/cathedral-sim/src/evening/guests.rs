@@ -46,11 +46,12 @@ const REGULARS: [(&str, f64); 16] = [
 const FROM_THE_LANE: [&str; 2] = ["g4ewt", "g8rnn"];
 
 /// Three of the house give up their seats at the long table to guests for the evening: Ede Rook for
-/// her high chair in the games room, and the two young Motts for the bench in the dance hall.
+/// her high chair in the games room, and the two young Motts for the bench in the dance hall. It
+/// has a place for every 55 cm, and they leave one free between them.
 const OF_THE_HOUSE: [(&str, Number); 3] = [
     ("p009f", EDE_ROOKS),
     ("p009m", seats::DANCE),
-    ("p009n", seats::DANCE + 1),
+    ("p009n", seats::DANCE + 2),
 ];
 
 /// Where they sit down, a table at a time. The other free seats of the public room are for those
@@ -264,6 +265,25 @@ fn come_and_go(
         }
     }
     lines
+}
+
+/// Whoever has come for the evening knows how long they mean to stay. Those of the house live there.
+pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
+    let guest = world.evening.guests.guests.get(actor)?;
+    let hour = hours(world.current_time?)?;
+    world.evening.place_by(Part::Guests, actor)?;
+    if OF_THE_HOUSE.iter().any(|(own, _)| *own == actor.as_str()) {
+        return None;
+    }
+    let until = if guest.goes >= WATCH_H {
+        "You mean to sit there until it shuts at the Watch bell. The curfew is for the streets, and not \
+         for those within its doors."
+    } else if hour < guest.goes {
+        "You mean to be home before the Snuffing rings."
+    } else {
+        "You meant to be home before the Snuffing rang, and have stayed for the company."
+    };
+    Some(format!("You spend this evening at The Hungry Ox. {until}"))
 }
 
 /// Two to four of them move over to the player's table.

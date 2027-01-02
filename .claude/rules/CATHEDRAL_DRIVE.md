@@ -251,10 +251,19 @@ Actions (each fires ~0.5 s after the previous):
   of the long table (0 to 22 are in the taproom, 23 to 45 in Ede Rook's room, 46 to 64 by the dancing floor; `tp` into the house first), and
   `evening ale 0.5` has the player drunk so much, from 0 to 1. By hand, E sits down on the nearest seat, and the keys that one walks with, or P, get
   up. The `[evening] …` lines in `logs.jsonl` say who came, moved over and went home.
+  From a Dayspring start to the long table, with the company that comes over, and up again (not run yet when this was written):
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=400 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; key KeyT; key KeyT; sleep-sim 29; key KeyT; evening guests now; sleep-sim 150; \
+    tp -229.375 0.91 -328.125 7 -12; key Quote; sleep 1; key KeyE; sleep 2; shot sits; sleep-sim 60; shot company; \
+    key KeyW; sleep 2; shot up; quit' cargo run
+  ```
 - `evening shove play [id]` / `hand <0 to 47>` / `points <yours> <theirs>` — shoving the coin along the long board in Ede Rook's room
   (`src/evening/shove.rs`). `play` asks somebody over as H does, or has that person come. `hand` sets how hard the next coin is shoved, which the wheel
   does by hand, and `points` is how a game stands. Stand at the head of the board on foot, looking along it: E shoves to where one looks, and the eyes
-  go with the coin until it lies, some three seconds, and back. Whoever plays needs half a minute to come and some three to shove:
+  go with the coin until it lies, some three seconds, and back. Whoever plays needs half a minute to come and some three to shove
+  (not run yet when this was written):
 
   ```sh
   CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=240 \
