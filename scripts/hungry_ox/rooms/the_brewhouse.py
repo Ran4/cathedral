@@ -621,7 +621,7 @@ def raft(k, f, x, z, size, y, colour=WORT, n=18, box=None):
     """An island of foam: bubbles that hold on to each other, large in the middle and small round it."""
     r = k.r
     turn, long = r.uniform(0, pi), r.uniform(1.0, 2.2)
-    count = int(7 + 800 * size * size ** 0.5)
+    count = int(6 + 690 * size * size ** 0.5)
     at = []
     for _ in range(count):
         a, q = r.uniform(0, 2 * pi), size * r.random() ** 1.05
@@ -653,7 +653,7 @@ def shore(k, f, line, into, y, colour, much=1.0, reach=0.07):
     r, at = k.r, []
     for p, d in zip(line, into):
         thick = max(0.0, 0.45 + 1.3 * lump(p + 31, 13, 0.19)) * much
-        for _ in range(int(thick * 1.7 + r.random())):
+        for _ in range(int(thick * 1.5 + r.random())):
             q = reach * thick * r.random() ** 2.2
             at.append((p[0] + d[0] * q + r.normal(0, 0.012), p[2] + d[2] * q + r.normal(0, 0.012), r.uniform(0.0025, 0.006) + 0.008 * r.random() ** 6))
     bubbles(k, f, at, y, colour)
@@ -1280,13 +1280,28 @@ def stand(k, way, loop=True, reach=0.13, deep=0.30):
     at = [pts + out * (t * wide)[:, None] if t > 0 else pts + out * 0.002 for t in (0, 0.22, 0.58, 1.0)]
     dark = np.array([deep * 0.8, 0.10 + deep, 0.66, 1.0])[:, None] * np.ones(len(pts))
     g = np.array(at)
-    over_floor(k, g[..., 0], g[..., 1], dark, 0.0034)
+    over_floor(k, g[..., 0], g[..., 1], dark * in_shadow(g[..., 0], g[..., 1]), 0.0034)
+
+
+THROWN = []  # The shadows of `cast`, for what is laid over them.
+
+
+def in_shadow(u, v):
+    """How much of the light is left at a place on the floor by the shadows of `cast`."""
+    left = np.ones(np.shape(u))
+    for a, b, r, long, dark, d in THROWN:
+        x, z = u - a, v - b
+        T = (x * d[0] + z * d[1] - r * 0.4) / long
+        S = np.abs(z * d[0] - x * d[1]) / (r * (1 + 0.45 * np.clip(T, 0, 1)))
+        left = np.minimum(left, 1 - dark * np.clip(1 - T, 0, 1) ** 0.8 * np.clip((1.45 - S) / 0.60, 0, 1) * (T > -0.02))
+    return left
 
 
 def cast(k, u, v, r, long=0.8, dark=0.50, fire=(2.75, 2.75)):
     """The shadow that a thing on the floor throws from the fire. The corners of the paving lie too far apart to carry it."""
     d = vec(u - fire[0], v - fire[1])
     d /= np.linalg.norm(d)
+    THROWN.append((u, v, r, long, dark, d))
     T, S = np.meshgrid((0.0, 0.25, 0.5, 0.78, 1.0), (-1.45, -0.85, 0.0, 0.85, 1.45), indexing="ij")
     w = r * (1 + 0.45 * T)
     U, V = u + d[0] * (r * 0.4 + long * T) - d[1] * S * w, v + d[1] * (r * 0.4 + long * T) + d[0] * S * w
@@ -1570,7 +1585,7 @@ def puddles(r):
         q = np.stack([U, 0 * U, V], -1)
         shine = much * soft((1 - np.abs(e)) * 1.1) * np.sin(pi * np.clip(t, 0, 1)) ** 0.8 * np.clip(0.55 + 1.2 * lumps(q + 9, 233, 0.17) + 0.5 * lumps(q, 234, 0.07), 0, 1.5) * (y > -0.011)
         film(k, HOUSE, np.stack([U, y + 0.0050, V], -1), shine, 7, 0.2, tone)
-    for a in ((3.72, 2.36, 0.16, 0.95, 0.60), (4.10, 2.02, 0.21, 0.80), (4.62, 1.52, 0.20, 0.55), (4.65, 3.28, 0.17, 1.30, 0.55)):
+    for a in ((4.10, 2.02, 0.21, 0.80), (4.62, 1.52, 0.20, 0.55), (4.65, 3.28, 0.17, 1.30, 0.55)):
         cast(k, *a)
     # What runs in the channel, with corns and scum that lie still in it.
     us = np.linspace(0.96, 8.0, 50)
@@ -1614,6 +1629,12 @@ def foot_(k, way, loop=True, high=0.035, reach=0.07, colour=vec(0.085, 0.068, 0.
     c[-1] = blend(c[-1], vec(0.135, 0.118, 0.095), 0.6)
     c = blend(c, c * 0.45, np.clip(wet(g[..., 0], g[..., 2]), 0, 1))
     sheet(k, "stone", HOUSE, g, c, out=(0, 1, 0), uv=g[..., (0, 2)])
+
+
+def under(p, r, n=8):
+    """The places round the foot of a leg that comes down at `p`."""
+    p = p - HOUSE.o
+    return about(p @ HOUSE.x, p @ HOUSE.z, r, n)
 
 
 def about(u, v, r, n=16):
@@ -2122,7 +2143,7 @@ def kettle(r, f):
     # Its inside, in pieces so large that none is left out: bright where the ladle goes, and brown with scale at the wort.
     rub_ = (1 + 0.16 * np.sin(2 * a + 1) + 0.12 * np.sin(5 * a) + 0.10 * lumps(turned(1, 0, a), 57, 0.3))[:, None]
     dent = 1 + 0.006 * np.sin(3 * a + 1) + 0.004 * np.sin(7 * a)
-    sheet(k, "clay", f, np.array([g[-1] + (0, 0.004, 0), turned((R - 0.060) * dent, TOP - 0.046, a)]), np.array([blend(DULL, COPPER, 0.40) * 0.80 * rub_, vec(0.070, 0.038, 0.020) * rub_]), loop=True, inside=True)
+    sheet(k, "clay", f, np.array([g[-1] * (0.991, 1, 0.991) + (0, 0.011, 0), turned((R - 0.060) * dent, TOP - 0.046, a)]), np.array([blend(DULL, COPPER, 0.40) * 0.80 * rub_, vec(0.070, 0.038, 0.020) * rub_]), loop=True, inside=True)
     glint = np.array([(0.0, 0.30, 1.0, 0.25, 0.0)[j_] * np.clip(np.sin(a * 2 + 0.4) ** 10 * 1.0 + 0.8 * np.clip(np.sin(a * 3 + 1.7), 0, 1) ** 24 + 0.35 * np.exp(-((a - 0.9) / 0.20) ** 2) + 0.10 + 0.10 * lumps(turned(1, j_, a), 57, 0.2), 0, 1.3) for j_ in range(5)])
     film(k, f, [g[j_] * (1.002, 1, 1.002) + (0, 0.0015, 0) for j_ in range(4, 9)], 0.42 * glint, 5, 0.3, vec(1.0, 0.68, 0.42))
     for j in range(26):
@@ -2807,7 +2828,7 @@ def stillage(r):
     H = HOUSE
     f = place(0, 0, 8.86, 180)  # X runs to the west; Z to the north, into the room.
     at = lambda u, y: place(u, y, 8.88, 180)
-    lo, hi = 2.15, 6.30
+    lo, hi = 2.15, 5.93
     for v in (9.02, 9.58):
         beam(k, H.at(lo - 0.12, 0.17, v), H.at(hi + 0.12, 0.17, v), 0.15, 0.17, WET * 1.15, chip=0.018, cut=0.5)
         for u in (lo + 0.1, 4.2, hi - 0.1):
@@ -2831,7 +2852,7 @@ def stillage(r):
                 beam(k, H.at(u + s * 0.20, 0.265, v - 0.05), H.at(u + s * 0.20, 0.265, v + 0.06), 0.09, 0.045, DRY, chip=0.006)
     base = max(y + R for _, y, R in spots)
     for v in (9.06, 9.56):
-        beam(k, H.at(lo + 0.20, base + 0.025, v), H.at(hi - 0.55, base + 0.030, v), 0.10, 0.055, DRY * 0.7, chip=0.010, cut=0.5)
+        beam(k, H.at(lo + 0.20, base + 0.025, v), H.at(hi - 0.18, base + 0.030, v), 0.10, 0.055, DRY * 0.7, chip=0.010, cut=0.5)
     u = lo + 0.42
     for j, R in enumerate((0.255, 0.27, 0.25, 0.265)):
         u += R + 0.03
@@ -2973,6 +2994,9 @@ def quern(r):
     for d in (-0.28, 0.45):
         beam(k, HOUSE.at(u - 0.05, 2.63, v + d), HOUSE.at(u - 0.05, 3.25, v + d), 0.06, 0.06, vec(0.060, 0.042, 0.028), up=HOUSE.x)
     k.solid(f, (-0.40, 0.40), (-0.38, 0.38), (0, 0.9))
+    for a in (-1, 1):
+        for b in (-1, 1):
+            stand(k, under(f.at(a * 0.36, 0, b * 0.36), 0.056), True, 0.09, 0.16)
     # A spout of wood into a tub.
     g = f.on(-0.38, 0.66, 0.0, turn=-90)
     trough(k, g.at(0, 0.015, -0.03), g.at(0, -0.06, 0.20), 0.10, 0.06, DRY, None, thick=0.014)
@@ -3618,6 +3642,9 @@ def stool(k, f, high=0.44, r=0.165):
         t = 2 * pi * j / 3 + 0.4
         rod(k, f.at(r * 1.25 * cos(t), 0, r * 1.25 * sin(t)), f.at(r * 0.55 * cos(t), high - 0.03, r * 0.55 * sin(t)), 0.019, DRY * 0.8, 7, 0.85)
         rod(k, f.at(r * 0.55 * cos(t), high - 0.02, r * 0.55 * sin(t)), f.at(r * 0.54 * cos(t), high + 0.0015, r * 0.54 * sin(t)), 0.014, DRY * 0.7, 8)
+    for j in range(3):
+        t = 2 * pi * j / 3 + 0.4
+        stand(k, under(f.at(r * 1.25 * cos(t), 0, r * 1.25 * sin(t)), 0.021), True, 0.075, 0.16)
     k.drum(f, r, (0, high))
 
 
@@ -3773,10 +3800,8 @@ def make(r):
         ([(E, 0.47), (E, cut), (cut, E), (0.47, E)], False, 0.16), (about(*WELL, 0.735, 22), True, 0.20), (box(7.425, 8.74, 6.70, 9.74), True, 0.12),
         (box(4.44, 4.86, POSTS[0] - 0.20, POSTS[0] + 0.20), True, 0.11), (box(4.44, 4.86, POSTS[1] - 0.20, POSTS[1] + 0.20), True, 0.11),
         (box(8.24, 8.80, 2.86, 3.60), True, 0.12), (box(8.24, 8.80, 3.90, 4.18), True, 0.12), (box(3.06, 5.04, 0.47, 1.02), True, 0.16),
-        (box(2.02, 6.44, 8.95, 9.70), True, 0.16), (box(0.72, 1.38, 6.42, 9.74), True, 0.14), (about(4.62, 1.52, 0.205, 14), True, 0.13), (about(4.10, 2.02, 0.215, 14), True, 0.12),
-        *((box(6.98 + e - 0.045, 6.98 + e + 0.045, 9.14 + q - 0.045, 9.14 + q + 0.045), True, 0.11, 0.18) for e, q in ((-0.306, 0.406), (0.406, 0.306), (-0.406, -0.306), (0.306, -0.406))),
+        (box(2.02, 6.06, 8.95, 9.70), True, 0.16), (box(0.72, 1.38, 6.42, 9.74), True, 0.14), (about(4.62, 1.52, 0.205, 14), True, 0.13), (about(4.10, 2.02, 0.215, 14), True, 0.12),
         *((box(u - 0.04, u + 0.04, v - 0.04, v + 0.04), True, 0.10, 0.2) for u in (3.55 + 0.30, 5.75 - 0.30) for v in (5.03, 6.27)),
-        *((about(3.72 + 0.205 * cos(t), 2.36 - 0.205 * sin(t), 0.02, 8), True, 0.10, 0.18) for t in (0.4 + pi / 6, 0.4 + pi / 6 + 2 * pi / 3, 0.4 + pi / 6 + 4 * pi / 3)),
     ):
         stand(k, way, loop, reach, *deep)
     foot(r, about(*WELL, 0.735, 22), True, 0.035, 0.06)
