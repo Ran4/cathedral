@@ -256,7 +256,7 @@ def lime():
     off = np.clip((coat - 0.80) / 0.05, 0, 1)  # Where the last coat has come off, no larger than a nail.
     # Coat upon coat: a soft sweep of the brush now and then, and hollows that the next coat filled.
     sweep = np.clip(f(331, 7, 1.3) * 2.4 - 1.1, 0, 1)
-    shade = 1 + 0.034 * brush * sweep + 0.12 * (f(312, 4) - 0.5) + 0.08 * (f(313, 13) - 0.5) + 0.035 * grit - 0.08 * pit + 0.04 * bend
+    shade = 1 + 0.034 * brush * sweep + 0.12 * (f(312, 4) - 0.5) + 0.08 * (f(313, 13) - 0.5) + 0.035 * grit - 0.03 * pit + 0.04 * bend
     c = np.array((0.80, 0.775, 0.715))[None, None] * shade[..., None]
     c = paint.mix(c, np.array((0.74, 0.70, 0.61)) * shade[..., None], off * 0.8)
     high = 1.25 * daub + 0.020 * brush * sweep - 0.06 * off
