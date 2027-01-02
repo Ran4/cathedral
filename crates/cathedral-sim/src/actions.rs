@@ -1469,6 +1469,11 @@ fn eat(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, Ac
         let thirst = &mut eater.state.needs.thirst;
         *thirst = (*thirst + f64::from(quench)).min(THIRST_MAX);
     }
+    // Strong drink goes to the head, at a table or in the street.
+    let strength = world.item_catalog.strength(&item.kind);
+    if strength > 0.0 {
+        crate::evening::ale::swallow(world, actor_id, strength);
+    }
     // The gut starts its clock on the meal (`extra_pockets.md` M3); a clock-less
     // world queues nothing at all.
     queue_gut(world, actor_id, None);

@@ -15,6 +15,11 @@
 //! With a model the one who owes may pay, or not, by the verb `pay_tab`
 //! ([`pay_tab`]), and has a few lines about it on their prompt ([`briefing`])
 //! for as long as the player is after it and near them. Nobody else has any.
+//!
+//! What the player drinks of an evening without a spark to pay with stands there
+//! too ([`chalk_for_the_player`]), beside the rent of the room and in no way mixed
+//! with it. They pay it at his side when they like ([`pay_yours`]), and nothing
+//! comes of it if they do not: he has never once asked anybody.
 
 use std::collections::BTreeMap;
 
@@ -38,6 +43,9 @@ const AT_A_TIME: usize = 3;
 const WORTH_IT: u32 = 2;
 /// He chalks up no more than this for anybody.
 const MOST: u32 = 12;
+/// And no more than this of strong drink for the player. Small ale he never
+/// refuses anybody.
+const MOST_OF_YOURS: u32 = 30;
 /// The share of an evening on which somebody has something chalked up, and that
 /// on which they pay of themselves.
 const ON_THE_SLATE: f64 = 0.35;
@@ -223,6 +231,9 @@ pub struct Slate {
     kept: bool,
     /// Until then he sends nobody, in game days.
     sore: f64,
+    /// What the player has drunk on it, in sparks.
+    #[serde(default)]
+    yours: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -458,6 +469,75 @@ pub(crate) fn brought(world: &mut World, player: &ActorId, time: WorldTime) -> S
 /// Whether so many sparks held out to him are what he is to have of the slate.
 pub(crate) fn is_his_share(world: &World, quantity: u32) -> bool {
     quantity > 0 && slate(world).is_some_and(|slate| slate.his() == quantity)
+}
+
+// --- What the player has drunk ----------------------------------------------
+
+/// What stands there for what the player has drunk, in sparks.
+pub fn yours(world: &World) -> u32 {
+    slate(world).map_or(0, |slate| slate.yours)
+}
+
+/// Whether he would chalk up so much more of strong drink for the player.
+pub(crate) fn has_room_for(world: &World, sparks: u32) -> bool {
+    yours(world).saturating_add(sparks) <= MOST_OF_YOURS
+}
+
+/// The player has drunk for so much and has not paid it.
+pub(crate) fn chalk_for_the_player(world: &mut World, sparks: u32) {
+    if let Some(tenancy) = world.tenancy.as_mut() {
+        let yours = &mut tenancy.slate.yours;
+        *yours = yours.saturating_add(sparks);
+    }
+}
+
+/// What the key that pays does about it at the keeper's side.
+pub(crate) fn to_pay(world: &World, player: &ActorId) -> Option<Chance> {
+    let (owed, purse) = (yours(world), world.spendable_sparks(player));
+    (owed > 0 && purse > 0).then(|| {
+        let line = if purse >= owed {
+            format!("pay Bertran {} for what you have drunk", sparks(owed))
+        } else {
+            format!("pay Bertran {purse} of the {} that you have drunk for", sparks(owed))
+        };
+        Chance::of(LodgingAct::PayTab, line)
+    })
+}
+
+/// The player pays what there is to pay with.
+pub(crate) fn pay_yours(world: &mut World, player: &ActorId) -> Result<String, ActionError> {
+    let n = yours(world).min(world.spendable_sparks(player));
+    if n == 0 {
+        return Err(refusal("there is nothing to pay, or nothing to pay with"));
+    }
+    tenancy::hand_over(world, player, n)?;
+    Ok(paid_yours(world, player, n))
+}
+
+/// The keeper has `n` sparks of it in his hand.
+pub(crate) fn paid_yours(world: &mut World, player: &ActorId, n: u32) -> String {
+    let slate = change(world);
+    slate.yours = slate.yours.saturating_sub(n);
+    let left = slate.yours;
+    let words = if left == 0 {
+        "You needn't have. No, give it here, then. That's you wiped off, and I never had to say a \
+         word. I could get used to that."
+    } else {
+        "That's handsome. The rest can hang there, it's in good company."
+    };
+    tenancy::tell(world, player, words);
+    let who = cap_first(&identify_ids(world, &host(), player));
+    tenancy::remember(
+        world,
+        format!(
+            "{who} paid you {} for what they had drunk, without being asked.",
+            sparks(n)
+        ),
+    );
+    match left {
+        0 => format!("you pay Bertran {} and owe him for no more drink", sparks(n)),
+        left => format!("you pay Bertran {}; {left} still stand on the slate", sparks(n)),
+    }
 }
 
 // --- At the side of somebody who owes him -----------------------------------
@@ -787,6 +867,13 @@ pub(crate) fn briefing_of_the_keeper(world: &World) -> Option<String> {
     } else if slate.missed {
         lines.push("They have been paid some of it days ago, and have not brought it.".into());
     }
+    if slate.yours > 0 {
+        lines.push(format!(
+            "{} has drunk for {} on your slate. You never ask anybody for that.",
+            cap_first(&who),
+            sparks(slate.yours)
+        ));
+    }
     (!lines.is_empty()).then(|| lines.join(" "))
 }
 
@@ -963,6 +1050,12 @@ pub(crate) fn account(world: &World) -> Vec<String> {
         lines.push(format!(
             "Of the {} you have collected for Bertran, {his} are his.",
             sparks(held)
+        ));
+    }
+    if slate.yours > 0 {
+        lines.push(format!(
+            "You have drunk for {} at the Ox, and it stands on Bertran's slate.",
+            sparks(slate.yours)
         ));
     }
     lines

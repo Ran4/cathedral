@@ -123,10 +123,75 @@
    "size": "palmable",
    "edible": {
     "satiety": 25,
-    "thirst": 160
+    "thirst": 160,
+    "strength": 16
    },
    "price_sparks": {
     "": 1
+   }
+  },
+  {
+   "kind": "small_ale",
+   "display": "pot of small ale",
+   "display_plural": "pots of small ale",
+   "visual_key": "ale_pot",
+   "stackable": true,
+   "size": "palmable",
+   "edible": {
+    "satiety": 15,
+    "thirst": 170,
+    "strength": 3
+   },
+   "price_sparks": {
+    "": 1
+   }
+  },
+  {
+   "kind": "cider",
+   "display": "pot of cider",
+   "display_plural": "pots of cider",
+   "visual_key": "ale_pot",
+   "stackable": true,
+   "size": "palmable",
+   "edible": {
+    "satiety": 15,
+    "thirst": 150,
+    "strength": 15
+   },
+   "price_sparks": {
+    "": 1
+   }
+  },
+  {
+   "kind": "mead",
+   "display": "pot of mead",
+   "display_plural": "pots of mead",
+   "visual_key": "ale_pot",
+   "stackable": true,
+   "size": "palmable",
+   "edible": {
+    "satiety": 30,
+    "thirst": 110,
+    "strength": 22
+   },
+   "price_sparks": {
+    "": 2
+   }
+  },
+  {
+   "kind": "spiced_wine",
+   "display": "cup of hot spiced wine",
+   "display_plural": "cups of hot spiced wine",
+   "visual_key": "cup",
+   "stackable": true,
+   "size": "palmable",
+   "edible": {
+    "satiety": 20,
+    "thirst": 90,
+    "strength": 20
+   },
+   "price_sparks": {
+    "": 4
    }
   },
   {

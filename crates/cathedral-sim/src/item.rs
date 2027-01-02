@@ -184,6 +184,10 @@ pub struct Edible {
     /// What one unit restores on the thirst gauge. 0 (the default) for dry food.
     #[serde(default)]
     pub thirst: u32,
+    /// What one unit does to whoever drinks it, in hundredths of what
+    /// [`crate::evening::ale`] counts in: 0 for all but the strong drink.
+    #[serde(default)]
+    pub strength: u32,
 }
 
 fn default_true() -> bool {
@@ -405,6 +409,13 @@ impl ItemCatalog {
             .map(|edible| edible.thirst)
     }
 
+    /// How much of it goes to the head of whoever drinks one unit, from 0 to 1
+    /// ([`crate::evening::ale::swallow`]).
+    pub fn strength(&self, kind: &ItemKind) -> f64 {
+        let edible = self.kinds.get(kind).and_then(|def| def.edible.as_ref());
+        edible.map_or(0.0, |edible| f64::from(edible.strength) / 100.0)
+    }
+
     /// Whether this kind is a drink — edible, quenching more than it feeds —
     /// which only changes the verb the world narrates (`drank`, not `ate`).
     pub fn is_drink(&self, item: &Item) -> bool {
@@ -587,6 +598,25 @@ mod tests {
         let water = Item::new(ItemId::from_raw("w"), "water");
         assert_eq!(catalog.satiety(&water), Some(0));
         assert!(catalog.is_drink(&water));
+    }
+
+    /// Every drink of an evening can be told from the others by what it costs
+    /// and what it does, and small ale does next to nothing.
+    #[test]
+    fn strong_drink_says_how_strong_it_is() {
+        let catalog = catalog();
+        let strength = |kind: &str| catalog.strength(&ItemKind::from_raw(kind));
+        assert_eq!(strength("ale"), 0.16);
+        assert_eq!(strength("small_ale"), 0.03);
+        for kind in ["cider", "mead", "spiced_wine"] {
+            assert!((0.1..0.3).contains(&strength(kind)), "{kind}");
+        }
+        for kind in ["small_ale", "cider", "mead", "spiced_wine"] {
+            assert!(catalog.is_drink(&Item::new(ItemId::from_raw("d"), kind)));
+        }
+        for kind in ["water", "milk", "loaf", "spark"] {
+            assert_eq!(strength(kind), 0.0, "{kind}");
+        }
     }
 
     #[test]

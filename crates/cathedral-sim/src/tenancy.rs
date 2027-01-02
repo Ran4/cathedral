@@ -154,6 +154,8 @@ pub enum LodgingAct {
     Collect,
     /// Give him what is his of what they paid.
     HandOver,
+    /// Pay him for what the player has drunk of an evening.
+    PayTab,
     /// Have him say that the lodger is family, or buy the licence for the bed.
     Family,
     Licence,
@@ -310,7 +312,9 @@ fn has_key(world: &World, player: &ActorId) -> bool {
 /// room and his slate, at the side of somebody who owes him about that, and at
 /// his mother's about what she does for the lodger.
 pub fn chance(world: &World) -> Option<Chance> {
-    let Some((player, time)) = at_his_side(world) else {
+    // Whoever sits at a table of an evening has the keys of the evening, also with him near.
+    let on_their_feet = world.evening.seats.player.is_none();
+    let Some((player, time)) = at_his_side(world).filter(|_| on_their_feet) else {
         return callers::chance(world).or_else(|| slate::chance(world));
     };
     if let Some(chance) = callers::to_answer(world) {
@@ -321,8 +325,19 @@ pub fn chance(world: &World) -> Option<Chance> {
     } else {
         slate::to_ask(world, time)
     };
+    // What is owed for the room, its price and its key come before the drink, and the drink before
+    // a week ahead.
+    let room = about_the_room(world, &player, time);
+    let waits = room.as_ref().is_none_or(|room| {
+        matches!(
+            room.act,
+            None | Some(LodgingAct::Ask | LodgingAct::PayAhead)
+        )
+    });
+    let drink = waits.then(|| slate::to_pay(world, &player)).flatten();
     let here = slate::to_hand_over(world, &player)
-        .or_else(|| about_the_room(world, &player, time))
+        .or(drink)
+        .or(room)
         .or_else(|| slate::short_of(world).map(Chance::idle));
     match here {
         Some(chance) => Some(Chance { aside, ..chance }),
@@ -566,6 +581,7 @@ pub fn act(world: &mut World, act: LodgingAct) -> Result<String, ActionError> {
             Ok("a new key to the room above the Ox".into())
         }
         LodgingAct::HandOver => slate::hand_over(world, &player, time),
+        LodgingAct::PayTab => slate::pay_yours(world, &player),
         LodgingAct::Fetch
         | LodgingAct::AskSlate
         | LodgingAct::Collect
@@ -1032,7 +1048,8 @@ fn take_offers(world: &mut World, player: &ActorId, time: WorldTime) -> Option<S
             (None, None) => false,
         };
         let is_share = is_spark && slate::is_his_share(world, quantity);
-        if !is_key && !takes && !is_share {
+        let is_drink = is_spark && (1..=slate::yours(world)).contains(&quantity);
+        if !is_key && !takes && !is_share && !is_drink {
             continue;
         }
         let args = json!({"item_id": item.as_str()});
@@ -1044,6 +1061,8 @@ fn take_offers(world: &mut World, player: &ActorId, time: WorldTime) -> Option<S
             format!("[lodging] {player} gave back the key")
         } else if is_share {
             format!("[lodging] {}", slate::brought(world, player, time))
+        } else if !takes {
+            format!("[lodging] {}", slate::paid_yours(world, player, quantity))
         } else if let Some((rent, _)) = price {
             match let_it(world, player, rent, quantity, time) {
                 Ok(_) => format!("[lodging] {player} took the room for {quantity} sparks held out"),

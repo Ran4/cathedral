@@ -107,6 +107,12 @@
      "kind": "ale"
     },
     {
+     "kind": "cider"
+    },
+    {
+     "kind": "mead"
+    },
+    {
      "kind": "pie"
     }
    ],
@@ -114,6 +120,46 @@
     {
      "kind": "ale",
      "quantity": 12
+    },
+    {
+     "kind": "cider",
+     "quantity": 6
+    },
+    {
+     "kind": "mead",
+     "quantity": 3
+    },
+    {
+     "kind": "pie",
+     "quantity": 6
+    }
+   ],
+   "conjure_per_serving": "stew"
+  },
+  "ladle": {
+   "occupations": [
+    "cook",
+    "tavern_worker"
+   ],
+   "listings": [
+    {
+     "kind": "ale"
+    },
+    {
+     "kind": "spiced_wine"
+    },
+    {
+     "kind": "pie"
+    }
+   ],
+   "restock": [
+    {
+     "kind": "ale",
+     "quantity": 12
+    },
+    {
+     "kind": "spiced_wine",
+     "quantity": 4
     },
     {
      "kind": "pie",
@@ -497,7 +543,7 @@
   {
    "name": "The Bell and Ladle pot",
    "site": "The Bellstand",
-   "trade": "pot",
+   "trade": "ladle",
    "pitch_offset": [
     0.0,
     0.0
