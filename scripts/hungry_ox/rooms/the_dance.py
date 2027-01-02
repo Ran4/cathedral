@@ -872,7 +872,7 @@ def wainscot(r, w, a, b, top=1.05, wood=OLD, paint=None, posts=()):
         if b - x - wide < 0.08:
             wide = b - x
         z, foot, lean = 0.034 + rng.uniform(-0.005, 0.006), 0.16 + rng.uniform(0, 0.014), rng.uniform(-0.004, 0.004)
-        k.oak.kind = int(each.choice((1, 0, 2, 5), p=(0.45, 0.25, 0.15, 0.15)))
+        k.oak.kind = int(each.choice((1, 0, 2, 5), p=(0.45, 0.25, 0.15, 0.15) if paint is None else (0.65, 0.35, 0, 0)))
         k.tint(k.sawn, wood * rng.uniform(0.82, 1.2), 0.10)
         bare = (paint if paint is not None else wood) / wood
         back = wood * 1.5 / wood if paint is not None else vec(1.45, 1.4, 1.35)

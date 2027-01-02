@@ -532,24 +532,24 @@ def aged(a):
     # The paint has come off the threads that stand highest, in specks, most where hands and backs have rubbed.
     fine = 0.55 * cut(paint.field(512, 230)) + 0.45 * cut(paint.field(513, 120, 1.0, (0.5, 2.5)))
     low = np.exp(-(h - np.arange(h)) / 120)[:, None]
-    gone = np.clip((worn * 1.35 + 0.42 * fine + 0.12 * thread + 0.16 * low - 1.16) * 3.2, 0, 1) * 0.74
+    gone = np.clip((worn * 1.35 + 0.42 * fine + 0.12 * thread + 0.16 * low - 1.09) * 2.6, 0, 1) * 0.80
     rows, cols = np.arange(h)[:, None], np.arange(w)[None, :]
-    for k, at in enumerate((262,)):
+    for k, at in enumerate((148, 262, 391)):
         gone = np.maximum(gone, 0.85 * np.exp(-((rows - at - 2.5 * np.sin(cols / 60 + k)) / 3.4) ** 2) * (0.15 + 0.7 * cut(paint.field(520 + k, 30))))
-    for k, at in enumerate((338, 690)):
+    for k, at in enumerate((171, 338, 516, 690, 866)):
         gone = np.maximum(gone, 0.8 * np.exp(-((cols - at - 2.0 * np.sin(rows / 45 + k)) / 3.4) ** 2) * (0.15 + 0.7 * cut(paint.field(530 + k, 30))))
     gone = np.clip(gone + 0.20 * (thread - 0.5) + 0.06, 0, 0.93)
     # The colours have gone dull together.
     grey = a.mean(2, keepdims=True)
-    a = grey + (a - grey) * 0.60
-    a = paint.mix(a, bare * 0.86, 0.28 + 0.34 * np.clip(cut(paint.layers(516, (2, 6, 17))) * 2.2 - 0.75, 0, 1))
+    a = grey + (a - grey) * 0.50
+    a = paint.mix(a, bare * 0.80, 0.40 + 0.34 * np.clip(cut(paint.layers(516, (2, 6, 17))) * 2.2 - 0.75, 0, 1))
     a = paint.mix(a, bare, gone)
     a = a * (0.88 + 0.16 * thread * (0.5 + 1.0 * cut(paint.field(540, 120))) + 0.10 * (cut(paint.field(541, 200)) - 0.5))[..., None]
-    soot = np.clip(1.16 - 0.34 * np.exp(-rows / 90) - 0.20 * np.exp(-(h - rows) / 60), 0, 1.1)
+    soot = np.clip(1.16 - 0.42 * np.exp(-rows / 110) - 0.20 * np.exp(-(h - rows) / 60), 0, 1.1)
     a = a * (soot * (0.84 + 0.30 * cut(paint.layers(550, (3, 10)))))[..., None]
     # Where the rain ran down it left a brown edge.
     edge = cut(paint.field(560, 7)) * 46
-    for cx, wide, deep in ((880, 74, 250), (235, 44, 150)):
+    for cx, wide, deep in ((880, 74, 250), (235, 44, 150), (560, 120, 118)):
         inside = np.hypot((cols - cx) / wide, np.maximum(rows, 0) / deep) + (edge - 23) / 130
         a = a * (1 - 0.20 * np.exp(-((inside - 1) / 0.030) ** 2) * (0.4 + 0.9 * cut(paint.field(561, 14))) - 0.09 * np.clip((1.02 - inside) / 0.12, 0, 1))[..., None] * np.array([1, 0.97, 0.90]) ** (inside < 1)[..., None]
     return np.clip(a, 0, 1)
