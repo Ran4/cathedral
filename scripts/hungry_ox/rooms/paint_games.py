@@ -243,7 +243,7 @@ def wool():
     """Cloth that was fulled until no thread is seen, and has pilled since."""
     fluff = 0.5 * field(460, 190, stretch=(1, 2)) + 0.5 * field(461, 190, stretch=(2, 1))
     c = mix((0.56, 0.55, 0.53), (0.82, 0.81, 0.78), 0.25 + 0.5 * fluff + 0.45 * (layers(470, (3, 9, 26)) - 0.5))
-    return calm(c * lit(fluff, 0.16)[..., None], 0.62)
+    return calm(c * lit(fluff, 0.30)[..., None], 0.95)
 
 
 def black():
@@ -338,10 +338,10 @@ def baize():
         t = np.clip((wide - np.abs(bend - at)) / 0.0022 + 0.5 + 0.8 * (twill - 0.5), 0, 1)
         c = mix(c, np.array(tone) * (0.55 + 0.9 * nap)[..., None], t * (0.90 - 0.35 * field(704, 14)))
     # Where the dice fall the nap is gone, and the threads are bare.
-    bare = np.clip(1.25 - np.hypot((X - 0.50) / 0.30, (Y - 0.52) / 0.34) + (layers(730, (7, 20, 60)) - 0.5) * 1.3, 0, 1)
+    bare = np.clip(1.25 - np.hypot((X - 0.50) / 0.30, (Y - 0.52) / 0.34) + (layers(730, (7, 20, 60)) - 0.5) * 0.75, 0, 1)
     c = mix(c, mix((0.300, 0.255, 0.185), (0.600, 0.530, 0.400), 0.15 + 0.40 * twill + 0.45 * fluff), bare * 0.60)
-    c = mix(c, (0.20, 0.170, 0.125), np.clip(layers(735, (5, 17, 60)) * 1.2 - 0.58, 0, 0.22))
-    for a, b, r_, much in ((0.72, 0.30, 0.085, 0.30), (0.20, 0.70, 0.055, 0.28), (0.37, 0.20, 0.10, 0.16)):
+    c = mix(c, (0.20, 0.170, 0.125), np.clip(layers(735, (5, 17, 60)) * 1.2 - 0.60, 0, 0.10))
+    for a, b, r_, much in ((0.72, 0.30, 0.070, 0.15), (0.20, 0.70, 0.055, 0.16), (0.37, 0.20, 0.10, 0.12)):
         e = np.hypot((X - a) * 1.5, Y - b) / r_ + (layers(740 + int(100 * r_), (5, 14, 40)) - 0.5) * 0.8
         c = mix(c, c * (0.62, 0.52, 0.40), np.clip((1 - e) * 5, 0, 1) * much * 2 + np.exp(-(((e - 0.97) / 0.06) ** 2)) * much * 1.6)
     for a, b, r_ in ((0.80, 0.66, 0.0095), (0.41, 0.83, 0.007), (0.53, 0.33, 0.005), (0.66, 0.82, 0.004)):
@@ -356,8 +356,8 @@ def baize():
     c = c * (1 - 0.45 * np.clip(1 - np.abs(far - 1.02) / 0.06, 0, 1))[..., None]
     c = mix(c, mix((0.170, 0.095, 0.060), (0.360, 0.225, 0.140), 0.35 * fluff + 0.55 * twill + 0.2 * layers(770, (9,))), inside)
     edge, way = np.abs(far - 0.97), np.where(np.abs(a) > np.abs(b), Y, X * 1.5)
-    stitch = (edge < 0.11) & (((way * 52 + 0.35 * np.where(np.abs(a) > np.abs(b), a, b)) % 1) < 0.30)
-    c = np.where(stitch[..., None], np.array((0.56, 0.50, 0.37)) * (0.7 + 0.5 * fluff)[..., None], c)
+    stitch = (edge < 0.055 + 0.05 * field(772, 40)) & (((way * 46 + 2.4 * (field(773, 12) - 0.5) + 0.20 * np.where(np.abs(a) > np.abs(b), a, b)) % 1) < 0.26)
+    c = np.where(stitch[..., None], np.array((0.40, 0.35, 0.26)) * (0.7 + 0.5 * fluff)[..., None], c)
     return np.clip(c, 0, 1)
 
 
@@ -507,8 +507,6 @@ def wheel():
     man(106, 306, 0.35, green, brown, 1.0, (1.2, 0.4))
     man(454, 284, pi - 0.30, (150, 92, 56), blue, 1.0, (0.9, 1.3), (70, 66, 62))
     man(286, 474, pi / 2 + 0.08, (150, 130, 100), brown, 0.86, (0.3, -0.2))
-    # His crown comes after him.
-    shape([(482, 372), (510, 380), (508, 358), (500, 368), (497, 354), (490, 366), (484, 352)], gold, 1.8, 0.8)
     # The ox sits on top of it all with a sceptre.
     shape([(226, 142), (236, 92), (262, 76), (304, 78), (330, 96), (338, 142), (318, 152), (248, 152)], (118, 62, 42), 2.0)
     shape([(232, 150), (222, 122), (238, 112), (252, 146)], (120, 50, 30), 2.2)
