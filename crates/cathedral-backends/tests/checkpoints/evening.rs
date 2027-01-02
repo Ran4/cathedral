@@ -153,7 +153,8 @@ fn some_of_the_guests_sit_on_until_two() {
             "{who} twice"
         );
     }
-    for hour in [4.0, 7.5] {
+    // After that Bertran comes in to shut the house (`evening_closing.rs`).
+    for hour in [4.0, 7.15] {
         until(&mut city, hour);
         let late = there(&city);
         let guests = late

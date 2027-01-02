@@ -268,7 +268,6 @@ pub(crate) fn tell_player(world: &mut World, line: impl Into<String>) {
 
 /// Somebody is to have the next word: to answer a press of a key, to greet, or to drink to somebody.
 /// What they say is their own.
-#[allow(dead_code, reason = "for the parts that are not built yet")]
 pub(crate) fn wants_a_word(world: &mut World, who: &ActorId) {
     let turns = &mut world.evening.turns;
     if !turns.contains(who) {

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Moment, Part, lot, night, seats, tell_player};
+use super::{Moment, Part, lot, night, seats, tell_player, wants_a_word};
 use crate::{
     character::StatusKind,
     ids::ActorId,
@@ -302,6 +302,7 @@ fn somebody_sees_it(world: &mut World, round: &Round, moment: &Moment) -> Option
     let past = world.evening.ale.past;
     let percept = is_seen(world, &by, &moment.player, past);
     world.characters.get_mut(&by)?.notify_percept(percept.clone());
+    wants_a_word(world, &by);
     let line = format!("{by} sees that the player has been drinking");
     let ale = &mut world.evening.ale;
     ale.shows = false;

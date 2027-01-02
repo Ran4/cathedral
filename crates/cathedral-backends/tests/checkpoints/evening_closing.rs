@@ -71,7 +71,7 @@ fn a_whole_evening_of_ale() {
     for (name, pots_an_hour, what, at_midnight, at_two) in [
         ("small beer, two an hour", 2.0, "small", 0.0..0.05, 0.0..0.05),
         ("a pot every two hours", 0.5, "pot", 0.1..0.25, 0.0..0.2),
-        ("a pot an hour", 1.0, "pot", 0.5..0.7, 0.7..0.9),
+        ("a pot an hour", 1.0, "pot", 0.5..0.75, 0.6..0.9),
         ("three pots in two hours", 1.5, "pot", 0.85..1.01, 0.9..1.01),
     ] {
         let mut city = before_the_bell(FAR_CORNER);

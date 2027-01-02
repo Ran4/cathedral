@@ -17,6 +17,7 @@ use serde_json::json;
 
 use super::{
     Chance, Moment, Offer, Part, ale, hours, is_there, lot, night, seats, send, tell_player,
+    wants_a_word,
 };
 use crate::{
     actions::apply_action,
@@ -310,14 +311,15 @@ fn the_band(world: &mut World, hour: f64) -> Option<String> {
     Some("the band packs up".into())
 }
 
-/// Where whoever leaves the house sets out for: Maren's Green, which is on the way home for them
-/// all. At two they are let go, and their round takes them the rest of it.
+/// Whoever leaves the house sets out for their own door, or for Maren's Green if they have none. At two
+/// they are let go, and their round has them as before.
 fn goes_home(world: &mut World, who: &ActorId) -> bool {
-    let green = world.nav.as_deref().and_then(|nav| {
-        let place = nav.place("Maren's Green")?;
-        Some(nav.node_point(place.node))
-    });
-    let Some(at) = green else {
+    let green = || {
+        let nav = world.nav.as_deref()?;
+        Some(nav.node_point(nav.place("Maren's Green")?.node))
+    };
+    let home = world.places.home_of(who).map(|home| home.point);
+    let Some(at) = home.or_else(green) else {
         return false;
     };
     let to = Spot {
@@ -477,6 +479,7 @@ fn good_night(world: &mut World, moment: &Moment, tonight: i64, hour: f64) -> Ve
         done: false,
     };
     notify(world, &who, percept);
+    wants_a_word(world, &who);
     let closing = &mut world.evening.closing;
     closing.leaves.insert(who, leave);
     closing.last_leave = Some(moment.now);
