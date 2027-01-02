@@ -373,24 +373,23 @@ def bone():
         y = 48 * k
         for a, b in dots[k + 1]:
             x0, y0 = (32 + 12.5 * a) * s, (y + 24 + 12.5 * b) * s
-            # A ring and a dot, as the drill of a maker of beads leaves them.
-            d.ellipse((x0 - 6 * s, y0 - 6 * s, x0 + 6 * s, y0 + 6 * s), fill=(40, 28, 20))
-            d.ellipse((x0 - 4.1 * s, y0 - 4.1 * s, x0 + 4.1 * s, y0 + 4.1 * s), fill=(214, 194, 152))
-            d.ellipse((x0 - 2.6 * s, y0 - 2.6 * s, x0 + 2.6 * s, y0 + 2.6 * s), fill=(34, 24, 18))
+            # Drilled, and filled with pitch.
+            d.ellipse((x0 - 4.3 * s, y0 - 4.3 * s, x0 + 4.3 * s, y0 + 4.3 * s), fill=(150, 122, 86))
+            d.ellipse((x0 - 3.3 * s, y0 - 3.3 * s, x0 + 3.3 * s, y0 + 3.3 * s), fill=(34, 24, 18))
     for k in range(2):
         y = 288 + 48 * k
         x0, y0 = 32 * s, (y + 24) * s
         d.rectangle((0, y * s, 64 * s, (y + 48) * s), fill=(150, 146, 136))
-        for r, tone in ((23, (116, 111, 102)), (21.5, (176, 171, 160)), (17, (110, 105, 96)), (16, (160, 155, 144))):
+        for r, tone in ((23, (140, 135, 125)), (21.5, (172, 167, 156)), (17, (138, 133, 123)), (16, (160, 155, 144))):
             d.ellipse((x0 - r * s, y0 - r * s, x0 + r * s, y0 + r * s), fill=tone)
         if k:
             for a, b in ((-1, 0), (0, -1)):
                 d.line((x0 + 20 * a * s, y0 + 20 * b * s, x0 - 20 * a * s, y0 - 20 * b * s), fill=(98, 93, 85), width=4 * s)
         else:
-            d.ellipse((x0 - 7 * s, y0 - 9 * s, x0 + 7 * s, y0 + 8 * s), fill=(196, 190, 178), outline=(96, 91, 84), width=s)
+            d.ellipse((x0 - 7 * s, y0 - 9 * s, x0 + 7 * s, y0 + 8 * s), fill=(182, 176, 164), outline=(122, 117, 108), width=s)
             for j in range(16):
                 a = 2 * pi * j / 16
-                d.ellipse((x0 + (19 * cos(a) - 1) * s, y0 + (19 * sin(a) - 1) * s, x0 + (19 * cos(a) + 1) * s, y0 + (19 * sin(a) + 1) * s), fill=(90, 86, 80))
+                d.ellipse((x0 + (19 * cos(a) - 1) * s, y0 + (19 * sin(a) - 1) * s, x0 + (19 * cos(a) + 1) * s, y0 + (19 * sin(a) + 1) * s), fill=(124, 119, 110))
     c = np.asarray(im.resize((128, 800), Image.LANCZOS), float) / 255
     grime = np.tile(layers(780, (9, 30, 90)), (2, 1))[:800, :128]
     return np.clip(c * (0.72 + 0.5 * grime)[..., None], 0, 1)
