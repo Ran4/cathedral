@@ -373,7 +373,7 @@ def river():
 
 # ------------------------------------------------------------------------------------------------- paint on wood
 # Four boards of 2 m by 150 mm from the top, and under them the signs, in metres from the left and from the foot of the picture.
-STRIPS = dict(orange=(0.275, 0.112, 0.050), lilac=(0.160, 0.130, 0.168), white=(0.600, 0.545, 0.430), sea=(0.078, 0.152, 0.132))
+STRIPS = dict(orange=(0.245, 0.108, 0.052), lilac=(0.152, 0.128, 0.158), white=(0.600, 0.545, 0.430), sea=(0.078, 0.152, 0.132))
 SIGNS = dict(orange=(0.01, 0.01, 0.39, 0.39), lilac=(0.41, 0.01, 0.79, 0.39), white=(0.81, 0.01, 1.19, 0.39), saint=(1.21, 0.01, 1.50, 0.39))
 
 
@@ -409,7 +409,8 @@ def trim():
         hands = np.exp(-(((x - 1.05) / 0.24) ** 2))
         feet = np.clip(1 - x / 0.30, 0, 1)
         baskets = np.exp(-(((x - 0.62) / 0.30) ** 2))
-        much = 0.30 * edge + 0.42 * edge * hands + 0.10 * hands + 0.62 * feet + 0.16 * edge * baskets - 0.13
+        bare = 0.0 if name in ("white", "sea") else 1.0
+        much = (0.30 + 0.10 * bare) * edge + (0.42 + 0.16 * bare) * edge * hands + (0.10 + 0.14 * bare) * hands + 0.62 * feet + 0.16 * edge * baskets - 0.13 + 0.05 * bare
         lines = hair[(np.round((Y + 0.0025 * field(620, 6)) * 2300).astype(int) + 1999 * k) % 8192]
         rough = layers(630 + k, (26, 70, 190, 500), stretch=(3.2, 0.9))
         new = coat(c, colour, much, k, lines, rough)
@@ -568,7 +569,7 @@ def board():
     wrap = lambda d: (d + 0.5) % 1 - 0.5
     # How far to the side the grain is at each place: it wanders slowly, and bends out round the knots.
     aside = 0.030 * (field(901, 3, stretch=(1, 2.5)) - 0.5) + 0.006 * (field(902, 9, stretch=(1, 3)) - 0.5)
-    knots = [(r.uniform(), r.uniform(), r.uniform(0.008, 0.019), r.uniform(1.5, 2.3), r.uniform(-0.4, 0.4)) for _ in range(6)]
+    knots = [(r.uniform(), r.uniform(), (0.019, 0.011, 0.006, 0.005)[j], (1.25, 1.7, 1.4, 2.4)[j], r.uniform(-0.5, 0.5)) for j in range(4)]
     dark, rings = np.zeros((N, N)), np.zeros((N, N))
     for cx, cy, size, tall, turn in knots:
         dx, dy = wrap(X - cx), wrap(Y - cy)
@@ -592,19 +593,20 @@ def board():
     broad = look(hair(905, 160, 5), at)
     # Pores: thin and dark, as long as a finger, and most of them where a year began.
     slits = look(hair(907, 1500, 1), at)
-    gate = field(908, 160, 1.6, stretch=(1, 14))
-    pores = np.clip((slits - 0.62) * 5, 0, 1) * np.clip((gate - 0.45) * 5, 0, 1) * (0.45 + 0.75 * np.exp(-t * 4))
-    # Where the adze took a chip, a hand broad: each dips a little, and ends in an edge across the grain.
+    gate = field(908, 200, 1.3, stretch=(1, 34))
+    pores = np.clip((slits - 0.60) * 4, 0, 1) * np.clip((gate - 0.30) * 2.4, 0, 1) * (0.35 + 0.80 * np.exp(-t * 4))
+    # Where the adze took a chip, a hand broad, it dips a little. So many years have worn off the edges.
     col = X * 14 + 0.7 * field(909, 4) + 0.20 * field(910, 21)
     nr, across = np.floor(col).astype(int) % 14, col % 1
     row = (Y * r.integers(8, 13, 14)[nr] + r.uniform(0, 1, 14)[nr] + 0.35 * (across - 0.5) ** 2 + 0.10 * field(913, 30)) % 1
     chips = np.clip(field(911, 5, 2.0) * 2.4 - 1.15, 0, 1)
-    adze = (0.050 * (row - 0.5) - 0.050 * np.exp(-row * 8) * np.clip(field(914, 24) * 3 - 1.1, 0, 1) + 0.05 * (across - 0.5) * (row - 0.3)) * chips
+    adze = 0.055 * np.cos(2 * np.pi * row) * np.cos(np.pi * (across - 0.5)) * chips
     c = mix((0.445, 0.365, 0.275), (0.640, 0.555, 0.440), 0.62 * summer + 0.38 * broad)
     c = mix(c, (0.560, 0.530, 0.480), 0.55 * np.clip(layers(912, (4, 13), stretch=(1, 3)) * 2.4 - 0.95, 0, 1))
     c = c * (1 + 0.22 * (fine - 0.5) + adze)[..., None]
-    c = mix(c, (0.215, 0.160, 0.110), 0.72 * pores)
-    c = mix(c, (0.255, 0.170, 0.105), 0.80 * np.clip(dark * 2.2, 0, 1)) * (1 - 0.30 * rings * np.clip(dark * 3, 0, 1))[..., None]
+    c = mix(c, (0.235, 0.178, 0.125), 0.50 * pores)
+    # A knot is red and brown, with its rings and a crack through its heart, and not black.
+    c = mix(c, (0.345, 0.225, 0.135), 0.72 * np.clip(dark * 1.3, 0, 1)) * (1 - 0.42 * rings * np.clip(dark * 3, 0, 1))[..., None]
     # It cracked as it dried, always along the grain, and mostly from nowhere to nowhere.
     for _ in range(11):
         x0, y0, long, wide = r.uniform(), r.uniform(), r.uniform(0.06, 0.24), r.uniform(0.0007, 0.0021)
@@ -627,15 +629,15 @@ def rush():
     row = np.floor(Y * 6).astype(int) % 6
     across = (Y * 6) % 1 - 0.5 + 0.05 * (field(84, 9) - 0.5)
     half = (across > 0).astype(int)
-    rounds, a = 17, np.clip(np.abs(across) * 2, 0, 1)
+    rounds, a = 27, np.clip(np.abs(across) * 2, 0, 1)
     push = r.uniform(0, 1, 6)[row] + 0.22 * (field(81, 6) - 0.5)
     # A strand comes in from the edge, turns along the plait and goes under at the middle, and the one from the other side lies over it.
-    along = X * rounds + push + 0.5 * half + 1.25 * (1 - a) ** 1.5 + 0.10 * np.sin(np.pi * a)
+    along = X * rounds + push + 0.5 * half + 1.9 * (1 - a) ** 1.5 + 0.14 * np.sin(np.pi * a) + 0.30 * (field(87, 13) - 0.5)
     strand = np.floor(along).astype(int) % rounds
     f = along % 1
-    blades = f * 4 + 0.35 * (field(85, 24) - 0.5)
-    blade = np.clip(np.floor(blades).astype(int), 0, 3)
-    tone = r.uniform(0.90, 1.07, (6, 2, rounds))[row, half, strand] * r.uniform(0.88, 1.10, (6, 2, rounds, 4))[row, half, strand, blade]
+    blades = f * 3 + 0.35 * (field(85, 24) - 0.5)
+    blade = np.clip(np.floor(blades).astype(int), 0, 2)
+    tone = r.uniform(0.76, 1.12, (6, 2, rounds))[row, half, strand] * r.uniform(0.88, 1.10, (6, 2, rounds, 4))[row, half, strand, blade]
     round_ = np.clip(1 - (2 * f - 1) ** 2, 0, 1) ** 0.6 * 0.72 + 0.28 * np.sqrt(np.clip(1 - (2 * (blades % 1) - 1) ** 2, 0, 1))
     plait = 0.62 + 0.38 * np.clip(1 - a**5, 0, 1) - 0.20 * np.exp(-((a / 0.10) ** 2))
     green = r.uniform(0, 1, (6, 2, rounds))[row, half, strand]
