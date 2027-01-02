@@ -250,7 +250,10 @@ Actions (each fires ~0.5 s after the previous):
   Lamplight (18:00) to 02:00. `evening guests now` has all of tonight's guests set out for their seats at once, `evening seats 3` has the player sit down on seat 3
   of the long table (0 to 22 are in the taproom, 23 to 45 in Ede Rook's room, 46 to 64 by the dancing floor; `tp` into the house first), and
   `evening ale 0.5` has the player drunk so much, from 0 to 1. By hand, E sits down on the nearest seat, and the keys that one walks with, or P, get
-  up. The `[evening] …` lines in `logs.jsonl` say who came, moved over and went home.
+  up. `evening drinks ale` (`small ale`, `cider`, `mead`, `spiced wine`) has a full pot before the player, `evening drinks round` one before everybody at their
+  table, and `evening drinks sip`, `toast` and `last` have the player drink, drink to whoever sits nearest, and Bertran call the last round. By hand, H asks for
+  one, `wheel 1` chooses the next drink and `wheel -1` a round for the table, and E drinks. Look at somebody over their pot with one in the hand, and E drinks to them. The `[evening] …` lines in
+  `logs.jsonl` say who came, moved over, brought what and went home.
 - `frame <name-or-id> [distance [bearing_deg]]` — photograph a named actor:
   stand off their *front* by `distance` metres (default 2.6) at eye height and
   look back at them. The handle is a case-insensitive substring of the display

@@ -59,6 +59,13 @@ and occupied ground floors beneath upper storeys claimed by someone elsewhere.
 Rent, salvage, shoring, roof work, copying old deeds, tracing kin, and disputing
 party walls are ordinary parts of the present economy.
 
+What people drink comes by its own ways. Ale and small ale are brewed behind the
+taverns, without hops. Cider comes in by cart from the orchards outside the
+walls, and mead is made of the honey of the Wickmarket and is going out of
+fashion. Wine comes up the Serle with the salt barges and is dear. At the Bell
+and Ladle it is drunk hot from small cups, with honey, ginger, and cinnamon that
+have come along the Lantern Road.
+
 ### Money
 
 Ombreval mints one coin: the **spark**, copper, which the street normally calls

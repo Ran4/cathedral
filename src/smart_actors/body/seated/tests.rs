@@ -10,6 +10,7 @@ use cathedral_sim as sim;
 use sim::{evening::seats as evening, round::seated::WORKERS};
 use std::time::Duration;
 
+mod drinkers;
 mod rising;
 
 /// No reduced seed. Crop only the renderer's copy, after opening the case,

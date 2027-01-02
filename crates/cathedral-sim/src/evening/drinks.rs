@@ -25,7 +25,7 @@ use super::{
     night, player_is_in, refusal,
     rooms::{DANCE_SEATS, DANCE_STANDS, GAMES_SEATS, GAMES_STANDS},
     seats::{self, Number, Room, place_of, seat},
-    send, tell_player,
+    send, tell_player, wants_a_word,
 };
 use crate::{
     HUNGER_MAX, THIRST_MAX,
@@ -83,6 +83,8 @@ const FROM_THE_LADLE_M: f64 = 15.0;
 const ROUND_ME_M: f64 = 3.2;
 /// Whoever waits on tables hears what is asked for from so far off.
 const HEARS_M: f64 = 4.0;
+/// No more than so many drink with the player at once: the nearest, where more stand about them.
+pub const AT_A_TABLE: usize = 8;
 
 /// What there is, from the weakest on.
 #[derive(
@@ -379,9 +381,8 @@ fn party(world: &World, player: &ActorId) -> Vec<(ActorId, Option<Number>)> {
         return Vec::new();
     };
     let at = world.characters[player].position_m();
-    world
-        .evening
-        .places()
+    let places = world.evening.places();
+    let mut all: Vec<_> = places
         .filter(|(who, spot)| {
             spot.at.distance(at) <= ROUND_ME_M
                 && world.characters.contains_key(*who)
@@ -389,8 +390,11 @@ fn party(world: &World, player: &ActorId) -> Vec<(ActorId, Option<Number>)> {
                 && seats::is_in(world, who, room)
                 && !is_staff(who)
         })
-        .map(|(who, spot)| (who.clone(), seats::number(spot)))
-        .collect()
+        .map(|(who, spot)| (spot.at.distance(at), who.clone(), seats::number(spot)))
+        .collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    all.truncate(AT_A_TABLE);
+    all.into_iter().map(|(_, who, at)| (who, at)).collect()
 }
 
 fn is_staff(who: &ActorId) -> bool {
@@ -747,6 +751,9 @@ fn drink_to(world: &mut World, player: &ActorId, who: &ActorId) -> String {
             who.remember_percept(words);
         }
     }
+    if first {
+        wants_a_word(world, who);
+    }
     format!("the player drinks to {who}")
 }
 
@@ -881,6 +888,9 @@ fn the_player_stood_it(world: &mut World, player: &ActorId, table: &[ActorId]) {
             } else {
                 who.remember_percept(words);
             }
+        }
+        if k == 0 {
+            wants_a_word(world, who);
         }
     }
 }

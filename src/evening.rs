@@ -29,7 +29,7 @@ use crate::{
     smart_actors::{ChatInputSet, SmartActorRuntime},
 };
 
-mod mug;
+pub(crate) mod mug;
 mod ring;
 mod shove;
 mod sway;

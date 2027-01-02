@@ -48,6 +48,7 @@ pub(super) mod abed;
 pub(crate) mod at_work;
 pub(super) mod averted_gaze;
 pub(super) mod awning;
+pub(super) mod drinking;
 pub(super) mod faces;
 pub(super) mod figures;
 pub(super) mod firelight;

@@ -323,6 +323,10 @@ sees, and who builds what.
 - **`guests.rs`**: who comes tonight, for how long, and who moves over to the player's table.
 - **`ale.rs`**: how much somebody has in them. `swallow` is the one way in. Whoever is not `GROWN` gets nothing of it, and no part asks them to
   drink ale or to play. Tib and Ansel Mott, who are in the house every evening, sit on the bench by the dancing floor.
+- **`drinks.rs`**: what each has before them (`Pot`, six sips to a pot), and who of the house brings it. An order is one `Order` at a time: somebody with a hand
+  free is sent from the casks to the table, and the sparks go, or the slate of the room gets a line, when the pot is set down and not before. Whoever sits at the
+  player's table drinks at their own pace and stands a round back. Wine is poured by Renna Tapster at her own window and nowhere else. The host draws pots, arms and the
+  board out of `drinks::View`, where `sips` and `toasts` only ever count up, so a sip is seen also when two come in one picture.
 - `evening::lot` is the chance of an evening: the same number whenever it is asked for, so nothing of it is saved.
 - `evening::stage` is for scripted runs (`CATHEDRAL_DRIVE`'s `evening`).
 
