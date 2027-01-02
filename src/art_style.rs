@@ -56,18 +56,29 @@ pub enum ArtStyle {
     Dream,
 }
 
-/// How far one sees down in the streets, in metres, as the weather has it (`weather/render.rs`). Over
-/// the roofs the fog of the game grows thin, and the paint would take a fog below for dry air.
+/// What the paint is told of the weather and the hour (`weather/render.rs`).
 #[derive(Component, Clone, Copy, Debug, PartialEq, ExtractComponent, ShaderType)]
 #[extract_component_filter(With<PlayerCamera>)]
 pub(crate) struct Sight {
+    /// How far one sees down in the streets. Over the roofs the fog of the game grows thin, and the
+    /// paint would take a fog below for dry air.
     pub metres: f32,
+    /// How much of the light about one is that of lanterns, candles and fires: 1 by night, and in a
+    /// room as dark as one. All is red in it, and the paint is not to take a face for red cloth.
+    pub flames: f32,
+    /// How far up the map is, from 0 to 1. Its ink stays as dark as it is, and is not lifted as a
+    /// dark alley is.
+    pub page: f32,
 }
 
 impl Default for Sight {
-    /// Dry air.
+    /// Dry air, and day.
     fn default() -> Self {
-        Self { metres: 900.0 }
+        Self {
+            metres: 900.0,
+            flames: 0.0,
+            page: 0.0,
+        }
     }
 }
 

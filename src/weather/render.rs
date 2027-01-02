@@ -1160,7 +1160,13 @@ pub(super) fn compose_environment(
     ];
     for (entity, transform, mut fog, environment, has_volumetric, paint) in &mut cameras {
         if let Some(mut paint) = paint {
-            paint.set_if_neq(Sight { metres: sight });
+            let flames = sky.night.max(inside[0]);
+            let told = Sight {
+                metres: sight,
+                flames,
+                ..*paint
+            };
+            paint.set_if_neq(told);
         }
         let sheltered = cover.is_sheltered(transform.translation());
         let height = transform.translation().y;

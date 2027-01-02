@@ -21,6 +21,7 @@ use super::{
     rig::{self, HALF_VIEW, SCALE, SHEET},
 };
 use crate::{
+    art_style::Sight,
     controller::{PlayerCamera, PlayerController, TeleportPlayer},
     fonts::CathedralFonts,
     ground::{City, Land},
@@ -124,6 +125,7 @@ pub(super) fn install(app: &mut App) {
                 tell_the_engine,
                 reach_over,
                 hold_it,
+                keep_the_ink,
                 name_what_is_on_it,
             )
                 .chain()
@@ -139,6 +141,17 @@ pub(super) fn install(app: &mut App) {
 fn put_away_on_load(mut loads: MessageReader<WorldLoaded>, mut map: ResMut<MapState>) {
     if loads.read().count() > 0 && map.open {
         map.open = false;
+    }
+}
+
+/// The names are to be read in the two painted styles too.
+fn keep_the_ink(held: Res<Held>, mut paints: Query<&mut Sight, With<PlayerCamera>>) {
+    for mut paint in &mut paints {
+        let told = Sight {
+            page: held.raised,
+            ..*paint
+        };
+        paint.set_if_neq(told);
     }
 }
 

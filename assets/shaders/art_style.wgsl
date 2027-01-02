@@ -14,6 +14,10 @@
 #ifndef DREAM
 struct Sight {
     metres: f32,
+    // How much of the light about one is that of flames.
+    flames: f32,
+    // How far up the map in the hands is.
+    page: f32,
 }
 @group(0) @binding(7) var<uniform> sight: Sight;
 #endif
@@ -139,6 +143,34 @@ fn surface(frag: FullscreenVertexOutput) -> Surface {
 
 // The colour film is more sensitive in shadow, especially in the narrow
 // alleys. Preserve black and let the sky and emissive surfaces keep their range.
+//
+// In the light of a flame all is red, and a face was painted as red cloth, a glowing mask. So there the
+// paint asks how red the thing itself is: 1 for madder, and nearly so for roof tiles, 0 for skin, wood and
+// linen. What is less warm than that is lit by the sky, and is left as it is.
+fn dyed(c: vec3f) -> f32 {
+#ifdef DREAM
+    return 1.0;
+#else
+    // The light before the tone mapping, which is that of Reinhard.
+    let light = c * c / max(1.0 - c * c, vec3f(0.002)) + 1e-5;
+    let blue = light.b / light.g;
+    // Linen has 1 of it in the light of any flame, a face 0.7 and roof tiles 0.5. All have less where
+    // the sky comes in beside the flame.
+    let pale = (light.g / light.r) / pow(blue, 0.6) + 0.17 * smoothstep(0.20, 0.42, blue);
+    let warm = 1.0 - smoothstep(0.55, 0.85, blue);
+    return 1.0 - sight.flames * warm * smoothstep(0.54, 0.68, pale);
+#endif
+}
+
+// How much of a thing is the map before the eye, which is drawn together to lie within 35 cm of it.
+fn page(s: Surface) -> f32 {
+#ifdef DREAM
+    return 0.0;
+#else
+    return sight.page * (1.0 - smoothstep(0.36, 0.46, s.metres));
+#endif
+}
+
 fn pigment(s: Surface, saturation: f32) -> vec3f {
     let c = s.colour;
     let y = value(c);
@@ -147,8 +179,10 @@ fn pigment(s: Surface, saturation: f32) -> vec3f {
     let upright = 1.0 - smoothstep(0.30, 0.83, abs(s.normal.y));
     let madder = smoothstep(0.023, 0.108, c.r - c.g - 0.55 * (c.g - c.b))
                  * smoothstep(0.044, 0.132, c.r - c.g);
-    let dye = vec3f(0.043, -0.208, -0.146) * madder * mix(0.18, 1.0, upright);
-    return (y + (c - y) * saturation) / (0.441 + 0.559 * y) + dye;
+    let dye = vec3f(0.043, -0.208, -0.146) * madder * dyed(c) * mix(0.18, 1.0, upright);
+    // Lifted like a dark alley, the ink of the map is as pale as its parchment.
+    let lift = mix(0.441 + 0.559 * y, 1.0, 0.75 * page(s));
+    return (y + (c - y) * saturation) / lift + dye;
 }
 
 fn daylight(c: vec3f) -> f32 {

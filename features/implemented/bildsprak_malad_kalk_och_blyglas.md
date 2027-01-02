@@ -1109,3 +1109,11 @@ Passets tid är inte mätt, och tas av körningarna `fart-…`.
 ## Underlag kontrollerat 2026-12-19
 
 Kodförslaget bygger på den separata prototypen och på den shader som faktiskt spelade in prov 2. Den fristående generatorn återskapade texturen byte för byte. Båda WGSL-ingångarna gick att bygga för `Rgba16Float`. En separat mjukvarukörning med sparade färg-, djup- och normalbilder från spelet gav samma RGB-värden som referensberäkningarna för kalk respektive valt glas i 71 vyer per stil. Det är 142 jämförelser av bildbehandlingen. Det visuella speltestet ovan behövs också, framför allt vid rörelse och kamerabyte.
+
+## Eldsljus och kartan
+
+Byggt 2027-01-02 efter bilderna av bygge 60. **Ritat med den riktiga shadern utan grafikkort, inte sett i spelet.**
+
+- **Ansikten i lyktans sken blev brandorange.** `madder` i `pigment`, som håller röda tak och tyger röda, tog varm hud för rött tyg, för i eldsljus är allt rött. Shadern räknar nu ut hur röd saken själv är (`dyed`): den räknar ljuset före tonkurvan och delar bort lågans färg. Det gäller bara på natten och i rum som är mörka på dagen (`Sight::flames`, ur `weather/render.rs`). Hud förlorar det röda tillägget, rött tyg behåller det och tegel nästan allt. På dagen är varje bildpunkt som förut.
+- **Kartans namn bleknade.** Målningen lyfter det mörka, och då blev bläcket nästan lika ljust som pergamentet. Medan kartan är uppe lyfts det som är inom 46 cm från ögat bara en fjärdedel så mycket (`Sight::page`, ur `map/held.rs`).
+- Drömmen är orörd.
