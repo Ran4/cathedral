@@ -40,11 +40,11 @@ pictures.KINDS["plaster"] = ("brlime", vec(0.390, 0.330, 0.244) / pictures.even(
 pictures.TILES.update(oak=1.5, deck=1.5, walnut=1.0, top=1.0, desk=1.0, rail=1.0, plaster=2.5)
 pictures.TILES.update(deck=1.35)
 # It is the best room in the house and has the light of the south, so one may see what there is.
-TONE = dict(day=92.0, even=0.024, evening=2.3, glare=2.8)
+TONE = dict(day=92.0, even=0.024, evening=2.5, glare=2.8)
 # What the walls throw about: less than elsewhere, so that the corners far from the window are dim.
-FILL = [((u, 1.3, v), 3_000) for u in (10.5, 13.4) for v in (22.8, 26.0)]
+FILL = [((u, 1.3, v), 2_400) for u in (10.5, 13.4) for v in (22.8, 26.0)]
 # The longest side of a triangle when the light is worked out.
-FINE = dict(oak=0.95, rail=0.50, walnut=1.1, deck=0.29, top=0.17, desk=0.068, plaster=0.30)
+FINE = dict(oak=1.0, rail=0.50, walnut=1.15, deck=0.30, top=0.18, desk=0.070, plaster=0.30)
 
 W = on_oak  # A colour on wood, as a share of the light.
 BROWN, TAWNY, RUSSET, PALE = vec(0.105, 0.052, 0.026), vec(0.235, 0.122, 0.055), vec(0.20, 0.070, 0.035), vec(0.60, 0.545, 0.43)
@@ -561,11 +561,24 @@ def finer(batch, most, where):
         batch.i[:] = left
 
 
-def evenly(batch, most, flames):
+def within(p):
+    """Where points lie in the house: U, the height, and V."""
+    q = np.asarray(p, float) - HOUSE.o
+    return q @ HOUSE.x, q @ HOUSE.y, q @ HOUSE.z
+
+
+def evenly(batch, most, flames, shadows=()):
     """As fine as the light of the `flames` asks, with no corner left on the middle of a neighbour's side: there the light would break along
-    a hard line. It is what `divide` in the bake would have asked for, so that it finds nothing to halve there and nothing to join."""
+    a hard line. It is what `divide` in the bake would have asked for, so that it finds nothing to halve there and nothing to join.
+    `shadows` are places where a small thing throws one: where, how far about, and how fine."""
     flames = np.asarray(flames, float)
-    near = lambda p: np.clip(0.33 * np.min([np.linalg.norm(p - f, axis=-1) for f in flames], axis=0), 0.068, most * 0.98)
+
+    def near(p):
+        size = np.clip(0.33 * np.min([np.linalg.norm(p - f, axis=-1) for f in flames], axis=0), 0.068, most * 0.98)
+        for where, about, fine in shadows:
+            size = np.minimum(size, fine + np.maximum(0.0, np.linalg.norm(p - where, axis=-1) - about))
+        return size
+
     while True:
         i, p = np.asarray(batch.i, int).reshape(-1, 3), np.asarray(batch.p, float)
         t = p[i]
@@ -662,6 +675,10 @@ def wainscot(r, side, top=1.16):
         if 0.1 < c < top:
             k.tint(k.clay, SOOT * 0.7, 0.0)
             k.clay.face([f.at(x, y, 0.004) for x, y in ((a, -0.02), (b, -0.02), (b, c), (a, c))], f.z, [(0, 0)] * 4)
+    # Small pieces of the lime that hardly show beside a timber are left out of the game, and then one sees this and not the sky.
+    for a, b, y0, y1 in [(a, b, top - 0.05, r.high + LAP) for a, b in r.clear(side, top - 0.05, r.high)] + [(a, b, d, r.high + LAP) for a, b, c, d in w.gaps if top < d < r.high - 0.03]:
+        k.tint(k.clay, SOOT * 1.6, 0.0)
+        k.clay.face([f.at(x, y, -0.005) for x, y in ((a, y0), (b, y0), (b, y1), (a, y1))], f.z, [(0, 0)] * 4)
     cuts = [0.0]
     edges = sorted({e for a, b, *_ in w.gaps for e in (a, b)} | {w.long})
     for e in edges:
@@ -788,6 +805,8 @@ def deck(r):
 
 # ------------------------------------------------------------------------------------------------- the bed
 BED = (9.13, 22.50)
+# The middle of her towel on the wall by the dresser.
+TOWEL = (11.74, 1.40, 21.20)
 LONG, BROAD, LIE = 2.20, 1.78, 0.70
 
 
@@ -1133,9 +1152,9 @@ def stick(zone, f, strong, high=0.15, lit=True, s=1.0, burnt=0.0):
     k = zone.always
     k.tint(k.brass, LATTEN, 0.0)
     for shape, n in ((((0.063, 0.0), (0.0645, 0.007), (0.042, 0.016), (0.019, 0.030)), 24),
-                     (((0.019, 0.030), (0.0115, 0.046), (0.0115, 0.060), (0.0185, 0.068), (0.0205, 0.076), (0.0185, 0.084), (0.0115, 0.092), (0.0115, 0.118)), 9),
+                     (((0.019, 0.030), (0.0115, 0.046), (0.0115, 0.060), (0.0185, 0.068), (0.0205, 0.076), (0.0185, 0.084), (0.0115, 0.092), (0.0115, 0.118)), 13),
                      (((0.0115, 0.118), (0.0375, 0.130), (0.0380, 0.135), (0.0165, 0.136)), 18),
-                     (((0.0165, 0.136), (0.0165, 0.152), (0.0, 0.152)), 7)):
+                     (((0.0165, 0.136), (0.0165, 0.152), (0.0, 0.152)), 12)):
         k.lathe(k.brass, f, [(a * s, b * s) for a, b in shape], n)
     y = 0.150 * s
     tone = vec(0.80, 0.70, 0.48)
@@ -2352,8 +2371,6 @@ def by_the_bed(r):
         wide_ = 0.045 + 0.10 * b
         return 0.14 * np.exp(-((a + 0.02 * sin(9 * b)) / wide_) ** 2) * np.clip((b - 0.12) / 0.12, 0, 1) * np.clip(1 - b / 0.80, 0, 1) ** 0.6
 
-    k.tint(k.clay, SOOT, 0.0)
-    k.clay.face([to.at(x + 0.155 + a, 1.40 + b, -0.006) for a, b in ((-0.47, -0.15), (0.47, -0.15), (0.47, 0.98), (-0.47, 0.98))], to.z, [(0, 0)] * 4)
     evenly(k.plaster, FINE["plaster"], [x[:3] for x in r.evening.lights])
     finer(k.oak, 0.22, lambda p, n: (np.linalg.norm(p - l.o, axis=1) < 0.85) & (p[:, 1] > 1.10) & (p[:, 1] < 2.15))
     smudge(k.plaster, 0, soot, plume)
@@ -2766,10 +2783,17 @@ def make(r):
     under_the_bed(r)
     sweeping(r)
     stores(r)
-    finer(k.deck, 0.16, lambda p, n: (p[:, 0] > P(9.1, 0, 0)[0]) & (p[:, 0] < P(9.95, 0, 0)[0]) & (p[:, 2] > P(0, 0, 24.95)[2]) & (p[:, 2] < P(0, 0, 25.95)[2]) & (n[:, 1] > 0.9))
-    finer(k.walnut, 0.30, lambda p, n: (p[:, 2] < P(0, 0, 21.95)[2]) & (p[:, 0] > P(10.1, 0, 0)[0]) & (p[:, 0] < P(11.6, 0, 0)[0]) & (n[:, 2] > 0.3) & (p[:, 1] > 0.25) & (p[:, 1] < 0.85))
-    finer(k.rail, 0.17, lambda p, n: (p[:, 0] > P(14.6, 0, 0)[0]) & (np.abs(p[:, 2] - P(0, 0, 24.70)[2]) < 0.55) & (p[:, 1] > 1.0))
-    evenly(k.plaster, FINE["plaster"], [x[:3] for zone in (r.always, r.evening) for x in zone.lights])
+    # Where a small shadow falls, or a long board goes from behind one thing to behind the next, the light needs more places than its two ends.
+    span = lambda a, lo, hi: (a > lo) & (a < hi)
+    finer(k.deck, 0.18, lambda p, n: span(within(p)[0], 9.1, 9.95) & span(within(p)[2], 24.95, 25.95) & (n[:, 1] > 0.9))
+    finer(k.walnut, 0.42, lambda p, n: (within(p)[2] < 21.95) & span(within(p)[0], 10.1, 11.6) & (n @ HOUSE.z > 0.3) & span(p[:, 1], 0.25, 0.85))
+    faced = lambda p, n: (within(p)[0] > 14.6) & (p[:, 1] > 1.0) & ((n @ HOUSE.x < -0.97) | (n[:, 1] > 0.97))
+    finer(k.rail, 0.80, faced)
+    finer(k.rail, 0.27, lambda p, n: faced(p, n) & span(within(p)[2], 24.20, 25.45))
+    for batch in (k.oak, k.walnut):
+        finer(batch, 0.52, lambda p, n: ((n[:, 1] > 0.97) | (n @ HOUSE.z > 0.97)) & span(within(p)[0], 9.2, 11.25) & span(within(p)[2], BED[1] + BROAD - 0.075, BED[1] + BROAD + 0.01) & span(p[:, 1], 0.30, 0.46))
+    shadows = [(P(14.80, 1.34, 24.62), 0.20, 0.13), (P(14.80, 1.62, 24.76), 0.12, 0.13), (P(*TOWEL), 0.22, 0.13)]
+    evenly(k.plaster, FINE["plaster"], [x[:3] for zone in (r.always, r.evening) for x in zone.lights], shadows)
     boat = place(13.62, 1.87, 25.72, 24)
     little_boat(k, boat)
     for x in (-0.27, 0.27):
