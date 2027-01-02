@@ -1100,7 +1100,9 @@ Shadern läser nu samma dimma som staden ritas med (`FogMeta`, en bindning till 
 | `weather rain 0.7` | 170 m | I glas var 24 % av dropparnas bildpunkter mörkare än väggen, nu 0,3 % |
 | Dimma | 48 och 72 m | Husen tonar bort, ingen kant vid horisonten |
 
-**Uppifrån (2027-01-02).** I bilderna av bygge 59 låg staden vit mot en grå himmel från tornet, med en hård kant. Spelets dimma glesnar ju högre upp kameran är, och shadern såg bara den glesa. Nu får den sikten nere på gatan av vädret (`Sight`, en bindning till) och tonar också där uppe, lika mycket som dimman täcker. Provat i provfönstret på 40 och 70 m höjd med 48 m sikt under. I torrt väder är inget ändrat.
+**Uppifrån (2027-01-02).** I bilderna av bygge 59 låg staden vit mot en grå himmel från tornet, med en hård kant. Spelets dimma glesnar ju högre upp kameran är, och shadern såg bara den glesa. Nu får den sikten nere på gatan av vädret (`Sight`, en bindning till) och tonar också där uppe, lika mycket som dimman täcker. Provat i provfönstret på 40 och 70 m höjd med 48 m sikt under.
+
+**Långt bort i torrt väder (2027-01-02).** Samma hårda kant fanns också en torr kväll, sedd från taken. Spelets dis har redan gett marken längst bort himlens färg, men stilarna målade den som sten, och då blev den ljus igen. Nu ger målningen vika för luftens färg där mindre än en fjärdedel av marken syns genom diset (`LOST` i shadern). Med 300 m sikt börjar det 200 m bort, är halvvägs vid 250 m, och vid 300 m är en tiondel av målningen kvar. Närmare än så är inget ändrat, och inte heller i korpens dröm. Provat i provfönstret på 31 och 60 m höjd, inte sett i spelet.
 
 Passets tid är inte mätt, och tas av körningarna `fart-…`.
 

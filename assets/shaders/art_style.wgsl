@@ -35,14 +35,14 @@ struct Surface {
     sky: bool,
     tile: vec2f,
     contour: f32,
-    // How much of the paint is seen through the fog or the rain: 1 in dry air.
+    // How much of the paint is seen through the air: 1 but in fog, in rain and far off.
     clear: f32,
     // The height of the line of sight, for the colour of the air there.
     height: f32,
 }
 
 // How far one sees down in the streets, in metres. Dry air has 260 m or more,
-// and nothing changes there. Fog has 48 m, and heavy rain 82 m. The fog itself
+// and is not thick at all: `LOST` is what it takes. Fog has 48 m, and heavy rain 82 m. The fog itself
 // is thinner the higher the eye is, and from a tower it has the density of dry
 // air: the city under it was white against the grey sky, with a hard edge.
 fn thickness() -> f32 {
@@ -72,6 +72,10 @@ fn coordinates(p: vec3f, n: vec3f, sky: bool) -> vec2f {
     }
     return p.xy + p.z * offset;
 }
+
+// So much of a thing is still seen through the haze of a dry day where the paint begins to give way
+// to the colour of the air. With a sight of 300 m that is 200 m off, and at 300 m a tenth of it is left.
+const LOST = 0.25;
 
 const CROSS = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
 
@@ -116,7 +120,15 @@ fn surface(frag: FullscreenVertexOutput) -> Surface {
     let thick = thickness();
     let detail = smoothstep(0.17, 0.51, contrast) * (1.0 - thick);
     let through = metres * fog.be.x;
-    let clear = mix(1.0, exp(-through * through), thick);
+    let left = exp(-through * through);
+#ifdef DREAM
+    let dry = 1.0;
+#else
+    // Far off the air has taken all there is of the ground, also on a dry day. Painted as stone it
+    // was white against the sky, seen from a roof.
+    let dry = smoothstep(0.0, LOST, left);
+#endif
+    let clear = mix(dry, left, thick);
     let near = 1.0 - smoothstep(6.0, 48.0, metres);
     let line = max(silhouette, max(0.58 * fold, 0.44 * detail) * (0.61 + 0.39 * near));
     let ink = line * mix(0.64, 1.0, near) * (1.0 - 0.60 * smoothstep(60.0, 240.0, metres));
