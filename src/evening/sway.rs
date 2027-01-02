@@ -44,10 +44,7 @@ struct Swaying {
 }
 
 /// Put the eyes back.
-fn steady(
-    mut swaying: ResMut<Swaying>,
-    mut camera: Query<&mut Transform, With<PlayerCamera>>,
-) {
+fn steady(mut swaying: ResMut<Swaying>, mut camera: Query<&mut Transform, With<PlayerCamera>>) {
     if let Some(before) = swaying.bypass_change_detection().before.take()
         && let Ok(mut camera) = camera.single_mut()
     {
@@ -84,11 +81,12 @@ fn sway(
     evening: Res<PlayerEvening>,
     config: Option<Res<PersistedConfig>>,
     sleep: Option<Res<crate::sleep::Sleep>>,
+    dream: Option<Res<crate::dream::Dream>>,
     mut swaying: ResMut<Swaying>,
     mut camera: Query<&mut Transform, With<PlayerCamera>>,
 ) {
-    // Whoever lies in bed or dreams lies still, and the raven is sober.
-    let on = config.is_none_or(|config| config.0.evening.sway);
+    // Whoever lies in bed lies still, and the raven of the dream is sober from the first.
+    let on = config.is_none_or(|config| config.0.evening.sway) && !crate::dream::is_on(dream);
     let wanted = match on && crate::sleep::is_up(sleep) {
         true => wanted(evening.view.ale.player as f32),
         false => 0.0,

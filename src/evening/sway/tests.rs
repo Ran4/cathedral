@@ -39,7 +39,11 @@ fn before() -> Transform {
 }
 
 fn drink(app: &mut App, ale: f64) {
-    app.world_mut().resource_mut::<PlayerEvening>().view.ale.player = ale;
+    app.world_mut()
+        .resource_mut::<PlayerEvening>()
+        .view
+        .ale
+        .player = ale;
 }
 
 /// How far it is from one way to look to another, in degrees. `angle_between` goes by the cosine, which says
@@ -97,8 +101,14 @@ fn the_picture_is_still_until_the_ale_is_felt_and_then_sways_softly() {
         drink(&mut app, ale);
         watch(&mut app, 20.0);
         let (turned, aside, step) = most(&watch(&mut app, 60.0));
-        println!("SWAY: {ale}: {turned:.2} degrees, {:.1} cm, {step:.3} a frame", aside * 100.0);
-        assert!((least..at_most).contains(&turned), "{ale}: {turned} degrees");
+        println!(
+            "SWAY: {ale}: {turned:.2} degrees, {:.1} cm, {step:.3} a frame",
+            aside * 100.0
+        );
+        assert!(
+            (least..at_most).contains(&turned),
+            "{ale}: {turned} degrees"
+        );
         assert!(turned > last, "{ale}: {turned} is no more than before");
         assert!(aside < 0.06, "{ale}: {aside} m");
         // Two degrees in a second is as fast as it ever goes.
@@ -127,10 +137,18 @@ fn it_can_be_turned_off_in_the_middle_of_it() {
     let mut app = app(true);
     drink(&mut app, 0.8);
     watch(&mut app, 20.0);
-    app.world_mut().resource_mut::<PersistedConfig>().0.evening.sway = false;
+    app.world_mut()
+        .resource_mut::<PersistedConfig>()
+        .0
+        .evening
+        .sway = false;
     assert!(is_still(&mut app, 2.0));
     // Turned on again it comes back over some seconds, and not at once.
-    app.world_mut().resource_mut::<PersistedConfig>().0.evening.sway = true;
+    app.world_mut()
+        .resource_mut::<PersistedConfig>()
+        .0
+        .evening
+        .sway = true;
     assert!(most(&watch(&mut app, 0.1)).0 < 0.3);
     assert!(most(&watch(&mut app, 30.0)).0 > 1.0);
 }

@@ -16,7 +16,7 @@ mod tests;
 
 use super::{
     ALONG, CLEAR_M, CORNER, HOLES, HOUSE, Hole, INTO, LEAST, RISE, ROOM, SIZE, Solid, WALL,
-    all_round, down_the_passage, fire, lit, loft, own,
+    all_round, candles, down_the_passage, fire, lit, loft, own,
 };
 use crate::{
     city::{
@@ -737,7 +737,14 @@ impl<'a> Sight<'a> {
 pub(super) struct InSight([bool; ALL]);
 
 impl InSight {
-    fn sees(&self, room: usize) -> bool {
+    #[cfg(test)]
+    pub(super) fn of_the_taproom(sees: bool) -> Self {
+        let mut sight = Self::default();
+        sight.0[IN_TAPROOM] = sees;
+        sight
+    }
+
+    pub(super) fn sees(&self, room: usize) -> bool {
         self.0[room]
     }
 
@@ -1176,13 +1183,22 @@ pub(super) fn furnish(
     leaves
 }
 
-fn light_the_evening(clock: Option<Res<WorldClockState>>, evenings: Option<ResMut<Evenings>>) {
+pub(super) fn light_the_evening(
+    clock: Option<Res<WorldClockState>>,
+    lit: Res<candles::Lit>,
+    evenings: Option<ResMut<Evenings>>,
+) {
     let Some(mut evenings) = evenings else { return };
     let clock = clock.filter(|clock| clock.present);
     let burning = KEEPERS.map(|keeper| match (&clock, keeper) {
         (None, _) => 0.0,
         (Some(clock), Keeper::House) => of_the_house(clock.fraction),
         (Some(clock), Keeper::Lodger(habits)) => window_candles::evening(habits, clock.day, clock.fraction),
+    });
+    // Somebody puts them out before that in two of them.
+    let burning = std::array::from_fn(|room| {
+        let hand = candles::group_of(room).map_or(1.0, |group| lit.of(group));
+        burning[room].min(hand)
     });
     if evenings.burning != burning {
         evenings.burning = burning;

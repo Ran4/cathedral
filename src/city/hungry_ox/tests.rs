@@ -1022,7 +1022,7 @@ fn the_sky_stays_by_the_doors() {
 #[test]
 fn the_lamps_for_the_guests_are_in_the_room() {
     let lane = from_own(vec2(15.0, 30.0));
-    for (at, _, range) in LIGHT_WITHIN {
+    for (at, _, range, _) in LIGHT_WITHIN {
         let plan = CORNER + at.xz();
         assert!(ROOM.contains(own(plan)) && at.y < CEILING, "{at}");
         let way = plan.distance(lane) / range;

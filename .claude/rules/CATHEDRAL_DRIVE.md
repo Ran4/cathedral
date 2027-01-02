@@ -249,8 +249,12 @@ Actions (each fires ~0.5 s after the previous):
 - `evening <part> <what>` — the short way to something of a long evening at The Hungry Ox (`features/vardshuskvallen.md`), from
   Lamplight (18:00) to 02:00. `evening guests now` has all of tonight's guests set out for their seats at once, `evening seats 3` has the player sit down on seat 3
   of the long table (0 to 22 are in the taproom, 23 to 45 in Ede Rook's room, 46 to 64 by the dancing floor; `tp` into the house first), and
-  `evening ale 0.5` has the player drunk so much, from 0 to 1. By hand, E sits down on the nearest seat, and the keys that one walks with, or P, get
-  up. The `[evening] …` lines in `logs.jsonl` say who came, moved over and went home.
+  `evening ale 0.5` has the player drunk so much, from 0 to 1 (0.2 is where the picture begins to sway, 0.5 is drunk), `evening ale pot` and
+  `evening ale small` have them drink one more pot of strong ale or of small beer, and with a name before it somebody else does:
+  `evening ale Ewart Alder 0.5`. `evening closing now` calls the last round of 01:30 at once, and the house then shuts as at any night; `evening closing
+  candles 3` has the first three of the five groups of candles put out, and `candles 0` has them all lit. By hand, E sits down on the nearest seat, and the keys that one walks with, or P, get
+  up. The `[evening] …` lines in `logs.jsonl` say who came, moved over and went home, who emptied a pot, who put out which candles and who said good
+  night. `config.ron: evening.sway` (in the settings menu, `click Pill: Off`) keeps the picture still.
 - `frame <name-or-id> [distance [bearing_deg]]` — photograph a named actor:
   stand off their *front* by `distance` metres (default 2.6) at eye height and
   look back at them. The handle is a case-insensitive substring of the display

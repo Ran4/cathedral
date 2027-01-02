@@ -158,6 +158,7 @@ fn gather(
     outside: Res<Outside>,
     candles: Res<loft::Candles>,
     evenings: Option<Res<rooms::Evenings>>,
+    lit: Res<super::candles::Lit>,
     mut all: ResMut<AllRound>,
 ) {
     let mut burning = [0.0; PARTS];
@@ -168,8 +169,11 @@ fn gather(
         burning[Part::room(room).0] = *lit;
     }
     let mut now = all.now;
-    for ((now, given), burning) in now.iter_mut().zip(all.given).zip(burning) {
-        let new = given.now(burning, outside.0);
+    // The public room has its candles at any hour but when somebody has put them out.
+    let mut left = [1.0; PARTS];
+    left[0] = lit.all_round();
+    for (((now, given), burning), left) in now.iter_mut().zip(all.given).zip(burning).zip(left) {
+        let new = given.now(burning, outside.0) * left;
         // In steps that nobody sees, for the materials are made anew with each.
         if (new - *now).abs().max_element() > 0.01 * new.max_element() {
             *now = new;

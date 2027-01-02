@@ -8,6 +8,8 @@ colours, both as the camera of the game sees them: `c` is what the flames make o
 the sky through the doors and the windows makes of it, for a sky of 1 on a wall outside. The room is drawn as
 `picture * (c + d * sky)` and needs no lamps. Whatever no eye can come to is left out, and corners between which
 the light runs evenly are joined.
+
+With `--candles PACK.bin` it only works out what the candles have of that light (candles.py).
 """
 import sys
 from math import pi
@@ -21,6 +23,7 @@ from mathutils.bvhtree import BVHTree
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
+import candles  # noqa: E402
 import form  # noqa: E402
 from mesh import FINE, curve, divide, join, weld  # noqa: E402
 from room import BAYS, CUT, DANCE, HALL, HATCH, HOUSE, INTO, KITCHEN, PASSAGE, SIDE_WINDOWS, U0, V0, V1, WALL, across  # noqa: E402
@@ -30,6 +33,7 @@ ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT = Path(ARGS[0])
 want = lambda name, other: ARGS[ARGS.index(name) + 1] if name in ARGS else other
 SAMPLES, CITY = int(want("--samples", "96")), want("--city", "level")
+PACK = want("--candles", None)
 DROP = form.DROP[CITY]
 EXPOSED = 1 / (1.2 * 2**12.8)
 WARM = (1.0, 0.66, 0.34)
@@ -98,7 +102,7 @@ r = np.random.default_rng(7)
 spots = r.dirichlet((1, 1, 1), 64)
 spots[0] = 1 / 3
 left = 0
-for name, a in within.items():
+for name, a in () if PACK else within.items():
     t = a["p"].astype(float)[a["i"].astype(int)]
     out = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
     area = np.linalg.norm(out, axis=1) / 2
@@ -132,7 +136,7 @@ for name, a in within.items():
 # shows only through a joint, or in a slit beside a post, would leave a hole otherwise.
 owner = [(name, k) for name, a in (*within.items(), *without.items()) for k in range(len(a["i"]))]
 thin = {"cloth", "straw", "glow", "lit", "wicker", "rope", "clay", "wax", "iron", "pane"}
-LOOKS, found = 2_500_000, 0
+LOOKS, found = 0 if PACK else 2_500_000, 0
 start = eyes[r.integers(len(eyes), size=LOOKS)] + r.uniform(-0.45, 0.45, (LOOKS, 3)) * (1, 0.5, 1)
 ways = r.normal(size=(LOOKS, 3))
 ways /= np.linalg.norm(ways, axis=1, keepdims=True)
@@ -149,7 +153,7 @@ for p, d in zip(start.tolist(), ways.tolist()):
                 found += 1
             break
         p = at + d * 1e-4
-for a in within.values():
+for a in () if PACK else within.values():
     a["i"] = a["i"][a["keep"]]
     left += int(a.pop("keep").sum())
 print("seen", left, "triangles,", found, "of them by looking about", flush=True)
@@ -253,10 +257,11 @@ add("cut", [f.at(*q) for q in ((46, 0, -40), (46, 0, 60), (46, 8, 60), (46, 8, -
 
 # --- The probes: a leaf of a millimetre before every corner, a little in on its triangle ---------------------------
 flames = [np.array(l[:3]) for l in lights]
-cuts = {name: divide(a, FINE[name], flames) if name in FINE else None for name, a in within.items()}
+cuts = {name: divide(a, FINE[name], flames) if name in FINE else None for name, a in within.items()} if not PACK else {}
+probed = candles.read(PACK, DROP) if PACK else within
 where, way, count = [], [], {}
-for name, a in within.items():
-    if name in SHINING:
+for name, a in probed.items():
+    if name in SHINING or name == "flame":
         continue
     q, n, i = a["p"].astype(float), a["n"].astype(float), a["i"].astype(int)
     middle, share = np.zeros_like(q), np.zeros(len(q))
@@ -334,20 +339,6 @@ def bake():
     return c.reshape(-1, 3, 4)[:, :, :3].mean(1)
 
 
-sky.default_value = (0, 0, 0, 1)
-glare_lamp.hide_render = True
-warm = bake()
-# The sky and the glare are even, and need fewer lines.
-scene.cycles.samples = max(16, SAMPLES // 3)
-for o in lamps:
-    o.hide_render = True
-glare_lamp.hide_render = False
-shine = bake().mean(1, keepdims=True)
-glare_lamp.hide_render = True
-sky.default_value = (1, 1, 1, 1)
-day = bake().mean(1, keepdims=True)
-
-
 # --- What stands inside a rail or a post has no light of its own. It takes that of its neighbours, or the plaster
 # beside every timber would run out in dark teeth.
 def covered(q, n):
@@ -410,6 +401,42 @@ def calm(a, light):
             np.add.at(many, e[near, 1], 1)
             got[:, part] = (got[:, part] + total / many[:, None]) / 2
     return got[same]
+
+
+if PACK:
+    sky.default_value, glare_lamp.hide_render = (0, 0, 0, 1), True
+    of = [candles.group(x, y, z, lumens) for x, y, z, _, lumens, _ in lights]
+    # The soft lights of the room, the one in the corner, which has only the candle on its wall, and those of the passage.
+    of += [None] * len(FILL) + [candles.TABLES] * len(CORNER_FILL) + [candles.STAYS] * len(HALL_FILL + END_FILL)
+    got = []
+    for which in (*range(5), None):
+        for o, k in zip(lamps, of):
+            o.hide_render = k != which
+        got.append(bake().mean(1))
+        print("baked", "the soft lights" if which is None else candles.NAMES[which], of.count(which), "lights", flush=True)
+    got = np.stack(got[:5], 1) + got[5][:, None] * candles.THROWN
+    hidden, light, at = covered(q, n), {}, 0
+    for name, size in count.items():
+        light[name] = spread(probed[name], hidden[at:at + size], got[at:at + size])
+        at += size
+    flame = probed["flame"]["p"][:, None] - np.array([l[:3] for l in lights])
+    of = np.array(of[:len(lights)])[np.linalg.norm(flame, axis=2).argmin(1)]
+    light["flame"] = (of[:, None] == np.arange(4)).astype(float)
+    candles.write(OUT, probed, light)
+    sys.exit()
+
+sky.default_value = (0, 0, 0, 1)
+glare_lamp.hide_render = True
+warm = bake()
+# The sky and the glare are even, and need fewer lines.
+scene.cycles.samples = max(16, SAMPLES // 3)
+for o in lamps:
+    o.hide_render = True
+glare_lamp.hide_render = False
+shine = bake().mean(1, keepdims=True)
+glare_lamp.hide_render = True
+sky.default_value = (1, 1, 1, 1)
+day = bake().mean(1, keepdims=True)
 
 
 # --- Both colours of every corner, and one mesh for each picture ---------------------------------------------------

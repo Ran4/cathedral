@@ -172,7 +172,12 @@ fn over_their_own_pots(world: &mut World, moment: &Moment) -> Vec<String> {
         .collect();
     let mut lines = Vec::new();
     for who in sit {
-        let since = world.evening.ale.drunk.get(&who).map(|(_, at)| (today - at) * 24.0);
+        let since = world
+            .evening
+            .ale
+            .drunk
+            .get(&who)
+            .map(|(_, at)| (today - at) * 24.0);
         let pace = OVER_A_POT_H + AND_MORE_H * lot(night, &format!("pot {who}"));
         match since.filter(|since| (0.0..LONG_AGO_H).contains(since)) {
             // They have just sat down, and it is still full.
@@ -182,7 +187,10 @@ fn over_their_own_pots(world: &mut World, moment: &Moment) -> Vec<String> {
             // Nobody is served after the last round.
             Some(since) if since >= pace && hour < super::closing::LAST_ROUND_H => {
                 swallow(world, &who, POT);
-                lines.push(format!("{who} empties a pot and feels it {:.2}", felt(world, &who)));
+                lines.push(format!(
+                    "{who} empties a pot and feels it {:.2}",
+                    felt(world, &who)
+                ));
             }
             Some(_) => (),
         }
@@ -209,13 +217,20 @@ fn show_it_on_them(world: &mut World, moment: &Moment) {
             continue;
         }
         let drunk = looks(felt);
-        let heavy = if manner(&who) == Manner::Sleepy { 0.7 * drunk } else { 0.0 };
+        let heavy = if manner(&who) == Manner::Sleepy {
+            0.7 * drunk
+        } else {
+            0.0
+        };
         let Some(character) = world.characters.get_mut(&who) else {
             continue;
         };
         let statuses = &mut character.state.statuses;
         let mut other = false;
-        for (kind, is) in [(StatusKind::Drunkenness, drunk), (StatusKind::Weariness, heavy)] {
+        for (kind, is) in [
+            (StatusKind::Drunkenness, drunk),
+            (StatusKind::Weariness, heavy),
+        ] {
             let was = statuses.get(&kind).copied().unwrap_or(0.0);
             if was == is || kind == StatusKind::Weariness && manner(&who) != Manner::Sleepy {
                 continue;
@@ -267,7 +282,9 @@ fn how_it_is_with_the_player(world: &mut World, moment: &Moment) -> Vec<String> 
 fn is_seen(world: &World, observer: &ActorId, who: &ActorId, past: usize) -> String {
     let who = cap_first(&identify_ids(world, observer, who));
     match past {
-        0..=2 => format!("{who} has been drinking, and it shows a little in how they walk and talk."),
+        0..=2 => {
+            format!("{who} has been drinking, and it shows a little in how they walk and talk.")
+        }
         3 => format!("{who} is drunk. It shows in how they walk and talk."),
         _ => format!("{who} is very drunk, and has trouble standing up straight."),
     }
@@ -281,7 +298,11 @@ fn somebody_sees_it(world: &mut World, round: &Round, moment: &Moment) -> Option
             return None;
         }
         world.evening.ale.seen = None;
-        let near = super::how_far(world, &seen.by, world.characters[&moment.player].position_m());
+        let near = super::how_far(
+            world,
+            &seen.by,
+            world.characters[&moment.player].position_m(),
+        );
         let waits = heard_nothing_of(world, &seen.by, &seen.percept);
         if near.is_none_or(|far| far > SEEN_M) || !waits {
             return None;
@@ -301,7 +322,10 @@ fn somebody_sees_it(world: &mut World, round: &Round, moment: &Moment) -> Option
         .clone();
     let past = world.evening.ale.past;
     let percept = is_seen(world, &by, &moment.player, past);
-    world.characters.get_mut(&by)?.notify_percept(percept.clone());
+    world
+        .characters
+        .get_mut(&by)?
+        .notify_percept(percept.clone());
     wants_a_word(world, &by);
     let line = format!("{by} sees that the player has been drinking");
     let ale = &mut world.evening.ale;
@@ -318,7 +342,10 @@ fn somebody_sees_it(world: &mut World, round: &Round, moment: &Moment) -> Option
 /// Whether somebody was told something and has had no turn since to make anything of it, as when
 /// there is no model.
 pub(super) fn heard_nothing_of(world: &World, who: &ActorId, percept: &str) -> bool {
-    let pending = world.characters.get(who).map(|who| &who.state.pending_history);
+    let pending = world
+        .characters
+        .get(who)
+        .map(|who| &who.state.pending_history);
     pending.is_some_and(|pending| pending.iter().any(|line| line == percept))
 }
 
@@ -373,17 +400,25 @@ pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
         lines.push(makes[usize::from(own >= DRUNK)]);
     }
     let mut said = lines.join(" ");
-    let player = world.evening.ale.drunk.keys().find(|who| world.is_player(who));
+    let player = world
+        .evening
+        .ale
+        .drunk
+        .keys()
+        .find(|who| world.is_player(who));
     let sees = player.filter(|player| {
         let at = |who: &ActorId| world.characters.get(who).map(|who| who.position_m());
         *player != actor
             && felt(world, player) >= MERRY
-            && at(actor).zip(at(player)).is_some_and(|(a, b)| {
-                a.distance(b) <= SEEN_M && world.hears_between(a, b)
-            })
+            && at(actor)
+                .zip(at(player))
+                .is_some_and(|(a, b)| a.distance(b) <= SEEN_M && world.hears_between(a, b))
     });
     if let Some(player) = sees {
-        let past = MARKS.iter().filter(|mark| felt(world, player) >= **mark).count();
+        let past = MARKS
+            .iter()
+            .filter(|mark| felt(world, player) >= **mark)
+            .count();
         if !said.is_empty() {
             said.push('\n');
         }
@@ -408,10 +443,14 @@ pub(super) fn stage(
     moment: &Moment,
     what: &str,
 ) -> Result<String, String> {
-    let (who, much) = what.rsplit_once(' ').map_or((None, what), |(who, much)| (Some(who), much));
+    let (who, much) = what
+        .rsplit_once(' ')
+        .map_or((None, what), |(who, much)| (Some(who), much));
     let who = match who {
         None => moment.player.clone(),
-        Some(who) => world.resolve_debug_handle(who).ok_or(format!("who is {who:?}?"))?,
+        Some(who) => world
+            .resolve_debug_handle(who)
+            .ok_or(format!("who is {who:?}?"))?,
     };
     if !is_grown(world, &who) {
         return Err(format!("{who} gets no strong ale"));

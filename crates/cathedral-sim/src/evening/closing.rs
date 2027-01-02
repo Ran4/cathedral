@@ -228,7 +228,10 @@ fn is_in(world: &World, who: &ActorId) -> bool {
 /// The last thing that somebody said.
 fn last_words(world: &World, who: &ActorId) -> Option<String> {
     let history = world.characters.get(who)?.recent_history();
-    let said = history.iter().rev().find(|line| line.starts_with("You said"));
+    let said = history
+        .iter()
+        .rev()
+        .find(|line| line.starts_with("You said"));
     said.cloned()
 }
 
@@ -304,7 +307,11 @@ fn the_band(world: &mut World, hour: f64) -> Option<String> {
     let _ = play_tune(world, &leader, &json!({"tune": null}));
     for who in band() {
         if world.music.is_ready(&who) {
-            notify(world, &who, "That was the last tune of the evening. You pack up what you play on.");
+            notify(
+                world,
+                &who,
+                "That was the last tune of the evening. You pack up what you play on.",
+            );
             goes_home(world, &who);
         }
     }
@@ -550,8 +557,12 @@ fn shut(world: &mut World, moment: &Moment, tonight: i64) -> Option<String> {
             world,
             &host,
             match home {
-                true => format!("It is two, and you shut the house for the night. {player_is} is still there, and has the room upstairs."),
-                false => format!("It is two, and you shut the house for the night. {player_is} is still there, and has no bed here."),
+                true => format!(
+                    "It is two, and you shut the house for the night. {player_is} is still there, and has the room upstairs."
+                ),
+                false => format!(
+                    "It is two, and you shut the house for the night. {player_is} is still there, and has no bed here."
+                ),
             },
         );
         let said = match home {
@@ -669,7 +680,9 @@ pub(super) fn stage(
         .strip_prefix("candles ")
         .and_then(|count| count.trim().parse().ok())
         .filter(|count| *count <= Candles::ALL.len())
-        .ok_or_else(|| format!("closing {what:?}? There is `now` and `candles 0` to `candles 5`"))?;
+        .ok_or_else(|| {
+            format!("closing {what:?}? There is `now` and `candles 0` to `candles 5`")
+        })?;
     for (k, out) in world.evening.closing.out.iter_mut().enumerate() {
         *out = k < count;
     }

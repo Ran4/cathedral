@@ -18,6 +18,7 @@
 //! over them are the kitchen, the dancing floor and the other rooms of `rooms`.
 
 pub(crate) mod all_round;
+mod candles;
 pub(super) mod fire;
 pub(crate) mod loft;
 pub(crate) mod rooms;
@@ -43,6 +44,8 @@ use bevy::{
     prelude::*,
     render::render_resource::Face,
 };
+use candles::ByCandles;
+use cathedral_sim::evening::closing::Candles;
 
 pub(super) const HOUSE: &str = "named_hungry_ox";
 
@@ -537,10 +540,10 @@ pub(crate) struct Within;
 /// What the candles and the hearth give to those within. The surfaces of the room have their light
 /// already and take no more. Where each lamp is, as in the file, its lumens and how far it goes: the
 /// ring of candles over the long table, the one towards the kitchen, and the hearth.
-const LIGHT_WITHIN: [(Vec3, f32, f32); 3] = [
-    (vec3(18.19, 2.50, 22.10), 1_200_000.0, 7.0),
-    (vec3(15.12, 2.50, 21.51), 950_000.0, 7.0),
-    (vec3(18.60, 0.95, 24.90), 650_000.0, 5.0),
+const LIGHT_WITHIN: [(Vec3, f32, f32, Option<Candles>); 3] = [
+    (vec3(18.19, 2.50, 22.10), 1_200_000.0, 7.0, Some(Candles::LongTable)),
+    (vec3(15.12, 2.50, 21.51), 950_000.0, 7.0, Some(Candles::KitchenRing)),
+    (vec3(18.60, 0.95, 24.90), 650_000.0, 5.0, None),
 ];
 
 /// The surfaces that have the colour of the sky.
@@ -558,6 +561,7 @@ pub(super) fn install(app: &mut App) {
     rooms::install(app);
     loft::install(app);
     all_round::install(app);
+    candles::install(app);
 }
 
 /// The corners of what is within have their light, and it goes down to nearly nothing. In the
@@ -640,6 +644,7 @@ pub(super) fn furnish(
             cull_mode: (!thin).then_some(Face::Back),
             ..default()
         };
+        let candles = ByCandles::new(name, trial.is_some(), &mesh.positions, &mesh.colors);
         // The windows are seen from the room alone. The street has its own glass, before them.
         let glass = if thin {
             glass_within(&mut mesh)
@@ -651,7 +656,10 @@ pub(super) fn furnish(
             cull_mode: Some(Face::Back),
             ..look.clone()
         };
-        for (mesh, look, title) in [(mesh, look, title), (glass, one_sided, "windows")] {
+        for (mesh, look, title, candles) in [
+            (mesh, look, title, candles),
+            (glass, one_sided, "windows", None),
+        ] {
             if mesh.is_empty() {
                 continue;
             }
@@ -660,7 +668,7 @@ pub(super) fn furnish(
                 skylit.push(material.clone());
             }
             let of = if sky { "Daylight on the" } else { "The" };
-            commands.spawn((
+            let mut batch = commands.spawn((
                 Name::new(format!("{of} {title} of the Hungry Ox")),
                 Within,
                 Mesh3d(meshes.add(mesh.into_mesh())),
@@ -668,6 +676,9 @@ pub(super) fn furnish(
                 place,
                 NotShadowCaster,
             ));
+            if let Some(candles) = candles {
+                batch.insert(candles);
+            }
         }
     }
     loft::furnish(commands, meshes, palette, assets, place, &mut skylit);
@@ -684,8 +695,8 @@ pub(super) fn furnish(
     let up = Vec3::Y * up;
     fire::light(commands, meshes, palette, place.translation + up);
     let lamps = LIGHT_WITHIN.into_iter().filter(|_| !sky_goes_within());
-    for (at, intensity, range) in lamps {
-        commands.spawn((
+    for (at, intensity, range, ring) in lamps {
+        let mut lamp = commands.spawn((
             Name::new("Light within the Hungry Ox"),
             Within,
             PointLight {
@@ -699,6 +710,9 @@ pub(super) fn furnish(
             },
             Transform::from_translation(place.translation + at + up),
         ));
+        if let Some(candles) = ring {
+            lamp.insert(candles::Ring(candles, intensity));
+        }
     }
     for lamp in told("light") {
         // For those who stand in the lane. What is within has its light already.

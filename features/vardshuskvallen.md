@@ -132,10 +132,30 @@ senare.
 * Gungandet går att stänga av i inställningarna.
 * Inget straff. Man dör inte, tappar inga pengar och blir inte gripen för att man har druckit.
 
+**Byggt i molnet, inte sett i spelet.** En kanna starkt öl är 0,16 på en skala till 1, och 0,07 går ur kroppen varje timme i spelet. Räknat i simulatorn,
+från klockan 18 till 02:
+
+| Man dricker | vid midnatt | klockan 02 | nykter igen |
+|---|---|---|---|
+| två muggar svagdricka i timmen | 0,03 | 0 | genast |
+| en kanna varannan timme | 0,22 | 0,08 | en timme senare |
+| en kanna i timmen | 0,70 | 0,72 | tio timmar senare |
+| tre kannor på två timmar | 1,0 | 0,95 | fjorton timmar senare |
+
+Vid 0,2 börjar bilden gunga, och den gungar som mest från 0,85: då lutar den 2,4 grader åt sidan, i vågor på omkring nio sekunder. Den som sitter gungar mindre.
+Musen och benen lyder som vanligt. Den som är närmast får veta hur det står till när man passerar 0,3, 0,5 och 0,7, och säger vad hen vill om det.
+Gästerna dricker i sin egen takt, en kanna på 50 till 85 minuter. Vid midnatt märks det på hälften av dem, och när huset stänger på alla. En eller två är rejält fulla då.
+
 ### 8. Hem igen
 
 * Klockan 02 stänger Bertran. Den sista rundan, bandet packar ihop, och de du satt med säger god natt.
 * Har man hyrt rummet går man uppför trappan, med grannarna som också har arbetat klart.
+
+**Byggt i molnet, inte sett i spelet.** Bertran kommer in från gränden klockan 01:12 och ropar sista rundan 01:30. Bandet spelar One More Turn och packar ihop.
+Ljusen släcks i fem omgångar: spelrummet 01:38, borden och väggarna i krogen 01:40, ringen mot köket 01:49, danssalen 01:56 och ringen över långbordet 01:58.
+Sibbe Pell och Aldith Lark gör det för hand, och är de upptagna brinner ljusen ner av sig själva några minuter senare. De man sitter med säger god natt en och en
+från 01:43 och går hem till sig. Härden, lyktorna och ljusen i gången brinner hela natten, så man hittar ut. Klockan fem tänds ljusen igen.
+Ljuset på väggarna är uträknat för varje grupp för sig (`scripts/hungry_ox/candles.py`), så det som blir kvar är precis det som härden och lyktorna ger.
 
 ### 9. Fler rum i huset
 

@@ -322,7 +322,13 @@ sees, and who builds what.
   `rooms.rs`, which `scripts/hungry_ox/rooms/evening_seats.py` writes.
 - **`guests.rs`**: who comes tonight, for how long, and who moves over to the player's table.
 - **`ale.rs`**: how much somebody has in them. `swallow` is the one way in. Whoever is not `GROWN` gets nothing of it, and no part asks them to
-  drink ale or to play. Tib and Ansel Mott, who are in the house every evening, sit on the bench by the dancing floor.
+  drink ale or to play. Tib and Ansel Mott, who are in the house every evening, sit on the bench by the dancing floor. Who sits at a table empties
+  pots at a pace of their own, and a pot that somebody treats them to counts as the next one. What they have in them is the body status
+  `drunkenness`, which the game draws. The player never has that status, for it would slow their hands in custody: the game sways the picture by
+  `View::player` instead. Whoever is near is told once for each step that the player goes up, and says what they like about it.
+- **`closing.rs`**: the last half hour. Bertran comes in, the last round is called at 01:30, the band has one more tune, two of the house put out the
+  candles a group at a time (`Candles`, by the clock if they are held up), those who sit with the player say good night one after the other, and at
+  02 the house is shut. The candles are out until the Kindling.
 - `evening::lot` is the chance of an evening: the same number whenever it is asked for, so nothing of it is saved.
 - `evening::stage` is for scripted runs (`CATHEDRAL_DRIVE`'s `evening`).
 
