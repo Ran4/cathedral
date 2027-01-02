@@ -23,6 +23,18 @@ struct Day {
     wagon_points: usize,
 }
 
+/// Whether this is on one of the ways of a house. Where one leads up to a door, the open ground ends half a metre
+/// before the wall, and the way is not yet so high that it counts as off the plane.
+fn on_a_way_within(nav: &NavData, at: Vec3) -> bool {
+    let rooms = nav.rooms();
+    rooms.edges.iter().any(|&(a, b)| {
+        let (a, b) = (rooms.nodes[a].at, rooms.nodes[b].at);
+        let way = b - a;
+        let along = (at - a).dot(way) / way.length_squared().max(1e-9);
+        at.distance(a + way * along.clamp(0.0, 1.0)) < 0.05
+    })
+}
+
 impl Day {
     fn fault(&mut self, what: String, at: impl std::fmt::Debug) {
         self.faults.entry(what).or_insert_with(|| format!("{at:?}"));
@@ -44,7 +56,7 @@ impl Day {
                 if nav.wall_between(from, at) {
                     self.fault(format!("{id} goes through a wall"), (from, at));
                 }
-                if !nav.is_walkable(at.x, at.z) {
+                if !nav.is_walkable(at.x, at.z) && !on_a_way_within(nav, at) {
                     self.fault(format!("{id} is off the open ground"), at);
                 }
             }
