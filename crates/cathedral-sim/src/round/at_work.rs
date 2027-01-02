@@ -441,7 +441,9 @@ impl Round {
 
     /// Who stands at their work now, each with the place.
     pub fn at_work(&self, world: &World) -> Vec<(ActorId, &'static Place)> {
-        self.at_their(everybody(), world)
+        let mut all = self.at_their(everybody(), world);
+        all.extend(self.on_the_platform(world));
+        all
     }
 
     /// Who stands at one of these `places` now.

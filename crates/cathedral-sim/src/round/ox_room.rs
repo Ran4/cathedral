@@ -319,11 +319,22 @@ impl Round {
 
     /// Who can sing along with the four and clap in time: whoever is in their place in the room and
     /// does not talk with the player (`talks`), first those who sit and then the others. With each
-    /// is whether the voice is that of a grown man.
+    /// is whether the voice is that of a grown man. When they play for the ring in the dance hall it
+    /// is those who are there before the others, and whoever has somebody by the hand does not clap.
     pub fn ox_singers(&self, world: &World, talks: Option<&ActorId>) -> Vec<(ActorId, bool)> {
         let mut all = self.ox_guests(world);
-        all.retain(|(_, spot)| inside(spot.at));
-        all.sort_by_key(|(_, spot)| spot.seat.is_none());
+        let stage = world.music.stage(Company::Ox);
+        let hall = stage.at().is_some_and(players::in_the_dance_hall);
+        if hall {
+            let sung = stage.playing().is_none_or(|playing| !playing.tune.is_for_the_feet());
+            let dances = |id: &ActorId| world.evening.place_by(evening::Part::Ring, id).is_some();
+            all.retain(|(id, _)| sung || !dances(id));
+            all.retain(|(_, spot)| inside(spot.at) || players::in_the_dance_hall(spot.at));
+            all.sort_by_key(|(_, spot)| !players::in_the_dance_hall(spot.at));
+        } else {
+            all.retain(|(_, spot)| inside(spot.at));
+            all.sort_by_key(|(_, spot)| spot.seat.is_none());
+        }
         let own = |(id, _): (ActorId, Spot)| {
             let lore = world.characters[&id].lore()?;
             let sings = talks != Some(&id) && Company::of(&id).is_none();

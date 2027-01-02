@@ -25,7 +25,7 @@ use crate::{
         Round,
         at_work::Craft,
         ox_room,
-        players::{DANCER, FIDDLER, GITTERN, PIPER, SINGER, WHEEL},
+        players::{DANCER, FIDDLER, GITTERN, PIPER, SINGER, WHEEL, in_the_dance_hall},
         stable_hash,
     },
     world::World,
@@ -96,6 +96,12 @@ impl Tune {
             Self::OneMoreTurn => 60.0,
             Self::ThreeNotesForTheLamplighter => 76.2,
         }
+    }
+
+    /// Whether it is of no use but to dance to. At the Ox they play it in the dance hall, for the ring
+    /// ([`crate::evening::ring`]), and not in the room by themselves.
+    pub fn is_for_the_feet(self) -> bool {
+        matches!(self, Self::TheDryRace | Self::TheButchersOx)
     }
 
     pub fn id(self) -> String {
@@ -195,6 +201,10 @@ pub struct Stage {
     /// The last ones, for they play something else next.
     lately: Vec<Tune>,
     count: u64,
+    /// They play for the ring in the dance hall. Until that is over they begin on nothing by
+    /// themselves.
+    #[serde(default)]
+    for_the_ring: bool,
 }
 
 impl Stage {
@@ -287,6 +297,45 @@ impl Music {
         !self.off && !self.stage(Company::Wheel).there.is_empty()
     }
 
+    /// The four play for the ring from now on, and nothing by themselves, or are done with that. What
+    /// they are playing they play to the end.
+    pub(crate) fn play_for_the_ring(&mut self, on: bool, now: f64) {
+        let stage = self.stages.entry(Company::Ox).or_default();
+        if stage.for_the_ring != on {
+            stage.for_the_ring = on;
+            (stage.next, stage.promised) = (None, None);
+            stage.next_at = now + if on { 0.0 } else { REST_SECONDS[0] };
+        }
+    }
+
+    /// What they will play for the ring next, so that the sound of it can be made meanwhile.
+    pub(crate) fn make_ready(&mut self, tune: Tune) {
+        self.stages.entry(Company::Ox).or_default().next = Some(tune);
+    }
+
+    /// The ring stands there, and they begin.
+    pub(crate) fn strike_up(&mut self, tune: Tune, now: f64) {
+        let stage = self.stages.entry(Company::Ox).or_default();
+        (stage.promised, stage.next_at) = (Some(tune), now);
+    }
+
+    /// The tune for the feet that one of the four has just agreed to play, if they have. It is for
+    /// the ring to take it up.
+    pub(crate) fn asked_to_dance(&self) -> Option<Tune> {
+        let stage = self.stage(Company::Ox);
+        let tune = stage.asked.as_ref()?.tune?;
+        (!stage.for_the_ring && tune.is_for_the_feet()).then_some(tune)
+    }
+
+    /// And the ring has. The four break off what they play.
+    pub(crate) fn leave_it_to_the_ring(&mut self, now: f64) {
+        let stage = self.stages.entry(Company::Ox).or_default();
+        if let Some(asked) = stage.asked.take() {
+            stage.plays_on = Some((asked.by, now));
+            stage.break_off(now);
+        }
+    }
+
     /// Whether `who` is at their place to play, and can begin on a tune if they are asked.
     pub fn is_ready(&self, who: &ActorId) -> bool {
         let stage = Company::of(who).map(|company| self.stage(company));
@@ -303,7 +352,8 @@ pub fn heard_at(world: &World, p: Vec3) -> Option<(Company, Tune)> {
     }
     music.stages.iter().find_map(|(company, stage)| {
         let (playing, at) = (stage.playing.as_ref()?, stage.at?);
-        let near = at.distance(p) <= HEARD_M && ox_room::inside(at) == ox_room::inside(p);
+        let room = |at: Vec3| ox_room::inside(at) || in_the_dance_hall(at);
+        let near = at.distance(p) <= HEARD_M && room(at) == room(p);
         (near && playing.cut.is_none()).then_some((*company, playing.tune))
     })
 }
@@ -378,7 +428,11 @@ impl Stage {
             return None;
         }
 
-        if self.next.is_none_or(|next| self.lately.contains(&next)) {
+        if self.for_the_ring && self.promised.is_none() {
+            return None;
+        }
+        let may = |next: Tune| self.for_the_ring || !self.lately.contains(&next);
+        if !self.next.is_some_and(may) {
             self.next = Some(self.choose(company, day));
         }
         // Of four who play together nobody begins alone while the others are on their way.
@@ -403,7 +457,11 @@ impl Stage {
             ready,
             company.members().len(),
             tune.title(),
-            if asked { ", as they were asked" } else { "" }
+            match (self.for_the_ring, asked) {
+                (true, _) => ", for the ring",
+                (false, true) => ", as they were asked",
+                (false, false) => "",
+            }
         ))
     }
 
@@ -437,7 +495,11 @@ impl Stage {
     /// The next one. At the Ox it is the song of the house more often than any other.
     fn choose(&self, company: Company, day: i64) -> Tune {
         let others = Tune::ALL.into_iter();
-        let mut others: Vec<Tune> = others.filter(|tune| !self.lately.contains(tune)).collect();
+        let may = |tune: &Tune| {
+            let for_the_ring = company == Company::Ox && tune.is_for_the_feet();
+            !for_the_ring && !self.lately.contains(tune)
+        };
+        let mut others: Vec<Tune> = others.filter(may).collect();
         if company == Company::Ox && others.contains(&Tune::TheWaterKnowsOne) {
             others.push(Tune::TheWaterKnowsOne);
         }

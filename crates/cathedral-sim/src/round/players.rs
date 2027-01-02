@@ -9,6 +9,7 @@ use super::{
     at_work::{Craft, Place, Room, has_hands_at_it, outside, place, room},
     *,
 };
+use crate::evening::{Part, rooms::DANCE_PLATFORM};
 
 const OX: Room = room("The Hungry Ox", "The Hungry Ox");
 const WICKMARKET: Room = outside("The Wickmarket", "The Wickmarket");
@@ -38,6 +39,34 @@ pub static PLACES: [Place; 7] = [
     place(DANCER, WICKMARKET, DAY, [-4.125, 241.375], 160.0).in_hand(Craft::Dance),
     place(WHEEL, BELLSTAND, EVENING, [24.875, -168.125], -33.0).in_hand(Craft::HurdyGurdy),
 ];
+
+/// Where the four stand on the platform in the dance hall, for as long as they play for the ring
+/// ([`crate::evening::ring`]): the fiddler at the end by the door, and the one who sings in the middle.
+/// The boards are higher than the floor, and only the game knows it.
+pub static PLATFORM: [Place; 4] = [
+    on_the_platform(FIDDLER, 0).in_hand(Craft::Fiddle),
+    on_the_platform(SINGER, 1).in_hand(Craft::Timbrel),
+    on_the_platform(GITTERN, 2).in_hand(Craft::Gittern),
+    on_the_platform(PIPER, 3).in_hand(Craft::PipeAndTabor),
+];
+
+const fn on_the_platform(who: &'static str, nth: usize) -> Place {
+    let ox_room::Spot { at, looks, .. } = DANCE_PLATFORM[nth];
+    place(who, OX, EVENING, [at.x, at.z], looks).up(at.y - WALK_Y)
+}
+
+/// The dance hall, from where to where along the front of the house and into it. Two wide openings
+/// lead to it from the public room, and the music of the one is heard in the other.
+const DANCE_HALL: [[f64; 2]; 2] = [[0.45, 8.45], [17.0, 27.55]];
+
+pub fn in_the_dance_hall(at: Vec3) -> bool {
+    let [corner, along, into] = ox_room::HOUSE;
+    let from = [at.x - corner[0], at.z - corner[1]];
+    let own = [along, into].map(|way| from[0] * way[0] + from[1] * way[1]);
+    let storey = at.y < WALK_Y + 2.0;
+    let mut sides = DANCE_HALL.iter().zip(own);
+    storey && sides.all(|([low, high], own)| (*low..*high).contains(&own))
+}
 
 /// Those who sell candles in the middle of the market, and Sibbe Rusk, who sells this and that. They
 /// have no stall to mind, so by turns they come over to Colm Sedge and stand before him a while, in
@@ -126,7 +155,22 @@ impl Round {
 
     /// Who stands at their place to play now, each with the place.
     pub(crate) fn players_there(&self, world: &World) -> Vec<(ActorId, &'static Place)> {
-        self.at_their(PLACES.iter(), world)
+        let mut all = self.at_their(PLACES.iter(), world);
+        all.extend(self.on_the_platform(world));
+        all
+    }
+
+    /// Who of the four has come to their place on the platform in the dance hall.
+    pub(super) fn on_the_platform(&self, world: &World) -> Vec<(ActorId, &'static Place)> {
+        let there = |place: &'static Place| {
+            let id = self.people.get_key_value(place.who)?.0;
+            let sent = world.evening.place(id)?;
+            let sent = (sent.at.distance(place.at) < 0.01).then_some(sent)?;
+            let there = self.settled(world, id, sent.at, sent.at)
+                && world.evening.place_by(Part::Ring, id).is_some();
+            there.then(|| (id.clone(), place))
+        };
+        PLATFORM.iter().filter_map(there).collect()
     }
 
     /// Those of them who can play now: they look to the room, and it does not rain on them.

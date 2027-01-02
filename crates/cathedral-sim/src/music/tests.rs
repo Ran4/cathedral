@@ -83,7 +83,10 @@ fn they_play_one_after_another_and_rest_between() {
     }
     let times = |tune| heard.iter().filter(|playing| playing.tune == tune).count();
     let times = Tune::ALL.map(times);
-    assert!(times.iter().all(|times| *times >= 2), "{times:?}");
+    for (tune, times) in Tune::ALL.iter().zip(times) {
+        // What is for the feet they play only for the ring.
+        assert_eq!(times < 2, tune.is_for_the_feet(), "{}: {times}", tune.title());
+    }
     assert!(times[0] >= 7, "the song of the house: {times:?}");
 }
 
