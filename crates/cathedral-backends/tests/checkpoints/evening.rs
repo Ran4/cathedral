@@ -266,6 +266,46 @@ fn whoever_sits_down_gets_company() {
     assert!(seats::company(city.engine.world()).is_empty());
 }
 
+/// Somebody comes over wherever the player sits down. The slow run of it has every table in the three
+/// rooms, and the everyday one a few.
+#[test]
+fn company_comes_to_every_table() {
+    let tables = seats::PLACES.iter().filter(|table| !table.name.is_empty());
+    for table in tables.step_by(if LEVEL.get() { 1 } else { 5 }) {
+        let mut city = before_the_bell(FAR_CORNER);
+        until(&mut city, 2.0);
+        let world = city.engine.world();
+        let free = (table.first..table.end).find(|&k| seats::taken_by(world, k).is_none());
+        let Some(free) = free else {
+            println!("EVENING: no seat {}", table.name);
+            continue;
+        };
+        let spot = seat(free);
+        let said = city.press(EveningAct::Seats(Act::Sit(free)), spot.at);
+        assert!(succeeded(&said, "evening"), "{}: {said:?}", table.name);
+        for _ in 0..(100.0 / WALK_STEP) as usize {
+            city.step(Vec::new());
+        }
+        let world = city.engine.world();
+        let company = seats::company(world);
+        let there = company.iter().filter(|who| {
+            let who = &world.characters[**who];
+            !who.is_walking()
+        });
+        let there = there.count();
+        println!(
+            "EVENING: {there} of {} sit {}",
+            table.end - table.first - 1,
+            table.name
+        );
+        assert!(
+            there >= (table.end - table.first - 1).min(2),
+            "{} {company:?}",
+            table.name
+        );
+    }
+}
+
 /// An evening goes on where it was after a save, and a save from before there were any has none of it.
 #[test]
 fn an_evening_is_the_same_after_a_save() {
@@ -285,7 +325,8 @@ fn an_evening_is_the_same_after_a_save() {
 
 on_level_ground![
     some_of_the_guests_sit_on_until_two,
-    whoever_sits_down_gets_company
+    whoever_sits_down_gets_company,
+    company_comes_to_every_table,
 ];
 
 /// For a person to read: what an evening asks of the model when the player sits there and is silent,
