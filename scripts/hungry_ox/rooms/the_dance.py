@@ -181,7 +181,7 @@ def leaf_at(k, p, way, long, wide, colour, fold=0.25, lobes=False):
         m.face([p, e, tip], up, [(0, 0), (long * 0.45, s * wide / 2), (long, 0)], [up - side * s * 0.5] * 3, [0.75, 1.0, 0.85])
 
 
-IVY = (vec(0.125, 0.130, 0.060), vec(0.155, 0.148, 0.066), vec(0.105, 0.118, 0.058), vec(0.190, 0.160, 0.074))
+IVY = (vec(0.128, 0.120, 0.060), vec(0.160, 0.138, 0.066), vec(0.108, 0.108, 0.058), vec(0.190, 0.150, 0.072))
 DRY = (vec(0.245, 0.162, 0.080), vec(0.30, 0.188, 0.095), vec(0.195, 0.138, 0.076), vec(0.34, 0.215, 0.115), vec(0.150, 0.112, 0.064))
 PETALS = (vec(0.215, 0.105, 0.075), vec(0.33, 0.235, 0.105), vec(0.36, 0.30, 0.205), vec(0.165, 0.095, 0.095))
 
@@ -237,9 +237,9 @@ def garland(k, points, dense=30, leaf=0.055, flowers=0.07, bare=0.22, twigs=0.01
             q = r.uniform(0, 2 * pi)
             out = side * cos(q) + over * sin(q)
             way = along * r.uniform(0.1, 1.2) + out * r.uniform(0.25, 0.85) - UP * r.uniform(0.0, 1.5)
-            size = leaf * r.uniform(0.60, 1.55) * (0.85 + 0.40 * thick)
-            green = r.random() < 0.58
-            leaf_at(k, p + out * r.uniform(0.004, 0.018), way, size, size * (r.uniform(0.55, 0.85) if green else r.uniform(0.30, 0.55)), (IVY[int(r.integers(4))] if green else DRY[int(r.integers(5))]) * r.uniform(0.55, 1.40), r.uniform(0.3, 1.3), lobes and green)
+            green = r.random() < 0.42
+            size = leaf * r.uniform(0.55, 1.45) * (0.85 + 0.35 * thick) * (0.74 if green else 1.0)
+            leaf_at(k, p + out * r.uniform(0.004, 0.018), way, size, size * (r.uniform(0.50, 0.75) if green else r.uniform(0.28, 0.50)), (IVY[int(r.integers(4))] if green else DRY[int(r.integers(5))]) * r.uniform(0.55, 1.40), r.uniform(0.3, 1.3), lobes and green)
         if r.random() < 0.18:  # A bare twig, or a straw of what it was bound with.
             q = r.uniform(0, 2 * pi)
             way = along * r.uniform(-1.0, 1.0) + (side * cos(q) + over * sin(q)) * 0.7 - UP * 0.35
@@ -391,10 +391,10 @@ def boards(r):
         if j in let_in:
             cuts = sorted({*(q for q in cuts if not let_in[j][0] - 0.5 < q < let_in[j][1] + 0.5), *let_in[j]})
         for c, d in zip(cuts, cuts[1:]):
-            strip, flip, own, hard = int(rng.integers(7)), rng.random() < 0.5, rng.uniform(0.82, 1.14), rng.uniform(0.80, 1.12)
+            strip, flip, own, hard = int(rng.integers(7)), rng.random() < 0.5, rng.uniform(0.74, 1.20), rng.uniform(0.74, 1.16)
             new = j == 9 and c < 24.6 < d or j == 21 and c < 20.3 < d or c == let_in.get(j, (0,))[0]  # One that broke under them was made good last autumn.
             own = 1.0 if new else own
-            warm = vec(1 + rng.uniform(-0.02, 0.02), 1, 1 + rng.uniform(-0.03, 0.03))
+            warm = vec(1 + rng.uniform(-0.03, 0.05), 1, 1 + rng.uniform(-0.07, 0.04))
             y, g, off = -rng.uniform(0, 0.005), 0.0022, rng.uniform(0, 1)
             s0, s1 = ((strip + e) / 7 for e in ((0.985, 0.015) if flip else (0.015, 0.985)))
             way, slip = 1 if rng.random() < 0.5 else -1, rng.normal(0, 0.16)
@@ -636,12 +636,20 @@ def lime_wall(r, side, dado=(), frieze=True):
     bare = [(rng.uniform(0, long), rng.uniform(0.5, 2.3), rng.uniform(0.25, 0.6)) for _ in range(int(long / 2.2))]
 
     here = [vec(1, 1, 1)]
+    # Where the thatch over the plate has leaked the wet has come down the lime and left its brown edge, and smoke and breath have yellowed the rest unevenly.
+    own_ = np.random.default_rng(seed + 9)
+    leaks = [tuple(own_.uniform((0.3, 0.16, 0.5, 0.5), (long - 0.3, 0.34, 1.25, 1.0))) for _ in range(max(1, int(long / 3.2)))]
 
     def tone(x, y):
         if y > high - 0.18:  # Between the joists no brush has come for thirty years.
             return here[0] * vec(0.30, 0.27, 0.23)
         t = 1 - 0.30 * max(0, 1 - y / 0.7) - 0.34 * max(0, 1 - (high - y) / 0.75) - (0.40 if any(a - 0.1 < x < b + 0.1 for a, b in dado) else 0.14) * (1 + 0.9 * float(noise([(x * 1.7, 0.4, 0.1)], seed + 4)[0])) * np.exp(-(((y - 1.25) / 0.21) ** 2))
         c = np.full(3, t * (1 + 0.09 * float(noise([(x * 0.9, y * 0.9, 0.3)], seed)[0]) + 0.05 * float(noise([(x * 2.9, y * 2.9, 0.7)], seed + 1)[0]))) * here[0]
+        yellow = float(np.clip(0.5 + 0.9 * noise([(x * 0.75, y * 0.95, 0.8)], seed + 7)[0] + 0.6 * noise([(x * 2.1, y * 1.8, 0.5)], seed + 8)[0], 0, 1))
+        c *= 1 - 0.55 * yellow * (1 - vec(0.90, 0.80, 0.62))
+        for x0, half, down, much in leaks:
+            if y > high - 0.3 - down:
+                c *= 1 - much * np.exp(-(((x - x0) / half) ** 2)) * (1 - vec(0.84, 0.70, 0.50)) * min(1.0, (y - high + 0.3 + down) / 0.25)
         for a, b, lo, hi in w.gaps:  # About a window it is whiter: what the brush had left over from its sides.
             if lo > 1:
                 c *= 1 + 0.42 * np.exp(-((hypot(max(a - x, x - b, 0), max(lo - y, y - hi, 0)) / 0.55) ** 2))
