@@ -1174,7 +1174,7 @@ PRECINCT = (
     ),
 )
 
-# The last houses without a front in the east, on the way down from the small church to the wall and along it (features/vertikalitet/M5D_ostra_muren.md).
+# The last houses without a front in the east, on the way down from the small church to the wall and along it (features/implemented/vertikalitet/M5D_ostra_muren.md).
 # What those who live there have of their own is in `eastside.py`. The road along the wall is two files, since a street has no more than 45 meshes:
 # `WALLSIDE` has the six houses between its halves.
 # The colours of their awnings.

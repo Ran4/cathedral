@@ -1,4 +1,4 @@
-//! Where the players of the city play (`features/spelman.md`): four together in the room of the
+//! Where the players of the city play (`features/implemented/spelman.md`): four together in the room of the
 //! Hungry Ox of an evening, and Colm Sedge with his hurdy-gurdy on the Wickmarket by day and at the
 //! Bell and Ladle after dark, with a boy who dances to it.
 //!

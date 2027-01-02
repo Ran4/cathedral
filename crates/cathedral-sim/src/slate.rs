@@ -1,4 +1,4 @@
-//! Bertran's slate (`features/eget_rum.md`, R7): what people owe him for ale,
+//! Bertran's slate (`features/implemented/eget_rum.md`, R7): what people owe him for ale,
 //! which he has never once asked for, and the player who goes round and asks.
 //!
 //! [`Slate`] has the sums. More is chalked up by itself of an evening

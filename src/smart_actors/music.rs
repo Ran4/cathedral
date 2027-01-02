@@ -1,4 +1,4 @@
-//! What those who play are at, for their hands and for the ears (`features/spelman.md`).
+//! What those who play are at, for their hands and for the ears (`features/implemented/spelman.md`).
 //!
 //! The simulation says who plays which tune since when (`cathedral_sim::music`). The notes are in
 //! `cathedral_music`, and here they are laid out so that a hand can ask where it is to be. The

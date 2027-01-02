@@ -1,4 +1,4 @@
-//! The player's side of the room above the Ox (`features/eget_rum.md`): what the engine says of it
+//! The player's side of the room above the Ox (`features/implemented/eget_rum.md`): what the engine says of it
 //! (`cathedral_sim::tenancy`), and P, the one key that it all goes by. What a press does is for the
 //! engine to say, in words, and the focus line repeats it.
 

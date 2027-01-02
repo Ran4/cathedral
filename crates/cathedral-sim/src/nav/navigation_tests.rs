@@ -210,7 +210,7 @@ fn navigation_a_search_gives_up_at_its_limit_and_not_before() {
 }
 
 /// What a save holds for its city, since one can walk on its wall (`features/uppe_pa_stadsmuren.md`)
-/// and the Hungry Ox has its loft (`features/eget_rum.md`) and eleven rooms more
+/// and the Hungry Ox has its loft (`features/implemented/eget_rum.md`) and eleven rooms more
 /// (`features/vardshuskvallen.md`), for the rooms count too. The game refuses
 /// a save with any other (`Checkpoint::verify`), so a change that fails here ends every game that
 /// somebody has saved.

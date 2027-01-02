@@ -78,7 +78,7 @@ explorable.
 There are two cities on that one plan: one that climbs 30 m from the river to the cathedral on terraces, with
 retaining walls and stairs, which is the default, and one on level ground (`config.ron: city: "level"`, or
 `CATHEDRAL_CITY=level` for one run). A change to the plan, the houses or the colliders must hold in both.
-See `features/vertikalitet.md`.
+See `features/implemented/vertikalitet.md`.
 
 ## Smart actors
 

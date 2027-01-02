@@ -1,4 +1,4 @@
-//! The heads and hats of the town (`features/figurerna.md` F1).
+//! The heads and hats of the town (`features/implemented/figurerna.md` F1).
 //!
 //! `scripts/figures/build_heads.py` models one head after each painted sitter, in Blender, and
 //! packs every shape into `assets/figures/heads.bin`: bare and under a hat, near, middling and

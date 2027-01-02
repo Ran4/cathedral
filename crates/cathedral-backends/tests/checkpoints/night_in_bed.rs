@@ -1,4 +1,4 @@
-//! The player sleeps in the room above the Ox (`features/eget_rum.md`, R3): the whole night is
+//! The player sleeps in the room above the Ox (`features/implemented/eget_rum.md`, R3): the whole night is
 //! lived through by the shipped cast, in both cities, and told in one piece in the morning.
 use super::*;
 use cathedral_sim::{

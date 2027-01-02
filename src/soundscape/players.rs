@@ -1,5 +1,5 @@
 //! The players of the Hungry Ox and Colm Sedge's hurdy-gurdy, each heard from where they stand
-//! (`features/spelman.md`).
+//! (`features/implemented/spelman.md`).
 //!
 //! The simulation says what they play since when (`crate::smart_actors::music`). `cathedral_music`
 //! makes one track for each of them, on other threads and while they rest, and all tracks of a tune

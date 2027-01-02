@@ -1,4 +1,4 @@
-//! The room above the Ox (`features/eget_rum.md`): one chamber over a taproom,
+//! The room above the Ox (`features/implemented/eget_rum.md`): one chamber over a taproom,
 //! the tavern keeper who lets it, and the player who may come to live there.
 //!
 //! [`install`] puts it in a world that has both the keeper, [`HOST`], and the

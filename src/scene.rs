@@ -6,6 +6,7 @@
 pub(crate) mod glimpse;
 mod namesake;
 pub(crate) mod nave;
+mod spent;
 mod unseen;
 mod veil;
 
@@ -56,6 +57,7 @@ impl Plugin for CathedralPlugin {
             .add_systems(PreUpdate, veil::follow_fog);
         unseen::install(app);
         namesake::install(app);
+        spent::install(app);
     }
 }
 

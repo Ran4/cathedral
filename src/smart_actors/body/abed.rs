@@ -1,5 +1,5 @@
 //! The four who live over the Hungry Ox lie in their beds at night, under blankets of their own
-//! (`features/eget_rum.md`, R5).
+//! (`features/implemented/eget_rum.md`, R5).
 //!
 //! The round has them stand beside the bed, and there the simulation keeps them. Only the hips move
 //! from that root, as for whoever sits. Under the blanket nothing of them is drawn but the head.

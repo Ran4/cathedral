@@ -1,4 +1,4 @@
-//! The player's own lantern (`features/egen_lykta.md`).
+//! The player's own lantern (`features/implemented/egen_lykta.md`).
 //!
 //! Q takes it up, sets it down and takes it up again, and lights it at a fire that is near. Q held
 //! down blows it out and hangs it at the belt. Whoever runs with it sees the flame go low and then out,

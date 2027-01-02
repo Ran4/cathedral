@@ -1,5 +1,5 @@
 //! The parchment in the player's hands: its shape, the hands, the finger and what lies on it
-//! (`features/fysisk_karta.md`). Forms and poses alone. What they do is in [`super::held`].
+//! (`features/implemented/fysisk_karta.md`). Forms and poses alone. What they do is in [`super::held`].
 //!
 //! Everything hangs under the camera in natural sizes, metres from the eye, and is then drawn
 //! together towards the eye by [`SCALE`]. That changes nothing in the picture, and keeps the sheet

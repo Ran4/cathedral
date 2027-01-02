@@ -1,4 +1,4 @@
-//! What the players of the city play, and when (`features/spelman.md`).
+//! What the players of the city play, and when (`features/implemented/spelman.md`).
 //!
 //! Four of them play together in the room of the Hungry Ox of an evening, and Colm Sedge alone,
 //! with a hurdy-gurdy. They have their places from [`crate::round::players`], and this says which

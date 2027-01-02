@@ -1,7 +1,7 @@
 //! A few of the residents go on an errand between the bells: over one of the streets where nobody
 //! came by, to a door on the other side of it, where they stand a while, and home again. They
 //! borrow a free place there, so nobody stands in anybody
-//! (`features/arenden_mellan_klockorna.md`).
+//! (`features/implemented/arenden_mellan_klockorna.md`).
 use super::*;
 use std::{cmp::Reverse, collections::BinaryHeap, ops::RangeInclusive};
 

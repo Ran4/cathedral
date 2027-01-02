@@ -47,7 +47,7 @@ const REPLY_DANCE: &str = concat!(
 const REPLY_PROMISE: &str = r#"say {"target": "player", "text": "I will fetch the reeve."}"#;
 
 /// The keeper of the room above the Ox names his price for it
-/// (`features/eget_rum.md`).
+/// (`features/implemented/eget_rum.md`).
 const REPLY_LET_ROOM: &str = concat!(
     r#"say {"target": "player", "text": "The room over the taproom? Ten sparks a week, for you."}"#,
     "\n",
@@ -83,9 +83,9 @@ const REPLY_RAISE_WORD: &str = concat!(
 /// 4. anyone asked `… fetch the reeve?` → they say they will, and do nothing.
 ///    With a map before them, anyone asked `where …?` of a place they know
 ///    points at it, and anyone asked to `meet …?` promises to come to where
-///    the finger rests (`features/fysisk_karta.md`).
+///    the finger rests (`features/implemented/fysisk_karta.md`).
 ///    With a lantern before them that has gone out, and a flame of their own,
-///    anyone asked for a light gives it (`features/egen_lykta.md`).
+///    anyone asked for a light gives it (`features/implemented/egen_lykta.md`).
 /// 5. anyone **asked a question** who holds something → they say their first
 ///    `what_you_know` bullet back, verbatim (`features/knowledge_and_rumor/`),
 ///    and `recount` it when the sheet lists that verb.
@@ -95,7 +95,7 @@ const REPLY_RAISE_WORD: &str = concat!(
 /// 8. anyone else → a no-op turn.
 ///
 /// Before 5, whoever is told `play` and the name of a tune plays it, when the sheet lists that
-/// verb (`features/spelman.md`).
+/// verb (`features/implemented/spelman.md`).
 pub fn fake_reply(prompt: &str) -> String {
     let Some(name) = sheet_name(prompt) else {
         return REPLY_NOOP.to_string();

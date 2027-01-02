@@ -1,4 +1,4 @@
-//! Errands between the bells (`features/arenden_mellan_klockorna.md`).
+//! Errands between the bells (`features/implemented/arenden_mellan_klockorna.md`).
 //!
 //! A round lets its people walk when a bell rings, and they stay at their posts until the next. By
 //! ten in the forenoon nobody was on the way anywhere, and one could go from the Gradine to the

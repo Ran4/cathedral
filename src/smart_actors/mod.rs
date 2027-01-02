@@ -1221,7 +1221,7 @@ struct HotChannels<'w, 's> {
     /// What the player's hand could chalk (`chalking_the_walls.md` M3). Hot
     /// because it changes with every step taken near a door.
     chalk: ResMut<'w, crate::city::ChalkStanding>,
-    /// What lies on the stone by the Cut (`features/kvarnspelet.md`).
+    /// What lies on the stone by the Cut (`features/implemented/kvarnspelet.md`).
     merels: ResMut<'w, crate::city::MerelsBoard>,
     journal: ResMut<'w, journal_ui::PlayerJournal>,
     case: ResMut<'w, case_ui::PlayerCase>,
@@ -4548,7 +4548,7 @@ mod tests {
     }
 
     /// The player rents the room above the Ox, sleeps in it till noon and then wakes at a key
-    /// (`features/eget_rum.md`, R3), with nothing but the keys of the game.
+    /// (`features/implemented/eget_rum.md`, R3), with nothing but the keys of the game.
     #[test]
     fn a_sleep_goes_by_behind_the_lids_and_the_city_is_another_hours() {
         let saves = test_saves_dir();
@@ -5780,7 +5780,7 @@ mod tests {
         assert_eq!(mirrored_doors(&app)[2], Locked);
     }
 
-    /// The E key over the scratched board (`features/kvarnspelet.md`), from the
+    /// The E key over the scratched board (`features/implemented/kvarnspelet.md`), from the
     /// eye to the engine and back: a tile that is not for taking stays where it
     /// is and the toast says no rule, the stone is swept, a pebble is laid from
     /// the heap, and a load puts back the game that was saved.

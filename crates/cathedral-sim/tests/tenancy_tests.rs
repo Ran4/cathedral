@@ -1,4 +1,4 @@
-//! The room above the Ox (`features/eget_rum.md`): what one press does at the
+//! The room above the Ox (`features/implemented/eget_rum.md`): what one press does at the
 //! keeper's side, the first week in the hand and on the slate, the key and its
 //! door, the rent falling due, paying ahead, and giving the room up, what one
 //! sets down there, and what the neighbours come to know of the lodger. Every

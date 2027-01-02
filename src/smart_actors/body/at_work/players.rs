@@ -1,5 +1,5 @@
 //! Those who play, with their instruments in their hands and every stroke on its note
-//! (`features/spelman.md`, `crate::smart_actors::music`).
+//! (`features/implemented/spelman.md`, `crate::smart_actors::music`).
 //!
 //! All is laid out for a chest that stands straight up, and then goes with it: what they play on
 //! rests against them.

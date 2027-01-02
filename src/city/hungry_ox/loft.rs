@@ -1,5 +1,5 @@
 //! The loft over the public room: a stair up from the passage, a corridor, the rooms of four who
-//! live there, and the chamber that one can rent (`features/eget_rum.md`).
+//! live there, and the chamber that one can rent (`features/implemented/eget_rum.md`).
 //!
 //! `scripts/hungry_ox/loft.py` makes the form and `loft_bake.py` works out the light in it, as for
 //! the room below. Here the light lies in three layers on the same faces: what always burns, the

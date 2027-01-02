@@ -2400,7 +2400,7 @@ impl Engine {
         }
         // …and has somebody come and answer the player on the scratched board
         // by the Cut, while the player is somewhere else
-        // (`features/kvarnspelet.md`).
+        // (`features/implemented/kvarnspelet.md`).
         if let Some(line) = crate::merels::tick(
             &mut self.world,
             &mut self.round,

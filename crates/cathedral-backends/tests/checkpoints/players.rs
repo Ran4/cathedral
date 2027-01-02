@@ -1,5 +1,5 @@
 //! Those who play at the Hungry Ox, on the Wickmarket and at the Bell and Ladle
-//! (`features/spelman.md`).
+//! (`features/implemented/spelman.md`).
 use super::ox_room::{cities, weather};
 use super::*;
 use cathedral_sim::{

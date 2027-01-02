@@ -14,4 +14,4 @@ När en gata får fronter: slå först upp vem som bor i varje hus (`assets/worl
 
 **How to apply:** tabellen Hus, Vem, Vad i specen före formen. Räkna fritt utrymme vid väggen innan något ställs på marken; på smala gator finns bara 20 cm, så det får hänga platt. Nya hinder heter `thing` (`later` togs bort 2026-12-29). Ett tak som bara finns i en stad fäller två regnprov i `src/weather`. Se [[rita-den-klattrande-staden-forst]] och [[nav-bake-chain]].
 
-**Sök på personens namn och hus i `features/vertikalitet`, `scripts` och de andras grenar innan formen väljs.** 2026-12-29 (planen för 55) hade tre av nio platser redan gjorts för samma personer: Warins kärra, Gile Tarns bänk och Ede Fenns ljus. Räkna också med siktlinje från en riktig kamera att platsen syns från gatan; tre gjorde det inte.
+**Sök på personens namn och hus i `features/implemented/vertikalitet`, `scripts` och de andras grenar innan formen väljs.** 2026-12-29 (planen för 55) hade tre av nio platser redan gjorts för samma personer: Warins kärra, Gile Tarns bänk och Ede Fenns ljus. Räkna också med siktlinje från en riktig kamera att platsen syns från gatan; tre gjorde det inte.

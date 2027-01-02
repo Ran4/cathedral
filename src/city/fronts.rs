@@ -427,7 +427,7 @@ static STREETS: [Street; 67] = [
         pack: include_bytes!("../../assets/places/east_wall_lower.bin"),
         told: "",
     },
-    // The last smooth walls between the quarters (`features/vertikalitet/M17_sex_grander.md`).
+    // The last smooth walls between the quarters (`features/implemented/vertikalitet/M17_sex_grander.md`).
     Street {
         name: "the lane from Maren's Slip past the sexton to the northern wall",
         file: "maren_north_lane",
@@ -500,7 +500,7 @@ static YARDS: [Street; 38] = [
         told: "",
     },
     // Along the foot of the wall of the city, in the north and the east
-    // (`features/vertikalitet/M15_vid_murens_fot.md`).
+    // (`features/implemented/vertikalitet/M15_vid_murens_fot.md`).
     Street {
         name: "the masons of the wall and their timber, south of the Stone Gate",
         file: "wall_masons",
@@ -580,7 +580,7 @@ static YARDS: [Street; 38] = [
         told: include_str!("../../assets/places/wall_river_gates.tsv"),
     },
     // And in the south, the west and the north-west corner
-    // (`features/vertikalitet/M15B_murens_fot_soder.md`).
+    // (`features/implemented/vertikalitet/M15B_murens_fot_soder.md`).
     Street {
         name: "the shed of casks and the wood by the Reed Postern",
         file: "wall_reed",

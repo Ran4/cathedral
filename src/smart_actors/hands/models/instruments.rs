@@ -1,4 +1,4 @@
-//! What the players of the city play on (`body/at_work/players.rs`, `features/spelman.md`). Each
+//! What the players of the city play on (`body/at_work/players.rs`, `features/implemented/spelman.md`). Each
 //! counts from where it meets the body or the other hand, and has its length straight up. What one
 //! sees from before the player is towards +Z. Where a hand goes round it, it is no more than 26 mm
 //! thick.

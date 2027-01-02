@@ -1,7 +1,7 @@
 """What stands along the foot of the city wall, on the grass between it and the lane inside it: fences, sheds, stairs up to
 the walk, great buttresses and shores, stacks of wood, lines over the lane, and beds.
 
-The parts are made here once, for all who build along the wall (features/vertikalitet/M15_vid_murens_fot.md). A place is a
+The parts are made here once, for all who build along the wall (features/implemented/vertikalitet/M15_vid_murens_fot.md). A place is a
 function that calls them, under `@place`, in a file of whoever owns that side. It is called twice: with the near form, and
 with a `Foot` that is `afar`, for the few faces that one sees from ninety metres on. So nothing about how large a thing is may
 come from the dice.

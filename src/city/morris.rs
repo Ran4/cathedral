@@ -1,5 +1,5 @@
 //! The game on the first flag behind the east Tallage bollard
-//! (`features/kvarnspelet.md`): the scratches, the men as the engine says they
+//! (`features/implemented/kvarnspelet.md`): the scratches, the men as the engine says they
 //! lie ([`cathedral_sim::merels`]), and the player's [`hand`] over them.
 
 mod hand;

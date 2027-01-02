@@ -6,7 +6,7 @@
 
 - **56:** portarna på natten, gatan från The Cut till Wickmarket, dimma och regn i Målad kalk och Blyglas, ljus genom tunt tyg, katedralen grövre på håll
 - **57:** 153 fronter på de sista släta gatorna i sexton nya filer, småfelen ur `TODO.md`, lyktorna i Tanners' Slip som släcks klockan 21
-- **58:** Reed Postern som en port som går att öppna (`features/reed_postern.md`), och den platta stadens luckor i gångvägarna
+- **58:** Reed Postern som en port som går att öppna (`features/implemented/reed_postern.md`), och den platta stadens luckor i gångvägarna
 
 - **59:** 123 fronter på gatorna runt katedralen, innanför östra muren och i sex gränder, i femton nya filer och en gammal (`west_cut_link`). Mjukare händer, kjolar som faller olika och böjda knän vid arbetet. Fyra eldkorgar flyttade, ljus i rummet bakom en dörr som öppnas i mörkret, Edes märke dovare. Rösterna och svaren, som natten inte kan höra
 
@@ -163,7 +163,7 @@ Release, 1920x1080, 1 000 extra invånare, den klättrande staden från klockan 
 | `egna-klattrande`, `gata-*`, `folk-*`, `byte-*`, `rest-*`, `galleri-*`, `bron-*`, `lin` | de nya gatorna och småfelen: tabellerna i `../natten-57/KORPLAN.md`, och vad varje kamera visar i `../natten-57/kameror.tsv` | samma |
 | `*-lyktor-fore` mot `-efter` | lyktorna i Tanners' Slip tio minuter före och efter klockan 21: släckta efteråt, men några fönster lyser | samma tabell |
 | `cut-*`, `dorr-*`, `tvatt-*`, `stand*`, `wick*`, `segel-*`, `tally-*`, `lykta-*`, `fana-*` | ljuset genom tyget: `../natten-tyg/KORPLAN.md` | samma |
-| `stil-*` | checklistan sist i `features/bildsprak_malad_kalk_och_blyglas.md`. Dimma och regn går att ta bort för sig (`2cc0897d`) | samma |
+| `stil-*` | checklistan sist i `features/implemented/bildsprak_malad_kalk_och_blyglas.md`. Dimma och regn går att ta bort för sig (`2cc0897d`) | samma |
 | `kyrkan-*-grov` mot `-fin` | samma bild: `scripts/afar/MATPLAN.md` | att krönen, rosen eller helgonen skiljer sig |
 | `alltid-*` | de 18 ställena som i 55. Bara tyget, de nya fronterna och folket ska ha ändrats | allt annat |
 | `nacke-*` | ingen ljus kant där halsen går ner i kragen | samma |
@@ -182,5 +182,5 @@ Nattens körningar är ljudlösa.
 - **Sorlet i Hungry Ox,** (-232, -330): i hela rummet inne, ute från närmaste dörr eller burspråk, och utan hack när man går genom dörren.
 - **Om det rycker** när katedralen byter form på vägen upp från Wickmarket, när man går genom en ny gata, och ett byte av stil medan man går.
 - **Svaren, i vanligt spel med nyckeln i `.env`:** den som man talar till ska börja svara omkring en sekund tidigare än i 58 (`features/implemented/roster_strommat_svar.md`). Det går att höra med den lokala rösten. Blir svaren sämre: `LLM_ANSWER_EFFORT=default` i `prompt_playgound/.env` ställer tillbaka det.
-- **Viska, trött, ropa** (`features/roster_regi.md`): bara molnrösterna gör skillnad, och krediterna hos ElevenLabs är slut till den 24 januari. Lyssna först då. Be någon viska, tala med någon som är trött sent på kvällen, och hör vakten ropa.
+- **Viska, trött, ropa** (`features/implemented/roster_regi.md`): bara molnrösterna gör skillnad, och krediterna hos ElevenLabs är slut till den 24 januari. Lyssna först då. Be någon viska, tala med någon som är trött sent på kvällen, och hör vakten ropa.
 - **Att folk kommer hem** med en dörr som öppnas mot ett upplyst rum, i gång och inte på stillbild: hur ljuset tänds och släcks.

@@ -6,7 +6,7 @@
 
 - **56:** portarna på natten, gatan från The Cut till Wickmarket, dimma och regn i Målad kalk och Blyglas, ljus genom tunt tyg, katedralen grövre på håll
 - **57:** 153 fronter på de sista släta gatorna i sexton nya filer, småfelen ur `TODO.md`, lyktorna i Tanners' Slip som släcks klockan 21
-- **58:** Reed Postern som en port som går att öppna (`features/reed_postern.md`), och den platta stadens luckor i gångvägarna
+- **58:** Reed Postern som en port som går att öppna (`features/implemented/reed_postern.md`), och den platta stadens luckor i gångvägarna
 
 58 har alltså 56 och 57 i sig. Ett bygge, en `prova.sh`, en mätning mot 55 och bilder av alla tre. De får gå in i develop tillsammans, som 58. Ska bara 56 eller 57 in har just det bygget inte fått någon egen `prova.sh`.
 
@@ -136,7 +136,7 @@ Release, 1920x1080, 1 000 extra invånare, den klättrande staden från klockan 
 | `egna-klattrande`, `gata-*`, `folk-*`, `byte-*`, `rest-*`, `galleri-*`, `bron-*`, `lin` | de nya gatorna och småfelen: tabellerna i `../natten-57/KORPLAN.md`, och vad varje kamera visar i `../natten-57/kameror.tsv` | samma |
 | `*-lyktor-fore` mot `-efter` | lyktorna i Tanners' Slip tio minuter före och efter klockan 21: släckta efteråt, men några fönster lyser | samma tabell |
 | `cut-*`, `dorr-*`, `tvatt-*`, `stand*`, `wick*`, `segel-*`, `tally-*`, `lykta-*`, `fana-*` | ljuset genom tyget: `../natten-tyg/KORPLAN.md` | samma |
-| `stil-*` | checklistan sist i `features/bildsprak_malad_kalk_och_blyglas.md`. Dimma och regn går att ta bort för sig (`2cc0897d`) | samma |
+| `stil-*` | checklistan sist i `features/implemented/bildsprak_malad_kalk_och_blyglas.md`. Dimma och regn går att ta bort för sig (`2cc0897d`) | samma |
 | `kyrkan-*-grov` mot `-fin` | samma bild: `scripts/afar/MATPLAN.md` | att krönen, rosen eller helgonen skiljer sig |
 | `alltid-*` | de 18 ställena som i 55. Bara tyget och de nya fronterna ska ha ändrats | allt annat |
 | `nacke-*` | ingen ljus kant där halsen går ner i kragen | samma |

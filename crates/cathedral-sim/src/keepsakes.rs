@@ -1,4 +1,4 @@
-//! What the lodger sets down in their own room (`features/eget_rum.md`, R4).
+//! What the lodger sets down in their own room (`features/implemented/eget_rum.md`, R4).
 //!
 //! A thing that the player sets down lies on one of the room's flats
 //! ([`crate::rooms::Surface`]): the table, the window ledge, the floor. It is

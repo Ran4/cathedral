@@ -1,6 +1,6 @@
 # Korpdrömmen: ljuden, och drömmen som film utan spelet
 
-Drömmen står i [features/korpdrommen.md](../../features/korpdrommen.md). Här är det som behövs för att göra dess ljud, och för att se den i
+Drömmen står i [features/implemented/korpdrommen.md](../../features/implemented/korpdrommen.md). Här är det som behövs för att göra dess ljud, och för att se den i
 molnet, utan grafikkort och utan att starta spelet.
 
 ```sh

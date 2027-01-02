@@ -56,9 +56,9 @@ Längden är bra som den är, säger utvecklaren. Det som saknas är gäster: av
 
 | Vad | Vem | Vad den här featuren gör med det |
 |---|---|---|
-| Bandet på The Hungry Ox klockan 18 till 02, Colm Sedges vevlira på The Bell and Ladle och låtar man kan önska | `features/spelman.md`, tråden "Ge staden fler spelmän" | Använder musiken. Dansen behöver takten och vilken låt som spelas, och lägger inte till någon egen musik |
-| Kvarnspelet: reglerna, motspelaren och vad folk vet | `features/kvarnspelet.md`, tråden "Bygg kvarnspelet på gatan" | Kan ställa ett bräde på ett av borden och spela med samma regler. Inga egna kvarnregler |
-| Rummet ovanför The Hungry Ox, hyran och Bertrans griffeltavla | `features/eget_rum.md`, tråden "Bygg ett eget rum att hyra" | Kvällen slutar uppför trappan. Öl på krita skrivs på samma tavla som hyran |
+| Bandet på The Hungry Ox klockan 18 till 02, Colm Sedges vevlira på The Bell and Ladle och låtar man kan önska | `features/implemented/spelman.md`, tråden "Ge staden fler spelmän" | Använder musiken. Dansen behöver takten och vilken låt som spelas, och lägger inte till någon egen musik |
+| Kvarnspelet: reglerna, motspelaren och vad folk vet | `features/implemented/kvarnspelet.md`, tråden "Bygg kvarnspelet på gatan" | Kan ställa ett bräde på ett av borden och spela med samma regler. Inga egna kvarnregler |
+| Rummet ovanför The Hungry Ox, hyran och Bertrans griffeltavla | `features/implemented/eget_rum.md`, tråden "Bygg ett eget rum att hyra" | Kvällen slutar uppför trappan. Öl på krita skrivs på samma tavla som hyran |
 
 Alla tre går in i bygge 60. De här filerna ligger på sina egna grenar tills dess, så den här featuren byggs tidigast ovanpå 60.
 
@@ -219,5 +219,5 @@ Två saker är osäkra och ska prövas först:
   [Internet Shakespeare Editions, Taverns](https://internetshakespeare.uvic.ca/Library/SLT/society/city%20life/tavern.html).
 * Små sällskap, skålar och att hålla takten med de andra: [recension av en bok om engelska ölstugor](https://reviews.history.ac.uk/review/1738).
 * Ringdansen: [Medieval dance](https://en.wikipedia.org/wiki/Medieval_dance).
-* I koden: rummet och platserna `crates/cathedral-sim/src/round/ox_room.rs`, rummet som det ser ut `features/vertikalitet/M8B_hungry_ox.md`, varorna
+* I koden: rummet och platserna `crates/cathedral-sim/src/round/ox_room.rs`, rummet som det ser ut `features/implemented/vertikalitet/M8B_hungry_ox.md`, varorna
   `assets/world/items.json` och `food.json`, klockan `crates/cathedral-sim/src/clock.rs`. I loren: lagen om spel `lore/core_lore/secular_government.md`.

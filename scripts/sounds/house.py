@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesize the sounds of the house over the Hungry Ox (features/eget_rum.md, R5).
+"""Synthesize the sounds of the house over the Hungry Ox (features/implemented/eget_rum.md, R5).
 
 Writes assets/sounds/stair_creak.mp3 and assets/sounds/door_knock.mp3 with numpy and ffmpeg alone:
 

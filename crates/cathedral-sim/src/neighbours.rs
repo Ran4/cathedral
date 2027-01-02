@@ -1,4 +1,4 @@
-//! Who else lives over the Ox (`features/eget_rum.md`, R5), and what they come
+//! Who else lives over the Ox (`features/implemented/eget_rum.md`, R5), and what they come
 //! to know of the lodger behind the red door.
 //!
 //! Four of the tavern's people have their beds on the same corridor. They go

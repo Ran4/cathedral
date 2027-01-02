@@ -1,4 +1,4 @@
-//! The bodies of the town in their clothes (`features/figurerna.md` F2 and F3).
+//! The bodies of the town in their clothes (`features/implemented/figurerna.md` F2 and F3).
 //!
 //! `scripts/figures/build_bodies.py` models seven classes of dress for women and men, grown, under
 //! twelve and stout, in three details, and packs them into `assets/figures/bodies.bin`. One skinned mesh per person hangs on

@@ -1,76 +1,10 @@
 {
     "order": [
         {
-            "path": "features/bostadskvarteren.md"
-        },
-        {
-            "path": "features/genomlyst_tyg.md"
-        },
-        {
-            "path": "features/farten_tillbaka.md"
-        },
-        {
-            "path": "features/katedralen.md"
-        },
-        {
-            "path": "features/figurerna.md"
-        },
-        {
-            "path": "features/vertikalitet.md"
-        },
-        {
-            "path": "features/vertikalitet/M3B_ilvane.md"
-        },
-        {
-            "path": "features/vertikalitet/M5C_cut_till_wickmarket.md"
-        },
-        {
-            "path": "features/bildsprak_malad_kalk_och_blyglas.md"
-        },
-        {
-            "path": "features/vertikalitet/M7A_the_cut.md"
-        },
-        {
-            "path": "features/vertikalitet/M8B_hungry_ox.md"
-        },
-        {
-            "path": "features/vertikalitet/M10C_vastra_gatorna.md"
-        },
-        {
-            "path": "features/vertikalitet/M13_stadsportarna.md"
-        },
-        {
-            "path": "features/vertikalitet/M15_vid_murens_fot.md"
-        },
-        {
-            "path": "features/vertikalitet/M15B_murens_fot_soder.md"
-        },
-        {
-            "path": "features/vertikalitet/M15C_mitt_emot_muren.md"
-        },
-        {
-            "path": "features/arenden_mellan_klockorna.md"
-        },
-        {
-            "path": "features/portarna_pa_natten.md"
-        },
-        {
-            "path": "features/roster_regi.md"
-        },
-        {
-            "path": "features/folk_i_de_stangda_bladen.md"
-        },
-        {
-            "path": "features/eget_rum.md"
-        },
-        {
-            "path": "features/fysisk_karta.md"
+            "path": "features/uppe_pa_stadsmuren.md"
         },
         {
             "path": "features/the_cut_improvements/"
-        },
-        {
-            "path": "features/rats.md"
         },
         {
             "path": "features/bread_through_the_bars__add_three_starting_prisoners.md"
@@ -103,9 +37,6 @@
             "path": "features/more_sounds/"
         },
         {
-            "path": "features/prompts/"
-        },
-        {
             "path": "features/quicker_response_improvements.md"
         },
         {
@@ -121,22 +52,145 @@
             "path": "features/vardshuskvallen.md"
         },
         {
-            "path": "features/kvarnspelet.md"
+            "path": "features/keys_and_locked_places.md"
         },
         {
-            "path": "features/egen_lykta.md"
+            "path": "features/systemic_quest_suggestions.md"
         },
         {
-            "path": "features/uppe_pa_stadsmuren.md"
+            "path": "features/quest_ring_a_dead_womans_name_at_marenstide/"
         },
         {
-            "path": "features/spelman.md"
+            "path": "features/quest_secure_votes_for_a_drainage_funding_plan_before_the_rain/"
+        },
+        {
+            "path": "features/quest_the_bale_that_gained_forty_pounds/"
         }
     ],
     "finished": [
         {
+            "path": "features/implemented/korpdrommen.md",
+            "when": "2027-01-01T2357"
+        },
+        {
+            "path": "features/implemented/spelman.md",
+            "when": "2027-01-01T2023"
+        },
+        {
+            "path": "features/implemented/akta_fiol.md",
+            "when": "2027-01-01T2023"
+        },
+        {
             "path": "features/implemented/snabbare_simulering.md",
             "when": "2027-01-01T1830"
+        },
+        {
+            "path": "features/implemented/kvarnspelet.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/eget_rum.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/egen_lykta.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/fysisk_karta.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/roster_regi.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/reed_postern.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/portarna_pa_natten.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/folk_i_de_stangda_bladen.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/genomlyst_tyg.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/bildsprak_malad_kalk_och_blyglas.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/bostadskvarteren.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M1E_runt_katedralen.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M5D_ostra_muren.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M17_sex_grander.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M10C_vastra_gatorna.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M15_vid_murens_fot.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M15B_murens_fot_soder.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M15C_mitt_emot_muren.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M5C_cut_till_wickmarket.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M7A_the_cut.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M3B_ilvane.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M8B_hungry_ox.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/arenden_mellan_klockorna.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/figurerna.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/katedralen.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/farten_tillbaka.md",
+            "when": "2027-01-01T1741"
+        },
+        {
+            "path": "features/implemented/vertikalitet.md",
+            "when": "2027-01-01T1741"
         },
         {
             "path": "features/implemented/roster_strommat_svar.md",
@@ -273,6 +327,10 @@
         {
             "path": "features/implemented/vertikalitet/M1C_taken.md",
             "when": "2026-12-31T1410"
+        },
+        {
+            "path": "features/implemented/vertikalitet/M13_stadsportarna.md",
+            "when": "2026-12-31T0448"
         },
         {
             "path": "features/implemented/elevenlabs_roster/",

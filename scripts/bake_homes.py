@@ -98,7 +98,7 @@ def location_phrase(place: dict, distance: float) -> str:
     return f"{preposition} {spoken(place['name'])}"
 
 
-# Those who sleep over the Ox (crates/cathedral-sim/src/neighbours.rs, features/eget_rum.md): no
+# Those who sleep over the Ox (crates/cathedral-sim/src/neighbours.rs, features/implemented/eget_rum.md): no
 # house of their own, but a bed that one can find them in.
 OVER_THE_OX = {
     "p001l": "a bed in the blue room above The Hungry Ox on the Cut, beside your girl Lise",

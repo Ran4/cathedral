@@ -33,7 +33,7 @@ WINDOW = "-220.91 0.91 -332.52 104 28"  # dess fönster, från The Cut
 BELL = "26.4 0.95 -171.6 157 -4"  # Colm vid Bell and Ladle på kvällen
 # Så länge går det innan de är på plats. Varje körning börjar med att alla går hemifrån, och ingen går fortare för att klockan gör det.
 # Prövat med `cathedral-headless --fake --weather clear --watch-clock --trace-work`, dag 3: raderna `[music]` säger när en låt börjar.
-RAIL = "31 54 82.2 180 -18"  # räcket där man vaknar som korp, ur features/korpdrommen.md
+RAIL = "31 54 82.2 180 -18"  # räcket där man vaknar som korp, ur features/implemented/korpdrommen.md
 BAND = {"terraces": 485, "level": 668}  # alla fyra börjar på en låt efter 477 och 664 sekunder
 WHEEL = {"terraces": 300, "level": 342}  # Colm, pojken och två som lyssnar
 
@@ -84,7 +84,7 @@ def map_at_night():
 
 
 def lantern():
-    """Raderna 1 till 5 i `features/egen_lykta.md`, och lyktan bredvid brädet. Klockan är 22:12."""
+    """Raderna 1 till 5 i `features/implemented/egen_lykta.md`, och lyktan bredvid brädet. Klockan är 22:12."""
     walk = "; ".join(f"hold KeyW 0.5; shot lykta-gar-{k}" for k in range(1, 7))
     return (f"wait-online; weather clear; key KeyT; key KeyT; sleep-sim 2.5; key KeyT; tp {LANE}; key Quote; sleep 1.5; shot lykta-utan; lantern up; sleep 1; shot lykta-slackt; lantern lit; sleep 4; shot lykta-hand; "
             "lantern down; sleep 2; shot lykta-nere; lantern up; sleep 1; hold KeyW 0.5; "

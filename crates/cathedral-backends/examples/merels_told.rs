@@ -1,4 +1,4 @@
-//! Whether people explain the game scratched by the Cut (`features/kvarnspelet.md`)
+//! Whether people explain the game scratched by the Cut (`features/implemented/kvarnspelet.md`)
 //! rightly, and in words of their own. COSTS MONEY: some forty answers of the
 //! game's own model take about two cents.
 //!

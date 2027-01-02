@@ -3,6 +3,9 @@
 //! such set in every frame, once for each view and pass that sees any of it. The shadows are many
 //! views: the sun has four and a lantern six. There the group does not matter, but the kind does.
 //!
+//! A lamp with shadows costs besides, whether its views see anything or not: the renderer goes through
+//! all that it does for a picture once for each of them.
+//!
 //! Every fifth second a line in the log tells how many there are where the player stands.
 
 use std::time::{Duration, Instant};
@@ -11,6 +14,7 @@ use bevy::{
     core_pipeline::{
         core_3d::{AlphaMask3d, Opaque3d},
         prepass::{AlphaMask3dPrepass, Opaque3dPrepass},
+        schedule::RootNonCameraView,
     },
     pbr::Shadow,
     prelude::*,
@@ -48,6 +52,7 @@ fn tell(
     before: (Phases<Opaque3dPrepass>, Phases<AlphaMask3dPrepass>),
     main: (Phases<Opaque3d>, Phases<AlphaMask3d>),
     shadows: Phases<Shadow>,
+    lamps: Query<(), With<RootNonCameraView>>,
 ) {
     if last.is_some_and(|last| last.elapsed() < EVERY) {
         return;
@@ -60,7 +65,8 @@ fn tell(
     let [views, shadows] = sets(&shadows);
     info!(
         "[sets] {} in all: {before} in the prepass, {main} in the main pass and {shadows} in \
-         {views} views of shadows",
-        before + main + shadows
+         {views} views of shadows, and {} views of lamps to go through",
+        before + main + shadows,
+        lamps.iter().count()
     );
 }

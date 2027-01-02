@@ -1,7 +1,7 @@
 # Vid murens fot (bygge 55): kontroller och ritning
 
 Verktygen till ringgatan innanför stadsmuren, norr och öster. Formen själv ligger i `scripts/tally/wallfoot.py` (delarna) och
-`scripts/tally/wallfoot_north.py` (platserna). Planen: `features/vertikalitet/M15_vid_murens_fot.md`. Allt körs från repots rot.
+`scripts/tally/wallfoot_north.py` (platserna). Planen: `features/implemented/vertikalitet/M15_vid_murens_fot.md`. Allt körs från repots rot.
 
 ## Förbered (en gång)
 

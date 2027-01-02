@@ -1,4 +1,4 @@
-//! The flame in the player's lantern, and how the lantern hangs (`features/egen_lykta.md`).
+//! The flame in the player's lantern, and how the lantern hangs (`features/implemented/egen_lykta.md`).
 //! Nothing but numbers that follow time. What they move is in [`super`].
 
 use bevy::prelude::*;

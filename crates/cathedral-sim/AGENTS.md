@@ -284,7 +284,7 @@ it has changed. `LanternView.acts` counts what the host has told, so that it kno
 
 The player can rent a room over the taproom from Bertran (`g5brt`). `World.tenancy` has all of it, and the host gets it as
 `EngineMessage::Lodging` when something in it has changed. Without Bertran or the door `ox_chamber_door` there is no
-tenancy, and no prompt has a word of it. `features/eget_rum.md` tells what the player sees.
+tenancy, and no prompt has a word of it. `features/implemented/eget_rum.md` tells what the player sees.
 
 - **`tenancy.rs`**: the price, the lease, the key and the reckoning. `tenancy::chance` says what one press does where the player
   stands, in words, and `tenancy::act` does that and nothing else, so a new dealing goes into both. Times are in game days,
@@ -868,7 +868,7 @@ the development pack, laid over `dev_rooms.json`, and
 ## The scratched board (`merels.rs`)
 
 A game of nine men's morris lies where The Cut leaves The Tallage
-(`features/kvarnspelet.md`). The player has the pebbles and the street has the
+(`features/implemented/kvarnspelet.md`). The player has the pebbles and the street has the
 tiles. `World::merels` holds it, and `merels::board` has the one set of rules:
 the player's hand (`EngineCommand::PlayerMerels`), the street's own game, the
 answers and the looking ahead (`merels::mind`) all go through it.
