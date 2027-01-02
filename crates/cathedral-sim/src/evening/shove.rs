@@ -189,7 +189,10 @@ impl Shove {
 
     /// Whether the player's hand may be on a coin.
     fn is_the_players(&self) -> bool {
-        let turn = self.game.as_ref().is_none_or(|game| game.phase == Phase::Players);
+        let turn = self
+            .game
+            .as_ref()
+            .is_none_or(|game| game.phase == Phase::Players);
         turn && self.lies_at.is_none()
     }
 
@@ -307,7 +310,10 @@ pub(super) fn chances(world: &World, player: &ActorId) -> Vec<Chance> {
                 all.push(act(Key::H, Act::Ask, line.into()));
             }
             if let Some(fell) = shove.fell {
-                all.push(Chance::idle(Key::P, format!("the last one: {}", in_words(fell))));
+                all.push(Chance::idle(
+                    Key::P,
+                    format!("the last one: {}", in_words(fell)),
+                ));
             }
         }
     }
@@ -389,7 +395,9 @@ fn stroke(world: &mut World, moment: &Moment, by: Side, speed: f64, way: f64) ->
         speed,
         way: way.clamp(-MOST_ASIDE, MOST_ASIDE),
         // What lies in the gutter is in nobody's way.
-        other: shove.coins[other].filter(|coin| !coin.over).map(|coin| coin.at),
+        other: shove.coins[other]
+            .filter(|coin| !coin.over)
+            .map(|coin| coin.at),
         wood: wood(moment),
     };
     let glide = Glide::of(&stroke);
@@ -601,7 +609,11 @@ fn plays(world: &mut World, moment: &Moment, lines: &mut Vec<String>) {
     match game.phase {
         Phase::Comes if here => begin(world, Side::Player, now),
         Phase::Comes if gone(game.since) > COMES_S => {
-            over(world, Some(format!("{they} does not come after all.")), lines);
+            over(
+                world,
+                Some(format!("{they} does not come after all.")),
+                lines,
+            );
         }
         // They look on until the player is back.
         Phase::StepsUp if here && near && gone(game.since) > STEPS_UP_S => {
@@ -633,7 +645,11 @@ fn goes_to_the_line(world: &mut World, who: &ActorId) -> bool {
             exact_local: true,
             path: vec![AT_THE_LINE.at],
             speed: 0.0,
-            gait_phase: character.state.movement.as_ref().map_or(0.0, |walk| walk.gait_phase),
+            gait_phase: character
+                .state
+                .movement
+                .as_ref()
+                .map_or(0.0, |walk| walk.gait_phase),
             patrol: None,
             choke_wait: 0.0,
         });
@@ -705,7 +721,11 @@ fn finds_somebody(world: &mut World, round: &Round, moment: &Moment, lines: &mut
         world.evening.shove.agreed = None;
         would_play(world, &who).then_some(who)
     } else if shove.asks {
-        let Some(at) = world.characters.get(&moment.player).map(|who| who.position_m()) else {
+        let Some(at) = world
+            .characters
+            .get(&moment.player)
+            .map(|who| who.position_m())
+        else {
             return;
         };
         let all = world.evening.sent_by(Part::Guests);
@@ -807,7 +827,9 @@ pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
                 };
                 let worth = match fell.worth {
                     Worth::Bed(bed) if fell.too_many => {
-                        format!("lay in the bed for {bed}, which is too many, and counted for nothing")
+                        format!(
+                            "lay in the bed for {bed}, which is too many, and counted for nothing"
+                        )
                     }
                     Worth::Bed(bed) => format!("lay in the bed for {bed}"),
                     Worth::Short => "stopped short of the beds".into(),
@@ -920,6 +942,8 @@ pub(super) fn stage(
             game.points = points;
             Ok(format!("it stands {points:?}"))
         }
-        _ => Err(format!("shove {what:?}? There are `play`, `hand` and `points`")),
+        _ => Err(format!(
+            "shove {what:?}? There are `play`, `hand` and `points`"
+        )),
     }
 }

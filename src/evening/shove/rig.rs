@@ -26,7 +26,7 @@ pub(super) const LONG_SLEEVE: f32 = 1.6;
 
 /// The player's coin is a worn groat, and the other one is of copper.
 pub(super) const SILVER: Color = Color::srgb(0.70, 0.67, 0.60);
-pub(super) const COPPER: Color = Color::srgb(0.56, 0.31, 0.18);
+pub(super) const COPPER: Color = Color::srgb(0.50, 0.33, 0.24);
 const THICK_M: f32 = 0.0022;
 
 pub(super) fn metal(colour: Color) -> StandardMaterial {
@@ -205,8 +205,18 @@ pub(super) fn chalk_mesh(points: [u8; 2]) -> Mesh {
     let mut stroke = |from: Vec2, to: Vec2| {
         let aside = (to - from).perp().normalize() * WIDE_M * 0.5;
         // Chalk runs out a little at the end of a stroke.
-        for (at, white) in [(from - aside, 1.0), (to - aside * 0.7, 0.8), (to + aside * 0.7, 0.8), (from + aside, 1.0)] {
-            corners.push((at.extend(OVER_M).xzy(), Vec3::Y, at * 8.0, [white, white, white, 1.0]));
+        for (at, white) in [
+            (from - aside, 1.0),
+            (to - aside * 0.7, 0.8),
+            (to + aside * 0.7, 0.8),
+            (from + aside, 1.0),
+        ] {
+            corners.push((
+                at.extend(OVER_M).xzy(),
+                Vec3::Y,
+                at * 8.0,
+                [white, white, white, 1.0],
+            ));
         }
     };
     for (side, points) in [1.0, -1.0].into_iter().zip(points) {
@@ -215,7 +225,8 @@ pub(super) fn chalk_mesh(points: [u8; 2]) -> Mesh {
             // No two strokes of a hand are the same.
             let shakes = |n: f32| 0.0011 * (f32::from(k) * 12.9 + n * 4.1 + side * 7.7).sin();
             let x = FIRST_X - 0.060 * five;
-            let on = |x: f32, z: f32, n: f32| vec2(x + shakes(n), side * RAIL_Z + z + shakes(n + 1.0));
+            let on =
+                |x: f32, z: f32, n: f32| vec2(x + shakes(n), side * RAIL_Z + z + shakes(n + 1.0));
             if one < 4.0 {
                 let x = x - 0.0105 * one;
                 stroke(on(x, -0.0105, 0.0), on(x - 0.001, 0.0105, 2.0));

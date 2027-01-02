@@ -341,8 +341,8 @@ fn the_long_board_is_free_to_shove_on() {
             let mut faces = Vec::new();
             for Batch { name, mesh, .. } in batches {
                 for face in mesh.indices.chunks_exact(3) {
-                    let sum: glam::DVec3 = face.iter().map(|k| Vec3::from(mesh.positions[*k as usize]).as_dvec3()).sum();
-                    let (at, corner) = (sum / 3.0, CORNER.as_dvec2());
+                    let sum: Vec3 = face.iter().map(|k| Vec3::from(mesh.positions[*k as usize])).sum();
+                    let (at, corner) = ((sum / 3.0).as_dvec3(), CORNER.as_dvec2());
                     let [along, across] = on_the_board(cathedral_sim::Vec3::new(at.x + corner.x, 0.0, at.z + corner.y));
                     let high = at.y - TOP_M;
                     if (END_X..1.9).contains(&along) && across.abs() < HALF_M && (0.0009..0.012).contains(&high) {

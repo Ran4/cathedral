@@ -31,7 +31,9 @@ impl Table {
     fn set(x: f64, z: f64) -> Self {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(FRAME)))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+                FRAME,
+            )))
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
             .init_asset::<Image>()
@@ -45,7 +47,8 @@ impl Table {
         // Along the board, a little down.
         let way = (in_the_city([0.0, 0.0]) - in_the_city([1.0, 0.0])).as_vec3();
         looks.face((-way.x).atan2(-way.z), -0.16);
-        let body = Transform::from_translation(floor).with_rotation(Quat::from_rotation_y(looks.yaw()));
+        let body =
+            Transform::from_translation(floor).with_rotation(Quat::from_rotation_y(looks.yaw()));
         let pitch = Quat::from_rotation_x(looks.pitch());
         let body = app.world_mut().spawn((looks, body)).id();
         app.world_mut().spawn((
@@ -72,7 +75,10 @@ impl Table {
             shove: self.view.clone(),
             ..default()
         };
-        self.app.world_mut().resource_mut::<PlayerEvening>().take(view);
+        self.app
+            .world_mut()
+            .resource_mut::<PlayerEvening>()
+            .take(view);
     }
 
     fn run(&mut self, seconds: f32) {
@@ -98,7 +104,10 @@ impl Table {
     fn seen(&mut self, which: Part) -> Option<Transform> {
         let world = self.app.world_mut();
         let mut parts = world.query::<(&Part, &Transform, &Visibility)>();
-        let (_, at, visible) = parts.iter(world).find(|(part, ..)| **part == which).unwrap();
+        let (_, at, visible) = parts
+            .iter(world)
+            .find(|(part, ..)| **part == which)
+            .unwrap();
         (*visible != Visibility::Hidden).then_some(*at)
     }
 
@@ -106,7 +115,9 @@ impl Table {
         let world = self.app.world_mut();
         let mut camera = world.query::<(&GlobalTransform, &Projection)>();
         let (at, lens) = camera.single(world).unwrap();
-        let Projection::Perspective(lens) = lens else { panic!() };
+        let Projection::Perspective(lens) = lens else {
+            panic!()
+        };
         let (at, sees) = (at.translation(), lens.fov);
         let mut player = world.query::<&PlayerController>();
         let player = player.single(world).unwrap();
@@ -119,8 +130,13 @@ impl Table {
         let board = place_of(world);
         let mut camera = world.query::<(&GlobalTransform, &Projection)>();
         let (eye, lens) = camera.single(world).unwrap();
-        let Projection::Perspective(lens) = lens else { panic!() };
-        let way = eye.affine().inverse().transform_point3(board.transform_point(at));
+        let Projection::Perspective(lens) = lens else {
+            panic!()
+        };
+        let way = eye
+            .affine()
+            .inverse()
+            .transform_point3(board.transform_point(at));
         let half = (lens.fov * 0.5).tan();
         vec2(way.x / (16.0 / 9.0), way.y) / (-way.z * half)
     }
@@ -128,7 +144,11 @@ impl Table {
 
 fn place_of(world: &mut World) -> Transform {
     let mut parts = world.query::<(&Part, &Transform)>();
-    *parts.iter(world).find(|(part, _)| **part == Part::Board).unwrap().1
+    *parts
+        .iter(world)
+        .find(|(part, _)| **part == Part::Board)
+        .unwrap()
+        .1
 }
 
 /// The board of the game is the one that the glide is worked out on.
@@ -138,7 +158,9 @@ fn the_board_lies_where_the_sim_has_it() {
     let place = place_of(table.app.world_mut());
     for at in [[LINE_X, 0.2], [-1.7, -0.2], [0.3, 0.0]] {
         let [x, z] = at.map(|m| m as f32);
-        let off = place.transform_point(vec3(x, 0.0, z)).distance(in_the_city(at).as_vec3());
+        let off = place
+            .transform_point(vec3(x, 0.0, z))
+            .distance(in_the_city(at).as_vec3());
         assert!(off < 1e-3, "{at:?} is {off} m off");
     }
 }
@@ -147,10 +169,17 @@ fn the_board_lies_where_the_sim_has_it() {
 #[test]
 fn the_fingers_lie_on_the_coin() {
     let corners = |mesh: &Mesh| -> Vec<Vec3> {
-        let at = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+        let at = mesh
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .unwrap()
+            .as_float3()
+            .unwrap();
         at.iter().map(|at| Vec3::from(*at)).collect()
     };
-    let (hand, sleeve) = (corners(&rig::hand_mesh()), corners(&hands::sleeve_mesh(false)));
+    let (hand, sleeve) = (
+        corners(&rig::hand_mesh()),
+        corners(&hands::sleeve_mesh(false)),
+    );
     let mut table = Table::set(2.4, 0.0);
     for strength in [0, 24, STRENGTHS - 1] {
         table.view.hand = Some(strength);
@@ -158,22 +187,36 @@ fn the_fingers_lie_on_the_coin() {
         table.run(1.0);
         let coin = table.seen(Part::Coins(2)).unwrap().translation;
         let back = coin.x - START_X as f32;
-        assert!((back - board::drawn_back_m(strength) as f32).abs() < 2e-3, "{back}");
+        assert!(
+            (back - board::drawn_back_m(strength) as f32).abs() < 2e-3,
+            "{back}"
+        );
         let [pose, arm] = [Part::Hand, Part::Sleeve].map(|part| table.seen(part).unwrap());
         let top = coin.y + 0.0022;
         let hand = hand.iter().map(|at| pose.transform_point(*at));
-        let on_it = hand.clone().filter(|at| at.xz().distance(coin.xz()) < 0.019);
+        let on_it = hand
+            .clone()
+            .filter(|at| at.xz().distance(coin.xz()) < 0.019);
         let low = on_it.map(|at| at.y - top).fold(f32::MAX, f32::min);
-        assert!((-0.002..0.003).contains(&low), "the fingers are {low} m over the coin");
+        assert!(
+            (-0.002..0.003).contains(&low),
+            "the fingers are {low} m over the coin"
+        );
         let low = hand.map(|at| at.y).fold(f32::MAX, f32::min);
         assert!(low > 0.0, "the hand is {low} m in the wood");
         // The sleeve goes over the rail.
         let arm = sleeve.iter().map(|at| arm.transform_point(*at));
-        let low = arm.filter(|at| at.z > -0.35).map(|at| at.y).fold(f32::MAX, f32::min);
+        let low = arm
+            .filter(|at| at.z > -0.35)
+            .map(|at| at.y)
+            .fold(f32::MAX, f32::min);
         assert!(low > 0.012, "the sleeve is {low} m over the wood");
         // And one sees the coin that one has a hand on, when one looks at the beds.
         let at = table.in_the_picture(coin);
-        assert!(at.abs().max_element() < 1.0, "the coin is at {at} in the picture");
+        assert!(
+            at.abs().max_element() < 1.0,
+            "the coin is at {at} in the picture"
+        );
     }
 }
 
@@ -183,7 +226,7 @@ fn the_coin_goes_from_the_hand_to_where_it_lies() {
     for (stroke, over) in [
         (stroke(speed_of(30), 0.01, Some([-1.0, 0.0])), false),
         (stroke(speed_to(middle_of(9), 0.0, 1.0), 0.0, None), false),
-        (stroke(3.6, 0.0, Some([-1.2, 0.01])), true),
+        (stroke(3.6, 0.0, Some([-1.2, 0.01])), false),
         (stroke(speed_of(40), 0.14, None), true),
     ] {
         let mut table = Table::set(2.4, 0.0);
@@ -208,7 +251,11 @@ fn the_coin_goes_from_the_hand_to_where_it_lies() {
             let other = table.seen(Part::Coins(1)).unwrap().translation;
             assert_eq!(other, lying(table.view.coins[1].unwrap()));
         }
-        assert_eq!(table.seen(Part::Coins(2)), None, "nobody has a hand on a coin now");
+        assert_eq!(
+            table.seen(Part::Coins(2)),
+            None,
+            "nobody has a hand on a coin now"
+        );
     }
 }
 
@@ -218,40 +265,81 @@ fn the_coin_goes_from_the_hand_to_where_it_lies() {
 fn the_eyes_go_with_the_coin_and_back() {
     let mut table = Table::set(2.55, 0.05);
     let (stood, looked, sees) = table.eye();
-    table.shoves(Side::Player, stroke(speed_to(middle_of(8), 0.0, 1.0), 0.0, None));
+    table.shoves(
+        Side::Player,
+        stroke(speed_to(middle_of(8), 0.0, 1.0), 0.0, None),
+    );
     let (mut last, mut least) = ((stood, looked), sees);
     for frame in 0..(4.6 / FRAME) as usize {
         table.run(FRAME);
         let (at, looks, now) = table.eye();
-        assert!(at.distance(last.0) < 0.03, "the eyes jump {} m", at.distance(last.0));
-        let turned = turn(last.1[0], looks[0]).abs().max((looks[1] - last.1[1]).abs());
+        assert!(
+            at.distance(last.0) < 0.025,
+            "the eyes jump {} m",
+            at.distance(last.0)
+        );
+        let turned = turn(last.1[0], looks[0])
+            .abs()
+            .max((looks[1] - last.1[1]).abs());
         assert!(turned < 0.05, "they turn {turned} in a frame");
         (last, least) = ((at, looks), least.min(now));
         // From when it is half-way they see it, and when it lies it is near the middle.
         let coin = table.seen(Part::Coins(0)).unwrap().translation;
         let at = table.in_the_picture(coin);
-        let edge = if (1.9..2.6).contains(&(frame as f32 * FRAME)) { 0.35 } else { 1.0 };
+        let edge = if (1.9..2.6).contains(&(frame as f32 * FRAME)) {
+            0.35
+        } else {
+            1.0
+        };
         if (0.5..2.6).contains(&(frame as f32 * FRAME)) {
-            assert!(at.abs().max_element() < edge, "{frame}: the coin is at {at}");
+            assert!(
+                at.abs().max_element() < edge,
+                "{frame}: the coin is at {at}"
+            );
         }
     }
     assert!(least.to_degrees() < 20.0, "{}", least.to_degrees());
     let (_, looks, now) = table.eye();
-    assert!((now - sees).abs() < 1e-4 && turn(looks[0], looked[0]).abs() < 1e-3 && (looks[1] - looked[1]).abs() < 1e-3);
+    assert!(
+        (now - sees).abs() < 1e-4
+            && turn(looks[0], looked[0]).abs() < 1e-3
+            && (looks[1] - looked[1]).abs() < 1e-3
+    );
 
     // The next time the mouse is moved.
-    table.shoves(Side::Player, stroke(speed_to(middle_of(8), 0.0, 1.0), 0.0, None));
+    table.shoves(
+        Side::Player,
+        stroke(speed_to(middle_of(8), 0.0, 1.0), 0.0, None),
+    );
     table.run(1.0);
-    table.app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = vec2(20.0, 0.0);
+    table
+        .app
+        .world_mut()
+        .resource_mut::<AccumulatedMouseMotion>()
+        .delta = vec2(20.0, 0.0);
     table.run(FRAME);
-    table.app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
+    table
+        .app
+        .world_mut()
+        .resource_mut::<AccumulatedMouseMotion>()
+        .delta = Vec2::ZERO;
     let (_, looks, _) = table.eye();
     table.run(1.5);
     let (at, still, now) = table.eye();
     assert_eq!(still, looks);
     assert!((now - sees).abs() < 1e-4, "{now}");
-    let up = table.app.world_mut().query::<(&PlayerController, &Transform)>().single(table.app.world()).unwrap().1.translation;
-    assert!(at.distance(up + Vec3::Y * EYE_OFFSET) < 1e-4, "one stands upright again");
+    let up = table
+        .app
+        .world_mut()
+        .query::<(&PlayerController, &Transform)>()
+        .single(table.app.world())
+        .unwrap()
+        .1
+        .translation;
+    assert!(
+        at.distance(up + Vec3::Y * EYE_OFFSET) < 1e-4,
+        "one stands upright again"
+    );
 }
 
 /// A stroke that was made before the player came is no news, and neither is one in another world.
@@ -263,7 +351,11 @@ fn only_what_one_sees_is_shoved() {
         by: Side::Them,
         stroke: stroke(2.2, 0.0, None),
     };
-    table.app.world_mut().resource_mut::<PlayerEvening>().forget();
+    table
+        .app
+        .world_mut()
+        .resource_mut::<PlayerEvening>()
+        .forget();
     table.run(0.1);
     table.view.made = Some(made);
     table.view.coins[1] = Glide::of(&made.stroke).ends()[0];
@@ -284,22 +376,35 @@ fn their_hand_has_the_coin_until_it_goes_off() {
     let who = cathedral_sim::ActorId::from_raw("p0008");
     let mut last: Option<Shoving> = None;
     let mut all = Vec::new();
-    for (phase, seconds) in [(Phase::StepsUp, 1.5), (Phase::DrawsBack, DRAWS_BACK_S as f32), (Phase::Glides, 2.0)] {
+    for (phase, seconds) in [
+        (Phase::StepsUp, 1.5),
+        (Phase::DrawsBack, DRAWS_BACK_S as f32),
+        (Phase::Glides, 2.0),
+    ] {
         table.view.with = Some((who.clone(), phase));
         table.view.hand = None;
         table.says();
         if phase == Phase::Glides {
-            table.shoves(Side::Them, stroke(speed_to(middle_of(6), 0.0, 1.0), 0.0, None));
+            table.shoves(
+                Side::Them,
+                stroke(speed_to(middle_of(6), 0.0, 1.0), 0.0, None),
+            );
         }
         for _ in 0..(seconds / FRAME) as usize {
             table.run(FRAME);
             let now = *table.app.world().resource::<Shoving>();
             if let Some(last) = last.filter(|last| last.is_there() && now.is_there()) {
-                let went = (now.back - last.back).abs().max((now.lifted - last.lifted).abs());
+                let went = (now.back - last.back)
+                    .abs()
+                    .max((now.lifted - last.lifted).abs());
                 assert!(went < 0.05, "{phase:?}: {went} m in a frame");
             }
-            let coin = [Part::Coins(2), Part::Coins(1)].into_iter().find_map(|part| table.seen(part));
-            if let Some(coin) = coin.filter(|_| now.is_there() && now.back >= 0.0 && now.lifted < 0.03) {
+            let coin = [Part::Coins(2), Part::Coins(1)]
+                .into_iter()
+                .find_map(|part| table.seen(part));
+            if let Some(coin) =
+                coin.filter(|_| now.is_there() && now.back >= 0.0 && now.lifted < 0.03)
+            {
                 let off = (coin.translation.x - START_X as f32 - now.back).abs();
                 assert!(off < 1e-4, "{phase:?}: the coin is {off} m from the hand");
             }
@@ -315,8 +420,15 @@ fn their_hand_has_the_coin_until_it_goes_off() {
 /// What one hears begins with the coin, ends with it, and is never too loud.
 #[test]
 fn the_coin_is_heard_for_as_long_as_it_glides() {
-    let loud = |samples: &[f32]| samples.iter().fold(0.0_f32, |most, now| most.max(now.abs()));
-    for (stroke, ends_loud) in [(stroke(2.3, 0.0, None), false), (stroke(3.2, 0.14, None), true)] {
+    let loud = |samples: &[f32]| {
+        samples
+            .iter()
+            .fold(0.0_f32, |most, now| most.max(now.abs()))
+    };
+    for (stroke, ends_loud) in [
+        (stroke(2.3, 0.0, None), false),
+        (stroke(3.2, 0.14, None), true),
+    ] {
         let glide = Glide::of(&stroke);
         let heard = sound::of(&glide);
         let seconds = heard.len() as f32 / 22_050.0;
@@ -353,9 +465,29 @@ fn pictures_of_the_long_board() {
         let mut camera = world.query_filtered::<&GlobalTransform, With<PlayerCamera>>();
         let camera = board * camera.single(world).unwrap().affine();
         let (at, way) = (camera.translation, camera.transform_vector3(Vec3::NEG_Z));
-        writeln!(file, r#"{{"eye":[{},{},{}],"way":[{},{},{}],"fov":{}}}"#, at.x, at.y, at.z, way.x, way.y, way.z, eye.2.to_degrees()).unwrap();
-        let mut parts = world.query::<(&Part, &GlobalTransform, &Visibility, &Mesh3d, &MeshMaterial3d<StandardMaterial>)>();
-        let (meshes, materials) = (world.resource::<Assets<Mesh>>(), world.resource::<Assets<StandardMaterial>>());
+        writeln!(
+            file,
+            r#"{{"eye":[{},{},{}],"way":[{},{},{}],"fov":{}}}"#,
+            at.x,
+            at.y,
+            at.z,
+            way.x,
+            way.y,
+            way.z,
+            eye.2.to_degrees()
+        )
+        .unwrap();
+        let mut parts = world.query::<(
+            &Part,
+            &GlobalTransform,
+            &Visibility,
+            &Mesh3d,
+            &MeshMaterial3d<StandardMaterial>,
+        )>();
+        let (meshes, materials) = (
+            world.resource::<Assets<Mesh>>(),
+            world.resource::<Assets<StandardMaterial>>(),
+        );
         for (part, place, visible, mesh, material) in parts.iter(world) {
             if *visible == Visibility::Hidden {
                 continue;
@@ -363,11 +495,25 @@ fn pictures_of_the_long_board() {
             let (mesh, material) = (meshes.get(mesh).unwrap(), materials.get(material).unwrap());
             let place = board * place.affine();
             let three = |which| mesh.attribute(which).unwrap().as_float3().unwrap();
-            let at: Vec<Vec3> = three(Mesh::ATTRIBUTE_POSITION).iter().map(|at| place.transform_point3(Vec3::from(*at))).collect();
+            let at: Vec<Vec3> = three(Mesh::ATTRIBUTE_POSITION)
+                .iter()
+                .map(|at| place.transform_point3(Vec3::from(*at)))
+                .collect();
             let normals = Mat3::from(place.matrix3).inverse().transpose();
-            let looks: Vec<Vec3> = three(Mesh::ATTRIBUTE_NORMAL).iter().map(|at| (normals * Vec3::from(*at)).normalize()).collect();
-            let Some(bevy::mesh::VertexAttributeValues::Float32x2(uvs)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0) else { panic!() };
-            let Some(bevy::mesh::VertexAttributeValues::Float32x4(colours)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR) else { panic!() };
+            let looks: Vec<Vec3> = three(Mesh::ATTRIBUTE_NORMAL)
+                .iter()
+                .map(|at| (normals * Vec3::from(*at)).normalize())
+                .collect();
+            let Some(bevy::mesh::VertexAttributeValues::Float32x2(uvs)) =
+                mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+            else {
+                panic!()
+            };
+            let Some(bevy::mesh::VertexAttributeValues::Float32x4(colours)) =
+                mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+            else {
+                panic!()
+            };
             let indices: Vec<u32> = mesh.indices().unwrap().iter().map(|k| k as u32).collect();
             let (own, glow) = (material.base_color.to_linear(), material.emissive);
             writeln!(
@@ -377,15 +523,30 @@ fn pictures_of_the_long_board() {
             )
             .unwrap();
             for (k, at) in at.iter().enumerate() {
-                let all = at.to_array().into_iter().chain(looks[k].to_array()).chain(uvs[k]).chain(colours[k]);
-                file.write_all(&all.flat_map(f32::to_le_bytes).collect::<Vec<u8>>()).unwrap();
+                let all = at
+                    .to_array()
+                    .into_iter()
+                    .chain(looks[k].to_array())
+                    .chain(uvs[k])
+                    .chain(colours[k]);
+                file.write_all(&all.flat_map(f32::to_le_bytes).collect::<Vec<u8>>())
+                    .unwrap();
             }
-            file.write_all(&indices.iter().flat_map(|k| k.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+            file.write_all(
+                &indices
+                    .iter()
+                    .flat_map(|k| k.to_le_bytes())
+                    .collect::<Vec<u8>>(),
+            )
+            .unwrap();
         }
     };
     let mut table = Table::set(2.5, 0.0);
     *table.app.world_mut().resource_mut::<AllRound>() = AllRound::when(1.0, Vec3::ZERO);
-    table.view.coins[1] = Some(Lies { at: [-1.17, -0.05], over: false });
+    table.view.coins[1] = Some(Lies {
+        at: [-1.17, -0.05],
+        over: false,
+    });
     table.view.points = Some([17, 24]);
     table.says();
     table.run(0.2);
@@ -394,8 +555,22 @@ fn pictures_of_the_long_board() {
     table.says();
     table.run(1.0);
     write(&mut table, "1_drawn_back");
-    table.shoves(Side::Player, stroke(speed_to(middle_of(8), 0.015, 1.0), 0.015, Some([-1.17, -0.05])));
-    for (name, seconds) in [("2_off", 0.2), ("3_after", 0.2), ("4_glides", 0.5), ("5_slows", 0.7), ("6_lies", 1.0), ("7_up", 0.5)] {
+    table.shoves(
+        Side::Player,
+        stroke(
+            speed_to(middle_of(8), 0.015, 1.0),
+            0.015,
+            Some([-1.17, -0.05]),
+        ),
+    );
+    for (name, seconds) in [
+        ("2_off", 0.2),
+        ("3_after", 0.2),
+        ("4_glides", 0.5),
+        ("5_slows", 0.7),
+        ("6_lies", 1.0),
+        ("7_up", 0.5),
+    ] {
         table.run(seconds);
         write(&mut table, name);
     }

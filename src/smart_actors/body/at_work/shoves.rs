@@ -64,18 +64,18 @@ pub(super) fn moment(Work { ahead, up, .. }: Work, now: Shoving, t: f32) -> Mome
             Hold::Flat {
                 at: vec3(-LINE_M - back, up + 0.003 + lifted, -ahead),
                 up: Vec3::Y,
-                fingers: vec3(0.62, 0.0, -0.78),
+                fingers: vec3(0.42, 0.0, -0.78),
             },
             // The other one leans on the rail.
             Hold::Flat {
-                at: vec3(0.235, up + 0.018, -0.262),
+                at: vec3(0.08, up + 0.018, -0.262),
                 up: Vec3::Y,
-                fingers: vec3(-0.42, 0.0, -0.90),
+                fingers: vec3(-1.6, 0.0, -0.90),
             },
         ],
-        elbows: [vec3(1.0, -0.15, 0.35), vec3(1.0, -0.5, 0.4)],
+        elbows: [vec3(1.0, 0.0, 0.5), vec3(1.0, 0.2, 0.4)],
         stands: moved(stance(Craft::Shove), [sways, -0.012, 0.0]),
-        lean: 0.40,
+        lean: 0.42,
         twist: 0.16 - 0.34 * looks,
         head: 0.46 - 0.22 * looks,
         look: 0.34 - 1.28 * looks,

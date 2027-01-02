@@ -8,10 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    math::Vec3,
-    round::ox_room::HOUSE,
-};
+use crate::{math::Vec3, round::ox_room::HOUSE};
 
 /// The middle of the board, along the front of the house and into it, and how high its top is over the floor
 /// of the room.

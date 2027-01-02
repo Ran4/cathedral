@@ -79,11 +79,25 @@ pub(super) fn of(glide: &Glide) -> Vec<f32> {
     };
     let falls: Vec<f32> = [0, 1]
         .into_iter()
-        .filter(|&k| glide.steps.first().is_some_and(|first| first[k].is_some_and(|coin| !coin.over)))
-        .filter_map(|k| glide.steps.iter().position(|now| now[k].is_some_and(|coin| coin.over)))
+        .filter(|&k| {
+            glide
+                .steps
+                .first()
+                .is_some_and(|first| first[k].is_some_and(|coin| !coin.over))
+        })
+        .filter_map(|k| {
+            glide
+                .steps
+                .iter()
+                .position(|now| now[k].is_some_and(|coin| coin.over))
+        })
         .map(|at| (at as f64 * STEP_S) as f32 + super::FALLS_S * 0.9)
         .collect();
-    let meets: Vec<f32> = glide.meets.iter().map(|at| (*at as f64 * STEP_S) as f32).collect();
+    let meets: Vec<f32> = glide
+        .meets
+        .iter()
+        .map(|at| (*at as f64 * STEP_S) as f32)
+        .collect();
 
     let mut seed = 0x51f3_09a7_u32;
     let (mut low, mut mid) = (0.0_f32, 0.0_f32);
@@ -104,16 +118,37 @@ pub(super) fn of(glide: &Glide) -> Vec<f32> {
                 return 0.0;
             }
             let all = tones.iter();
-            all.map(|(hz, loud, dies)| loud * (TAU * hz * since).sin() * (-dies * since).exp()).sum()
+            all.map(|(hz, loud, dies)| loud * (TAU * hz * since).sin() * (-dies * since).exp())
+                .sum()
         };
         let clinks = meets.iter().map(|at| {
             // Two coins that lie on wood ring short.
-            rings(t - at, &[(3_870.0, 0.20, 34.0), (6_240.0, 0.13, 46.0), (9_100.0, 0.06, 70.0), (410.0, 0.10, 60.0)])
+            rings(
+                t - at,
+                &[
+                    (3_870.0, 0.20, 34.0),
+                    (6_240.0, 0.13, 46.0),
+                    (9_100.0, 0.06, 70.0),
+                    (410.0, 0.10, 60.0),
+                ],
+            )
         });
         let knocks = falls.iter().map(|at| {
-            let first = rings(t - at, &[(235.0, 0.34, 42.0), (620.0, 0.16, 60.0), (3_300.0, 0.06, 55.0)]);
+            let first = rings(
+                t - at,
+                &[
+                    (235.0, 0.34, 42.0),
+                    (620.0, 0.16, 60.0),
+                    (3_300.0, 0.06, 55.0),
+                ],
+            );
             // It falls over and lies.
-            first + 0.45 * rings(t - at - 0.085, &[(260.0, 0.30, 55.0), (3_450.0, 0.07, 60.0)])
+            first
+                + 0.45
+                    * rings(
+                        t - at - 0.085,
+                        &[(260.0, 0.30, 55.0), (3_450.0, 0.07, 60.0)],
+                    )
         });
         (t * 160.0).min(1.0) * (hiss + hum) + clinks.sum::<f32>() + knocks.sum::<f32>()
     });

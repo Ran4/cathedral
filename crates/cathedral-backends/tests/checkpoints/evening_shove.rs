@@ -72,7 +72,11 @@ impl Board {
         let began = self.city.now;
         while self.phase() != Some(phase) {
             self.step(Vec::new());
-            assert!(self.city.now - began < 90.0, "{phase:?}: {:?}", self.shove());
+            assert!(
+                self.city.now - began < 90.0,
+                "{phase:?}: {:?}",
+                self.shove()
+            );
         }
         self.city.now - began
     }
@@ -128,7 +132,11 @@ fn a_game_at_the_long_board() {
     assert!(evening::is_there(world, &with));
     // They have stepped up to the line, and look over the board.
     let who = &world.characters[&with];
-    assert!(who.position_m().distance(AT_THE_LINE.at) < 0.04, "{:?}", who.position_m());
+    assert!(
+        who.position_m().distance(AT_THE_LINE.at) < 0.04,
+        "{:?}",
+        who.position_m()
+    );
     assert!((who.facing_yaw() - AT_THE_LINE.yaw()).cos() > 0.99);
     assert_eq!(at_the_line(world), Some((&with, false)));
     let brief = evening::briefing(world, &with).expect("they know what they do");

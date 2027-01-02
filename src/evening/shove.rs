@@ -129,7 +129,10 @@ impl Run {
         if let Some((over, t)) = falls.filter(|(_, t)| *t >= 0.0) {
             let part = (t / FALLS_S).min(1.0);
             let (edge, gutter) = (at(over.saturating_sub(1))?, at(over)?);
-            return Some(edge.lerp(gutter, part).with_y(LIES_M.lerp(GUTTER_M, part * part)));
+            return Some(
+                edge.lerp(gutter, part)
+                    .with_y(LIES_M.lerp(GUTTER_M, part * part)),
+            );
         }
         Some(at(step as usize)?.lerp(at(step as usize + 1)?, step.fract() as f32))
     }
@@ -177,7 +180,10 @@ impl Board {
         if phase != self.phase.map(|(phase, _)| phase) {
             self.phase = phase.map(|phase| (phase, now));
         }
-        let Some(made) = view.made.filter(|_| before.is_some_and(|before| count > before)) else {
+        let Some(made) = view
+            .made
+            .filter(|_| before.is_some_and(|before| count > before))
+        else {
             if before.is_none() || count < before.unwrap_or(0) {
                 self.run = None;
             }
@@ -231,10 +237,12 @@ impl Board {
 /// What the eyes do with the coin.
 #[derive(Default)]
 struct Eyes {
-    /// How far they have leaned from where they are at rest, in the city.
+    /// How far they have leaned from where they are at rest, in the city, and how fast they go there.
     leans: Vec3,
+    going: Vec3,
     /// How much they see when they look at nothing in particular, while they look closer.
     rest: Option<f32>,
+    closes: f32,
     follows: Option<Follows>,
 }
 
@@ -413,14 +421,22 @@ fn follow_the_game(
     }
     let wants = view.hand.filter(|_| board.going(now).is_none());
     // The hand goes on a little after the coin before it lets go of the air.
-    let after = board.going(now).filter(|run| {
-        run.made.by == Side::Player && run.seconds(now) < AFTER_S + 0.1
-    });
-    let comes = if wants.is_some() || after.is_some() { 1.0 } else { -1.0 };
+    let after = board
+        .going(now)
+        .filter(|run| run.made.by == Side::Player && run.seconds(now) < AFTER_S + 0.1);
+    let comes = if wants.is_some() || after.is_some() {
+        1.0
+    } else {
+        -1.0
+    };
     board.reach = (board.reach + comes * seconds / HAND_S).clamp(0.0, 1.0);
     if let Some(strength) = wants {
         let to = board::drawn_back_m(strength) as f32;
-        let part = if board.reach < 0.5 { 1.0 } else { 1.0 - (-12.0 * seconds).exp() };
+        let part = if board.reach < 0.5 {
+            1.0
+        } else {
+            1.0 - (-12.0 * seconds).exp()
+        };
         board.back += (to - board.back) * part;
     }
     theirs.set_if_neq(board.theirs(now).unwrap_or_default());
@@ -435,7 +451,9 @@ fn follow_the_coin(
     mouse: Option<Res<AccumulatedMouseMotion>>,
     mut board: ResMut<Board>,
     player: Option<Single<(&mut Transform, &mut PlayerController), Without<PlayerCamera>>>,
-    camera: Option<Single<(&mut Transform, &mut Projection), (With<PlayerCamera>, Without<PlayerController>)>>,
+    camera: Option<
+        Single<(&mut Transform, &mut Projection), (With<PlayerCamera>, Without<PlayerController>)>,
+    >,
 ) {
     let (Some(player), Some(camera)) = (player, camera) else {
         return;
@@ -443,10 +461,16 @@ fn follow_the_coin(
     let (mut body, mut controller) = player.into_inner();
     let (mut pose, mut lens) = camera.into_inner();
     let (now, seconds) = (time.elapsed_secs_f64(), time.delta_secs());
-    let Board { run, eyes, reach, .. } = &mut *board;
+    let Board {
+        run,
+        eyes,
+        reach,
+        back,
+        ..
+    } = &mut *board;
     if evening.sits() {
         // Whoever sits has their eyes where the seat is.
-        (eyes.leans, eyes.follows) = (Vec3::ZERO, None);
+        (eyes.leans, eyes.going, eyes.follows) = (Vec3::ZERO, Vec3::ZERO, None);
     }
     let stands = body.transform_point(Vec3::Y * EYE_OFFSET);
     let mut closer = None;
@@ -459,16 +483,24 @@ fn follow_the_coin(
         } else if over < LOOKS_S {
             let (to, far) = looks_at(run, now, &place(&land), stands + eyes.leans);
             closer = Some((2.0 * (0.5 * SEES_M / far).atan()).max(SEES_LEAST));
-            if run.seconds(now) > -0.05 {
-                let part = 1.0 - (-7.0 * seconds).exp();
-                controller.face(own[0] + turn(own[0], to[0]) * part, own[1] + (to[1] - own[1]) * part);
+            // Not down to the line first, where it is off from already.
+            let pull = 7.0 * smoothstep(-0.05, 0.35, run.seconds(now));
+            if pull > 0.0 {
+                let part = 1.0 - (-pull * seconds).exp();
+                controller.face(
+                    own[0] + turn(own[0], to[0]) * part,
+                    own[1] + (to[1] - own[1]) * part,
+                );
             }
         } else {
             // And then up again, to where they were.
             let [yaw, pitch] = follows.from;
             let part = (seconds / (LOOKS_UP_S - follows.back).max(1e-3)).min(1.0);
             follows.back += seconds;
-            controller.face(own[0] + turn(own[0], yaw) * part, own[1] + (pitch - own[1]) * part);
+            controller.face(
+                own[0] + turn(own[0], yaw) * part,
+                own[1] + (pitch - own[1]) * part,
+            );
             if part >= 1.0 {
                 eyes.follows = None;
             }
@@ -486,7 +518,8 @@ fn follow_the_coin(
     }
     let to = match &eyes.follows {
         Some(follows) if follows.back == 0.0 => Some(FOLLOWS),
-        _ => (*reach > 0.0).then_some(AIMS),
+        // The further back the coin is drawn, the further back is the weight.
+        _ => (*reach > 0.0).then_some(AIMS + 0.9 * *back * Vec2::X),
     };
     let leant = eyes.leans != Vec3::ZERO;
     eyes.lean(to, &place(&land), stands, seconds);
@@ -514,8 +547,9 @@ impl Eyes {
         }
         let rest = *self.rest.get_or_insert(now);
         let to = closer.unwrap_or(rest).min(rest);
-        let fov = now + (to - now) * (1.0 - (-6.0 * seconds).exp());
+        let fov = eased(now, &mut self.closes, to, 11.0, seconds);
         if closer.is_none() && (fov - rest).abs() < 0.002 {
+            self.closes = 0.0;
             return self.rest.take();
         }
         Some(fov)
@@ -528,11 +562,25 @@ impl Eyes {
             let there = vec3(to.x, to.y, 0.4 * own.z);
             place.rotation * (there - own).clamp_length_max(LEANS_M)
         });
-        self.leans += (to - self.leans) * (1.0 - (-5.5 * seconds).exp());
+        self.leans = eased(self.leans, &mut self.going, to, 8.0, seconds);
         if to == Vec3::ZERO && self.leans.length() < 0.002 {
-            self.leans = Vec3::ZERO;
+            (self.leans, self.going) = (Vec3::ZERO, Vec3::ZERO);
         }
     }
+}
+
+/// Where something is that is drawn to a place and sets off as softly as it stops, when `going` is how fast it goes.
+fn eased<V: bevy::math::VectorSpace<Scalar = f32>>(
+    at: V,
+    going: &mut V,
+    to: V,
+    pull: f32,
+    seconds: f32,
+) -> V {
+    let (off, fades) = (at - to, (-pull * seconds).exp());
+    let on = (*going + off * pull) * seconds;
+    *going = (*going - on * pull) * fades;
+    to + (off + on) * fades
 }
 
 fn smoothstep(from: f32, to: f32, t: f32) -> f32 {
@@ -569,7 +617,8 @@ impl Board {
             }
             None => (line(self.back), 0.0),
         };
-        let fingers = (self.reach > 0.0).then_some((coin + away + Vec3::Y * lifted, near * (1.0 - 12.0 * lifted)));
+        let fingers = (self.reach > 0.0)
+            .then_some((coin + away + Vec3::Y * lifted, near * (1.0 - 12.0 * lifted)));
         let (of, held) = match &view.with {
             _ if view.hand.is_some() && going.is_none() => (0, fingers.map(|(at, _)| at)),
             Some((_, Phase::StepsUp | Phase::DrawsBack)) => {
@@ -607,12 +656,16 @@ fn shades(seen: &Seen, theirs: &Shoving) -> Vec<rig::Shade> {
         all.push(hand(0.165, vec2(0.20, 0.12), 0.75));
     }
     if theirs.is_there() {
-        all.push(rig::Shade {
-            at: vec2(START_X as f32 + theirs.back - 0.02, -0.07),
-            half: vec2(0.085, 0.13),
-            turn: 0.0,
-            dark: 1.0 - 12.0 * theirs.lifted,
-        });
+        // Theirs reaches in from the long side on the right, and is behind the coin.
+        let coin = vec2(START_X as f32 + theirs.back, 0.0);
+        let hand = |along: f32, half: Vec2, dark: f32| rig::Shade {
+            at: coin + Vec2::from_angle(-1.08) * along,
+            half,
+            turn: -1.08,
+            dark: dark * (1.0 - 12.0 * theirs.lifted),
+        };
+        all.push(hand(0.055, vec2(0.11, 0.075), 1.0));
+        all.push(hand(0.17, vec2(0.15, 0.10), 0.6));
     }
     all.retain(|shade| shade.dark > 0.02);
     all
@@ -628,7 +681,12 @@ fn draw(
     theirs: Res<Shoving>,
     stuffs: Option<Res<Stuffs>>,
     camera: Option<Single<&GlobalTransform, With<PlayerCamera>>>,
-    mut parts: Query<(&Part, &mut Transform, &mut Visibility, Option<&mut MeshMaterial3d<StandardMaterial>>)>,
+    mut parts: Query<(
+        &Part,
+        &mut Transform,
+        &mut Visibility,
+        Option<&mut MeshMaterial3d<StandardMaterial>>,
+    )>,
     meshes: Option<ResMut<Assets<Mesh>>>,
     mut shaded: Local<Vec<rig::Shade>>,
 ) {
@@ -644,13 +702,21 @@ fn draw(
         let at = match part {
             Part::Board => is_near.then_some(place),
             _ if !is_near => continue,
-            Part::Coins(k) => seen.coins[*k].map(|at| Transform::from_translation(at).with_rotation(turned(at))),
+            Part::Coins(k) => {
+                seen.coins[*k].map(|at| Transform::from_translation(at).with_rotation(turned(at)))
+            }
             Part::Hand => arm.map(|[hand, _]| hand),
             Part::Cuff => arm.map(|[_, sleeve]| sleeve),
-            Part::Sleeve => arm.map(|[_, sleeve]| sleeve.with_scale(vec3(1.0, rig::LONG_SLEEVE, 1.0))),
+            Part::Sleeve => {
+                arm.map(|[_, sleeve]| sleeve.with_scale(vec3(1.0, rig::LONG_SLEEVE, 1.0)))
+            }
             Part::Shades | Part::Chalk => Some(Transform::IDENTITY),
         };
-        visibility.set_if_neq(if at.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        visibility.set_if_neq(if at.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         if let Some(at) = at {
             pose.set_if_neq(at);
         }
@@ -683,7 +749,8 @@ fn light_it(
     all_round: Option<Res<AllRound>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
-    let (Some(stuffs), Some(all_round), Some(mut materials)) = (stuffs, all_round, materials) else {
+    let (Some(stuffs), Some(all_round), Some(mut materials)) = (stuffs, all_round, materials)
+    else {
         return;
     };
     if !stuffs.is_added() && !all_round.is_changed() {

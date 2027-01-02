@@ -323,6 +323,10 @@ sees, and who builds what.
 - **`guests.rs`**: who comes tonight, for how long, and who moves over to the player's table.
 - **`ale.rs`**: how much somebody has in them. `swallow` is the one way in. Whoever is not `GROWN` gets nothing of it, and no part asks them to
   drink ale or to play. Tib and Ansel Mott, who are in the house every evening, sit on the bench by the dancing floor.
+- **`shove.rs`** and `shove/board.rs`: shoving the coin. `Glide::of(&stroke)` is the whole glide, from the strength, the way, what lies on the board and how
+  slow the wood is tonight, in steps of 1/240 s, so the host draws the same coin that is settled here, and nothing is sent while it goes. Whoever plays against the
+  player walks to the long side by the ways of the house and takes the last step to the line here (`goes_to_the_line`), where `round/at_work.rs` has
+  `THE_LONG_BOARD` for their hands. `OUT` is 31, a coin on a line counts nothing, and whoever loses stands the next round (`next_round_is_on`).
 - `evening::lot` is the chance of an evening: the same number whenever it is asked for, so nothing of it is saved.
 - `evening::stage` is for scripted runs (`CATHEDRAL_DRIVE`'s `evening`).
 
