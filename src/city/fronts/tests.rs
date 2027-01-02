@@ -3815,3 +3815,30 @@ fn the_rose_stands_over_the_house_at_the_foot_of_the_stair() {
         assert!(one * 2 > 60 && two > one, "{at:?}: {one} {two}");
     }
 }
+
+/// What is dark throws no shadow (`spawn`), and the rod of the sundial was: one could not tell the hour by it.
+#[test]
+fn the_rod_of_the_sundial_throws_a_shadow() {
+    let mut streets = KNOWN.all();
+    let street = streets.find(|street| street.file == "east_residential_2");
+    let street = street.unwrap();
+    let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
+    let mut fronts = fronts.into_iter();
+    let house = fronts.find(|front| front.house == "omb_f0404" && front.kind == Kind::House);
+    let house = house.unwrap();
+    // So far out over the street is what stands before the board, in the middle of it and under the eaves.
+    let far = |stuff: &str| {
+        let batches = house.batches.iter().filter(|batch| batch.name == stuff);
+        let corners = batches.flat_map(|batch| &batch.mesh.positions);
+        let out = corners.filter_map(|&[x, y, z]| {
+            let from = vec2(x, z) + middle - house.middle;
+            let before = from.perp_dot(house.out).abs() < 0.3 && (7.6..8.2).contains(&y);
+            before.then(|| from.dot(house.out))
+        });
+        out.fold(f32::MIN, f32::max)
+    };
+    let [rod, painted] = ["oak", "dark"].map(far);
+    assert!((1.7..1.8).contains(&rod), "{rod}");
+    // The strokes of the hours, and two thin stays.
+    assert!((1.27..1.6).contains(&painted), "{painted}");
+}

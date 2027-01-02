@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    city::{coswald::tests::cities, gates::GateLeaf},
+    city::{coswald::tests::cities, gates::GateLeaf, route_boards},
     controller::{ControllerPlugin, PhysicalPosition, TeleportPlayer},
     ground::City,
     map::MapState,
@@ -818,4 +818,28 @@ fn the_bars_stop_the_player_and_never_hurt_them_in_the_level_city() {
 #[test]
 fn the_bars_stop_the_player_and_never_hurt_them_in_the_city_that_climbs() {
     on_foot(City::Terraces);
+}
+
+/// At the Wool Gate the map of the roads hung over the groove, and the grate went through it.
+#[test]
+fn no_map_of_the_roads_hangs_where_a_grate_goes() {
+    let mut near = Vec::new();
+    for (place, [lantern, end]) in route_boards::spans() {
+        for site in &SITES {
+            // The wall that the groove is in, and not one somewhere else in the city.
+            let aside = (end.x - site.at.x).abs() - HALF_WIDE_M;
+            if aside.abs() > 1.0 || (end.y - site.at.y).abs() > 30.0 {
+                continue;
+            }
+            let [a, b] = [lantern.y - site.at.y, end.y - site.at.y];
+            let clear = a.signum() * b.signum() * a.abs().min(b.abs());
+            let gate = site.title;
+            assert!(
+                clear > 1.0,
+                "{place}: {clear} m to the grate of the {gate}"
+            );
+            near.push(place);
+        }
+    }
+    assert_eq!(near, ["The Wool Gate"]);
 }

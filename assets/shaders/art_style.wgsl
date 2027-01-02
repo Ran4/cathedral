@@ -11,6 +11,12 @@
 @group(0) @binding(4) var sheet: texture_2d<f32>;
 @group(0) @binding(5) var repeat_sampler: sampler;
 @group(0) @binding(6) var<uniform> fog: Fog;
+#ifndef DREAM
+struct Sight {
+    metres: f32,
+}
+@group(0) @binding(7) var<uniform> sight: Sight;
+#endif
 
 fn value(c: vec3f) -> f32 {
     return dot(c, vec3f(0.269, 0.588, 0.143));
@@ -29,16 +35,23 @@ struct Surface {
     sky: bool,
     tile: vec2f,
     contour: f32,
-    // How much of the paint is seen through the fog or the rain: 1 in dry air.
+    // How much of the paint is seen through the air: 1 but in fog, in rain and far off.
     clear: f32,
     // The height of the line of sight, for the colour of the air there.
     height: f32,
 }
 
-// The sight in metres that the game's fog was made from. Dry air has 260 m or
-// more, and nothing changes there. Fog has 48 m, and heavy rain 82 m.
-fn thickness(density: f32) -> f32 {
-    return 1.0 - smoothstep(180.0, 255.0, 1.7308 / max(density, 1e-6));
+// How far one sees down in the streets, in metres. Dry air has 260 m or more,
+// and is not thick at all: `LOST` is what it takes. Fog has 48 m, and heavy rain 82 m. The fog itself
+// is thinner the higher the eye is, and from a tower it has the density of dry
+// air: the city under it was white against the grey sky, with a hard edge.
+fn thickness() -> f32 {
+#ifdef DREAM
+    let metres = 1.7308 / max(fog.be.x, 1e-6);
+#else
+    let metres = sight.metres;
+#endif
+    return 1.0 - smoothstep(180.0, 255.0, metres);
 }
 
 // Project onto the dominant plane of a wall, roof or paving stone in metres.
@@ -59,6 +72,10 @@ fn coordinates(p: vec3f, n: vec3f, sky: bool) -> vec2f {
     }
     return p.xy + p.z * offset;
 }
+
+// So much of a thing is still seen through the haze of a dry day where the paint begins to give way
+// to the colour of the air. With a sight of 300 m that is 200 m off, and at 300 m a tenth of it is left.
+const LOST = 0.25;
 
 const CROSS = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
 
@@ -100,10 +117,18 @@ fn surface(frag: FullscreenVertexOutput) -> Surface {
     let silhouette = smoothstep(0.005, 0.042, max(ridge.x, ridge.y) / max(depth, 1e-7));
     let fold = smoothstep(0.19, 0.83, crease);
     // Drops of rain have no depth. Their colour alone would be inked black.
-    let thick = thickness(fog.be.x);
+    let thick = thickness();
     let detail = smoothstep(0.17, 0.51, contrast) * (1.0 - thick);
     let through = metres * fog.be.x;
-    let clear = mix(1.0, exp(-through * through), thick);
+    let left = exp(-through * through);
+#ifdef DREAM
+    let dry = 1.0;
+#else
+    // Far off the air has taken all there is of the ground, also on a dry day. Painted as stone it
+    // was white against the sky, seen from a roof.
+    let dry = smoothstep(0.0, LOST, left);
+#endif
+    let clear = mix(dry, left, thick);
     let near = 1.0 - smoothstep(6.0, 48.0, metres);
     let line = max(silhouette, max(0.58 * fold, 0.44 * detail) * (0.61 + 0.39 * near));
     let ink = line * mix(0.64, 1.0, near) * (1.0 - 0.60 * smoothstep(60.0, 240.0, metres));

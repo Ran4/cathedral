@@ -61,6 +61,10 @@ def sun(hour):
     return vec(-cos(DECLINATION) * sin(turn), up, (sin(LATITUDE) * up - sin(DECLINATION)) / cos(LATITUDE))
 
 
+# Half as thick as the rod: its shadow is to show on both sides of the stroke that it falls on, and at 24 mm it was a mere line.
+ROD = 0.038
+
+
 def sundial(k, h, clear, r):
     """A young guard of the wall has been promised a cart, and it is late. So that nobody can say that it is not, there is a sundial in the gable, and it
     goes right: the rod lies along the axis of the sky, and each line is where its shadow falls at that hour in the light of the game. At
@@ -90,7 +94,8 @@ def sundial(k, h, clear, r):
     lines = {}
     for hour in range(8, 18):
         to = sun(hour)
-        if to @ s.out < 0.02:
+        # Before ten and after four the sun goes along the wall, and the board lies in the shade of its own gable.
+        if to @ s.out < 0.15:
             continue
         # The shadow of the rod from its root, in the plane of the board.
         way = axis - to * (axis @ s.out) / (to @ s.out)
@@ -132,12 +137,13 @@ def sundial(k, h, clear, r):
         patch(k, s, disc(root[0] + x, root[1] + 0.035, 0.017, n=6), d + 0.015, SOOT)
     patch(k, s, [(root[0] - 0.07, root[1] - 0.045), (root[0] + 0.07, root[1] - 0.045), (root[0] + 0.035, root[1] - 0.085), (root[0] - 0.035, root[1] - 0.085)], d + 0.015, MADDER)
     # The rod, a ball at its tip, and two stays that hold it where it is.
+    # They are of wood: what is small and dark throws no shadow in the game (`fronts.rs`), and this is there for its shadow.
     tip, foot = s.at(*root, d) + axis * 0.60, s.at(*root, d - 0.02)
-    k.pole(foot, tip, 0.024, plain(IRON), k.dark, 6, 1.0, ends=False)
+    k.pole(foot, tip, ROD, OLD * 0.16, k.oak, 6, 1.0, ends=False)
     g = s.frame(0, 0, 0)
     g.o = tip
-    dye(k, BRASS)
-    k.lathe(k.dark, g, [(0.0, -0.050), (0.040, -0.030), (0.050, 0.0), (0.040, 0.030), (0.0, 0.050)], 8)
+    k.oak.brush = vec(1.5, 0.95, 0.30)
+    k.lathe(k.oak, g, [(0.0, -0.075), (0.056, -0.044), (0.075, 0.0), (0.056, 0.044), (0.0, 0.075)], 8)
     for way in (-1, 1):
         k.pole(s.at(root[0] + 0.30 * way, root[1] - 0.02, d), foot + (tip - foot) * 0.55, 0.008, plain(IRON), k.dark, 3, 1.0, ends=False)
     # And the days, in chalk on a board of their own, tied in fives.

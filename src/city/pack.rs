@@ -8,6 +8,9 @@ use bevy::{
     prelude::*,
 };
 
+#[cfg(test)]
+mod tests;
+
 /// The largest colour of a corner.
 const BRIGHT: f32 = 4.0;
 
@@ -133,7 +136,7 @@ impl Rest {
     fn batch(&mut self) -> Batch {
         let name = self.name(8);
         let [corners, indices] = std::array::from_fn(|_| self.word());
-        let positions = self.floats(corners);
+        let positions: Vec<[f32; 3]> = self.floats(corners);
         let normals = self.quads(corners, |b| {
             let [x, y, z, _] = way(b);
             [x, y, z]
@@ -141,7 +144,10 @@ impl Rest {
         let tangents = self.quads(corners, way);
         let uvs = self.floats(corners);
         let colors = self.quads(corners, |b| b.map(|b| f32::from(b) * (BRIGHT / 255.0)));
-        let indices = (0..indices).map(|_| self.word() as u32).collect();
+        let mut indices: Vec<u32> = (0..indices).map(|_| self.word() as u32).collect();
+        if name == "cloth" {
+            fold_alike(&positions, &mut indices);
+        }
         Batch {
             name,
             mesh: MeshData {
@@ -153,6 +159,33 @@ impl Rest {
                 ..default()
             },
             tangents,
+        }
+    }
+}
+
+/// A cloth is two sheets, one for each side, with 12 mm between them at the most. Each is made of
+/// pieces with four corners that are not quite flat, and `Kit.face` begins at the other end of a
+/// piece when it turns the other way. So the one sheet was folded from corner to corner where the
+/// other was not, they went through each other, and from below there were white patches in an
+/// awning where the upper one came through with the sun on it. Now each piece is folded along the
+/// one of its two diagonals that lies farther up, or to one side if it hangs, in both sheets.
+fn fold_alike(positions: &[[f32; 3]], indices: &mut [u32]) {
+    const UP: Vec3 = vec3(0.3, 1.0, 0.7);
+    let at = |corner: u32| Vec3::from_array(positions[corner as usize]);
+    let mut from = 0;
+    while from < indices.len() {
+        // The triangles of a piece all begin in its first corner, and each goes on from the last.
+        let first = indices[from];
+        let mut to = from + 3;
+        while to < indices.len() && indices[to] == first && indices[to + 1] == indices[to - 1] {
+            to += 3;
+        }
+        let piece = &mut indices[from..to];
+        from = to;
+        if let &mut [a, b, c, _, _, d] = piece
+            && (at(a) + at(c) - at(b) - at(d)).dot(UP) < 0.0
+        {
+            piece.copy_from_slice(&[b, c, d, b, d, a]);
         }
     }
 }

@@ -34,7 +34,7 @@ def tall(k):
     storey(k, f, w, d, 3.55, 2.6, one, none, UMBER * 1.05, lit=0.5)
     storey(k, f, w, d, 6.35, 2.45, two, one, UMBER, lit=0.45)
     for out, y, back, drop in ((one, 3.44, 0.7, 0.95), (two, 6.24, 0.5, 0.8)):
-        brackets(k, sides(f, w, d, out)["front"][0], (0.3, 2.5, 4.9), y, back, drop=drop)
+        brackets(k, sides(f, w, d, out)["front"][0], (0.3, 2.5, 4.9), y, back, drop=drop, awning=2.5 if out is one else None)
         brackets(k, sides(f, w, d, out)["left"][0], (0.3, 2.2, 4.3), y, back * 0.75, drop=drop)
     eave, rise = 8.8, 4.9
     gables(k, f, w, d, two, eave, rise, UMBER * 1.04)
@@ -60,7 +60,7 @@ def low(k):
     on_posts(k, f, w, d, (2.5, w - 0.2), (-0.2, -d + 0.2), OAK * 0.95)
     none, one = (0, 0, 0, 0), (0.0, 0.45, 0.55, 0.55)
     storey(k, f, w, d, 3.55, 2.55, one, none, ASH, lit=0.5)
-    brackets(k, sides(f, w, d, one)["front"][0], (0.5, 2.6, 5.0), 3.44, 0.65)
+    brackets(k, sides(f, w, d, one)["front"][0], (0.5, 2.6, 5.0), 3.44, 0.65, awning=2.6)
     brackets(k, sides(f, w, d, one)["right"][0], (0.3, 2.1, 4.0), 3.44, 0.5)
     eave, rise = 6.1, 3.9
     # Its ridge runs along the square.
@@ -76,7 +76,7 @@ def low(k):
     counter = f.on(3.6, 0, -0.62)
     k.table(counter, 1.7, 0.72, 0.88)
     goods(k, counter, 1.7, 0.72, 0.88, "wax", lit=0.4)
-    k.awning(f.on(2.3, 0, 0.05), 2.7, 1.4, 3.0, 2.66, vec(0.52, 0.48, 0.43), poles=False)
+    k.awning(f.on(2.3, 0, 0.05), 2.58, 1.4, 3.0, 2.66, vec(0.52, 0.48, 0.43), poles=False)
     k.barrel(f.on(3.0, 0, -2.0), 0.33, 0.86, OAK * 1.1, full=TALLOW * 0.9)
 
 

@@ -400,6 +400,9 @@ fn nearest_visible_target(
             if wall_distance.is_some_and(|wall| wall <= ray_distance) {
                 return None;
             }
+            if ray_distance == 0.0 && !stands_before(origin, direction, candidate.center) {
+                return None;
+            }
 
             Some(TargetHit {
                 index,
@@ -412,6 +415,13 @@ fn nearest_visible_target(
                 .total_cmp(&right.ray_distance)
                 .then_with(|| left.index.cmp(&right.index))
         })
+}
+
+/// Of somebody so close that the eye is within their volume: whether the player looks at them, and
+/// not past them. Whoever brushes by at the player's side is no more in view than one behind them.
+fn stands_before(origin: Vec3, direction: Vec3, center: Vec3) -> bool {
+    let to_them = (center - origin).xz();
+    to_them.dot(direction.xz().normalize_or_zero()) > to_them.length() * 0.7
 }
 
 /// Returns the entry distance for a ray and axis-aligned box.
@@ -552,9 +562,26 @@ mod tests {
     #[test]
     fn origin_inside_target_hits_at_zero() {
         let hit =
-            nearest_visible_target(Vec3::ZERO, Vec3::Z, Vec3::ZERO, 4.0, None, &[target(0.0)])
+            nearest_visible_target(Vec3::ZERO, Vec3::Z, Vec3::ZERO, 4.0, None, &[target(0.4)])
                 .expect("origin starts inside target");
         assert_eq!(hit.ray_distance, 0.0);
+    }
+
+    /// The pictures of build 59 offered a pen through a shut door, to somebody who went by at the
+    /// player's shoulder.
+    #[test]
+    fn nobody_at_the_players_side_or_back_is_under_the_crosshair() {
+        for to_them in [Vec3::X * 0.4, Vec3::X * -0.4, Vec3::Z * -0.4, Vec3::ZERO] {
+            let mut beside = target(0.0);
+            beside.center += to_them;
+            beside.body_center += to_them;
+            let door = Some(3.0);
+            for look in [Vec3::Z, Vec3::new(0.0, -0.5, 1.0), Vec3::NEG_Y] {
+                let hit =
+                    nearest_visible_target(Vec3::ZERO, look, Vec3::ZERO, 4.0, door, &[beside]);
+                assert_eq!(hit, None, "{to_them} {look}");
+            }
+        }
     }
 
     /// Somebody 10 m ahead, 20° off the middle of the view: in view with
