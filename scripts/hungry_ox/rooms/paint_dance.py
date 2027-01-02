@@ -541,10 +541,10 @@ def aged(a):
     gone = np.clip(gone + 0.20 * (thread - 0.5) + 0.06, 0, 0.93)
     # The colours have gone dull together.
     grey = a.mean(2, keepdims=True)
-    a = grey + (a - grey) * 0.50
-    a = paint.mix(a, bare * 0.80, 0.40 + 0.34 * np.clip(cut(paint.layers(516, (2, 6, 17))) * 2.2 - 0.75, 0, 1))
+    a = grey + (a - grey) * 0.60
+    a = paint.mix(a, bare * 0.80, 0.30 + 0.34 * np.clip(cut(paint.layers(516, (2, 6, 17))) * 2.2 - 0.75, 0, 1))
     a = paint.mix(a, bare, gone)
-    a = a * (0.88 + 0.16 * thread * (0.5 + 1.0 * cut(paint.field(540, 120))) + 0.10 * (cut(paint.field(541, 200)) - 0.5))[..., None]
+    a = a * (0.91 + 0.09 * thread * (0.5 + 1.0 * cut(paint.field(540, 120))) + 0.10 * (cut(paint.field(541, 200)) - 0.5))[..., None]
     soot = np.clip(1.16 - 0.42 * np.exp(-rows / 110) - 0.20 * np.exp(-(h - rows) / 60), 0, 1.1)
     a = a * (soot * (0.84 + 0.30 * cut(paint.layers(550, (3, 10)))))[..., None]
     # Where the rain ran down it left a brown edge.
