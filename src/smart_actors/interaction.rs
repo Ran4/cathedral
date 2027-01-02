@@ -164,6 +164,13 @@ pub enum PlayerIntent {
         spatial_seq: u64,
         position: Vec3,
     },
+    /// What the player does of an evening at the Ox (`crate::evening`).
+    Evening {
+        request_id: String,
+        act: cathedral_sim::evening::EveningAct,
+        spatial_seq: u64,
+        position: Vec3,
+    },
     /// The eyes are shut until that bell (`crate::sleep`).
     Sleep {
         request_id: String,
@@ -211,6 +218,8 @@ pub(super) enum PendingKind {
     Leave,
     /// A dealing over the room above the Ox. What came of it is the reply.
     Lodging,
+    /// Something done of an evening at the Ox. One sees that it came about.
+    Evening,
     /// Going to sleep. That it came about, the engine says for itself.
     Sleep,
     /// Something of the player's own set down, taken up or lit in their room.
@@ -236,6 +245,7 @@ impl PendingKind {
             | Self::Furniture
             | Self::Leave
             | Self::Lodging
+            | Self::Evening
             | Self::Sleep
             | Self::Keepsake
             | Self::Merels => None,
@@ -250,6 +260,7 @@ impl PendingKind {
                 | Self::Say
                 | Self::Leave
                 | Self::Lodging
+                | Self::Evening
                 | Self::Sleep
                 | Self::Keepsake
                 | Self::Merels
@@ -582,10 +593,11 @@ pub fn reconcile_interaction_state(
     focus: Res<ActorFocus>,
     mark_focus: Option<Res<crate::city::MarkFocus>>,
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
-    (things, merels, lodging, keepsakes, sleep): (
+    (things, merels, lodging, evening, keepsakes, sleep): (
         Option<Res<PlayerThings>>,
         Option<Res<crate::city::MerelsHand>>,
         Option<Res<super::lodging::PlayerLodging>>,
+        Option<Res<crate::evening::PlayerEvening>>,
         Option<Res<Keepsakes>>,
         Option<Res<crate::sleep::Sleep>>,
     ),
@@ -735,6 +747,12 @@ pub fn reconcile_interaction_state(
                 }
             }
             _ => line,
+        };
+        // So has what the keys do of an evening at the Ox: the engine names no key there that
+        // does something else.
+        let line = match evening.and_then(|evening| evening.hint()) {
+            Some(hint) => format!("{hint}    {line}").trim_end().to_owned(),
+            None => line,
         };
         // P is nobody else's key, so what it does here comes first.
         let lights = keepsakes.is_some_and(|keepsakes| keepsakes.burns().is_some());

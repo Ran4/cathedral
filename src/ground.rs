@@ -416,6 +416,8 @@ impl Ground {
             | EngineMessage::Case { .. }
             | EngineMessage::Things { .. }
             | EngineMessage::Lodging(_)
+            // The places in it are the sim's own, and who draws them asks the ground.
+            | EngineMessage::Evening(_)
             // It counts as `rooms.json` does, and so does who draws it.
             | EngineMessage::Room(_)
             | EngineMessage::Asleep(_)

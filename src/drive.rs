@@ -296,6 +296,9 @@ enum Action {
     /// The room above the Ox, as it is after days (`features/implemented/eget_rum.md`): `let`,
     /// `late <days>`, `licence` or `linen`.
     Room(Staged),
+    /// `evening <part> <what>`: the short way to something of an evening at the Ox
+    /// (`cathedral_sim::evening::stage`), such as `evening guests now`.
+    Evening(String),
     /// Force the sim-owned weather authority, or clear back to its timeline.
     Weather {
         kind: Option<WeatherKind>,
@@ -443,6 +446,7 @@ impl Action {
                 Staged::Licence => "room licence".into(),
                 Staged::Linen => "room linen".into(),
             },
+            Self::Evening(words) => format!("evening {words}"),
             Self::Weather { kind: None, .. } => "weather timeline".into(),
             Self::Weather {
                 kind: Some(kind),
@@ -613,6 +617,7 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
             target: (!argument.is_empty()).then(|| argument.to_string()),
         }),
         "room" => parse_room(argument, statement).map(Action::Room),
+        "evening" if !argument.is_empty() => Ok(Action::Evening(argument.to_string())),
         "weather" => parse_weather(argument, statement),
         "tp" => {
             let numbers = argument
@@ -986,6 +991,7 @@ enum Directive {
         target: Option<String>,
     },
     Room(Staged),
+    Evening(String),
     Weather {
         kind: Option<WeatherKind>,
         intensity: Option<f64>,
@@ -1157,6 +1163,7 @@ impl Scheduler {
             Action::Scrub { anchor } => Some(Directive::Scrub { anchor }),
             Action::Commit { target } => Some(Directive::Commit { target }),
             Action::Room(what) => Some(Directive::Room(what)),
+            Action::Evening(words) => Some(Directive::Evening(words)),
             Action::Weather { kind, intensity } => Some(Directive::Weather { kind, intensity }),
             Action::Tp {
                 position,
@@ -1560,6 +1567,18 @@ fn run_drive_script(
             }
             None => drive_log(&format!(
                 "[drive] {now:.1}s warning: `room` needs smart actors"
+            )),
+        },
+        Some(Directive::Evening(words)) => match bridge.as_deref() {
+            Some(bridge) => {
+                if let Err(error) = bridge.try_send(BridgeCommand::DebugEvening(words)) {
+                    drive_log(&format!(
+                        "[drive] {now:.1}s warning: evening not sent: {error}"
+                    ));
+                }
+            }
+            None => drive_log(&format!(
+                "[drive] {now:.1}s warning: `evening` needs smart actors"
             )),
         },
         Some(Directive::Commit { target }) => match bridge.as_deref() {

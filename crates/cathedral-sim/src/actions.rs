@@ -181,6 +181,7 @@ fn dispatch(
             crate::music::play_tune(world, actor_id, args)
         }
         "let_room" => let_room(world, actor_id, args),
+        "join_in" => join_in(world, actor_id, args),
         "pay_tab" => pay_tab(world, actor_id, args),
         // Checked last, after every verb has had its chance to match.
         unknown => Err(ActionError::new(
@@ -4618,6 +4619,13 @@ fn recount(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String
 /// takes the room at that price, or does not.
 fn let_room(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
     crate::tenancy::name_price(world, actor_id, whole_sparks(args)?)
+}
+
+/// Somebody takes up what the evening at the Ox has for them ([`crate::evening::offers`]).
+fn join_in(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, ActionError> {
+    let parsed = args_object(args, &["what"], &[])?;
+    let what = parsed["what"].as_str().unwrap_or_default().trim();
+    crate::evening::join_in(world, actor_id, what)
 }
 
 /// Somebody who owes Bertran of the Ox pays the player, who collects it

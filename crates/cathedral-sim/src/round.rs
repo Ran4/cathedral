@@ -6875,6 +6875,7 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
     let meal_office = is_meal_office(clock.at(now).office);
     // In the same order as the people, so nobody has to be looked for.
     let mut residents = round.residents.people.iter_mut().peekable();
+    let evenings = &world.evening;
     for (id, person) in &round.people {
         if !world.is_present(id) {
             continue;
@@ -6912,6 +6913,14 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
         // through the meal offices and are never home, so without the tavern
         // branch they would decay to nothing forever.
         let position = character.position_m();
+        // Whoever spends the evening at the Ox has a pot before them.
+        let evening = evenings
+            .place(id)
+            .is_some_and(|spot| position.distance(spot.at) <= crate::evening::AT_IT_M);
+        if evening && person.draws_water() {
+            let thirst = &mut character.state.needs.thirst;
+            *thirst = (*thirst + hearth_gain).min(THIRST_MAX);
+        }
         while residents.next_if(|(other, _)| *other < id).is_some() {}
         let resident_gain = residents
             .next_if(|(other, _)| *other == id)
@@ -6927,6 +6936,8 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
                     .any(|tavern| position.distance(*tavern) <= TAVERN_HEARTH_RADIUS_M)
                 // Who cooks there eats there, and the kitchen is further from the room than that.
                 || ox_staff::is_by_their_place(id, position)
+                // Nor are the tables of its other rooms.
+                || evening
                 // Supper at the Ox also reaches its two outside places.
                 || hungry_ox::stand(id).is_some_and(|at| position.distance(at) <= hungry_ox::AT_STAND)
                 // A stationary actor never walks to a hearth — the anchoress is
@@ -8895,7 +8906,11 @@ fn decide_with_clock(
     // homeless have nowhere to go and fall through — the parched rung below still
     // works for them, and the rest linger in the street, which is exactly the
     // person the watch stops (`04_the_round.md` §6).
+    // Whoever is kept at the Ox of an evening has somewhere to be ([`crate::evening`]), and eats
+    // and drinks there.
+    let evening = world.evening.place(id);
     if person.under_curfew(time)
+        && evening.is_none()
         && !resident
         && !escorting
         && let Some((home, near)) = hangman::lodging(id, person, time)
@@ -8927,6 +8942,7 @@ fn decide_with_clock(
     // the homeless and the night trades still draw at any hour.
     if !escorting
         && !carrying
+        && evening.is_none()
         && let Some((thirst, _)) = water
         && thirst < THIRST_PARCHED
     {
@@ -8960,6 +8976,7 @@ fn decide_with_clock(
         // an on-stage actor gets one turn to excuse itself before the body walks,
         // exactly as parched does, and only when the rung actually diverts.
         if !carrying
+            && evening.is_none()
             && pillory.is_none()
             && let Some(stall) =
                 nearest_open_stall(round, world, id, looks(), office, weekday, false)
@@ -8979,6 +8996,7 @@ fn decide_with_clock(
         // hearth to make for; both fall through to the lesser rungs. Night needs
         // no branch here — the curfew rung already has the non-exempt home.
         if is_meal_office(office)
+            && evening.is_none()
             && pillory.is_none()
             && !carrying
             && !person.curfew_exempt
@@ -9002,6 +9020,7 @@ fn decide_with_clock(
     // Rung 6 — thirsty: the well, but only if its queue is short.
     if !escorting
         && !carrying
+        && evening.is_none()
         && dinner.is_none()
         && let Some((thirst, queue_len)) = water
         && one_shadow::refill_due(world, character, person, time, thirst)
@@ -9025,6 +9044,7 @@ fn decide_with_clock(
                 return (Decision::EatHeld(item_id), None);
             }
         } else if !carrying
+            && evening.is_none()
             && pillory.is_none()
             && let Some(stall) =
                 nearest_open_stall(round, world, id, looks(), office, weekday, true)
@@ -9107,6 +9127,16 @@ fn decide_with_clock(
             (Decision::Stay, None)
         } else {
             (Decision::ErrandWalk(door), None)
+        };
+    }
+
+    // Rung 8⅕ — an evening at the Ox ([`crate::evening`]): the seat or the spot
+    // of the floor that one of its parts has sent them to, exactly.
+    if let Some(spot) = evening {
+        return if position.distance(spot.at) <= crate::evening::AT_IT_M {
+            (Decision::Stay, None)
+        } else {
+            (Decision::ErrandWalk(spot.at), None)
         };
     }
 
@@ -9877,13 +9907,21 @@ impl Round {
     /// Cut ([`crate::merels`]): up and about, in no talk, and with nothing in
     /// hand that the ladder puts before it or that they are in the middle of.
     pub(crate) fn may_step_aside(&self, world: &World, id: &ActorId, time: WorldTime) -> bool {
+        let person = self.people.get(id);
+        person.is_some_and(|person| !person.under_curfew(time))
+            && world.evening.place(id).is_none()
+            && self.has_a_moment(world, id, time)
+    }
+
+    /// The same for somebody who spends the evening at the Ox ([`crate::evening`]), where no bell
+    /// sends them home.
+    pub(crate) fn has_a_moment(&self, world: &World, id: &ActorId, time: WorldTime) -> bool {
         let Some(person) = self.people.get(id) else {
             return false;
         };
         world.is_present(id)
             && matches!(person.phase, Phase::Idle | Phase::Travelling)
             && person.food.is_none()
-            && !person.under_curfew(time)
             && !self.owed_at_hold.contains_key(id)
             && !self.market_errands.contains_key(id)
             && !self.weather_shelter_intents.contains_key(id)

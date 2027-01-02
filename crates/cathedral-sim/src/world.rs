@@ -304,6 +304,10 @@ pub struct World {
     /// The player's own lantern ([`crate::player_lantern`]): where it is and
     /// whether it burns.
     pub player_lantern: crate::player_lantern::PlayerLantern,
+    /// The long evening at the Hungry Ox ([`crate::evening`]): who sits where, and what each
+    /// part of it keeps. A save from before it has none of it.
+    #[serde(default)]
+    pub evening: crate::evening::Evening,
     /// Measurement lever, not gameplay: run the pickup roll and the deposit gate
     /// with the salience factor **deleted from the expression**, which is the
     /// baseline `--pollen-flat` has to reproduce. Never in `config.ron`; set only
@@ -393,6 +397,7 @@ impl Default for World {
             inquiries: Vec::new(),
             agreements: Vec::new(),
             merels: crate::merels::Merels::default(),
+            evening: crate::evening::Evening::default(),
             city_map: crate::city_map::CityMap::default(),
             player_lantern: crate::player_lantern::PlayerLantern::default(),
             pollen_no_salience: false,

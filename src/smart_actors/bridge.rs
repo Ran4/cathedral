@@ -255,6 +255,13 @@ pub enum BridgeCommand {
         position_m: Position,
         spatial_seq: u64,
     },
+    /// What a key does of an evening at the Ox, as the last `EngineMessage::Evening` said.
+    PlayerEvening {
+        request_id: String,
+        act: cathedral_sim::evening::EveningAct,
+        position_m: Position,
+        spatial_seq: u64,
+    },
     /// The eyes are shut, in the player's own bed, until that bell.
     PlayerSleep {
         request_id: String,
@@ -372,6 +379,8 @@ pub enum BridgeCommand {
     /// CATHEDRAL_DRIVE `room`: the short way to what the room above the Ox takes
     /// days for.
     DebugRoom(cathedral_sim::tenancy::Staged),
+    /// The `evening` action of a script: a part of it, and what is to happen there.
+    DebugEvening(String),
     /// CATHEDRAL_DRIVE stand-in for world sounds the sim cannot cause yet
     /// (nothing rings the town bell: no clock, no calendar).
     DebugSound {

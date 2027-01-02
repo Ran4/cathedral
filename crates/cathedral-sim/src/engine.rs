@@ -708,6 +708,17 @@ pub enum EngineCommand {
         position_m: Vec3,
         spatial_seq: i64,
     },
+    /// The press of a key that the last [`EngineMessage::Evening`] named, for the evening at the
+    /// Ox, through [`crate::evening::act`]. In [`Self::PlayerDoor`]'s shape and for its reasons.
+    PlayerEvening {
+        request_id: String,
+        act: crate::evening::EveningAct,
+        position_m: Vec3,
+        spatial_seq: i64,
+    },
+    /// The short way to something of the evening for a scripted run
+    /// ([`crate::evening::stage`]), such as `ale 0.5`.
+    DebugEvening(String),
     /// The player lies down and sleeps until `until` next rings
     /// ([`crate::sleep`]). It ends in an [`EngineMessage::Asleep`], and from
     /// there on the host polls as fast as it can, [`crate::sleep::STEP_SECONDS`]
@@ -1146,6 +1157,10 @@ pub enum EngineMessage {
     /// hot channel for [`Self::ChalkStanding`]'s reasons. Rebuilt every poll,
     /// sent only when it changes, and never sent while it would say nothing.
     Lodging(Lodging),
+    /// How it is with the evening at the Ox ([`crate::evening`]): what each key does, and what
+    /// there is to be drawn of it. Like [`Self::Lodging`] it is sent when it changes, and never
+    /// while there is nothing to say.
+    Evening(Box<crate::evening::EveningView>),
     /// What the player has set down in their room, and what burns there
     /// ([`crate::keepsakes`]). Sent when it changes, and not before there is
     /// anything to say.
@@ -1600,6 +1615,8 @@ pub struct Engine {
     last_things: Option<EngineMessage>,
     /// The same for [`EngineMessage::Lodging`].
     last_lodging: Option<Lodging>,
+    /// The same for [`EngineMessage::Evening`].
+    last_evening: crate::evening::EveningView,
     /// The same for [`EngineMessage::Room`], which nobody has until it says
     /// something.
     last_room: crate::keepsakes::Room,
@@ -1703,6 +1720,7 @@ impl Engine {
             last_case: _,
             last_things: _,
             last_lodging: _,
+            last_evening: _,
             last_room: _,
             asleep: _,
             last_city_map: _,
@@ -1930,6 +1948,7 @@ impl Engine {
             last_case: None,
             last_things: None,
             last_lodging: None,
+            last_evening: Default::default(),
             last_room: Default::default(),
             asleep: None,
             last_city_map: crate::city_map::CityMapView::default(),
@@ -2267,6 +2286,7 @@ impl Engine {
             last_case: None,
             last_things: None,
             last_lodging: None,
+            last_evening: Default::default(),
             last_room: Default::default(),
             asleep: None,
             last_city_map: crate::city_map::CityMapView::default(),
@@ -2408,6 +2428,13 @@ impl Engine {
             now,
         ) {
             out.push(EngineMessage::Diagnostic(line));
+        }
+        // …and lets the evening at the Ox go on: who comes, who sits down with the player, and
+        // everything that is done there.
+        if let Some(moment) = self.evening_moment(now) {
+            for line in crate::evening::tick(&mut self.world, &mut self.round, &moment) {
+                out.push(EngineMessage::Diagnostic(line));
+            }
         }
         // …and those who play begin on a tune, or end one.
         let talks = self.kept_from_work(now).cloned();
@@ -2822,6 +2849,7 @@ impl Engine {
         self.publish_case(&mut out);
         self.publish_things(&mut out);
         self.publish_lodging(&mut out);
+        self.publish_evening(&mut out);
         self.publish_room(&mut out);
         self.publish_city_map(&mut out);
         self.publish_lantern(&mut out);
@@ -3661,6 +3689,45 @@ impl Engine {
                         crate::tenancy::act(&mut self.world, act).map_err(CommandError::from)
                     });
                 self.finish_player_action(now, &request_id, result, out);
+            }
+
+            EngineCommand::PlayerEvening {
+                request_id,
+                act,
+                position_m,
+                spatial_seq,
+            } => {
+                let player = self.config.player_id.clone();
+                let result = self
+                    .world
+                    .update_positions(
+                        spatial_seq,
+                        &[SpatialActorUpdate::new(player, position_m, None)],
+                    )
+                    .map_err(CommandError::from)
+                    .and_then(|_| {
+                        let moment = self.evening_moment(now);
+                        let moment = moment
+                            .ok_or_else(|| crate::evening::refusal("there is no clock here"))
+                            .map_err(CommandError::from)?;
+                        crate::evening::act(&mut self.world, &moment, act)
+                            .map_err(CommandError::from)
+                    });
+                self.finish_player_action(now, &request_id, result, out);
+            }
+
+            EngineCommand::DebugEvening(words) => {
+                let said = match self.evening_moment(now) {
+                    Some(moment) => {
+                        crate::evening::stage(&mut self.world, &mut self.round, &moment, &words)
+                    }
+                    None => Err("there is no clock here".into()),
+                };
+                let line = match said {
+                    Ok(line) => format!("[evening] staged: {line}"),
+                    Err(why) => format!("[evening] not staged: {why}"),
+                };
+                out.push(EngineMessage::Diagnostic(line));
             }
 
             EngineCommand::PlayerSleep {
@@ -4565,6 +4632,12 @@ impl Engine {
             }
             self.round
                 .pull_wagons(&self.world, stage, MOVEMENT_TICK_SECONDS);
+            crate::evening::step(
+                &mut self.world,
+                &self.round,
+                MOVEMENT_TICK_SECONDS,
+                &mut moved_ids,
+            );
             dogs_moved |= crate::dogs::step_with_carrier(
                 &mut self.world.dogs,
                 MOVEMENT_TICK_SECONDS,
@@ -4758,6 +4831,7 @@ impl Engine {
         self.last_case = None;
         self.last_things = None;
         self.last_lodging = None;
+        self.last_evening = Default::default();
         self.last_merels = None;
         self.last_city_map = Default::default();
         self.last_lantern = Default::default();
@@ -6904,6 +6978,24 @@ impl Engine {
                 out.push(EngineMessage::Lodging(lodging.clone()));
             }
             self.last_lodging = Some(lodging);
+        }
+    }
+
+    /// When it is for the evening at the Ox, and who is who.
+    fn evening_moment(&self, now: f64) -> Option<crate::evening::Moment> {
+        Some(crate::evening::Moment {
+            player: self.config.player_id.clone(),
+            time: self.world.current_time?,
+            now,
+            talks: self.kept_from_work(now).cloned(),
+        })
+    }
+
+    fn publish_evening(&mut self, out: &mut Vec<EngineMessage>) {
+        let view = crate::evening::view(&self.world, &self.config.player_id);
+        if self.last_evening != view {
+            self.last_evening = view.clone();
+            out.push(EngineMessage::Evening(Box::new(view)));
         }
     }
 

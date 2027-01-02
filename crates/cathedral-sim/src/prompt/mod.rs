@@ -914,6 +914,13 @@ fn render_prompt_with_seated(
     let has_lodger = lodging.is_some();
     let may_let = crate::tenancy::may_let(world, actor_id);
     let may_pay = crate::slate::may_pay(world, actor_id);
+    // The evening at the Ox is for whoever is part of it, and for nobody else.
+    let evening = crate::evening::briefing(world, actor_id);
+    let evening_offers = crate::evening::offers(world, actor_id);
+    let evening_offers: Vec<(&str, String)> = evening_offers
+        .into_iter()
+        .map(|offer| (offer.what, offer.does))
+        .collect();
     // The map's paragraphs and verbs are for whoever has one before them, and the
     // promise to meet also for an hour after.
     let has_map = sheet.map_before_you.is_some();
@@ -952,6 +959,8 @@ fn render_prompt_with_seated(
                 lodging,
                 may_let,
                 may_pay,
+                evening,
+                evening_offers,
                 has_merels,
                 has_map,
                 has_meeting_verb,

@@ -4,6 +4,7 @@ mod config;
 mod controller;
 mod dream;
 mod drive;
+mod evening;
 mod fonts;
 mod ground;
 mod lantern;
@@ -238,7 +239,7 @@ fn game() -> App {
     }
     app.add_plugins((
         CathedralFontsPlugin,
-        (opening::OpeningPlugin, sleep::SleepPlugin),
+        (opening::OpeningPlugin, sleep::SleepPlugin, evening::EveningPlugin),
         ControllerPlugin,
         art_style::ArtStylePlugin,
         CathedralPlugin,

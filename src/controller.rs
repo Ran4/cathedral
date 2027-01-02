@@ -753,7 +753,11 @@ fn collect_input(
     menu: Res<ConfigMenuState>,
     inventory: Option<Res<InventoryUiState>>,
     journal: Option<Res<crate::smart_actors::JournalUiState>>,
-    (opening, sleep): (Option<Res<opening::Opening>>, Option<Res<sleep::Sleep>>),
+    (opening, sleep, evening): (
+        Option<Res<opening::Opening>>,
+        Option<Res<sleep::Sleep>>,
+        Option<Res<crate::evening::PlayerEvening>>,
+    ),
     mut input: ResMut<ControllerInput>,
     mut controller: Single<&mut PlayerController>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
@@ -764,9 +768,10 @@ fn collect_input(
     // Mouse-look already stops on its own once the cursor is unlocked. The map
     // is in the player's hands, and they walk with it.
     // Nor does anybody walk before the city is seen, not even who holds a key down
-    // while a load brings the opening picture back. Nor does anybody who lies in bed.
+    // while a load brings the opening picture back. Nor does anybody who lies in bed, or sits.
     if opening::is_up(opening)
         || !sleep::is_up(sleep)
+        || !crate::evening::is_up(evening)
         || inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
     {

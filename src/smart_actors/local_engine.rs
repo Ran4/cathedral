@@ -1767,6 +1767,17 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
             position_m: to_sim(position_m),
             spatial_seq: to_seq(spatial_seq),
         },
+        BridgeCommand::PlayerEvening {
+            request_id,
+            act,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerEvening {
+            request_id,
+            act,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
+        },
         BridgeCommand::PlayerSleep {
             request_id,
             until,
@@ -1829,6 +1840,7 @@ fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
         }
         BridgeCommand::DebugCommit { target } => EngineCommand::DebugCommit { target },
         BridgeCommand::DebugRoom(what) => EngineCommand::DebugRoom(what),
+        BridgeCommand::DebugEvening(words) => EngineCommand::DebugEvening(words),
         BridgeCommand::DebugSound {
             sound_id,
             position_m,

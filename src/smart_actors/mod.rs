@@ -34,6 +34,7 @@ mod inventory_ui;
 mod journal_ui;
 pub(crate) mod keepsakes;
 mod lamps;
+pub(crate) mod evening;
 pub(crate) mod lodging;
 mod microphone;
 pub(crate) mod music;
@@ -649,6 +650,8 @@ impl Plugin for SmartActorsPlugin {
         app.init_resource::<inventory_ui::InventoryUiState>()
             .init_resource::<inventory_ui::PlayerThings>()
             .init_resource::<lodging::PlayerLodging>()
+            .init_resource::<crate::evening::PlayerEvening>()
+            .add_message::<crate::evening::Press>()
             .init_resource::<keepsakes::Keepsakes>()
             .init_resource::<crate::sleep::Sleep>()
             .add_message::<crate::sleep::SleepRequest>()
@@ -973,7 +976,11 @@ impl Plugin for SmartActorsPlugin {
                     interaction::collect_sound_input,
                     interaction::collect_door_input,
                     interaction::collect_furniture_input,
-                    (lodging::collect_lodging_input, lodging::ask_for_sleep)
+                    (
+                        lodging::collect_lodging_input,
+                        lodging::ask_for_sleep,
+                        evening::send_the_presses,
+                    )
                         .chain_ignore_deferred(),
                     interaction::collect_merels_input,
                     update_tts_backend_toggle,
@@ -1230,6 +1237,7 @@ struct HotChannels<'w, 's> {
     lantern: ResMut<'w, crate::lantern::LanternNews>,
     things: ResMut<'w, inventory_ui::PlayerThings>,
     lodging: ResMut<'w, lodging::PlayerLodging>,
+    evening: ResMut<'w, crate::evening::PlayerEvening>,
     keepsakes: ResMut<'w, keepsakes::Keepsakes>,
     sleep: ResMut<'w, crate::sleep::Sleep>,
     time: Res<'w, Time>,
@@ -1420,6 +1428,12 @@ fn drain_bridge_messages(
                         lodging.forget();
                         *hot.lodging = lodging;
                         hot.sleep.woke(by.clone(), *slept);
+                        continue;
+                    }
+                    EngineMessage::Evening(view) => {
+                        if let Some(news) = hot.evening.take((**view).clone()) {
+                            hud.toast(news);
+                        }
                         continue;
                     }
                     EngineMessage::CommandResult {
@@ -1621,6 +1635,7 @@ fn forget_the_world(
     *hot.lantern = default();
     *hot.things = default();
     *hot.lodging = default();
+    hot.evening.forget();
     hot.keepsakes.forget();
     *world_clock = default();
     *presentation.grips = default();
@@ -2253,8 +2268,9 @@ fn process_engine_message(
                 **things = next;
             }
         }
-        // The drain has dealt with these two, which put the whole world away.
-        EngineMessage::Asleep(_) | EngineMessage::Woke { .. } => {}
+        // The drain has dealt with the first two, which put the whole world away, and with the
+        // evening at the Ox.
+        EngineMessage::Asleep(_) | EngineMessage::Woke { .. } | EngineMessage::Evening(_) => {}
         EngineMessage::Room(next) => keepsakes.take(*next),
         EngineMessage::Lodging(next) => {
             if let Some(news) = lodging.take(next) {
@@ -3214,6 +3230,17 @@ fn intent_to_command(intent: &interaction::PlayerIntent) -> Result<bridge::Bridg
             spatial_seq: *spatial_seq,
         },
         interaction::PlayerIntent::Wake => bridge::BridgeCommand::PlayerWake,
+        interaction::PlayerIntent::Evening {
+            request_id,
+            act,
+            spatial_seq,
+            position: value,
+        } => bridge::BridgeCommand::PlayerEvening {
+            request_id: request_id.clone(),
+            act: *act,
+            position_m: position(*value)?,
+            spatial_seq: *spatial_seq,
+        },
         interaction::PlayerIntent::Lodging {
             request_id,
             act,
@@ -3251,6 +3278,7 @@ fn intent_request_id(intent: &interaction::PlayerIntent) -> Option<&str> {
         | interaction::PlayerIntent::Merels { request_id, .. }
         | interaction::PlayerIntent::Furniture { request_id, .. }
         | interaction::PlayerIntent::Lodging { request_id, .. }
+        | interaction::PlayerIntent::Evening { request_id, .. }
         | interaction::PlayerIntent::Sleep { request_id, .. } => Some(request_id),
     }
 }

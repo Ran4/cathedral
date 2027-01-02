@@ -8,7 +8,8 @@
 //! The body stays on open ground, and only the game draws it on the seat. The places are from
 //! `scripts/hungry_ox`, seven tenths of a metre apart or more.
 use super::*;
-use crate::music::Company;
+use crate::{evening, music::Company};
+use serde::{Deserialize, Serialize};
 
 /// The street node of the Ox, in the lane before the bays. Every save holds it as the post of
 /// those who work here, so it stays where it is.
@@ -23,16 +24,16 @@ pub const HOUSE: [[f64; 2]; 3] = [
 const ROOM: [[f64; 2]; 2] = [[8.9, 19.55], [18.25, 27.55]];
 
 /// Where somebody stands in the room, which way they look, and what they sit down on.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Spot {
     pub at: Vec3,
     /// In degrees.
-    looks: f64,
+    pub looks: f64,
     pub seat: Option<Seat>,
 }
 
 /// The middle of a seat, and how high it is over the floor.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Seat {
     pub at: Vec3,
     pub high: f64,
@@ -196,7 +197,10 @@ impl Round {
         if !comes || sells {
             return None;
         }
-        let spot = of_the_house(id).or_else(|| self.free_seat(world, nav, id))?;
+        // The player can have sat down on the seat of somebody who was up.
+        let has = world.evening.seats.player.map(evening::seats::seat);
+        let own = of_the_house(id).filter(|own| has != Some(*own));
+        let spot = own.or_else(|| self.free_seat(world, nav, id))?;
         can_stand(nav, &spot).then_some(spot.at)
     }
 
@@ -257,6 +261,8 @@ impl Round {
             let end = walk.and_then(|walk| walk.path.last());
             end.copied().unwrap_or(who.position_m())
         });
+        let has = world.evening.seats.player.map(evening::seats::seat);
+        let taken = taken.chain(has.map(|spot| spot.at));
         let taken: Vec<Vec3> = taken.filter(|at| inside(*at)).collect();
         let free = |spot: &Spot| {
             can_stand(nav, spot) && taken.iter().all(|at| at.distance(spot.at) > ELBOW_ROOM_M)
@@ -282,10 +288,20 @@ impl Round {
         let guests = guests.filter_map(|(guest, k)| Some((guest?.clone(), SEATS[k])));
         house
             .chain(guests)
+            .filter(|(id, _)| world.evening.place(id).is_none())
             .filter(|(id, spot)| {
                 let leg = self.people.get(id).and_then(|p| round_leg(p, time));
                 leg.is_some_and(|leg| leg.at == LANE) && self.settled(world, id, spot.at, LANE)
             })
+            .chain(self.at_their_evening(world))
+            .collect()
+    }
+
+    /// Who has come to where the evening has them, in any of its rooms.
+    fn at_their_evening(&self, world: &World) -> Vec<(ActorId, Spot)> {
+        let all = world.evening.places();
+        all.filter(|(id, spot)| self.settled(world, id, spot.at, spot.at))
+            .map(|(id, spot)| (id.clone(), spot))
             .collect()
     }
 
@@ -306,6 +322,7 @@ impl Round {
     /// is whether the voice is that of a grown man.
     pub fn ox_singers(&self, world: &World, talks: Option<&ActorId>) -> Vec<(ActorId, bool)> {
         let mut all = self.ox_guests(world);
+        all.retain(|(_, spot)| inside(spot.at));
         all.sort_by_key(|(_, spot)| spot.seat.is_none());
         let own = |(id, _): (ActorId, Spot)| {
             let lore = world.characters[&id].lore()?;

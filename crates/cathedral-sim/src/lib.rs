@@ -29,6 +29,7 @@ pub mod delivery;
 pub mod dogs;
 pub mod engine;
 pub mod error;
+pub mod evening;
 pub mod event;
 pub mod fake;
 pub mod floor;
