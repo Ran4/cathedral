@@ -5,7 +5,7 @@ use std::time::Duration;
 use bevy::{mesh::VertexAttributeValues, time::TimeUpdateStrategy};
 use cathedral_sim::evening::{
     EveningView,
-    drinks::{self, Pot},
+    drinks::{self, Drink, Pot},
 };
 
 use super::*;
@@ -312,6 +312,9 @@ fn the_pots_are_few_and_small() {
         assert!(of(0.0) == ware.pot.id() && of(6.0) != of(3.0) && of(3.0) != of(1.0));
     }
     assert!(size(ware.board(9)) < 30_000, "{}", size(ware.board(9)));
+    // Nobody makes them a twin with another light.
+    let glaze = app.world().resource::<Assets<StandardMaterial>>().get(&ware.glaze).unwrap();
+    assert!(glaze.emissive != LinearRgba::BLACK && glaze.emissive_texture.is_some());
     let mine = app.world().resource::<Mine>();
     let mine = [mine.pot, mine.drink, mine.hand, mine.sleeve];
     // The player has one of the places themselves.

@@ -69,10 +69,17 @@ const HANDLE: [[f32; 2]; 11] = [
     [0.0440, 0.0270],
 ];
 
-/// In the picture all of this is white, for what has its colour in its corners.
-const WHITE: [f32; 2] = [0.5, 0.985];
-/// The part of the picture that goes round the pot, from its foot to the rim and down within.
-const GLAZED: f32 = 0.94;
+/// The part of the picture that goes round the pot, from its foot to the rim and down within. Over it each
+/// drink has a stripe, from its own colour to that of its foam, and the wood of the board has the last.
+const GLAZED: f32 = 0.90;
+const STRIPES: usize = Drink::ALL.len() + 1;
+const WOOD: usize = STRIPES - 1;
+
+/// Where in the picture a stripe is, and how far along it.
+fn on_stripe(stripe: usize, along: f32) -> [f32; 2] {
+    let up = GLAZED + 0.02 + (0.98 - GLAZED) * (stripe as f32 + 0.5) / STRIPES as f32;
+    [0.02 + 0.96 * along.clamp(0.0, 1.0), up]
+}
 
 /// So high it stands in the pot with so many pulls left.
 pub(super) fn level(full: f32) -> f32 {
@@ -188,11 +195,9 @@ fn wall_mesh() -> Mesh {
         let (sin, cos) = (-TAU * k as f32 / AROUND as f32).sin_cos();
         // The potter's wheel was not quite true.
         let wide = wide * (1.0 + 0.006 * (TAU * k as f32 / AROUND as f32 * 2.0 + high * 20.0).sin());
-        // Deep down in it there is no light.
-        let deep = if row > 20 { (high / HIGH).clamp(0.30, 1.0) } else { 1.0 };
         let foot = if row < 3 { 0.6 } else { 1.0 };
         let uv = [k as f32 / AROUND as f32, run[row] / whole * GLAZED];
-        (Vec3::new(wide * sin, high, wide * cos), uv, Vec3::splat(deep * foot))
+        (Vec3::new(wide * sin, high, wide * cos), uv, Vec3::splat(foot))
     });
     let mut mesh = form.mesh();
     close(&mut mesh, WALL.len(), AROUND + 1);
@@ -257,15 +262,10 @@ fn foam_on(drink: Drink) -> f32 {
     }
 }
 
-/// It as a whole with its foam, for the light that comes from every side.
-pub(super) fn glows(drink: Drink) -> Vec3 {
-    colour_of(drink).lerp(FOAM, foam_on(drink) * 0.5)
-}
-
 /// The top of what is in a pot: a round of 1 about the origin that looks up, with foam along its edge and in
 /// patches where somebody's breath has driven it together.
 fn round(drink: Drink, rings: usize, around: usize) -> Form {
-    let (own, foam) = (colour_of(drink), foam_on(drink));
+    let foam = foam_on(drink);
     let mut form = Form::default();
     form.sheet(rings + 1, around + 1, |ring, k| {
         let r = (ring as f32 / rings as f32).powf(0.8);
@@ -276,8 +276,8 @@ fn round(drink: Drink, rings: usize, around: usize) -> Form {
         let edge = ((r - 0.72) / 0.28).clamp(0.0, 1.0);
         let here = ((0.55 * waves + 0.22 * fine + 0.9 * edge + foam - 0.55) * 3.5).clamp(0.0, 1.0);
         let here = if foam > 0.0 { here } else { 0.0 };
-        let white = FOAM * (0.86 + 0.14 * fine);
-        (Vec3::new(x, 0.018 * here, z), WHITE, own.lerp(white, here * 0.92))
+        let light = Vec3::splat(1.0 - 0.14 * here * (1.0 - fine));
+        (Vec3::new(x, 0.018 * here, z), on_stripe(drink as usize, here), light)
     });
     form
 }
@@ -312,8 +312,8 @@ fn board_mesh(pots: usize, pot: &Mesh) -> Mesh {
         let [high, wide] = wall[row];
         let (sin, cos) = (-TAU * k as f32 / around as f32).sin_cos();
         let (x, z) = (wide * sin, wide * cos);
-        let grain = 0.85 + 0.15 * (x * 120.0 + 2.0 * (z * 9.0).sin()).sin();
-        (Vec3::new(x, high - 0.012, z), WHITE, Vec3::new(0.150, 0.080, 0.036) * grain)
+        let grain = 0.5 + 0.5 * (x * 120.0 + 2.0 * (z * 9.0).sin()).sin();
+        (Vec3::new(x, high - 0.012, z), on_stripe(WOOD, grain), Vec3::ONE)
     });
     let board = form.mesh();
     let places = (0..pots).map(|k| {
@@ -348,7 +348,7 @@ fn speck(x: u32, y: u32) -> f32 {
 }
 
 /// The skin of a pot: bare clay below, the edge of the glaze with its drips, the glaze with the rings of the
-/// wheel under it, the rim worn by lips, and the glaze within. At the top it is white.
+/// wheel under it, the rim worn by lips, and the glaze within. Deep down there it is dark.
 fn glaze_image() -> Image {
     const WIDE: u32 = 256;
     const TALL: u32 = 512;
@@ -356,7 +356,13 @@ fn glaze_image() -> Image {
         let (x, y) = (k % WIDE, k / WIDE);
         let (u, v) = ((x as f32 + 0.5) / WIDE as f32, (y as f32 + 0.5) / TALL as f32);
         if v > GLAZED + 0.02 {
-            return [255; 4];
+            let stripe = ((v - GLAZED - 0.02) / (0.98 - GLAZED) * STRIPES as f32) as usize;
+            let [from, to] = match Drink::ALL.get(stripe) {
+                Some(drink) => [colour_of(*drink), FOAM],
+                None => [Vec3::new(0.105, 0.056, 0.025), Vec3::new(0.150, 0.080, 0.036)],
+            };
+            let colour = from.lerp(to, ((u - 0.02) / 0.96).clamp(0.0, 1.0));
+            return Color::linear_rgb(colour.x, colour.y, colour.z).to_srgba().to_u8_array();
         }
         // From 0 at the middle of the foot to 1 in the bottom within. The rim is at 0.55.
         let t = (v / GLAZED).min(1.0);
@@ -380,6 +386,7 @@ fn glaze_image() -> Image {
         // The rim.
         let worn = 1.0 - ((t - 0.548).abs() / 0.018).clamp(0.0, 1.0);
         colour = colour.lerp(Vec3::new(0.47, 0.315, 0.185), 0.75 * worn * (0.6 + 0.4 * cloud));
+        colour *= 1.0 - 0.65 * ((t - 0.62) / 0.30).clamp(0.0, 1.0);
         let [r, g, b] = (colour.clamp(Vec3::ZERO, Vec3::ONE) * 255.0).to_array().map(|c| c as u8);
         [r, g, b, 255]
     });
@@ -408,8 +415,9 @@ pub(super) fn grey(light: f32) -> Image {
     )
 }
 
-pub(super) fn liquid() -> StandardMaterial {
-    StandardMaterial { perceptual_roughness: 0.16, reflectance: 0.35, ..default() }
+/// What is in the pot before one's own eyes, with the picture of the pots.
+pub(super) fn liquid(glaze: &StandardMaterial) -> StandardMaterial {
+    StandardMaterial { perceptual_roughness: 0.16, reflectance: 0.35, ..glaze.clone() }
 }
 
 // ------------------------------------------------------------------------------ what there is
@@ -437,13 +445,18 @@ impl Ware {
             together([empty.clone(), top.transformed_by(lies(full, Vec3::Y))])
         };
         let ale = filled(Drink::Ale, f32::from(SIPS));
+        let picture = images.add(glaze_image());
         Self {
             drinks: Drink::ALL.map(|drink| meshes.add(drink_mesh(drink))),
             filled: Drink::ALL.map(|drink| [5.5, 3.3, 1.3].map(|full| meshes.add(filled(drink, full)))),
             boards: std::array::from_fn(|k| meshes.add(board_mesh(k + 1, &ale))),
             pot: meshes.add(empty),
             glaze: materials.add(StandardMaterial {
-                base_color_texture: Some(images.add(glaze_image())),
+                base_color_texture: Some(picture.clone()),
+                // What has a light of its own is not given another (`smart_actors/body/firelight.rs`), and
+                // these have that of the player's table (`light_it`).
+                emissive_texture: Some(picture),
+                emissive: LinearRgba::rgb(1e-4, 1e-4, 1e-4),
                 perceptual_roughness: 0.46,
                 reflectance: 0.45,
                 ..default()

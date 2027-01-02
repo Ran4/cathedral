@@ -9,7 +9,6 @@
 
 use bevy::{light::NotShadowCaster, prelude::*};
 use cathedral_sim::evening::{
-    drinks::Drink,
     seats::{self, Number},
 };
 
@@ -75,7 +74,6 @@ struct Mine {
     /// What each of them is made of, and what colour its picture is taken times, for the light that comes
     /// from every side.
     stuff: [(Handle<StandardMaterial>, Vec3); 4],
-    liquid: Handle<StandardMaterial>,
     shades: Vec<Handle<Image>>,
 }
 
@@ -93,15 +91,15 @@ fn make(
         // The coat that the map and the lantern are held in.
         let cloth = hands::cloth_material(Color::srgb(0.30, 0.22, 0.15));
         let glaze = materials.get(&ware.glaze).cloned().unwrap_or_default();
-        let stuff = [glaze, shape::liquid(), skin, cloth].map(|mut stuff| {
+        let stuff = [shape::liquid(&glaze), glaze, skin, cloth].map(|mut stuff| {
             // What glows back at the fire has its own picture, or that light would lie on it like a mist.
             stuff.emissive_texture = stuff.base_color_texture.clone();
             let colour = stuff.base_color.to_linear().to_vec3();
             (materials.add(stuff), colour)
         });
         let forms = [
-            ("The player's pot", ware.pot.clone()),
             ("What is in the player's pot", ware.drinks[0].clone()),
+            ("The player's pot", ware.pot.clone()),
             ("The hand with the pot", meshes.add(hands::mirrored(lantern::rig::hand_mesh()))),
             ("The sleeve of that hand", meshes.add(hands::sleeve_mesh(false))),
         ];
@@ -118,11 +116,10 @@ fn make(
                 ))
                 .id()
         });
-        let [pot, drink, hand, sleeve] = std::array::from_fn(|_| made.next().expect("four of them"));
+        let [drink, pot, hand, sleeve] = std::array::from_fn(|_| made.next().expect("four of them"));
         drop(made);
-        let liquid = stuff[1].0.clone();
         let shades = SKY_LEFT.map(|left| images.add(shape::grey(left))).to_vec();
-        commands.insert_resource(Mine { pot, drink, hand, sleeve, stuff, liquid, shades });
+        commands.insert_resource(Mine { pot, drink, hand, sleeve, stuff, shades });
     }
     commands.insert_resource(ware);
 }
@@ -135,8 +132,6 @@ struct Kept {
     held: f32,
     /// Where it stands, or stood last.
     stands: Option<Transform>,
-    /// What is in it, for as long as it takes to put an empty hand away.
-    drink: Drink,
     /// How much of the hand with it is in sight. It is not while the map is in both.
     shown: f32,
     /// How far the player has walked with it.
@@ -185,7 +180,6 @@ fn show(
     };
 
     kept.pull.step(&mug, seconds);
-    kept.drink = mug.drink;
     // Where there is no table one sits with it in the hand.
     let table = mug.at.and_then(on_the_table).map(|at| at.with_translation(land.over(at.translation)));
     let fresh = kept.last == Vec3::ZERO;
@@ -249,33 +243,34 @@ fn towards(at: f32, to: f32, step: f32) -> f32 {
 /// outside (`smart_actors/body/firelight.rs` has the same for the people).
 const SKY_LEFT: [f32; 6] = [0.03, 0.07, 0.15, 0.32, 0.65, 1.0];
 
-/// What the player holds has the light of the room that they are in, as the people there have.
+/// What the player holds has the light of the room that they are in, as the people there have, and so
+/// have all pots: they stand on the same table.
 fn light_it(
-    mine: Res<Mine>,
+    (mine, ware): (Res<Mine>, Res<Ware>),
     evening: Res<PlayerEvening>,
     all_round: Option<Res<AllRound>>,
     land: Land,
     player: Single<&Transform, With<PlayerController>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut last: Local<Option<(usize, Vec3, Drink)>>,
+    mut last: Local<Option<(usize, Vec3)>>,
 ) {
-    let Some(mug) = evening.view.drinks.mug else {
+    let drinks = &evening.view.drinks;
+    if drinks.mug.is_none() && drinks.pots.is_empty() && drinks.brings.is_none() {
         return;
-    };
+    }
     let place = land.level(player.translation);
     let sky = hungry_ox::sky_within(place).unwrap_or(1.0);
     let step = SKY_LEFT.iter().position(|left| sky <= *left * 1.5).unwrap_or(SKY_LEFT.len() - 1);
     let glow = all_round.zip(Part::of(place)).map_or(Vec3::ZERO, |(all, part)| all.on(part));
-    if *last == Some((step, glow, mug.drink)) {
+    if last.replace((step, glow)) == Some((step, glow)) {
         return;
     }
-    *last = Some((step, glow, mug.drink));
-    for (stuff, colour) in &mine.stuff {
+    for (stuff, colour) in mine.stuff.iter().chain([&(ware.glaze.clone(), Vec3::ONE)]) {
         let Some(mut material) = materials.get_mut(stuff) else {
             continue;
         };
-        let colour = if *stuff == mine.liquid { shape::glows(mug.drink) } else { *colour };
         material.occlusion_texture = Some(mine.shades[step].clone());
-        material.emissive = LinearRgba::from_vec3(glow * colour);
+        // Never quite dark, or it would be taken for a thing that wants a light from others.
+        material.emissive = LinearRgba::from_vec3((glow * *colour).max(Vec3::splat(1e-4)));
     }
 }

@@ -102,6 +102,16 @@ senare.
 * **Skål:** lyfter man muggen mot någon lyfter den sin.
 * **På krita:** spelaren börjar utan en enda gnista. Bertran skriver upp det, på samma tavla som hyran.
 
+**Byggt i molnet 2 januari 2027, inte sett i spelet.** Så blev det:
+
+* **H ber om en mugg**, och hjulet väljer svagt öl, öl, cider eller mjöd, eller en runda för hela bordet. Aldith Lark eller Sibbe Pell kommer med den på en bricka, och
+  Sibbe Hobbe vid tunnorna om ingen av dem kan. Man betalar när den står på bordet, i handen om man har gnistor och annars på krita. När tavlan är full får man fortfarande svagt öl.
+* **E dricker.** En mugg räcker till sex klunkar. Tittar man på någon vid bordet som har något kvar blir klunken en skål, och den lyfter sin mugg mot en.
+* **Muggen** står på bordet framför stolen där det finns ett bord, och i handen annars. Man tar den med sig när man reser sig, men inte ut ur gränden.
+* **Sällskapet** dricker i sin egen takt och bjuder tillbaka. Barn får ingenting starkt, varken av husets folk eller i en runda.
+* **Varmt kryddat vin** säljer bara Renna Tapster, vid sin egen plats och mot gnistor i handen.
+* **Loren** säger var det kommer ifrån (`lore/core_lore/trade_and_daily_life.md`).
+
 ### 4. Bartendern
 
 * Bertran kommer in från gränden när det är lugnt vid grytan, lutar sig mot tunnorna under griffeltavlan och har tid att prata.

@@ -1161,7 +1161,7 @@ fn serve(world: &mut World, round: &Round, moment: &Moment) -> Option<String> {
     let since = *order.since.get_or_insert(now);
     let waited = ago(now, since);
     let mut line = None;
-    let mut step = |order: &mut Order, stage: Stage| {
+    let step = |order: &mut Order, stage: Stage| {
         order.stage = stage;
         order.since = Some(now);
     };
