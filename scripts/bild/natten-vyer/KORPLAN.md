@@ -17,7 +17,7 @@ Samma som i natten för 60: release, 1920x1080, 1 000 extra invånare, mitt på 
 `siffror-fart.md` svarar på tre frågor:
 
 1. **Vad ger rättningen?** `med` mot `utan`. Väntat är omkring 0,8 ms mindre, överallt ungefär lika.
-2. **Är något kvar mot 59?** `med` mot `59`. Gränsen är 0,2 ms per ställe. Är den över bara vid `gradine` och `tornet` är det troligen korparna, som har fler hörn i develop än i 60 och syns därifrån.
+2. **Är något kvar mot 59?** Ger rättningen hela 0,8 ms är inget kvar av det som 60 kostade. `med` mot `59` säger vad develop kostar i allt, med gränsen 0,2 ms per ställe. Den bör vara under noll, för develop har också den snabbare simuleringen, som inte var med i 60.
 3. **Var i bildrutan?** Tabellen sist, del för del. I 60 var det väntan på renderaren (+0,54) och `PostUpdate` (+0,26).
 
 Överst står hur många vyer av lampor som gicks igenom. Det ska vara 0 i `med` och 6 i `utan`. Är det 6 i båda tog rättningen inte, och då säger resten inget.
