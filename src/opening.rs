@@ -375,7 +375,9 @@ impl Plugin for OpeningPlugin {
                 (
                     (|mut opening: ResMut<Opening>| *opening = Opening::default())
                         .run_if(on_message::<WorldLoaded>),
-                    (wait_and_fade, paint).chain().run_if(is_up),
+                    wait_and_fade.run_if(is_up),
+                    // Also when somebody else takes the picture away, as a night's sleep does.
+                    paint.run_if(resource_exists_and_changed::<Opening>),
                 )
                     .chain()
                     .in_set(OpeningSet)
