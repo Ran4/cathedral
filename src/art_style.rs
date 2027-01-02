@@ -17,7 +17,10 @@ use bevy::{
     render::{
         Render, RenderApp, RenderStartup, RenderSystems,
         diagnostic::RecordDiagnostics,
-        extract_component::{ExtractComponent, ExtractComponentPlugin},
+        extract_component::{
+            ComponentUniforms, DynamicUniformIndex, ExtractComponent, ExtractComponentPlugin,
+            UniformComponentPlugin,
+        },
         render_asset::RenderAssets,
         render_resource::{
             binding_types::{sampler, texture_2d, texture_depth_2d, uniform_buffer},
@@ -43,6 +46,7 @@ const PAINT_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq, ExtractComponent)]
 #[extract_component_filter(With<PlayerCamera>)]
+#[require(Sight)]
 pub enum ArtStyle {
     #[default]
     Original,
@@ -50,6 +54,21 @@ pub enum ArtStyle {
     StainedGlass,
     /// The glass, and the fog of the dream over it. Nobody chooses this one.
     Dream,
+}
+
+/// How far one sees down in the streets, in metres, as the weather has it (`weather/render.rs`). Over
+/// the roofs the fog of the game grows thin, and the paint would take a fog below for dry air.
+#[derive(Component, Clone, Copy, Debug, PartialEq, ExtractComponent, ShaderType)]
+#[extract_component_filter(With<PlayerCamera>)]
+pub(crate) struct Sight {
+    pub metres: f32,
+}
+
+impl Default for Sight {
+    /// Dry air.
+    fn default() -> Self {
+        Self { metres: 900.0 }
+    }
 }
 
 impl ArtStyle {
@@ -81,15 +100,19 @@ impl ArtStyle {
 
 impl Plugin for ArtStylePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(ExtractComponentPlugin::<ArtStyle>::default())
-            .init_resource::<StylePresses>()
-            .add_systems(
-                PreUpdate,
-                collect_style_presses
-                    .after(InputSystems)
-                    .after(ChatInputSet),
-            )
-            .add_systems(PostUpdate, cycle_style);
+        app.add_plugins((
+            ExtractComponentPlugin::<ArtStyle>::default(),
+            ExtractComponentPlugin::<Sight>::default(),
+            UniformComponentPlugin::<Sight>::default(),
+        ))
+        .init_resource::<StylePresses>()
+        .add_systems(
+            PreUpdate,
+            collect_style_presses
+                .after(InputSystems)
+                .after(ChatInputSet),
+        )
+        .add_systems(PostUpdate, cycle_style);
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
                 .init_resource::<DreamAirBuffer>()
@@ -203,7 +226,7 @@ fn init_pipelines(
     fullscreen: Res<FullscreenShader>,
     cache: Res<PipelineCache>,
 ) {
-    // What the two styles that one can choose read.
+    // What they all read. The two styles that one can choose have the sight in the streets too.
     let shared = || {
         (
             texture_2d(TextureSampleType::Float { filterable: false }),
@@ -215,9 +238,22 @@ fn init_pipelines(
             uniform_buffer::<GpuFog>(true),
         )
     };
+    let (scene, depths, normals, view, sheet, repeats, fog) = shared();
     let layout = BindGroupLayoutDescriptor::new(
         "city_paint_layout",
-        &BindGroupLayoutEntries::sequential(ShaderStages::FRAGMENT, shared()),
+        &BindGroupLayoutEntries::sequential(
+            ShaderStages::FRAGMENT,
+            (
+                scene,
+                depths,
+                normals,
+                view,
+                sheet,
+                repeats,
+                fog,
+                uniform_buffer::<Sight>(true),
+            ),
+        ),
     );
     let (scene, depths, normals, view, sheet, repeats, fog) = shared();
     let dream_layout = BindGroupLayoutDescriptor::new(
@@ -312,16 +348,21 @@ fn paint_city(
         &ViewPrepassTextures,
         &ViewUniformOffset,
         &ViewFogUniformOffset,
+        &DynamicUniformIndex<Sight>,
         &ArtStyle,
     )>,
-    (uniforms, fogs): (Res<ViewUniforms>, Res<FogMeta>),
+    (uniforms, fogs, sights): (
+        Res<ViewUniforms>,
+        Res<FogMeta>,
+        Res<ComponentUniforms<Sight>>,
+    ),
     paints: Res<PaintPipelines>,
     (air, air_buffer): (Option<Res<DreamAir>>, Res<DreamAirBuffer>),
     images: Res<RenderAssets<GpuImage>>,
     cache: Res<PipelineCache>,
     mut ctx: RenderContext,
 ) {
-    let (target, prepass, offset, fog, style) = view.into_inner();
+    let (target, prepass, offset, fog, sight, style) = view.into_inner();
     let id = match style {
         ArtStyle::Original => return,
         ArtStyle::Limewash => paints.limewash,
@@ -340,6 +381,7 @@ fn paint_city(
         Some(normals),
         Some(view_binding),
         Some(fog_binding),
+        Some(sight_binding),
         Some(material),
     ) = (
         cache.get_render_pipeline(id),
@@ -347,6 +389,7 @@ fn paint_city(
         prepass.normal_view(),
         uniforms.uniforms.binding(),
         fogs.gpu_fogs.binding(),
+        sights.uniforms().binding(),
         images.get(&paints.material),
     )
     else {
@@ -388,6 +431,7 @@ fn paint_city(
                 &material.texture_view,
                 &material.sampler,
                 fog_binding,
+                sight_binding,
             )),
         ),
     };
@@ -411,7 +455,9 @@ fn paint_city(
                 multiview_mask: None,
             });
         pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, &bindings, &[offset.offset, fog.offset]);
+        let offsets = [offset.offset, fog.offset, sight.index()];
+        let has = if *style == ArtStyle::Dream { 2 } else { 3 };
+        pass.set_bind_group(0, &bindings, &offsets[..has]);
         pass.draw(0..3, 0..1);
     }
     span.end(ctx.command_encoder());

@@ -24,6 +24,7 @@ use bevy::{
 };
 
 use crate::{
+    art_style::Sight,
     controller::PlayerCamera,
     ground::{City, Land},
     materials::with_smaller_copies,
@@ -947,6 +948,7 @@ pub(super) fn compose_environment(
             &mut DistanceFog,
             Option<&mut AtmosphereEnvironmentMapLight>,
             Has<VolumetricFog>,
+            Option<&mut Sight>,
         ),
         With<Camera3d>,
     >,
@@ -1156,7 +1158,10 @@ pub(super) fn compose_environment(
         Color::from(glow).with_alpha(aureole),
         clouds.with_alpha(fair),
     ];
-    for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
+    for (entity, transform, mut fog, environment, has_volumetric, paint) in &mut cameras {
+        if let Some(mut paint) = paint {
+            paint.set_if_neq(Sight { metres: sight });
+        }
         let sheltered = cover.is_sheltered(transform.translation());
         let height = transform.translation().y;
         let (_, visibility) = fog_response(weather.fog, sight, height, sheltered);

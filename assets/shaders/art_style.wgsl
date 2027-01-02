@@ -11,6 +11,12 @@
 @group(0) @binding(4) var sheet: texture_2d<f32>;
 @group(0) @binding(5) var repeat_sampler: sampler;
 @group(0) @binding(6) var<uniform> fog: Fog;
+#ifndef DREAM
+struct Sight {
+    metres: f32,
+}
+@group(0) @binding(7) var<uniform> sight: Sight;
+#endif
 
 fn value(c: vec3f) -> f32 {
     return dot(c, vec3f(0.269, 0.588, 0.143));
@@ -35,10 +41,17 @@ struct Surface {
     height: f32,
 }
 
-// The sight in metres that the game's fog was made from. Dry air has 260 m or
-// more, and nothing changes there. Fog has 48 m, and heavy rain 82 m.
-fn thickness(density: f32) -> f32 {
-    return 1.0 - smoothstep(180.0, 255.0, 1.7308 / max(density, 1e-6));
+// How far one sees down in the streets, in metres. Dry air has 260 m or more,
+// and nothing changes there. Fog has 48 m, and heavy rain 82 m. The fog itself
+// is thinner the higher the eye is, and from a tower it has the density of dry
+// air: the city under it was white against the grey sky, with a hard edge.
+fn thickness() -> f32 {
+#ifdef DREAM
+    let metres = 1.7308 / max(fog.be.x, 1e-6);
+#else
+    let metres = sight.metres;
+#endif
+    return 1.0 - smoothstep(180.0, 255.0, metres);
 }
 
 // Project onto the dominant plane of a wall, roof or paving stone in metres.
@@ -100,7 +113,7 @@ fn surface(frag: FullscreenVertexOutput) -> Surface {
     let silhouette = smoothstep(0.005, 0.042, max(ridge.x, ridge.y) / max(depth, 1e-7));
     let fold = smoothstep(0.19, 0.83, crease);
     // Drops of rain have no depth. Their colour alone would be inked black.
-    let thick = thickness(fog.be.x);
+    let thick = thickness();
     let detail = smoothstep(0.17, 0.51, contrast) * (1.0 - thick);
     let through = metres * fog.be.x;
     let clear = mix(1.0, exp(-through * through), thick);

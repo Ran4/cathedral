@@ -1100,6 +1100,8 @@ Shadern läser nu samma dimma som staden ritas med (`FogMeta`, en bindning till 
 | `weather rain 0.7` | 170 m | I glas var 24 % av dropparnas bildpunkter mörkare än väggen, nu 0,3 % |
 | Dimma | 48 och 72 m | Husen tonar bort, ingen kant vid horisonten |
 
+**Uppifrån (2027-01-02).** I bilderna av bygge 59 låg staden vit mot en grå himmel från tornet, med en hård kant. Spelets dimma glesnar ju högre upp kameran är, och shadern såg bara den glesa. Nu får den sikten nere på gatan av vädret (`Sight`, en bindning till) och tonar också där uppe, lika mycket som dimman täcker. Provat i provfönstret på 40 och 70 m höjd med 48 m sikt under. I torrt väder är inget ändrat.
+
 Passets tid är inte mätt, och tas av körningarna `fart-…`.
 
 ## Underlag kontrollerat 2026-12-19
