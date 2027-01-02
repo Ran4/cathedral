@@ -778,7 +778,7 @@ def ceiling(r):
         sheet(k.oak, grid, np.stack(np.meshgrid(us, -vs, indexing="ij"), -1), k.oak.brush * np.array([[tone(a, b) for b in vs] for a in us]), both=False)
         u = end
     k.tint(k.clay, SOOT, 0.0)
-    k.clay.face([HOUSE.at(*q) for q in ((r.u0 - 0.05, r.high + 0.02, r.v0 - 0.05), (r.u1 + 0.05, r.high + 0.02, r.v0 - 0.05), (r.u1 + 0.05, r.high + 0.02, r.v1 + 0.05), (r.u0 - 0.05, r.high + 0.02, r.v1 + 0.05))], -UP, [(0, 0)] * 4)
+    k.clay.face([HOUSE.at(*q) for q in ((r.u0 - 0.059, r.high + 0.02, r.v0 - 0.059), (r.u1 + 0.059, r.high + 0.02, r.v0 - 0.059), (r.u1 + 0.059, r.high + 0.02, r.v1 + 0.059), (r.u0 - 0.059, r.high + 0.02, r.v1 + 0.059))], -UP, [(0, 0)] * 4)
 
 
 RAIL = 1.02
@@ -881,6 +881,14 @@ def walls(r, side):
                     continue
                 tones = [(paint * (0.35 + 0.65 * left[q]) + (WASH * 0.55 + DADO * 0.25) * 0.65 * (1 - left[q])) * (1 + 0.16 * float(noise([(xs[q] * 5, 9, seed)], seed_)[0])) for q in (j, j + 1, j + 1, j)]
                 k.clay.face([skin.at(x, RAIL + y, 0.0026) for x, y in ((xs[j], low_[j]), (xs[j + 1], low_[j + 1]), (xs[j + 1], top_[j + 1]), (xs[j], top_[j]))], w.f.z, [(0, 0)] * 4, tones=tones)
+    # Behind it all the dark of the next room's boards. The baking leaves out narrow pieces of the wall that stand half behind a post, and there one
+    # looked out into the day.
+    k.tint(k.clay, SOOT * 0.6, 0.0)
+    cuts = [-0.059, *sorted(x for a, b, c, d in holes for x in (a, b)), w.long + 0.059]
+    for a, b in zip(cuts, cuts[1:]):
+        hole = next((h for h in holes if h[0] < (a + b) / 2 < h[1]), None)
+        for lo, hi in ((-0.05, r.high + 0.05),) if hole is None else ((hole[3], r.high + 0.05),):
+            k.clay.face([w.f.at(x, y, -0.0585) for x, y in ((a, lo), (b, lo), (b, hi), (a, hi))], w.f.z, [(0, 0)] * 4)
     for name, x, y in dict(front=(("hole1", 3.60, 0.44),), east=(), end=(("hole7", 2.53, 1.02),), west=(("hole9", 2.72, 0.26),))[side]:
         scar(k, skin, x, y, name)
     if side == "east":
@@ -2978,7 +2986,7 @@ def lantern(k, f):
 
 
 LAMP = 430_000
-FILL = [((6.2, 1.5, 11.9), 600), ((7.9, 1.4, 12.4), 600), ((6.7, 1.3, 14.4), 600)]
+FILL = [((6.4, 1.6, 12.2), 5_000), ((7.9, 1.5, 12.2), 5_000), ((6.7, 1.3, 14.4), 600)]
 
 
 def bracket(k, w, x, y):
