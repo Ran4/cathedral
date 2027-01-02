@@ -79,10 +79,15 @@ def gables(k, f, w, d, out, eave, rise, wash, base=OAK, window=True, back=True, 
         k.beam(g.at(long / 2 - half, y, 0.02), g.at(long / 2 + half, y, 0.02), 0.15, 0.16, base, chip=0, ends=False)
 
 
-def brackets(k, f, xs, y, out, base=OAK, drop=0.95):
-    """Crooked knees under a jetty, in the frame of the wall that hangs out."""
+def brackets(k, f, xs, y, out, base=OAK, drop=0.95, awning=None):
+    """Crooked knees under a jetty, in the frame of the wall that hangs out. Over an awning there is no room for the one at `awning`: it came
+    through the canvas. It is made and taken back, so that all that comes after it asks for the same random numbers as before."""
     for x in xs:
+        had = {name: (len(batch.p), len(batch.i)) for name, batch in k.batches.items()}
         k.knee(f.at(x, y - drop, -out - 0.02), f.at(x, y - 0.12, -0.12), base)
+        if x == awning:
+            for name, batch in k.batches.items():
+                batch.cut(*had.get(name, (0, 0)))
 
 
 def pound_house(k):
