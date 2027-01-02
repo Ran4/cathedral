@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{Moment, night};
-use crate::{ids::ActorId, round::Round, world::World};
+use crate::{event::DomainEvent, ids::ActorId, round::Round, world::World};
 
 /// Something that somebody has of an evening with the player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -44,6 +44,9 @@ pub(crate) fn happened(world: &mut World, with: &ActorId, what: Happened) {
     }
     *last.1.entry(what).or_default() += 1;
 }
+
+/// Somebody has said something.
+pub(super) fn heard(_: &mut World, _: &ActorId, _: &DomainEvent) {}
 
 pub(super) fn tick(_: &mut World, _: &mut Round, _: &Moment) -> Vec<String> {
     Vec::new()

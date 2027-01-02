@@ -2635,6 +2635,10 @@ impl Engine {
             self.scheduler
                 .prioritize_player_reaction(&self.world, &actor, now);
         }
+        // Whoever has something to say of the evening at the Ox does not wait for ten others.
+        for actor in std::mem::take(&mut self.world.evening.turns) {
+            self.scheduler.prioritize(&self.world, &actor, false, now);
+        }
 
         // A promise nobody can answer is not a promise: a targeted offer whose
         // two parties have drifted past `OFFER_LAPSE_RADIUS_M` ends here. After
@@ -5273,7 +5277,10 @@ impl Engine {
         }
         for event in self.world.drain_events() {
             match event.event_type {
-                EventType::Speech => self.flush_speech(now, &event, out),
+                EventType::Speech => {
+                    crate::evening::heard(&mut self.world, &self.config.player_id, &event);
+                    self.flush_speech(now, &event, out);
+                }
                 EventType::Sound => self.flush_sound(now, &event, out),
                 EventType::WorldEvent => {
                     self.hold_for_handoff(now, &event);
