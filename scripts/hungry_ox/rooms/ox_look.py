@@ -21,7 +21,9 @@ from mathutils import Vector
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
+import ox_doors  # noqa: E402
 import pictures  # noqa: E402
+import plan  # noqa: E402
 from shell import HOUSE, Room, place  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))
@@ -149,14 +151,18 @@ for w in room.w.values():
             near, far = box(a - 0.05, b + 0.05, lo - 0.05, hi + 0.05, -0.24), box(a - 2, b + 2, lo - 0.5, hi + 0.5, -2.4)
             add("beyond", near + far, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], beyond)
 for key, door, shut, open_ in room.leaves():
-    q = np.array(open_ if door.leaf[1] == "open" or "--open" in ARGS else shut)
-    way, up, n = q[1] - q[0], q[3] - q[0], 5
-    out = np.cross(way, up) / np.linalg.norm(np.cross(way, up)) * 0.02
-    for j in range(n):
-        x0, x1 = (j / n + 0.003, (j + 1) / n - 0.003)
-        p = [q[0] + way * x + up * y + out * z for z in (-1, 1) for x, y in ((x0, 0.005), (x1, 0.005), (x1, 1), (x0, 1))]
-        add("plank", p, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], shining("plank", None, np.asarray(door.paint) * 0.22 * (0.85 + 0.3 * ((j * 7) % 5) / 5)))
-    add("gaps", [*q], [(0, 1, 2, 3)], shining("gap", None, (0.001, 0.001, 0.001)))
+    leaf = ox_doors.Leaf(key)
+    a = leaf.arrays()
+    (u0, v0), (u1, v1) = plan.leaf(key, None if door.leaf[1] == "open" or "--open" in ARGS else 0)
+    d = np.array((u1 - u0, v1 - v0)) / np.hypot(u1 - u0, v1 - v0)
+    p, foot = a["p"], min(at[1] for at in shut)
+    flat = np.array((u0 + u1, v0 + v1)) / 2 + p[:, :1] * d + p[:, 2:] * np.array((-d[1], d[0]))
+    there = flat[:, :1] * ox_doors.ALONG + flat[:, 1:] * ox_doors.INTO
+    a["p"] = np.stack([there[:, 0], foot + door.high / 2 + p[:, 1], there[:, 1]], 1)
+    a["e"] = sum(a["e"].values()) if a["e"] else 0 * p
+    o = add("leaf " + key, a["p"], a["i"], one_sided(shining("leaf " + key, "leaf")), a["uv"])
+    o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    meshes["leaf " + key] = o, a
 if "--person" in ARGS:
     u, v, turn = (float(x) for x in want("--person", "").split(","))
     f = place(u, 0, v, turn)

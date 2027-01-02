@@ -83,6 +83,7 @@ const LANE_ROOF: f32 = 3.2;
 
 /// A hole in one of the walls: the edge of the plan, from where to where along it, and from the
 /// floor of the room up, or from that of the house.
+#[derive(Clone, Copy)]
 struct Hole {
     edge: usize,
     along: [f32; 2],
@@ -720,8 +721,8 @@ pub(super) fn furnish(
 #[derive(Component)]
 pub(crate) struct Taproom(pub(crate) f32);
 
-/// All that somebody within can see, in the coordinates of the world. The windows are glass that
-/// nobody looks out through from there.
+/// All that somebody within can see, in the coordinates of the world. The windows of the public room
+/// are glass that nobody looks out through from there.
 pub(crate) struct Prospect {
     /// Two blocks that hold the rooms on the ground with their walls. The bits of the number of a
     /// corner say how it lies along the front, up and into the house.
@@ -729,7 +730,7 @@ pub(crate) struct Prospect {
     pub(crate) doors: Vec<WayOut>,
 }
 
-/// A door, as one sees out by it.
+/// A door, or a window of the newer rooms, as one sees out by it.
 pub(crate) struct WayOut {
     /// Round it, on the outer face of the wall, and which way is out.
     pub(crate) corners: [Vec3; 4],
@@ -781,13 +782,15 @@ impl Taproom {
             })
         });
         let eaves = WAREHOUSE.map(|plan| at(plan.x, WAREHOUSE_EAVES, plan.y));
-        let doors = HOLES.iter().filter(|hole| !hole.has_glass()).map(|hole| {
+        let doors = HOLES.iter().copied().filter(|hole| !hole.has_glass());
+        let doors = doors.chain(rooms::looks_out()).map(|hole| {
             let lift = if hole.of_the_room { up } else { 0.0 };
             let ([from, to], [low, high]) = (hole.along, hole.y.map(|y| y + lift));
             let corner = |along: f32, y: f32| match hole.edge {
                 0 => at(along, y, 0.0),
                 1 => at(SIZE.x, y, along),
-                _ => at(SIZE.x - along, y, SIZE.y),
+                2 => at(SIZE.x - along, y, SIZE.y),
+                _ => at(0.0, y, SIZE.y - along),
             };
             WayOut {
                 corners: [
@@ -799,7 +802,8 @@ impl Taproom {
                 out: way(match hole.edge {
                     0 => -INTO,
                     1 => ALONG,
-                    _ => INTO,
+                    2 => INTO,
+                    _ => -ALONG,
                 }),
                 over_the_way: (hole.edge == 2).then_some(eaves),
             }

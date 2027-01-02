@@ -488,6 +488,17 @@ pub(super) fn paints_over_a_room(edge: usize, opening: &FacadeOpening) -> bool {
     })
 }
 
+/// The windows on the ground, as holes in the walls of the house. Through their glass one sees out from near by.
+pub(super) fn looks_out() -> impl Iterator<Item = Hole> {
+    let ground = PLAN.windows.iter().filter(|window| !PLAN.rooms[window.room].is_upstairs());
+    ground.map(|window| Hole {
+        edge: window.edge,
+        along: window.along,
+        y: window.y.map(|y| y + STEP),
+        of_the_room: PLAN.rooms[window.room].floor == 1,
+    })
+}
+
 /// Their holes in the walls.
 pub(super) fn cut(openings: &mut [Vec<FacadeOpening>], climbs: bool) {
     for window in &PLAN.windows {
@@ -759,13 +770,129 @@ fn is_hidden(hole: &Hole, eye: Vec2) -> bool {
 
 // ------------------------------------------------------------------ what is drawn
 
+/// So far behind the walls, over the ceiling and under the floor of a room the dark lies.
+const BEHIND: f32 = 0.06;
+/// How far out from the lime the glass of a window is.
+const TO_THE_GLASS: f32 = 0.44;
+
+/// Close the slits between the boards, the posts and the stones of a room with black, which one sees only from within. Through them
+/// one would look past the room at the sky. Its windows and its doorways stay open.
+fn close_behind(room: usize, climbs: bool, mesh: &mut MeshData) {
+    // A hole goes so far past the edges that it has in the plan.
+    const HAIR: f32 = 0.015;
+    let of = &PLAN.rooms[room];
+    let lift = of.lift(climbs);
+    let (foot, top) = (-BEHIND, of.high + BEHIND);
+    mesh.set_brush([0.0; 3]);
+    let mut face = |corners: [Vec3; 4], out: Vec3| {
+        let [corners, [out, ..]] = [corners, [out; 4]].map(|them| {
+            them.map(|at| {
+                let plan = ALONG * at.x + INTO * at.z;
+                vec3(plan.x, at.y, plan.y)
+            })
+        });
+        mesh.facing_quad(corners, out, [Vec2::ZERO; 4]);
+    };
+    for part in &of.boxes {
+        let in_another = |at: Vec2| of.boxes.iter().any(|other| other != part && other.contains(at));
+        let Rect { min, max } = part.inflate(BEHIND);
+        for (y, out) in [(foot, Vec3::Y), (top, Vec3::NEG_Y)] {
+            let corners = [[min.x, min.y], [max.x, min.y], [max.x, max.y], [min.x, max.y]];
+            face(corners.map(|[x, z]| vec3(x, y, z)), out);
+        }
+        for (axis, far) in [(0, false), (0, true), (1, false), (1, true)] {
+            let (along, out) = (1 - axis, if far { 1.0 } else { -1.0 });
+            let wall = if far { part.max[axis] } else { part.min[axis] };
+            // So far along the wall, up, and out from it.
+            let at = |a: f32, y: f32, off: f32| {
+                let mut plan = Vec2::ZERO;
+                plan[axis] = wall + out * off;
+                plan[along] = a;
+                vec3(plan.x, y, plan.y)
+            };
+            let way = at(0.0, 0.0, 1.0) - at(0.0, 0.0, 0.0);
+            let side = at(1.0, 0.0, 0.0) - at(0.0, 0.0, 0.0);
+            // Where the room goes round a corner nothing may stand out of it.
+            let ends = [(part.min[along], -1.0), (part.max[along], 1.0)].map(|(end, sign): (f32, f32)| {
+                let more = if in_another(at(end + sign * 0.05, 0.0, -0.05).xz()) { 0.0 } else { BEHIND };
+                end + sign * more
+            });
+            let mut holes = Vec::<[f32; 4]>::new();
+            for other in of.boxes.iter().filter(|other| *other != part) {
+                let beside = wall + out * 0.05;
+                if (other.min[axis]..other.max[axis]).contains(&beside) {
+                    holes.push([other.min[along], other.max[along], foot - 1.0, top + 1.0]);
+                }
+            }
+            let on_it = |a: f32| (part.min[along]..part.max[along]).contains(&a);
+            for way in PLAN.ways.iter().filter(|way| way.axis == axis && way.rooms.contains(&room)) {
+                let [near, past] = [way.hole.min[axis], way.hole.max[axis]].map(|edge| (edge - wall).abs() < 0.02);
+                if (near || past) && on_it(way.hole.center()[along]) {
+                    let floors = way.rooms.iter().filter(|room| **room < ROOMS);
+                    let floor = floors.map(|room| PLAN.rooms[*room].lift(climbs)).fold(0.0, f32::max) - lift;
+                    let [low, high] = way.y.map(|y| y + floor);
+                    holes.push([
+                        way.hole.min[along] - HAIR,
+                        way.hole.max[along] + HAIR,
+                        low - HAIR,
+                        high + HAIR,
+                    ]);
+                }
+            }
+            for window in PLAN.windows.iter().filter(|window| window.room == room) {
+                let [a, b] = window.along.map(|a| on_the_edge(window.edge, a));
+                if [(1, false), (0, true), (1, true), (0, false)][window.edge] != (axis, far) || !on_it((a + b)[along] * 0.5) {
+                    continue;
+                }
+                let (from, to) = (a.min(b)[along] - HAIR, a.max(b)[along] + HAIR);
+                let (low, high) = (window.y[0] - HAIR, window.y[1] + HAIR);
+                holes.push([from, to, low, high]);
+                // The sides of the hole as far as the glass.
+                for (a, out) in [(from, side), (to, -side)] {
+                    face([at(a, low, BEHIND), at(a, high, BEHIND), at(a, high, TO_THE_GLASS), at(a, low, TO_THE_GLASS)], out);
+                }
+                for (y, out) in [(low, Vec3::Y), (high, Vec3::NEG_Y)] {
+                    face([at(from, y, BEHIND), at(to, y, BEHIND), at(to, y, TO_THE_GLASS), at(from, y, TO_THE_GLASS)], out);
+                }
+            }
+            let cuts = |from: f32, to: f32, those: [usize; 2]| {
+                let edges = holes.iter().flat_map(|hole| those.map(|k| hole[k]));
+                let mut cuts: Vec<f32> = edges.chain([from, to]).map(|at| at.clamp(from, to)).collect();
+                cuts.sort_by(f32::total_cmp);
+                cuts.dedup();
+                cuts
+            };
+            let (across, up) = (cuts(ends[0], ends[1], [0, 1]), cuts(foot, top, [2, 3]));
+            for a in across.windows(2) {
+                for y in up.windows(2) {
+                    let (x, high) = ((a[0] + a[1]) * 0.5, (y[0] + y[1]) * 0.5);
+                    let open = |hole: &[f32; 4]| (hole[0]..hole[1]).contains(&x) && (hole[2]..hole[3]).contains(&high);
+                    if !holes.iter().any(open) {
+                        let corners = [(a[0], y[0]), (a[1], y[0]), (a[1], y[1]), (a[0], y[1])];
+                        face(corners.map(|(a, y)| at(a, y, BEHIND)), -way);
+                    }
+                }
+            }
+        }
+    }
+    mesh.reset_brush();
+}
+
+/// The meshes of a room as they are in its file, and the dark behind its walls in one that has only one side.
+fn batches(room: usize, climbs: bool) -> Vec<Batch> {
+    let mut batches = pack::read(made(room, climbs).bin, MAGIC, PLAN.rooms[room].name).batches;
+    let solid = |batch: &&mut Batch| batch.name.starts_with(' ') && !is_thin(&batch.name[1..]);
+    let first = batches.iter_mut().find(solid).expect("a mesh with one side");
+    close_behind(room, climbs, &mut first.mesh);
+    batches
+}
+
 /// All that is drawn in them at any hour, over the floor of the house, and whether each mesh has two sides.
 #[cfg(test)]
 pub(super) fn drawn(climbs: bool) -> Vec<(MeshData, bool)> {
     let of = |room: usize| {
         let lift = PLAN.rooms[room].lift(climbs);
-        let batches = pack::read(made(room, climbs).bin, MAGIC, PLAN.rooms[room].name).batches;
-        let always = batches.into_iter().filter(|batch| batch.name.starts_with(' ') && batch.name != " flame");
+        let always = batches(room, climbs).into_iter().filter(|batch| batch.name.starts_with(' ') && batch.name != " flame");
         always.map(move |Batch { name, mut mesh, .. }| {
             mesh.positions.iter_mut().for_each(|at| at[1] += lift);
             (mesh, is_thin(&name[1..]))
@@ -868,7 +995,7 @@ pub(super) fn furnish(
     for (room, of) in PLAN.rooms.iter().enumerate() {
         let made = made(room, climbs);
         let here = place.with_translation(place.translation + Vec3::Y * of.lift(climbs));
-        for Batch { name, mut mesh, .. } in pack::read(made.bin, MAGIC, of.name).batches {
+        for Batch { name, mut mesh, .. } in batches(room, climbs) {
             for colour in &mut mesh.colors {
                 *colour = lit(*colour);
             }
