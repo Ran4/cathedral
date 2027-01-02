@@ -161,7 +161,8 @@ Gästerna i rummen är bara berättade genom sakerna som ligger där. Inga nya p
 * Sovsalen är för gäster som sitter länge och inte hinner hem före utegångsförbudet. Ännu sover ingen där, för gästerna går hem som förut.
 * De tio dörrarna mellan rummen har blad av målade bräder med järn, i ljuset från rummen på båda sidor (`scripts/hungry_ox/rooms/ox_doors.py`).
 * Ett rum ritas bara när man kan se in i det, genom öppna dörrar och hål. Räknat är de elva rummen 2 857 399 trianglar i 174 meshar, och dörrbladen
-  74 972 i 30. Bilderna på väggar, golv och saker tar omkring 430 MB på grafikkortet. Inget av det är mätt på datorn.
+  74 972 i 30. Bilderna på väggar, golv och saker tar omkring 430 MB på grafikkortet. Hela staden har nu 4 929 meshar, och taket är
+  5 000. Inget av det är mätt på datorn.
 * Pallar, hinkar och korgar stoppar inte spelaren i de nya rummen, för de står så tätt vid borden att halva spelrummet annars var stängt.
 * Folk når rummen genom `rooms.json`, från gatan, från gränden bakom huset och genom gången. Gångvägarna i staden är inte ombakade.
 * `CATHEDRAL_NO_OX_ROOMS=1` ritar inget av dem, för att mäta vad de kostar. Platserna att titta från står i `.claude/rules/CATHEDRAL_DRIVE.md`.
