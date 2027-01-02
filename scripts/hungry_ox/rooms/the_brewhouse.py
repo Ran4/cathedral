@@ -322,7 +322,7 @@ def vat(k, f, profile, staves, colour, hoops=(), kind="iron", thick=0.032, down=
     if len(profile) > 4:
         spun(k, "clay", f, [(radius(y) - 0.020, y) for y in (0.02 * top, 0.50 * top, 0.94 * top)], colour * 0.5, 12)
     else:
-        spun(k, "clay", f, [(radius(y) - 0.016, y) for y in (y0[0] + 0.005, top - 0.012)], colour * 0.30, 16)
+        spun(k, "clay", f, [(radius(y) - min(0.016, 0.55 * thick), y) for y in (y0[0] + 0.005, top - 0.012)], colour * 0.30, max(16, 2 * staves))
 
     def clear(y):
         """Not under a hoop: what lies there gets no light, and would darken the wood about it."""
@@ -789,26 +789,43 @@ def cover(k, f, r, name="sacking", colour=CLOTH, hang=0.22, rows=6, sag=0.045, t
         k.rope(string, 0.0042, vec(0.20, 0.14, 0.08) / (0.383, 0.338, 0.231), 4)
 
 
-def hung(k, f, wide, long, colour, name="sacking", folds=4, gather=0.25, thick=0.05, stain=None, strings=False, rows=8):
+@drape.kept
+def pegged(seed, wide, long, at, out=0.055, rows=24, across=18):
+    """A square cloth on a peg that is so far `out` from the wall. It hangs by one place of its edge, `at` along it."""
+    r = np.random.default_rng(seed)
+    X, Y = np.meshgrid(np.linspace(-at * wide, (1 - at) * wide, across), np.linspace(0, -long, rows))
+    flat, far, a = np.stack([X, Y], -1), np.hypot(X, Y), np.arctan2(X, -Y + 1e-6)
+    fold = np.sin(a * 9 + r.uniform(0, 6)) * (0.02 + 0.045 * np.minimum(far / 0.4, 1))
+    start = np.stack([far * np.sin(a * 0.42), -far * np.cos(a * 0.42) * 0.985, np.maximum(out + fold, 0.02)], -1)
+    pins = far < wide / across * 1.1
+    start[pins] = np.stack([X * 0.25, Y * 0.4, out + 0 * X], -1)[pins]
+
+    def bounds(p):
+        touch = p[:, 2] < 0.014
+        p[:, 2] = np.maximum(p[:, 2], 0.014)
+        return p, touch
+
+    blow = r.uniform(-1, 1)
+    return drape.fall(flat, start, pins, bounds, 0.06, 0.012, steps=300, wind=lambda step: np.array([0.5 * blow * np.sin(step / 15), 0, 0.5 * np.sin(step / 11)]))
+
+
+def hung(k, f, wide, long, colour, name="sacking", seed=3, at=0.5, stain=None, strings=False, rows=20, across=17):
     """An apron or a cloth on a peg, which is the middle of the frame. It falls along -Y before the plane z = 0."""
-    n = folds * 6
-    ph = k.r.uniform(0, 60, 3)
-    x = np.linspace(-0.5, 0.5, n + 1)
-    g, c = [], []
-    for t in np.linspace(0, 1, rows + 1):
-        w = wide * (gather + (1 - gather) * soft(t * 1.1 + 0.05) ** 0.8)
-        # Folds begin at the peg, run together, and some are gone before the hem.
-        q = np.stack([x * folds * 0.42 + ph[0] + 0.25 * t * np.sin(3 * x + ph[1]), 0 * x + 0.55 * t, 0 * x], -1)
-        fold = np.clip(2.1 * lumps(q, 180, 0.33) + 0.7 * lumps(q * (1, 1.6, 1), 181, 0.17) * (1 - 0.6 * t), -1, 1)
-        drop_ = long * t * (1 + 0.10 * sin(ph[1]) * 2 * x) + 0.13 * wide * np.abs(2 * x) ** 1.5 * (1 - 0.3 * t) * (t > 0) + 0.012 * lumps(np.stack([x * 3 + ph[2], 0 * x, 0 * x], -1), 182, 0.5) * t
-        p = np.stack([w * x * (1 + 0.05 * fold * t), -drop_, 0.016 + thick * (0.55 + 0.45 * fold) * (0.35 + 0.65 * (1 - np.abs(2 * x) ** 3)) * (1 - 0.25 * t)], -1)
-        g.append(p)
-        tone = colour * (0.90 + 0.10 * fold + 0.10 * lumps(p + ph[0], 18, 0.13))[:, None]
-        if stain is not None:
-            tone = blend(tone, stain, soft(0.9 * lumps(p + ph[0], 17, 0.16) + 0.9 * t - 0.45) * 0.75)
-        c.append(tone)
-    c[-1] = c[-1] * 0.72
-    sheet(k, name, f, g, np.array(c), out=(0, 0, 1))
+    g = drape.finer(pegged(seed, wide, long, at), rows, across)
+    n = np.zeros(g.shape)
+    a = np.cross(g[1:, 1:] - g[:-1, :-1], g[1:, :-1] - g[:-1, 1:])
+    for i in (0, 1):
+        for j in (0, 1):
+            n[i:rows - 1 + i, j:across - 1 + j] += a
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    n = np.where(n[..., 2:] < -0.05, -n, n)  # Where it has turned about one sees its other side.
+    U, V = np.meshgrid(np.linspace(0, wide, across), np.linspace(0, long, rows))
+    q = np.stack([U, V, 0 * U], -1) + seed
+    c = colour * (0.92 + 0.12 * lumps(q, 18, 0.13) + 0.10 * np.clip(n[..., 2], 0, 1))[..., None]
+    if stain is not None:
+        c = blend(c, stain, soft(0.9 * lumps(q, 17, 0.16) + 0.9 * V / long - 0.45) * 0.75)
+    edge = (V > long * 0.985) | (U < wide * 0.01) | (U > wide * 0.99)
+    sheet(k, name, f, g, c * (1 - 0.25 * edge)[..., None], out=(0, 0, 1), uv=np.stack([U, V], -1), normals=n @ np.stack([f.x, f.y, f.z]))
     if strings:
         for s in (-1, 1):
             cord(k, [f.at(s * wide * 0.16, -0.02, 0.03), f.at(s * wide * 0.5, -long * 0.42, 0.05), f.at(s * wide * 0.44, -long * 0.72, 0.06)], 0.005, colour)
@@ -885,6 +902,12 @@ def masonry(r, side):
                 e = (edge[i], edge[(i + 2) % 8], top)
                 k.plaster.face([w.f.at(*p, z) for p, z in zip(e, (0.004, 0.004, 0.013))], w.f.z, [(p[0], -p[1]) for p in e], None, [own * 0.8, own * 0.8, own])
             continue
+        if framed(w, *mid, (hi - lo)[0] / 2):  # There the lime between them has places of its own, in the open.
+            ready(k, k.clay)
+            tone = vec(0.66, 0.62, 0.56) * 0.9 * wall_colour(o + along * mid[0] + UP * mid[1])
+            (x0, y0), (x1, y1) = lo, hi
+            for q in (((x0, y0 - 0.014), (x1, y0 - 0.014), (x1, y0 + 0.006), (x0, y0 + 0.006)), ((x0 - 0.014, y0 - 0.014), (x0 + 0.006, y0 - 0.014), (x0 + 0.006, y1), (x0 - 0.014, y1))):
+                k.clay.face([w.f.at(*e, 0.0035) for e in q], w.f.z, [(0, 0)] * 4, None, [tone] * 4)
         # Its middle lies where the most of it is seen.
         q = np.unravel_index(bare.argmin(), bare.shape) if at.max() > 0 else (2, 2)
         lay(k, w.f, *it, look, 0.8 * vec(X[q], Y[q]) + 0.2 * mid if at.max() > 0 else mid)
@@ -1110,27 +1133,32 @@ def pool_on(k, u, v, full, seed):
     coat(k, "stone", SimpleNamespace(o=HOUSE.at(0, 0, 0), x=HOUSE.x, y=-HOUSE.z, z=UP), np.stack([u, -v, g[..., 1]], -1), dark, full, np.stack([u, v], -1), n, True)
 
 
+def outward(way):
+    """The same places round a thing, in the order that has its outside to the left."""
+    p = np.array(way, float)
+    q = np.roll(p, -1, 0)
+    return way if (p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]).sum() < 0 else way[::-1]
+
+
 def stand(k, way, loop=True, reach=0.13, deep=0.30):
     """Where a thing stands: no light comes under its foot, and what has run down it has made the floor dark. `way` as for `foot`."""
-    p = np.array(way + way[:1] if loop else way, float)
-    pts, out = [], []
-    for a, b in zip(p, p[1:]):
-        n = max(1, round(np.linalg.norm(b - a) / 0.16))
-        d = (b - a) / np.linalg.norm(b - a)
-        for j in range(n + 1):
-            pts.append(a + (b - a) * j / n)
+    way = outward(way) if loop else way
+    p, pts, out = np.array(way, float), [], []
+    edges = [unit(b - a) for a, b in zip(p, np.roll(p, -1, 0))]
+    for j, here in enumerate(p):
+        before, after = (edges[j - 1] if loop or j else edges[j]), (edges[j] if loop or j < len(p) - 1 else edges[j - 1])
+        turn = before @ after
+        for t in (0.5,) if turn > 0.55 else (0, 0.33, 0.67, 1):  # Round a corner it goes in an arc.
+            d = unit(before * (1 - t) + after * t) if turn > -0.9 else after
+            pts.append(here)
             out.append((d[1], -d[0]))
-    # Round a corner it goes in an arc.
-    bent_p, bent_o = [], []
-    for j in range(len(pts)):
-        bent_p.append(pts[j])
-        bent_o.append(vec(*out[j]))
-        q = (j + 1) % len(pts)
-        if (loop or q) and np.linalg.norm(pts[j] - pts[q]) < 1e-6 and vec(*out[j]) @ vec(*out[q]) < 0.9:
-            for t in (0.33, 0.67):
-                bent_p.append(pts[j])
-                bent_o.append(unit(vec(*out[j]) * (1 - t) + vec(*out[q]) * t))
-    pts, out = bent_p + bent_p[:1] if loop else bent_p, bent_o + bent_o[:1] if loop else bent_o
+        if loop or j < len(p) - 1:
+            there = p[(j + 1) % len(p)]
+            n = max(1, round(np.linalg.norm(there - here) / 0.20))
+            for i in range(1, n):
+                pts.append(here + (there - here) * i / n)
+                out.append((after[1], -after[0]))
+    pts, out = (pts + pts[:1], out + out[:1]) if loop else (pts, out)
     pts, out = np.array(pts), np.array(out)
     wide = reach * np.clip(1 + 0.8 * lumps(np.stack([pts[:, 0], 0 * pts[:, 0], pts[:, 1]], -1), 144, 0.16), 0.55, 1.6)
     at = [pts + out * (t * wide)[:, None] if t > 0 else pts + out * 0.002 for t in (0, 0.16, 0.45, 1.0)]
@@ -1329,7 +1357,8 @@ def water_in(k, f, r, y, deep, seed, colour=vec(0.050, 0.044, 0.034), much=0.030
     o = f.o - HOUSE.o
     at = vec(o @ HOUSE.x, o @ HOUSE.z)
     far = np.hypot(x, z)
-    c, normals = mirror(f, g, colour * (0.55 + 0.35 * lumps(g + seed, 8, 0.2) + 0.9 * soft((far - 0.6) / 0.4))[..., None], min(EYES, key=lambda e: abs(hypot(*(vec(*e) - at)) - 1.9)), (r, deep * 1.3), seed % 7)
+    base = colour * (0.45 + 0.30 * lumps(g + seed, 8, 0.2) + 0.9 * soft((far - 0.6) / 0.4))[..., None]
+    c, normals = max((mirror(f, g, base, e, (r, deep * 1.3), seed % 7, 0.012, 0.16, None, 1.0, 3.2) for e in (*EYES, *(at + 1.5 * vec(cos(t), sin(t)) for t in np.arange(8) * pi / 4))), key=lambda got: got[0].sum())
     sheet(k, "clay", f, g, c, out=(0, 1, 0), normals=normals)
     if r > 0.1:
         glimmer(k, (f.o - HOUSE.o)[1] + y, lambda u, v: hypot(u - at[0], v - at[1]) < r * 0.85, 0.28, 0.011, 0.055)
@@ -1387,6 +1416,7 @@ def foot(r, way, loop=True, high=0.035, reach=0.07, colour=vec(0.085, 0.068, 0.0
 
 
 def foot_(k, way, loop=True, high=0.035, reach=0.07, colour=vec(0.085, 0.068, 0.050)):
+    way = outward(way) if loop else way
     p = np.array(way + way[:1] if loop else way, float)
     pts, out = [], []
     for a, b in zip(p, p[1:]):
@@ -1665,7 +1695,7 @@ def furnace(r):
                 wide = x1 - q
             tone = blend(red * x_.uniform(0.75, 1.25), vec(0.045, 0.034, 0.028), 0.75 * (g is mouth) * np.exp(-((q + wide / 2) / 0.36) ** 2) + 0.15 * x_.random())
             if True:  # No hole: the fire is right under it.
-                k.block(g, (q + 0.003, q + wide - 0.004), (TOP - 0.052, TOP + 0.010 + x_.uniform(-0.006, 0.007)), (-0.112 - x_.uniform(0, 0.012), 0.020 + x_.uniform(-0.006, 0.008)), C("stone", tone), 0.007, skip="db")
+                k.block(g, (q + 0.003, q + wide - 0.004), (TOP - 0.052, TOP + 0.010 + x_.uniform(-0.006, 0.007)), (-0.112 - x_.uniform(0, 0.012), 0.020 + x_.uniform(-0.006, 0.008)), C("plaster", tone), 0.007, m=k.plaster, skip="db")
             q += wide
     kettle(r, f)
     stack(r, red)
@@ -1767,9 +1797,9 @@ def within(r, f):
     p = np.stack([X, 0 * X, Z], -1)
     heap = np.clip(1.25 - np.hypot(X / 0.25, (Z - 0.02) / 0.24) + 0.9 * lumps(p, 46, 0.10) + 0.5 * lumps(p, 184, 0.045), 0, 1)
     edge = (Z > 0.51) | (np.abs(X + 0.01) > 0.505)
-    Y = 0.040 + 0.004 * lumps(p, 185, 0.14) + 0.050 * heap ** 1.3 * (1 + 0.5 * lumps(p, 186, 0.05)) - 0.010 * edge
+    Y = 0.040 + 0.004 * lumps(p, 185, 0.14) + 0.015 * heap ** 1.3 * (1 + 0.5 * lumps(p, 186, 0.05)) - 0.010 * edge
     tone = blend(vec(0.128, 0.117, 0.102) * (1 + 0.45 * lumps(p, 187, 0.12))[..., None], vec(0.030, 0.024, 0.020), soft(0.8 - Z / 0.35 + 0.8 * lumps(p, 188, 0.16)) * 0.55)
-    tone = blend(tone, vec(0.190, 0.170, 0.150) * (0.75 + 0.6 * lumps(p, 48, 0.04))[..., None], soft(heap * 1.7 - 0.1 + 0.25 * lumps(p + 3, 189, 0.07)) * 0.85)
+    tone = blend(tone, vec(0.190, 0.170, 0.150) * (0.75 + 0.6 * lumps(p, 48, 0.04))[..., None], soft(heap * 1.15 - 0.05 + 0.10 * lumps(p + 3, 189, 0.07)) * 0.62)
     sheet(k, "stone", f, np.stack([X, Y, Z], -1), tone, out=(0, 1, 0), uv=np.stack([X, Z], -1))
     lip = [(-0.52, 0.0), (-0.52, 0.52), (0.50, 0.52), (0.50, 0.0)]
     for (xa, za), (xb, zb), way in zip(lip, lip[1:], ((-1, 0, 0), (0, 0, 1), (1, 0, 0))):
@@ -1781,7 +1811,7 @@ def within(r, f):
     X, Z = np.meshgrid(np.linspace(-0.85, 0.85, 15), np.linspace(0.02, 1.25, 12))
     near_ = np.exp(-((X / (0.30 + 0.28 * Z)) ** 2)) * np.exp(-Z / 0.42)
     edge = (np.abs(X) > 0.84) | (Z > 1.24)
-    y_ = np.where((Z < 0.56) & (np.abs(X) < 0.56), 0.060, 0.0045)
+    y_ = np.where((Z < 0.56) & (np.abs(X) < 0.56), 0.068, 0.0045)  # Over the ash that lies there.
     first = len(m_.p) if (m_ := k.batches["flame"]) else 0
     for x, y, z, t in zip(X.ravel(), y_.ravel(), Z.ravel(), (near_ * ~edge).ravel()):
         m_.p.append(f.at(x, y, z))
@@ -1888,7 +1918,7 @@ def kettle(r, f):
     # Its inside, in pieces so large that none is left out: bright where the ladle goes, and brown with scale at the wort.
     e_ = np.linspace(0, 2 * pi, 21)
     rub_ = (1 + 0.16 * np.sin(2 * e_ + 1) + 0.12 * np.sin(5 * e_))[:, None]
-    spun(k, "clay", f, [(R - 0.020, TOP + 0.172), (R - 0.064, TOP - 0.062)], np.array([blend(DULL, COPPER, 0.55) * 0.85 * rub_, vec(0.090, 0.050, 0.027) * rub_]), 20, inside=True)
+    spun(k, "clay", f, [(R - 0.020, TOP + 0.172), (R - 0.060, TOP - 0.046)], np.array([blend(DULL, COPPER, 0.55) * 0.85 * rub_, vec(0.090, 0.050, 0.027) * rub_]), 20, inside=True)
     glint = np.array([(0.0, 0.30, 1.0, 0.25, 0.0)[j_] * np.clip(np.sin(a * 2 + 0.4) ** 10 * 1.0 + 0.8 * np.clip(np.sin(a * 3 + 1.7), 0, 1) ** 24 + 0.35 * np.exp(-((a - 0.9) / 0.20) ** 2) + 0.10 + 0.10 * lumps(turned(1, j_, a), 57, 0.2), 0, 1.3) for j_ in range(5)])
     film(k, f, [g[j_] * (1.002, 1, 1.002) + (0, 0.0015, 0) for j_ in range(4, 9)], 0.42 * glint, 5, 0.3, vec(1.0, 0.68, 0.42))
     for j in range(26):
@@ -1936,7 +1966,7 @@ def kettle(r, f):
             if hypot(x, z) < R - 0.08:
                 at.append((x, z, x_.uniform(0.004, 0.010) + 0.020 * x_.random() ** 3))
     for x, z, e in at:
-        bubbles(k, f, [(x, z, e)], rise(x, z), WORT * 2, vec(0.235, 0.145, 0.068))
+        bubbles(k, f, [(x, z, e)], rise(x, z), WORT * 2, vec(0.150, 0.084, 0.034))
     for _ in range(46):
         t, q = x_.uniform(0, 2 * pi), (R - 0.12) * x_.random() ** 0.5
         herb(k, f.at(q * cos(t), rise(q * cos(t), q * sin(t)) + 0.012, q * sin(t)), x_.uniform(0, 2 * pi), x_.uniform(0.012, 0.026), fall=0.1)
@@ -1946,7 +1976,7 @@ def kettle(r, f):
         x, z = q * cos(t), q * sin(t)
         if 0.25 < float(swell(x, z)) < 0.95:
             at_ = f.at(x, 0, z) - HOUSE.o
-            streak(k, at_ @ HOUSE.x, rise(x, z) + 0.002, at_ @ HOUSE.z, x_.uniform(0.012, 0.038), x_.uniform(0.003, 0.008), x_.uniform(0.25, 0.9))
+            streak(k, at_ @ HOUSE.x, rise(x, z) + 0.002, at_ @ HOUSE.z, x_.uniform(0.008, 0.022), x_.uniform(0.002, 0.004), x_.uniform(0.10, 0.35))
     # Half a lid of boards lies over the back of it.
     w = f.on(0, TOP + 0.200, 0, turn=225)
     e = np.linspace(0.04, R + 0.05, 5)
@@ -2499,7 +2529,7 @@ def stone_trough(r):
         return g + (0.010 * lumps(g, seed, 0.16))[..., None] * (0.3, 0.6, 1)
 
     paint = lambda g: blend(col * (1 + 0.2 * lumps(g, 97, 0.12))[..., None], vec(0.040, 0.050, 0.025), soft(0.7 - g[..., 1] * 1.6 + 0.7 * lumps(g + 3, 98, 0.16)) * 0.8)
-    z0, z1, t = 0.03, 0.03 + deep, 0.085
+    z0, z1, t = 0.0, 0.03 + deep, 0.085
     face = rough([[(x, y, z1 + 0.012 * (1 - y / high)) for x in xs] for y in (-0.02, 0.18, 0.36, high - 0.025, high + 0.004)], 99)
     face[-1, :, 2] -= 0.016
     sheet(k, "stone", f, face, paint(face), out=(0, 0, 1))
@@ -3177,7 +3207,7 @@ def western_wall(r):
         elif j == 3:
             long_ladle(k, w.f, x + 0.02, 1.15, 2.17)
         elif j == 4:
-            hung(k, w.f.on(x, 2.15, 0.06), 0.30, 0.62, CLOTH * 0.75, folds=4, thick=0.036, stain=vec(0.16, 0.10, 0.05), rows=7)
+            hung(k, w.f.on(x, 2.15, 0.02), 0.40, 0.62, CLOTH * 0.75, seed=3, at=0.2, stain=vec(0.16, 0.10, 0.05))
     # Strainer of wicker, such as stands in the mash.
     f = w.f.on(b - 0.08, 1.62, 0.13, pitch=6)
     nest(k, f, 0.095, 0.36, vec(0.15, 0.10, 0.052))
@@ -3399,8 +3429,8 @@ def by_the_door(r):
     beam(k, w.f.at(x(4.38), 1.72, 0.03), w.f.at(x(5.14), 1.72, 0.03), 0.03, 0.11, DRY * 0.8, chip=0.006, cut=0.4)
     for v in (4.46, 4.66, 4.87, 5.06):
         rod(k, w.f.at(x(v), 1.72, 0.03), w.f.at(x(v), 1.755, 0.15), 0.013, DRY * 1.2, 7)
-    hung(k, w.f.on(x(4.50), 1.74, 0.045), 0.44, 0.98, SACK * 1.15, stain=vec(0.10, 0.06, 0.03), strings=True)
-    hung(k, w.f.on(x(4.88), 1.74, 0.045), 0.40, 0.86, vec(0.115, 0.068, 0.038), name="clay", folds=3, stain=vec(0.05, 0.03, 0.018), strings=True)
+    hung(k, w.f.on(x(4.50), 1.74, 0.0), 0.62, 0.98, SACK * 1.15, seed=4, stain=vec(0.10, 0.06, 0.03), strings=True)
+    hung(k, w.f.on(x(4.88), 1.74, 0.0), 0.55, 0.86, vec(0.115, 0.068, 0.038), name="clay", seed=5, at=0.45, stain=vec(0.05, 0.03, 0.018), strings=True)
     cap(k, w.f.on(x(5.06), 1.70, 0.135, turn=12), vec(0.105, 0.040, 0.030))
     # clogs
     for v, s, t in ((4.50, 1.05, 82), (4.78, 1.0, 97)):
