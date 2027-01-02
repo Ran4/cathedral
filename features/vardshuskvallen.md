@@ -1,5 +1,5 @@
-Status: 2027-01-02 · **Rummen i del 9 är byggda i molnet på utvecklarens begäran, men inte sedda i spelet. Resten är bara nedskrivet och inte beslutat.** Det som
-fanns före rummen är läst och räknat i bygge 59 (`037416e1`).
+Status: 2027-01-02 · **Rummen i del 9 är i develop, men inte sedda i spelet. Resten av kvällen byggs nu: utvecklaren sa ja till det 11:54.** Det som fanns före
+rummen är läst och räknat i bygge 59 (`037416e1`). Vem som bygger vad står under "Så byggs den".
 
 # En lång kväll på värdshuset
 
@@ -25,6 +25,9 @@ Utvecklaren 2027-01-01, i röstsamtal (avskriften kan ha hört fel på något or
    inte att öppna. Tanken är en korridor med fler rum där i framtiden (sagt 21:21).
 10. **Alla rum på skissen byggs.** "Se till att det blir bra, lägg mycket tid på det och feel free att använda många trådar. Det ska vara extremt realistiskt, ha
    massa props osv., och gauntlet-loopa utseendet i 3h per rum" (sagt 21:23).
+
+11. **Man kan bli lite full, och det går att stänga av.** Man spelar om nästa runda och inte om pengar. Att skjuta slant byggs först av spelen (sagt
+    2027-01-02 11:54, som ja till tre förslag).
 
 Allt under rubriken "Mina förslag" är Claudes och kan strykas rad för rad.
 
@@ -112,7 +115,7 @@ senare.
   bordet ser hur det går. Spelet är känt från engelska krogar på 1500-talet, alltså något senare än staden.
 * **Tärning.** Två tärningar och enklaste regeln: högst vinner, lika slår om. Ede Rook ser på.
 * **Kvarn** mitt emot någon, när kvarnspelet på gatan är klart.
-* **Man spelar om nästa runda, inte om pengar.** Lagen i staden tillåter små insatser på krogar med tillstånd, så det går att ändra.
+* **Man spelar om nästa runda, inte om pengar.**
 * **Inget fusk,** som utvecklaren har sagt om kvarnspelet. Märkta tärningar finns i spelet, men ingen använder dem här.
 
 ### 6. Dans
@@ -180,31 +183,31 @@ hänger stelt, trä som ser utsmetat ut på nära håll, och svaga lågor. Det �
 * Allt ska gå att göra genom att prata, men också utan språkmodell.
 * Det ska hålla i båda städerna, utan ny bakning av gångvägarna.
 
-## Om det ska byggas: i den här ordningen
+## Så byggs den
 
-Varje etapp går att spela för sig.
+Kvällen är delad så att delarna kan byggas samtidigt, var och en i sin tråd. Grunden håller ihop dem: `crates/cathedral-sim/src/evening.rs` säger vad varje tangent
+gör där spelaren är, vem som är var i huset, och vad språkmodellen får veta. Varje del har sin egen fil under `evening/`, med samma handfull funktioner,
+och rör inte de andras.
 
-| Etapp | Innehåll | Väntar på |
+| Del | Innehåll | Filer |
 |---|---|---|
-| V1 | Sätta sig, sällskapet vid bordet, båtfolket in i rummet, gäster från klockan 18 och efter 21 | bygge 60 |
-| V2 | Dryckerna, klunken, rundan, skålen och kritan | griffeltavlan i det egna rummet |
-| V3 | Minnet av kvällen, och Bertran inne vid tunnorna | V1 |
-| V4 | Skjuta slant, sedan tärning, sedan kvarn vid bordet | V1. Kvarn väntar på kvarnspelet |
-| V5 | Ringdansen | spelmännens takt |
-| V6 | Lyran och stängningen klockan 02 | V2 |
+| Grunden | Sätta sig, sällskapet vid bordet, båtfolket in i rummet, gäster från klockan 18 och till 02 | `evening.rs`, `evening/seats.rs`, `evening/guests.rs`, `round/ox_room.rs`, `src/evening.rs` |
+| A | Dryckerna, klunken, rundan, skålen och kritan | `evening/drinks.rs`, `src/evening/mug.rs`, `items.json`, `food.json`, `slate.rs`, en rad i loren |
+| B | Minnet av kvällen, och Bertran inne vid tunnorna | `evening/memory.rs`, `evening/keeper.rs`, `strings.toml` |
+| C | Skjuta slant, sedan tärning, sedan kvarn vid bordet | `evening/shove.rs`, `src/evening/shove.rs` |
+| D | Ringdansen i danssalen | `evening/ring.rs`, `src/evening/ring.rs`, `music.rs`, `round/players.rs` |
+| E | Lyran, inställningen för den, och stängningen klockan 02 | `evening/ale.rs`, `evening/closing.rs`, `src/evening/sway.rs`, `config_menu.rs` |
 
-V1 är den största biten. Att sitta är nytt för spelaren, och med den är det mesta av utvecklarens önskan redan på plats.
+* **Tangenterna är desamma överallt:** E gör det man är framme vid, H ber om något, P är det tredje, och hjulet väljer. Raden under siktet säger vad de gör
+  just där. Tangenterna som man går med reser en upp.
+* **Platserna är de som redan finns:** 23 i krogrummet, 23 i spelrummet och 19 i danssalen. De nya rummens platser läses ur ritningarna av
+  `scripts/hungry_ox/rooms/evening_seats.py`.
+* **Vilka som kommer** lottas för varje kväll bland sexton vuxna som bor nära, båtfolket oftare än andra. Nio till elva är där samtidigt, och fyra till sex av dem
+  sitter kvar till 02. Ewart Alder och Renn of the Slip kommer in från gränden när klockan har ringt 21.
+* **Meshar:** staden har 4 929 av 5 000. Grunden lägger inte till någon. Mugg och dryck får ta 15, spelen 15 och dansen 5. Resten sparas.
 
-Två saker är osäkra och ska prövas först:
-
-* **Kostnaden.** En lång kväll med flera som pratar ger många anrop till språkmodellen. Jag har inte räknat på det.
-* **Trängseln.** Att flytta bord och dansa i ring i ett rum på 10,7 gånger 9,3 meter kan vara för trångt. Danssalen i del 9 löser det, annars dansar man ute i gränden.
-
-## Frågor till utvecklaren, när det blir dags
-
-1. **Ska du själv kunna bli full?** *Mitt förslag:* ja, lite, och det går att stänga av.
-2. **Ska man kunna spela om pengar?** *Mitt förslag:* nej, om nästa runda.
-3. **Vilket spel först?** *Mitt förslag:* skjuta slant.
+En sak är fortfarande osäker: **kostnaden.** En lång kväll med flera som pratar ger många anrop till språkmodellen. Grunden räknar dem i simulatorn innan
+kvällen går in i develop.
 
 ## Senare, inte en del av det här
 

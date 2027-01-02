@@ -108,6 +108,7 @@ impl Chance {
     }
 
     /// A key that does nothing now, and why.
+    #[allow(dead_code, reason = "for the parts that are not built yet")]
     pub(crate) fn idle(key: Key, line: impl Into<String>) -> Self {
         Self {
             key,
@@ -249,6 +250,7 @@ pub(crate) fn refusal(message: impl Into<String>) -> ActionError {
 }
 
 /// Tell the player something that answers no press.
+#[allow(dead_code, reason = "for the parts that are not built yet")]
 pub(crate) fn tell_player(world: &mut World, line: impl Into<String>) {
     let notice = &mut world.evening.notice;
     let count = notice.as_ref().map_or(0, |(count, _)| *count) + 1;
@@ -256,6 +258,7 @@ pub(crate) fn tell_player(world: &mut World, line: impl Into<String>) {
 }
 
 /// Whether it is the evening and the player is within the walls of the house.
+#[allow(dead_code, reason = "for the parts that are not built yet")]
 pub(crate) fn player_is_in(world: &World, player: &ActorId) -> bool {
     world.current_time.is_some_and(is_on)
         && world.characters.get(player).is_some_and(|player| {

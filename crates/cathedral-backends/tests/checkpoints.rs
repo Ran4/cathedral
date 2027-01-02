@@ -647,7 +647,7 @@ fn assert_same_world(a: &City, c: &City) {
         current_weather, shelters, nav, places, needle_claim, notices, custody, dogs, marks,
         mark_catalog, marks_enabled, mark_kinds, door_states, things, ward_moods, knowledge,
         fact_catalog, salience, knowledge_enabled, area_adjacency, household_doors, inquiries,
-        agreements, merels, pollen_no_salience, music
+        agreements, merels, evening, pollen_no_salience, music
     );
     panic!("the restored world differs in {fields:?} (empty: a crate-private field)");
 }
@@ -7968,6 +7968,9 @@ mod hangman;
 
 #[path = "checkpoints/home_doors.rs"]
 mod home_doors;
+
+#[path = "checkpoints/evening.rs"]
+mod evening;
 
 #[path = "checkpoints/hungry_ox.rs"]
 mod hungry_ox;
