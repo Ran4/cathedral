@@ -2920,6 +2920,10 @@ def horse(r, got):
     """A frame of laths to dry clothes on, in two halves that fold together. It stands where the sun comes in."""
     k = r.k
     halves = []
+    # What hangs on which rail, and how far it reaches along it.
+    wash = {key: limp(got["horse", key], len(key), 1.5 if key == "wet" else 0.9) + (0, 0.012, 0) for key in ("wet", "sheet", "cloth")}
+    reach = lambda key, x: (x + wash[key][:, :, 0].min() + 0.02, x + wash[key][:, :, 0].max() - 0.02)
+    under = {(14, 1.16): reach("wet", 0.44), (118, 1.16): reach("sheet", 0.40), (14, 0.68): reach("cloth", 0.30)}
     for turn, long in ((14, 0.86), (118, 0.80)):
         f = place(3.30, 0, 25.80, turn)
         for x in (0.0, long):
@@ -2927,8 +2931,14 @@ def horse(r, got):
         for y in (0.20, 0.68, 1.16):
             # In pieces, with corners where the light comes to them: between the uprights and the cloth.
             at = [-0.03, 0.022, 0.060, long - 0.060, long - 0.022, long + 0.03]
+            hid = under.get((turn, y))
+            if hid:
+                at = sorted({*(x for x in at if not hid[0] - 0.02 < x < hid[1] + 0.02), *np.clip(hid, 0.03, long - 0.03)})
             for x0, x1 in zip(at, at[1:]):
-                k.pole(f.at(x0, y + 0.008 * x0 / long, 0), f.at(x1, y + 0.008 * x1 / long, 0), 0.013, WORN * 0.95, n=7, thin=1.0, ends=x0 < 0 or x1 > long, spread=0)
+                # Thin and a little lower under the cloth, which is too coarse to go round it.
+                slim = hid and x0 >= hid[0] - 0.001 and x1 <= hid[1] + 0.001
+                low = 0.055 if slim else 0
+                k.pole(f.at(x0, y - low + 0.008 * x0 / long, 0), f.at(x1, y - low + 0.008 * x1 / long, 0), 0.004 if slim else 0.013, WORN * 0.95, n=4 if slim else 7, thin=1.0, ends=x0 < 0 or x1 > long, spread=0)
         halves.append((f, long))
     k.tint(k.m_leather, vec(0.12, 0.07, 0.04), 0.1)
     for y in (0.40, 1.0):
@@ -2936,8 +2946,7 @@ def horse(r, got):
     (f, a), (g, b) = halves
     ends = lambda p: np.minimum(np.arange(p.shape[1]), p.shape[1] - 1 - np.arange(p.shape[1]))
     for key, h, x, y, name, colour, trim in (("wet", f, 0.44, 1.163, "blanket", vec(0.190, 0.140, 0.095), vec(0.34, 0.285, 0.20)), ("sheet", g, 0.40, 1.163, "linen", CREAM * 1.1, WHITE), ("cloth", f, 0.30, 0.683, "check", DUN * 1.2, DUN * 1.2)):
-        p = limp(got["horse", key], len(key), 1.5 if key == "wet" else 0.9)
-        p = p + (0, 0.012, 0)
+        p = wash[key]
         lay(k, name, h.on(x, y, 0), p, lambda i, j, e=ends(p), c=colour, t=trim: t if e[j] in (1, 2) else c, per=(6, 6), both=True, thick=0.005, flat=0.0115, folds=0.8, tone=1 - 0.15 * np.clip((-p[:, :, 1] - 0.4) / 0.4, 0, 1))
     for h, long in halves:
         k.solid(h, (0, long), (-0.12, 0.12), (0, 1.25))
