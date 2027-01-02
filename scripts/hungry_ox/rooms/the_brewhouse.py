@@ -475,14 +475,17 @@ def area(poly):
     return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1]))) / 2
 
 
-def panes(y, region, eye, wave=0.008, seed=0, rows=9, bars=True):
+def panes(y, region, eye, wave=0.008, seed=0, rows=9, bars=True, frame=False):
     """The windows as somebody who stands at `eye` sees them lie in still water at the height `y`, each in strips between its bars: pieces of
-    them, all within `region`, with how much the water gives back there and the way to the window."""
+    them, all within `region`, with how much the water gives back there, the way to the window, and what one sees there: the sky over
+    a wall across the lane, or the wood of its `frame`."""
     out, up = [], 1.62 - y
     for mid, front in PANES:
-        for x0, x1 in ((-0.40, -0.212), (-0.202, -0.005), (0.005, 0.199), (0.209, 0.40)) if bars else ((-0.40, 0.40),):
-            at = []
-            for h in np.linspace(1.54, 2.56, rows + 1):
+        holes = [(x0, x1, 1.54, 2.56, rows) for x0, x1 in (((-0.40, -0.210), (-0.202, -0.004), (0.004, 0.200), (0.208, 0.40)) if bars else ((-0.40, 0.40),))]
+        wood = [(-0.49, -0.40, 1.46, 2.64, rows), (0.40, 0.49, 1.46, 2.64, rows), (-0.40, 0.40, 1.46, 1.54, 1), (-0.40, 0.40, 2.56, 2.64, 1)] if frame else []
+        for x0, x1, h0, h1, n in holes + wood:
+            at, hs = [], np.linspace(h0, h1, n + 1)
+            for h in hs:
                 t = up / (up + h - y)
                 line = []
                 for x in (x0, x1):
@@ -490,26 +493,28 @@ def panes(y, region, eye, wave=0.008, seed=0, rows=9, bars=True):
                     p = vec(*eye) + (w - eye) * t
                     line.append(p + wave * vec(lump((p[0] * 1.3 + seed, 0, p[1] * 1.3), 221, 0.085), lump((p[0] * 1.3, seed, p[1] * 1.3), 222, 0.085)))
                 at.append(line)
-            for a, b in zip(at, at[1:]):
+            for a, b, h in zip(at, at[1:], (hs[1:] + hs[:-1]) / 2):
                 poly = clipped([tuple(a[0]), tuple(a[1]), tuple(b[1]), tuple(b[0])], region)
                 if poly and area(poly) > 2e-5:
                     o = np.mean(poly, 0)
                     c = up / hypot(up, hypot(*(o - eye)))
-                    out.append((poly, min(0.02 + 0.98 * (1 - c) ** 5, 0.6), vec(0, 0, -1) if front else vec(-1, 0, 0)))
+                    sky = float(soft((h - 1.95) / 0.25))
+                    seen = vec(0.16, 0.11, 0.07) if x0 < -0.45 or x1 > 0.45 or n == 1 else blend(vec(0.80, 0.72, 0.60), vec(0.98, 1.0, 1.04), sky)
+                    out.append((poly, min(0.02 + 0.98 * (1 - c) ** 5, 0.6), vec(0, 0, -1) if front else vec(-1, 0, 0), seen))
     return out
 
 
-def window_in(k, y, region, eyes, much=1.0, seed=0, wave=0.008, least=0.02, rows=9, bars=True, under=None, tint=vec(0, 0, 0)):
+def window_in(k, y, region, eyes, much=1.0, seed=0, wave=0.008, least=0.02, rows=9, bars=True, under=None, tint=vec(0, 0, 0), frame=False):
     """Lays them down for the one of the `eyes` who sees the most of them. `under(u, v)` is what one sees at the edge of the water, and how far in that is. They go out in the evening, for they look at the window."""
     whole_ = area(region)
-    best = max((panes(y, region, vec(*e), wave, seed, rows, bars) for e in eyes), key=lambda got: min(sum(area(p) * (0.1 + g) for p, g, _ in got), 0.15 * whole_), default=[])
+    best = max((panes(y, region, vec(*e), wave, seed, rows, bars, frame) for e in eyes), key=lambda got: min(sum(area(p) * (0.1 + g) for p, g, *_ in got), 0.15 * whole_), default=[])
     if sum(area(p) for p, *_ in best) < least * whole_:
         return False
     m = k.clay
     m.brush, m.shift = vec(1, 1, 1), vec(0, 0)
-    for poly, gives, way in best:
+    for poly, gives, way, seen in best:
         n = unit(UP * 0.10 + HOUSE.way(*way) * 0.9)
-        light = vec(1.0, 0.97, 0.91) * 0.40 * (1 - np.exp(-(gives * 2.9 + 0.06) * much / 0.40)) + tint
+        light = seen * 0.40 * (1 - np.exp(-(gives * 2.9 + 0.06) * much / 0.40)) + tint
         tone, ways = [light] * len(poly), [n] * len(poly)
         if under is not None:
             in_ = [under(*q) for q in poly]
@@ -2439,7 +2444,7 @@ def cooler(r):
     base = blend(WORT * 0.80, vec(0.215, 0.098, 0.027), shallow * 0.85) * (1 - 0.45 * joint * shallow)[..., None] * (0.92 + 0.22 * lumps(g + 30, 91, 0.6))[..., None]
     haze = soft(1 - (np.hypot(X + A - 0.22, Z + B - 0.24) + 0.16 * lumps(g + 30, 196, 0.14)) / 0.46) + 0.5 * soft(0.9 * lumps(g + 30 + 0.2 * lumps(g, 191, 0.4)[..., None], 193, 0.30) - 0.34) * soft(1.3 - (X + A) / 1.5)
     c, normals = mirror(f, g, base, (7.0, 5.15), None, 1, 0.011, 0.19, None, 0.72, 0.30)
-    window_in(k, (f.o - HOUSE.o)[1] + top + 0.0012, [(mu - A + 0.02, mv - B + 0.02), (mu + A - 0.02, mv - B + 0.02), (mu + A - 0.02, mv + B - 0.02), (mu - A + 0.02, mv + B - 0.02)], [(7.0, 5.15)], 0.36, 3, 0.011, rows=18, tint=vec(0.030, 0.015, 0.003))
+    window_in(k, (f.o - HOUSE.o)[1] + top + 0.0012, [(mu - A + 0.02, mv - B + 0.02), (mu + A - 0.02, mv - B + 0.02), (mu + A - 0.02, mv + B - 0.02), (mu - A + 0.02, mv + B - 0.02)], [(7.0, 5.15)], 0.42, 3, 0.006, rows=18, tint=vec(0.034, 0.017, 0.003), frame=True)
     c = blend(c, CRUST * 0.85, np.clip(haze, 0, 1) * 0.42)
     # The bowl lies in it, and is dark in it on the side that one comes from.
     c = c * (1 - 0.38 * np.exp(-((np.hypot((X - 0.80) / 0.17, (Z + 0.235) / 0.13)) ** 2)))[..., None]
@@ -2564,18 +2569,20 @@ def well(r):
         k.solid(g, (s * half - 0.08, s * half + 0.08), (-0.08, 0.08), (0, 1.9))
     beam(k, g.at(-half - 0.10, 1.90, 0), g.at(half + 0.10, 1.90, 0), 0.11, 0.09, vec(0.120, 0.090, 0.060), chip=0.012, cut=0.5)
     y = 1.50
-    a = np.linspace(0, 2 * pi, 13)
+    a = np.linspace(0, 2 * pi, 19)
     xs = np.linspace(-half + 0.08, half - 0.08, 7)
     bar = np.array([[(x, y + 0.095 * (1 + 0.04 * sin(5 * x)) * sin(t), 0.095 * (1 + 0.04 * sin(4 * x + 1)) * cos(t)) for t in a] for x in xs])
     sheet(k, "bhwood", g, bar, np.array([DRY * (0.75 if -0.3 < x < 0.3 else 1.0) for x in xs]), loop=True, uv=np.stack(np.broadcast_arrays(a[None] * 0.095, xs[:, None]), -1))
     for s in (-1, 1):
         x = s * (half - 0.08)
         ready(k, k.oak)
-        k.oak.face([g.at(x, y + 0.095 * sin(t), 0.095 * cos(t)) for t in a[:-1]], g.x * s, [(0.09 * cos(t), 0.09 * sin(t)) for t in a[:-1]], None, [C("oak", DRY * 0.7)] * 12)
+        k.oak.face([g.at(x, y + 0.095 * sin(t), 0.095 * cos(t)) for t in a[:-1]], g.x * s, [(0.09 * cos(t), 0.09 * sin(t)) for t in a[:-1]], None, [C("oak", DRY * 0.7)] * 18)
         rod(k, g.at(x, y, 0), g.at(s * (half + (0.10 if s < 0 else 0.20)), y, 0), 0.018, RUST, 7, m=k.forged)
-        spun(k, "forged", g.on(s * (half - 0.14), y, 0, roll=90), [(0.097, -0.02), (0.103, -0.02), (0.103, 0.02), (0.097, 0.02)], RUST * 1.2, 14, flat=True)
-    bent(k, [g.at(half + 0.19, y, 0), g.at(half + 0.20, y - 0.20, 0.22), g.at(half + 0.22, y - 0.215, 0.235)], 0.015, RUST * 1.3, 6)
-    rod(k, g.at(half + 0.20, y - 0.21, 0.23), g.at(half + 0.50, y - 0.21, 0.23), 0.020, DRY * 1.5, 8)
+        spun(k, "forged", g.on(s * (half - 0.14), y, 0, roll=90), [(0.097, -0.02), (0.103, -0.02), (0.103, 0.02), (0.097, 0.02)], RUST * 1.2, 18, flat=True)
+    # The crank: a round iron that a smith bent twice, in a loose grip of ash that palms have made dark.
+    bent(k, [g.at(half + e, y - 0.21 * t, 0.23 * t) for e, t in ((0.165, 0.0), (0.188, 0.004), (0.203, 0.035), (0.207, 0.10), (0.209, 0.90), (0.213, 0.965), (0.228, 0.996), (0.255, 1.0))], 0.0125, RUST * 1.3, 9)
+    ash = np.linspace(0, 1, 7)
+    spun(k, "bhwood", g.on(half + 0.245, y - 0.21, 0.23, roll=-90), [(0.0125, 0.0)] + [(0.0155 + 0.006 * sin(pi * t) ** 0.8, 0.25 * t) for t in ash] + [(0.0, 0.25)], np.array([DRY * 0.8] + [DRY * (1.35 - 0.6 * sin(pi * t)) for t in ash] + [DRY * 0.9]), 12)
     # Rope, wound eleven times and running down to a pail that stands on the curb.
     wind, line = [], vec(0.24, 0.18, 0.105)
     for t in np.linspace(0, 11 * 2 * pi, 11 * 10 + 1):
@@ -3349,7 +3356,7 @@ def skimmer(k, w, x, lo, hi):
 def long_ladle(k, w, x, lo, hi):
     f = w.on(x, lo, 0.155)
     bowl = [(0.0, -0.066), (0.050, -0.058), (0.080, -0.032), (0.093, 0.004), (0.096, 0.020), (0.089, 0.021), (0.083, 0.000), (0.070, -0.030), (0.042, -0.050), (0.0, -0.056)]
-    spun(k, "copper", f, bowl, np.array([DULL * t for t in (0.9, 1.0, 1.1, 1.5, 2.2, 2.0, 1.3, 1.0, 0.8, 0.7)]), 20)
+    spun(k, "copper", f, bowl, np.array([DULL * t for t in (0.9, 1.0, 1.1, 1.5, 2.2, 2.0, 1.3, 1.0, 0.8, 0.7)]), 28)
     # Its shank goes down behind the bowl, and two rivets hold it there.
     rod(k, w.at(x, lo - 0.030, 0.064), w.at(x, lo + 0.13, 0.062), 0.008, RUST, 6, m=k.forged)
     rod(k, w.at(x, lo + 0.10, 0.062), w.at(x + 0.005, hi, 0.085), 0.013, DRY * 1.3, 7, 0.9)
@@ -3722,5 +3729,5 @@ VIEWS = dict(
     kettle=((2.95, 1.80, 2.95), (1.7, 1.05, 1.7), 62),
 )
 # The room is dark, and the eye gets used to it. The steam throws the light of the fire about, so that no corner is black.
-TONE = dict(always=3.3, day=540.0, even=0.045)
+TONE = dict(always=3.0, day=620.0, glare=2.2, even=0.022, about=0.68)
 FILL = [((u, 1.5, v), 15_000) for u in (1.9, 4.6, 7.4) for v in (1.9, 5.0, 8.2)] + [((2.5, 1.2, 7.7), 15_000), ((2.0, 0.8, 4.0), 10_000)]
