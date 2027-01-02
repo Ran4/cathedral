@@ -5,6 +5,8 @@
 //! from that root, as for whoever sits. Under the blanket nothing of them is drawn but the head.
 
 use super::*;
+use super::firelight::{self, Loose};
+use crate::city::hungry_ox::{all_round::Part, loft};
 use crate::smart_actors::{
     SmartActorSet,
     actors::{NAME_ANCHOR_Y, NameAnchor, SPEECH_ANCHOR_Y, SpeechAnchor},
@@ -37,6 +39,8 @@ pub(crate) struct Sleeper {
     /// From beside the bed, 0, to in it, 1.
     down: f32,
     blanket: Option<Entity>,
+    /// What that is made of, from the first night on.
+    cloth: Option<Handle<StandardMaterial>>,
     /// Where the eye finds them when they are up.
     target: ActorTarget,
 }
@@ -48,6 +52,7 @@ impl Sleeper {
             who,
             down: 0.0,
             blanket: None,
+            cloth: None,
             target: default(),
         })
     }
@@ -126,6 +131,11 @@ impl Bed {
         Transform::from_translation(head.with_y(floor)).with_rotation(Quat::from_mat3(
             &Mat3::from_cols(way, Vec3::Y, way.cross(Vec3::Y)),
         ))
+    }
+
+    /// The room that it stands in, which has the light for what lies in it.
+    fn part(&self) -> Part {
+        Part::of(self.frame(loft::FLOOR).transform_point(Vec3::Y)).expect("the bed is in a room")
     }
 
     /// Whoever lies there on their back, seen from that frame: the hips.
@@ -239,10 +249,12 @@ fn lie(
     mut commands: Commands,
     time: Res<Time>,
     abed: Res<Abed>,
-    (assets, shapes, mut meshes): (
+    (assets, shapes, mut meshes, mut materials, mut loose): (
         Option<Res<BodyAssets>>,
         Option<Res<keepsakes::Shapes>>,
         ResMut<Assets<Mesh>>,
+        ResMut<Assets<StandardMaterial>>,
+        ResMut<Loose>,
     ),
     eyes: Query<&GlobalTransform, With<PlayerCamera>>,
     mut people: Query<
@@ -337,10 +349,16 @@ fn lie(
         let breath = 1.0 + 0.012 * over * (time.elapsed_secs() * 1.35 + sleeper.who as f32).sin();
         match (sleeper.blanket, &shapes) {
             (None, Some(shapes)) if over > 0.0 => {
+                let mesh = bed.blanket(stature);
+                let cloth = sleeper.cloth.get_or_insert_with(|| {
+                    let cloth = materials.add(shapes.stuff());
+                    loose.lie(cloth.clone(), bed.part(), firelight::colour(&mesh));
+                    cloth
+                });
                 let blanket = commands.spawn((
                     Name::new("Blanket over a sleeper"),
-                    Mesh3d(meshes.add(bed.blanket(stature))),
-                    MeshMaterial3d(shapes.stuff()),
+                    Mesh3d(meshes.add(mesh)),
+                    MeshMaterial3d(cloth.clone()),
                     to_root(frame),
                     ChildOf(entity),
                 ));

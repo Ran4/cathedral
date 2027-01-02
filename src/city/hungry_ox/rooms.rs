@@ -16,7 +16,7 @@ mod tests;
 
 use super::{
     ALONG, CLEAR_M, CORNER, HOLES, HOUSE, Hole, INTO, LEAST, RISE, ROOM, SIZE, Solid, WALL,
-    down_the_passage, fire, lit, loft, own,
+    all_round, down_the_passage, fire, lit, loft, own,
 };
 use crate::{
     city::{
@@ -142,6 +142,8 @@ pub(super) struct Window {
     along: [f32; 2],
     /// Over the floor of the room.
     y: [f32; 2],
+    /// How much of the sky is over the way.
+    sky: f32,
 }
 
 pub(super) struct Plan {
@@ -211,6 +213,7 @@ impl Plan {
                             _ => [SIZE.y - along[1], SIZE.y - along[0]],
                         },
                         y: [n(5), n(6)],
+                        sky: n(7),
                     });
                 }
                 other => panic!("{other} in ox_rooms.tsv"),
@@ -379,6 +382,19 @@ pub(super) fn sky_within(room: usize, at: Vec2) -> f32 {
     windows.map(share).sum()
 }
 
+/// How many lumens all lamps of a room have together, or all its candles, and how many square metres its floor has.
+pub(super) fn lumens(what: &'static str, room: usize) -> f32 {
+    MADE[room].told(what).map(|lamp| lamp[3]).sum()
+}
+
+pub(super) fn floor(room: usize) -> f32 {
+    PLAN.rooms[room].boxes.iter().map(|part| part.size().element_product()).sum()
+}
+
+pub(super) fn has_window(room: usize) -> bool {
+    PLAN.windows.iter().any(|window| window.room == room)
+}
+
 /// The name of each room on the loft with the places in it that somebody must get to: its doors, and where its beds and its
 /// work are.
 #[cfg(test)]
@@ -448,7 +464,7 @@ pub(super) fn way_in(edge: usize) -> Vec2 {
 }
 
 /// A place on an edge of the plan, so far along it.
-fn on_the_edge(edge: usize, along: f32) -> Vec2 {
+pub(super) fn on_the_edge(edge: usize, along: f32) -> Vec2 {
     match edge {
         0 => vec2(along, 0.0),
         1 => vec2(SIZE.x, along),
@@ -1137,6 +1153,10 @@ pub(super) fn furnish(
                 Transform::from_translation(here.translation + vec3(lamp[0], lamp[1], lamp[2])),
                 Visibility::Hidden,
             ));
+        }
+        for window in PLAN.windows.iter().filter(|window| window.room == room) {
+            let day = all_round::day_in(here, window.edge, window.along, window.y, window.sky);
+            commands.spawn((Beyond { room, evening: false }, day));
         }
         let fires = made.told("fire").map(|n| (here.translation + vec3(n[0], n[1], n[2]), [n[3], n[4]]));
         fronts::light_up(commands, meshes, &flames, of.name, std::iter::empty(), fires);

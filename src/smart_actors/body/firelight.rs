@@ -6,19 +6,30 @@
 //! (`weather/render.rs`). Here the street goes on in the doors, and one sees the people from there as
 //! well. So it is each of them who leaves the sky outside: within, they and what they hold wear a
 //! twin of their own material. It takes only that share of the sky that comes in at the doors to
-//! where they stand, and a little of the glow of the room from all sides. The candles and the hearth
-//! are lamps of the room.
+//! where they stand, and what the part of the house that they are in throws back from all sides
+//! (`city/hungry_ox/all_round.rs`). The candles, the hearth and the windows are lamps of the room.
+//!
+//! What lies about there and belongs to no body, such as a blanket, has the same light as [`Loose`].
 //!
 //! A twin is the same kind of material with other numbers and one more picture, so the renderer
 //! needs no new pipeline for it.
 use super::{figures::ClothesMaterial, *};
-use crate::{city::hungry_ox, ground::Land, smart_actors::SmartActorSet};
+use crate::{
+    city::hungry_ox::{
+        self,
+        all_round::{AllRound, Part},
+    },
+    ground::Land,
+    smart_actors::SmartActorSet,
+};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 #[cfg(test)]
 mod tests;
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
+    app.init_resource::<Loose>()
+        .add_systems(PostUpdate, light_the_loose.after_ignore_deferred(SmartActorSet::Present));
     if hungry_ox::sky_goes_within() {
         return;
     }
@@ -29,10 +40,7 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
 }
 
 /// How much of the sky is left to somebody, from the depth of the room to its doors.
-const SKY_LEFT: [f32; 5] = [0.03, 0.07, 0.15, 0.32, 0.65];
-/// What the room throws back on a white wall from every side, as the camera has it. The lamps come
-/// on top of it. Worked out from the lights that `scripts/hungry_ox/bake.py` has.
-const GLOW: Vec3 = Vec3::new(0.240, 0.175, 0.110);
+pub(in crate::smart_actors) const SKY_LEFT: [f32; 5] = [0.03, 0.07, 0.15, 0.32, 0.65];
 /// So often it is looked who is within. It is also the time that the renderer has to make a new
 /// twin ready, for a mesh is not drawn while its material is not.
 const EVERY_SECONDS: f32 = 0.12;
@@ -49,8 +57,8 @@ pub(crate) struct FireLit<M: Material>(Handle<M>);
 trait Worn: Material {
     fn surface(&mut self) -> &mut StandardMaterial;
 
-    /// Give back the glow of the room in its own colour, where that is known.
-    fn glow(&mut self, skin: bool);
+    /// Give back what comes from every side in its own colour, where that is known.
+    fn glow(&mut self, all_round: Vec3, skin: bool);
 }
 
 impl Worn for StandardMaterial {
@@ -58,12 +66,12 @@ impl Worn for StandardMaterial {
         self
     }
 
-    fn glow(&mut self, skin: bool) {
+    fn glow(&mut self, all_round: Vec3, skin: bool) {
         // A thing with a picture has its colours in its corners, and the glow has not. It would lie
         // on it like a mist.
         if skin || self.base_color_texture.is_none() {
             let own = self.base_color.to_linear().to_vec3();
-            self.emissive = LinearRgba::from_vec3(GLOW * own);
+            self.emissive = LinearRgba::from_vec3(all_round * own);
             self.emissive_texture = self.base_color_texture.clone();
         }
     }
@@ -75,14 +83,20 @@ impl Worn for ClothesMaterial {
     }
 
     /// Its shader knows the colour of the cloth, and gives the glow that.
-    fn glow(&mut self, _: bool) {
-        self.0.base.emissive = LinearRgba::from_vec3(GLOW);
+    fn glow(&mut self, all_round: Vec3, _: bool) {
+        self.0.base.emissive = LinearRgba::from_vec3(all_round);
     }
 }
 
-/// The twins of one kind of material, by the first of them and the step.
+/// Where somebody is: the step in [`SKY_LEFT`], the part of the house, and the light from every side there.
+type Spot = (usize, Part, Vec3);
+
+/// A twin, and whether it is one of skin.
+struct Twin<M: Worn>(Handle<M>, bool);
+
+/// The twins of one kind of material, by the first of them, the step and the part of the house.
 struct Twins<M: Worn> {
-    of: HashMap<(AssetId<M>, usize), Handle<M>>,
+    of: HashMap<(AssetId<M>, usize, Part), Twin<M>>,
     all: HashSet<AssetId<M>>,
     /// Those that were made this time.
     fresh: HashSet<AssetId<M>>,
@@ -104,12 +118,12 @@ impl<M: Worn> Twins<M> {
     fn of(
         &mut self,
         own: &Handle<M>,
-        step: usize,
+        (step, part, all_round): Spot,
         materials: &mut Assets<M>,
         shade: &Handle<Image>,
         skin: impl Fn(AssetId<M>) -> bool,
     ) -> Option<Handle<M>> {
-        if let Some(twin) = self.of.get(&(own.id(), step)) {
+        if let Some(Twin(twin, _)) = self.of.get(&(own.id(), step, part)) {
             return (!self.fresh.contains(&twin.id())).then(|| twin.clone());
         }
         let mut twin = materials.get(own)?.clone();
@@ -118,12 +132,22 @@ impl<M: Worn> Twins<M> {
             return None;
         }
         surface.occlusion_texture = Some(shade.clone());
-        twin.glow(skin(own.id()));
+        let skin = skin(own.id());
+        twin.glow(all_round, skin);
         let twin = materials.add(twin);
         self.all.insert(twin.id());
         self.fresh.insert(twin.id());
-        self.of.insert((own.id(), step), twin);
+        self.of.insert((own.id(), step, part), Twin(twin, skin));
         None
+    }
+
+    /// Somebody has lit a candle there, or the sky is another one.
+    fn light_anew(&self, materials: &mut Assets<M>, all: &AllRound) {
+        for ((_, _, part), Twin(twin, skin)) in &self.of {
+            if let Some(mut twin) = materials.get_mut(twin) {
+                twin.glow(all.on(*part), *skin);
+            }
+        }
     }
 
     /// Put one part of somebody into its twin, or into its own material where there is no step.
@@ -135,7 +159,7 @@ impl<M: Worn> Twins<M> {
         worn: &mut Mut<MeshMaterial3d<M>>,
         marked: Option<&FireLit<M>>,
         materials: &mut Assets<M>,
-        light: Option<(usize, &Handle<Image>)>,
+        light: Option<(Spot, &Handle<Image>)>,
         skin: impl Fn(AssetId<M>) -> bool,
     ) {
         // Somebody else may have given it another one meanwhile.
@@ -143,14 +167,14 @@ impl<M: Worn> Twins<M> {
             Some(marked) if self.all.contains(&worn.0.id()) => marked.0.clone(),
             _ => worn.0.clone(),
         };
-        let Some((step, shade)) = light else {
+        let Some((spot, shade)) = light else {
             if marked.is_some() {
                 worn.set_if_neq(MeshMaterial3d(own));
                 commands.entity(part).try_remove::<FireLit<M>>();
             }
             return;
         };
-        if let Some(twin) = self.of(&own, step, materials, shade, skin) {
+        if let Some(twin) = self.of(&own, spot, materials, shade, skin) {
             worn.set_if_neq(MeshMaterial3d(twin));
             if marked.is_none_or(|marked| marked.0 != own) {
                 // A lantern may be put out in this very frame.
@@ -208,7 +232,7 @@ fn light_those_within(
     clothes: Option<ResMut<Assets<ClothesMaterial>>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
     people: Query<(Entity, &Transform, Option<&Within>), With<ActorView>>,
-    land: Land,
+    (land, all_round): (Land, Res<AllRound>),
     children: Query<&Children>,
     mut cloths: Parts<ClothesMaterial>,
     mut things: Parts<StandardMaterial>,
@@ -219,6 +243,10 @@ fn light_those_within(
         return;
     };
     let wardrobe = &mut *wardrobe;
+    if all_round.is_changed() {
+        wardrobe.cloths.light_anew(&mut clothes, &all_round);
+        wardrobe.things.light_anew(&mut materials, &all_round);
+    }
     wardrobe.wait -= time.delta_secs();
     if wardrobe.wait > 0.0 {
         return;
@@ -235,7 +263,8 @@ fn light_those_within(
     };
     for (root, at, within) in &people {
         let last = within.map(|within| within.0);
-        let sky = hungry_ox::sky_within(land.level(at.translation));
+        let place = land.level(at.translation);
+        let sky = hungry_ox::sky_within(place);
         let step = sky.map(|sky| step_for(sky, last));
         if step.is_none() && last.is_none() {
             continue;
@@ -247,7 +276,7 @@ fn light_those_within(
                 None => somebody.try_remove::<Within>(),
             };
         }
-        let light = step.map(|step| (step, &wardrobe.shades[step]));
+        let light = step.zip(Part::of(place)).map(|(step, part)| ((step, part, all_round.on(part)), &wardrobe.shades[step]));
         for part in children.iter_descendants::<Children>(root) {
             if let Ok((mut worn, marked)) = cloths.get_mut(part) {
                 wardrobe.cloths.dress(
@@ -273,4 +302,49 @@ fn light_those_within(
             }
         }
     }
+}
+
+/// What lies about in the house and belongs to no body: what it is made of, where it lies, and its colour from far off. Its own
+/// colours are in its corners, and what shines of itself takes only one.
+#[derive(Resource, Default)]
+pub(in crate::smart_actors) struct Loose(Vec<(Handle<StandardMaterial>, Part, Vec3)>);
+
+impl Loose {
+    /// From now on it has the light of that part of the house. The material must not be one of something elsewhere.
+    pub(in crate::smart_actors) fn lie(&mut self, stuff: Handle<StandardMaterial>, part: Part, colour: Vec3) {
+        self.0.push((stuff, part, colour));
+    }
+}
+
+fn light_the_loose(loose: Res<Loose>, all_round: Res<AllRound>, materials: Option<ResMut<Assets<StandardMaterial>>>) {
+    if !loose.is_changed() && !all_round.is_changed() {
+        return;
+    }
+    let Some(mut materials) = materials else { return };
+    for (stuff, part, colour) in &loose.0 {
+        if let Some(mut stuff) = materials.get_mut(stuff) {
+            stuff.emissive = LinearRgba::from_vec3(all_round.on(*part) * *colour);
+            // The grain of the wood and the weave are in the picture.
+            if stuff.emissive_texture != stuff.base_color_texture {
+                stuff.emissive_texture = stuff.base_color_texture.clone();
+            }
+        }
+    }
+}
+
+/// The colour of a mesh from far off, whose colours are in its corners.
+pub(in crate::smart_actors) fn colour(mesh: &Mesh) -> Vec3 {
+    let (Some(VertexAttributeValues::Float32x3(at)), Some(VertexAttributeValues::Float32x4(colours)), Some(faces)) =
+        (mesh.attribute(Mesh::ATTRIBUTE_POSITION), mesh.attribute(Mesh::ATTRIBUTE_COLOR), mesh.indices())
+    else {
+        return Vec3::ONE;
+    };
+    let corners: Vec<usize> = faces.iter().collect();
+    let faces = corners.chunks_exact(3).map(|face| {
+        let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(at[face[k]]));
+        let own: Vec3 = face.iter().map(|&k| Vec4::from(colours[k]).xyz() / 3.0).sum();
+        ((b - a).cross(c - a).length(), own)
+    });
+    let (all, sum) = faces.fold((0.0, Vec3::ZERO), |(all, sum), (by, own)| (all + by, sum + own * by));
+    sum / all.max(1e-9)
 }

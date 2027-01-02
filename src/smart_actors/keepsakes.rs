@@ -26,6 +26,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use super::{
     ROOMS, SmartActorRuntime,
+    body::firelight::{self, Loose},
     hands::{ItemPropAssets, models},
     hud::SmartActorHudState,
     interaction::{InteractionState, PendingKind, PlayerIntent, PlayerSpatialState},
@@ -34,9 +35,12 @@ use super::{
     targeting::ActorFocus,
 };
 use crate::{
-    city::hungry_ox::loft::{
-        Candles,
-        chamber::{self, Chamber},
+    city::hungry_ox::{
+        all_round::Part,
+        loft::{
+            Candles,
+            chamber::{self, Chamber},
+        },
     },
     controller::{PlayerCamera, PlayerController},
     map::MapState,
@@ -56,8 +60,6 @@ const CANDLE: f32 = 0.75;
 const LAMP: f32 = 1.0;
 /// Seen at daylight exposure, as the other lamps of the loft are.
 const LUMENS: f32 = 420_000.0;
-/// What comes of the sky to the middle of the chamber.
-const SKY_WITHIN: f32 = 0.10;
 
 /// The player's things in their room, and what their hand is about to do there.
 #[derive(Resource, Debug, Default)]
@@ -172,7 +174,7 @@ impl Keepsakes {
 // -------------------------------------------------------------- how it lies
 
 /// How a thing lies when nobody holds it: what its model goes through, and what room it takes.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 struct Shape {
     /// The models count from the grip. This puts the foot on the ground and the middle over it.
     lie: Transform,
@@ -181,19 +183,21 @@ struct Shape {
     high: f32,
     /// Where the flame stands, for what burns.
     flame: Option<Vec3>,
+    /// What it is drawn with in the chamber.
+    stuff: Handle<StandardMaterial>,
 }
 
 /// What everything that is set down is drawn with.
 #[derive(Resource)]
 pub(super) struct Shapes {
     of: HashMap<&'static str, (Handle<Mesh>, Shape)>,
-    stuff: Handle<StandardMaterial>,
+    stuff: StandardMaterial,
     /// As if it were of glass, where it may go and where not.
     ghost: [Handle<StandardMaterial>; 2],
     shade: Handle<Mesh>,
     shadow: Handle<StandardMaterial>,
-    dish: Handle<Mesh>,
-    linen: Handle<Mesh>,
+    dish: (Handle<Mesh>, Handle<StandardMaterial>),
+    linen: (Handle<Mesh>, Handle<StandardMaterial>),
     flame: Handle<Mesh>,
     fire: Handle<StandardMaterial>,
 }
@@ -231,12 +235,13 @@ fn shape(key: &str, mesh: &Mesh) -> Option<Shape> {
         breadth: size.x.max(size.z) * 0.5,
         high: size.y,
         flame: wick.map(|wick| turn * wick + foot),
+        stuff: default(),
     })
 }
 
 impl Shapes {
-    /// Cloth, wood and the rest, in the little light of the loft.
-    pub(super) fn stuff(&self) -> Handle<StandardMaterial> {
+    /// Cloth, wood and the rest, for something that is on the loft. [`Loose`] gives it the light there.
+    pub(super) fn stuff(&self) -> StandardMaterial {
         self.stuff.clone()
     }
 
@@ -333,13 +338,30 @@ pub(super) fn measure(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    mut loose: ResMut<Loose>,
 ) {
+    let stuff = materials.get(&props.painted).cloned().unwrap_or_default();
+    // No sky is seen from where they stand. What comes of it there is with the rest of the light of the room.
+    let within = StandardMaterial {
+        occlusion_texture: Some(images.add(firelight::shade(firelight::SKY_LEFT[0]))),
+        ..stuff.clone()
+    };
+    let mut of_its_own = |mesh: &Mesh| {
+        let stuff = materials.add(within.clone());
+        loose.lie(stuff.clone(), Part::chamber(), firelight::colour(mesh));
+        stuff
+    };
     let of = props.models().filter_map(|(key, handle)| {
-        let shape = shape(key, meshes.get(handle)?)?;
+        let mesh = meshes.get(handle)?;
+        let mut shape = shape(key, mesh)?;
+        shape.stuff = of_its_own(mesh);
         Some((key, (handle.clone(), shape)))
     });
     let of: HashMap<_, _> = of.collect();
-    let stuff = materials.get(&props.painted).cloned().unwrap_or_default();
+    let [dish, linen] = [models::candle_dish(), models::linen()].map(|mesh| {
+        let stuff = of_its_own(&mesh);
+        (meshes.add(mesh), stuff)
+    });
     let glass = |tint: [f32; 3]| StandardMaterial {
         base_color: Color::linear_rgba(tint[0], tint[1], tint[2], 0.55),
         emissive: LinearRgba::from_vec3(Vec3::from(tint) * 30.0),
@@ -350,11 +372,7 @@ pub(super) fn measure(
     commands.insert_resource(Shapes {
         of,
         ghost: ghost.map(|ghost| materials.add(ghost)),
-        // The light of the sky is that of the whole city, and little of it comes in here.
-        stuff: materials.add(StandardMaterial {
-            occlusion_texture: Some(images.add(super::body::firelight::shade(SKY_WITHIN))),
-            ..stuff
-        }),
+        stuff: within,
         shade: meshes.add(shade()),
         shadow: materials.add(StandardMaterial {
             base_color: Color::BLACK,
@@ -365,8 +383,8 @@ pub(super) fn measure(
             depth_bias: 3.0,
             ..default()
         }),
-        dish: meshes.add(models::candle_dish()),
-        linen: meshes.add(models::linen()),
+        dish,
+        linen,
         flame: meshes.add(models::flame()),
         fire: materials.add(StandardMaterial {
             base_color: Color::linear_rgb(9.0, 5.2, 1.9),
@@ -683,24 +701,22 @@ fn stand(
     ghost: Option<bool>,
 ) -> Entity {
     let (mesh, shape) = shapes.get(key);
-    let stuff = match ghost {
-        None => &shapes.stuff,
-        Some(may) => &shapes.ghost[usize::from(!may)],
-    };
+    let ghost = ghost.map(|may| &shapes.ghost[usize::from(!may)]);
     let root = commands.spawn((at, Visibility::default())).id();
     commands.entity(root).with_children(|root| {
         for copy in heap(shape, quantity) {
-            let part = |mesh: &Handle<Mesh>, at: Transform| {
+            let part = |mesh: &Handle<Mesh>, own: &Handle<StandardMaterial>, at: Transform| {
                 (
                     Mesh3d(mesh.clone()),
-                    MeshMaterial3d(stuff.clone()),
+                    MeshMaterial3d(ghost.unwrap_or(own).clone()),
                     at,
                     NotShadowCaster,
                 )
             };
-            root.spawn(part(mesh, copy * shape.lie));
+            root.spawn(part(mesh, &shape.stuff, copy * shape.lie));
             if key == "candle" {
-                root.spawn(part(&shapes.dish, copy));
+                let (dish, own) = &shapes.dish;
+                root.spawn(part(dish, own, copy));
             }
         }
         if ghost.is_none() {
@@ -846,8 +862,8 @@ pub(super) fn leave_the_linen(
     commands.spawn((
         Linen,
         Name::new("Clean linen"),
-        Mesh3d(shapes.linen.clone()),
-        MeshMaterial3d(shapes.stuff.clone()),
+        Mesh3d(shapes.linen.0.clone()),
+        MeshMaterial3d(shapes.linen.1.clone()),
         linen_at(chamber.as_deref()),
         NotShadowCaster,
     ));
@@ -929,6 +945,26 @@ mod tests {
         let linen = shape("linen", &models::linen()).unwrap();
         assert!((0.10..0.25).contains(&linen.high), "{}", linen.high);
         assert!((0.13..0.21).contains(&linen.breadth), "{}", linen.breadth);
+    }
+
+    /// The sheets are white, one cloth is blue and one red, and the sprig on them is green.
+    #[test]
+    fn all_that_stands_there_has_its_own_colours() {
+        let (models, _) = shapes();
+        let more = [("dish", models::candle_dish()), ("linen", models::linen())];
+        for (key, mesh) in models.iter().chain(&more) {
+            let Some(VertexAttributeValues::Float32x4(dyes)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR) else {
+                panic!("{key} has lost its colours")
+            };
+            assert_eq!(dyes.len(), mesh.count_vertices(), "{key}");
+            let colour = firelight::colour(mesh);
+            assert!(colour.min_element() > 0.0 && colour.max_element() < 1.6, "{key}: {colour}");
+        }
+        let Some(VertexAttributeValues::Float32x4(dyes)) = more[1].1.attribute(Mesh::ATTRIBUTE_COLOR) else { unreachable!() };
+        for (most, name) in [(0, "red"), (1, "green"), (2, "blue")] {
+            let pure = dyes.iter().any(|dye| (0..3).all(|k| k == most || dye[k] < dye[most] * 0.95));
+            assert!(pure, "nothing {name}");
+        }
     }
 
     /// Whatever the player can have goes on the floor, whole, and most of it on the table.

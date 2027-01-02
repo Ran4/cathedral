@@ -694,12 +694,14 @@ pub(in crate::smart_actors) fn linen() -> Mesh {
         up += high;
     }
     let sprig = herbs();
-    let sheets = painted(parts);
+    let mut linen = painted(parts);
     let low = lowest(&sprig);
     let sprig = sprig
         .translated_by(Vec3::Y * (up - low))
         .rotated_by(Quat::from_rotation_y(0.5));
-    merge_meshes([sheets, sprig])
+    // `merge_meshes` would lose the dyes.
+    linen.merge(&sprig).expect("both are painted");
+    linen
 }
 
 fn lowest(mesh: &Mesh) -> f32 {
