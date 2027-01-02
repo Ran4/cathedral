@@ -94,6 +94,8 @@ const HEIGHT: f32 = 0.45;
 // A clothed hip has depth. Allow 15 mm compression at the seat.
 const DROP: f32 = -GROUND_Y - HEIGHT + PELVIS_CROTCH_Y + 0.015;
 const SET_BACK: f32 = 0.18;
+/// The feet are on the floor before any seat up to this height.
+const HIGHEST_BENCH: f32 = 0.53;
 const BOARD: Vec3 = Vec3::new(0.0, 0.065, -0.345);
 const PROP: f32 = 0.12;
 /// The tables of the Ox (`long_table` in scripts/hungry_ox/tools.py).
@@ -238,6 +240,17 @@ impl Seat {
     fn measure(&mut self, stature: f32) {
         self.stature = stature;
         self.to.y = self.high - 0.015 - stature * (PELVIS_CROTCH_Y - GROUND_Y);
+    }
+
+    /// How far down the hips go as the legs have it, to a grown person's measure. On a high chair the
+    /// feet are on its rung, as far under the seat as a floor is.
+    fn fall(&self) -> f32 {
+        let rung = if self.job.is_none() {
+            (self.high - HIGHEST_BENCH).max(0.)
+        } else {
+            0.
+        };
+        (rung - self.to.y) / self.stature
     }
 
     pub(super) fn active(&self) -> bool {
@@ -653,7 +666,7 @@ impl Seat {
                 rest.right_thigh,
             ),
         ] {
-            let [hip, knee, sole] = leg(self.job, i == 1, w, -self.to.y / self.stature);
+            let [hip, knee, sole] = leg(self.job, i == 1, w, self.fall());
             let take = smoothstep(0., 0.32, w);
             thigh.blend_over(
                 JointDelta::from_rotation(home.rotation.inverse() * Quat::from_rotation_x(hip)),

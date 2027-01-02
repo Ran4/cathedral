@@ -111,9 +111,7 @@ pub struct Guests {
     guests: BTreeMap<ActorId, Guest>,
     /// When somebody last came over to the player, in the engine's seconds, or when the player sat
     /// down.
-    #[serde(skip)]
     came_over: Option<f64>,
-    #[serde(skip)]
     next_look: f64,
 }
 
@@ -232,7 +230,9 @@ fn come_and_go(
         let sent = world.evening.place_by(Part::Guests, &who).is_some();
         if !sent {
             let own = guest.seat;
-            let due = (guest.comes..guest.comes + LOST_H).contains(&hour);
+            // Those of the house are there anyway, and come when they have eaten.
+            let until = own.map_or(guest.comes + LOST_H, |_| guest.goes);
+            let due = (guest.comes..until).contains(&hour);
             let free = || {
                 moment.talks.as_ref() != Some(&who)
                     && round.may_step_aside(world, &who, moment.time)

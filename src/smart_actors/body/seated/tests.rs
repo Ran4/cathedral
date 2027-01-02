@@ -7,7 +7,7 @@ use crate::smart_actors::{
 };
 use bevy::{asset::AssetPlugin, time::TimeUpdateStrategy};
 use cathedral_sim as sim;
-use sim::round::seated::WORKERS;
+use sim::{evening::seats as evening, round::seated::WORKERS};
 use std::time::Duration;
 
 mod rising;
@@ -482,7 +482,9 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
                 assert!(blanket.is_none() || moved < 0.1, "{moved}");
             }
         };
-        for spot in &SEATS {
+        // Ede Rook sits high up, with the feet on the rung of the chair.
+        let more = [evening::EDE_ROOKS, evening::DANCE].map(evening::seat);
+        for spot in SEATS.iter().chain(&more) {
             let w = app.world_mut();
             let feet = w.get::<BodyRig>(guest).unwrap().feet;
             let mut seat = Seat::guest(feet);
@@ -509,7 +511,8 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
             assert!(on.xz().distance(to.xz()) < 0.02, "{on:?}, not {to:?}");
             for foot in seat.feet {
                 let sole = point(w, guest, foot, Vec3::NEG_Y * FOOT_HEIGHT);
-                assert!((sole.y - GROUND_Y).abs() < 0.002, "{sole:?}");
+                let rung = (wanted.high as f32 - HIGHEST_BENCH).max(0.);
+                assert!((sole.y - GROUND_Y - rung).abs() < 0.002, "{sole:?}");
             }
             // A free hand on the table lies palm down, and what is carried is just over it. Tib is
             // small, and her arms go up to it.

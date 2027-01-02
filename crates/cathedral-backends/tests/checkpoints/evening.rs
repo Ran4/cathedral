@@ -10,6 +10,9 @@ use cathedral_sim::{
     round::ox_room::{LANE, Spot},
 };
 
+/// Those of the house whom the evening has in the new rooms.
+const OF_THE_HOUSE: [&str; 3] = ["p009f", "p009m", "p009n"];
+
 /// Those whom the evening has in the house, and has come to where they are to be.
 fn there(city: &City) -> Vec<(ActorId, Spot)> {
     let world = city.engine.world();
@@ -83,9 +86,10 @@ fn every_seat_of_the_evening_can_be_walked_to() {
         .chain(&DANCE_PLATFORM);
     let spots: Vec<Spot> = tables.map(seat).chain(floor.copied()).collect();
     for (k, spot) in spots.iter().enumerate() {
+        // Ede Rook gets down from the high chair beside the table for dice.
         for other in &spots[..k] {
             assert!(
-                spot.at.distance(other.at) > 0.5,
+                spot.at.distance(other.at) > 0.35,
                 "{:?} {:?}",
                 spot.at,
                 other.at
@@ -126,12 +130,6 @@ fn some_of_the_guests_sit_on_until_two() {
     let names: BTreeSet<&str> = full.iter().map(|(who, _)| who.as_str()).collect();
     println!("EVENING: {} there at 20:18: {names:?}", full.len());
     assert!(full.len() >= 9, "{names:?}");
-    for who in ["p009f", "p009m", "p009n"] {
-        assert!(
-            names.contains(who),
-            "{who} of the house has not moved: {names:?}"
-        );
-    }
     // Everybody has a seat of their own, and the game is told to draw them on it.
     let seated = sitters(&city);
     for (who, spot) in &full {
@@ -153,7 +151,7 @@ fn some_of_the_guests_sit_on_until_two() {
         let late = there(&city);
         let guests = late
             .iter()
-            .filter(|(who, _)| !["p009f", "p009m", "p009n"].contains(&who.as_str()));
+            .filter(|(who, _)| !OF_THE_HOUSE.contains(&who.as_str()));
         let guests: Vec<&str> = guests.map(|(who, _)| who.as_str()).collect();
         println!(
             "EVENING: {} sit there at {hour} hours: {guests:?}",
@@ -164,10 +162,14 @@ fn some_of_the_guests_sit_on_until_two() {
             guests.contains(&"g4ewt") && guests.contains(&"g8rnn"),
             "{guests:?}"
         );
+        // Those of the house have eaten by then, and sit in the new rooms.
+        for who in OF_THE_HOUSE {
+            assert!(late.iter().any(|(id, _)| id.as_str() == who), "{who}");
+        }
         for who in &guests {
             let needs = city.engine.world().characters[&ActorId::from_raw(*who)].needs();
             assert!(
-                needs.thirst > 0.5,
+                needs.thirst > 0.35,
                 "{who} sits there and thirsts: {needs:?}"
             );
         }

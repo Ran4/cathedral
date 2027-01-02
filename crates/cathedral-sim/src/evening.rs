@@ -338,18 +338,20 @@ pub(crate) fn step(world: &mut World, round: &Round, dt: f64, moved: &mut BTreeS
 /// What somebody's prompt says of the evening. Whoever has nothing to do with it has the same
 /// prompt as ever, to the byte.
 pub fn briefing(world: &World, actor: &ActorId) -> Option<String> {
-    world.current_time.filter(|time| is_on(*time))?;
-    let parts = [
-        seats::briefing(world, actor),
-        drinks::briefing(world, actor),
-        memory::briefing(world, actor),
-        keeper::briefing(world, actor),
-        shove::briefing(world, actor),
-        ring::briefing(world, actor),
-        ale::briefing(world, actor),
-        closing::briefing(world, actor),
-    ];
-    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    // What they remember of it, and what they have drunk, they have with them by day too.
+    let kept = [memory::briefing(world, actor), ale::briefing(world, actor)];
+    let mut parts: Vec<String> = kept.into_iter().flatten().collect();
+    if world.current_time.is_some_and(is_on) {
+        let now = [
+            seats::briefing(world, actor),
+            drinks::briefing(world, actor),
+            keeper::briefing(world, actor),
+            shove::briefing(world, actor),
+            ring::briefing(world, actor),
+            closing::briefing(world, actor),
+        ];
+        parts.extend(now.into_iter().flatten());
+    }
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 

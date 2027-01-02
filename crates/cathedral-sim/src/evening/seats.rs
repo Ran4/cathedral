@@ -159,8 +159,10 @@ pub fn taken_by<'w>(world: &'w World, number: Number) -> Option<&'w ActorId> {
             let walk = character.state.movement.as_ref();
             let end = walk.and_then(|walk| walk.path.last()).copied();
             let end = end.unwrap_or(character.position_m());
-            let there = !world.is_player(who) && end.distance(spot.at) <= ELBOW_ROOM_M;
-            there.then_some(who)
+            let there = end.distance(spot.at) <= ELBOW_ROOM_M;
+            // Whoever has a seat of the evening is at that one, however near.
+            let elsewhere = world.is_player(who) || world.evening.place(who).is_some();
+            (there && !elsewhere).then_some(who)
         })
     })
 }
@@ -308,7 +310,7 @@ pub fn company(world: &World) -> Vec<&ActorId> {
 pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
     let number = world.evening.seats.player?;
     let place = place_of(number)?;
-    let sits = company(world).contains(&actor) && super::is_there(world, actor);
+    let sits = company(world).contains(&actor) && !world.characters.get(actor)?.is_walking();
     sits.then(|| {
         format!(
             "You sit {} in The Hungry Ox this evening, and the stranger sits there with you.",

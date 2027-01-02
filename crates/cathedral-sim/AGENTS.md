@@ -303,6 +303,31 @@ tenancy, and no prompt has a word of it. `features/implemented/eget_rum.md` tell
 
 Everything works without a model: the lines are in these files. It is saved (checkpoint format 9).
 
+## A long evening at the Ox (`evening.rs` and `evening/`)
+
+From the Lamplight bell to the Watch (18 to 02) guests come to the Hungry Ox, and the player can sit down among them. `World.evening` has all of
+it, and the host gets it as `EngineMessage::Evening` when something in it has changed. `features/vardshuskvallen.md` tells what the player
+sees, and who builds what.
+
+- **`evening.rs`** is the only file that the engine, the round and the prompt know. Each part has a file with the same few functions (`chances`, `act`,
+  `tick`, `briefing`, `offers`, `take_up`, `view`, `stage`), and is called from there alone. A part never touches the engine or the round.
+- **Places**: a part sends somebody to a seat or a spot of the floor with `evening::send` and lets them go with `let_go`, and the round
+  does the walking, the turning and the sitting down (rung 8⅕, after hunger and curfew, which ask for the place first). The later in `Part` comes
+  first, and whoever is let go by one part goes back to where another has them. At 02 all places are cleared. `is_there` says that somebody has come.
+- **Keys**: `chances` says what E, H, P and the wheel do where the player is, one thing for each key. `act` does that and nothing else. The room
+  above has P and H before the evening has.
+- **Prompts**: `briefing` says what is so and never gives a sentence to repeat. `offers` lists what somebody may do now with the verb
+  `join_in {"what": …}`, which is in their prompt only then. Whoever has no part in the evening has the same prompt as before, byte for byte.
+- **`seats.rs`**: the 65 places and the tables that they belong to, the player's own, and who sits at their table (`company`). The seats of the new rooms are
+  `rooms.rs`, which `scripts/hungry_ox/rooms/evening_seats.py` writes.
+- **`guests.rs`**: who comes tonight, for how long, and who moves over to the player's table.
+- **`ale.rs`**: how much somebody has in them. `swallow` is the one way in. Whoever is not `GROWN` gets nothing of it, and no part asks them to
+  drink ale, to play or to stay up.
+- `evening::lot` is the chance of an evening: the same number whenever it is asked for, so nothing of it is saved.
+- `evening::stage` is for scripted runs (`CATHEDRAL_DRIVE`'s `evening`).
+
+All of it goes without a model. New fields are `serde(default)`, so a save from before them loads.
+
 ## Inquiries (`inquiry.rs`)
 
 A **case pack** (`EngineConfig.case_packs`; `cathedral-headless --cases FILE`)
