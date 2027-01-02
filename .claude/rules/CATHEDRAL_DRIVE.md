@@ -251,13 +251,21 @@ Actions (each fires ~0.5 s after the previous):
   of the long table (0 to 22 are in the taproom, 23 to 45 in Ede Rook's room, 46 to 64 by the dancing floor; `tp` into the house first), and
   `evening ale 0.5` has the player drunk so much, from 0 to 1. By hand, E sits down on the nearest seat, and the keys that one walks with, or P, get
   up. The `[evening] …` lines in `logs.jsonl` say who came, moved over and went home.
+  From a Dayspring start to the long table, with the company that comes over, and up again (not run yet when this was written):
+
+  ```sh
+  CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=400 \
+    CATHEDRAL_DRIVE='wait-online; weather clear; key KeyT; key KeyT; sleep-sim 29; key KeyT; evening guests now; sleep-sim 150; \
+    tp -229.375 0.91 -328.125 7 -12; key Quote; sleep 1; key KeyE; sleep 2; shot sits; sleep-sim 60; shot company; \
+    key KeyW; sleep 2; shot up; quit' cargo run
+  ```
 
   The ring dance in the dance hall (`features/vardshuskvallen.md` §6): `evening ring now` has the four of the house on the platform there and up to
   seven of the city before it at once, who take hands and dance, `evening ring now The Dry Race` the same to another of the three tunes for it
   (`The Butchers' Ox`, `The Dry Race`, `The Water Knows One`), `evening ring ask` has somebody near the player hold out their hand, and
   `evening ring join` puts the player in between two of them. By hand, E takes the hand or steps in, Space or E stamps, and P or the keys that one
   walks with let go. Without a script they dance at about 19:55, 22:35 and 00:20, or up to twenty minutes later. From the hall and from within the ring, in the
-  evening that `evening` needs:
+  evening that `evening` needs (not run yet when this was written):
 
   ```sh
   CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=200 \
