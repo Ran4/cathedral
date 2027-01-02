@@ -1,0 +1,30 @@
+--- a/scripts/hungry_ox/rooms/ox_bake.py	2027-01-02 02:17:39.872497846 +0000
++++ b/scripts/hungry_ox/rooms/ox_bake.py	2027-01-02 02:17:39.873660278 +0000
+@@ -403,6 +403,27 @@
+     kept = dict(always=bake(always, "what always burns"), about=bake(about, "what the walls throw about"), day=bake(panes, "the day", BOUNCE), way=bake(ways, "the day from the ways in", BOUNCE), evening=bake(evening, "the evening"))
+     if PARTS:
+         np.savez(PARTS, **{name: light.astype(np.float32) for name, light in kept.items()})
++# The edge of a shadow that goes aslant over a surface would be a row of beads, one for each corner that has it. So on what the room names in
++# SOFT the light of a corner is taken together with that of those so near to it that look the same way.
++for name, wide in getattr(module, "SOFT", {}).items():
++    if name in count:
++        first = sum(c for other, c in list(count.items())[:list(count).index(name)])
++        own = np.arange(first, first + count[name])
++        cell = np.floor(q[own] / wide).astype(int)
++        home = {}
++        for k, key in zip(own, map(tuple, cell)):
++            home.setdefault(key, []).append(k)
++        home = {key: np.array(who) for key, who in home.items()}
++        new = {part: light.copy() for part, light in kept.items()}
++        for key, who in home.items():
++            about_ = np.concatenate([home[o] for d in np.ndindex(3, 3, 3) if (o := (key[0] + d[0] - 1, key[1] + d[1] - 1, key[2] + d[2] - 1)) in home])
++            d2 = ((q[who][:, None] - q[about_][None]) ** 2).sum(-1)
++            much = np.exp(-d2 / (2 * (wide * 0.5) ** 2)) * (n[who] @ n[about_].T > 0.8) * (d2 < wide * wide)
++            much /= much.sum(1, keepdims=True)
++            for part in kept:
++                new[part][who] = much @ kept[part][about_]
++        kept = new
++        say("made softer", name)
+ soft = lambda light, most: light / (1 + light.max(1, keepdims=True) / most)
+ day = (kept["day"] + kept["way"] * TONE["way"]).mean(1, keepdims=True)
+ LIGHT = np.concatenate([

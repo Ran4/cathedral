@@ -98,25 +98,25 @@ def scales(x, y, nx, ny):
     return np.clip(out, 0.3, 1.2)
 
 
-def fish(w, h, seed=1, back=(0.115, 0.145, 0.145), side=(0.46, 0.475, 0.44), belly=(0.74, 0.715, 0.655), nx=74, ny=25, bars=0.35, fin=(0.33, 0.31, 0.26)):
+def fish(w, h, seed=1, back=(0.165, 0.195, 0.180), side=(0.43, 0.44, 0.395), belly=(0.64, 0.61, 0.535), nx=62, ny=21, bars=0.45, fin=(0.50, 0.475, 0.40)):
     """Its left side: the head is at the left edge, the back at the top."""
     x, y = plane(w, h)
     at = (h, w)
     wave = 0.05 * (cloud(seed, at, 6) - 0.5) + 0.02 * (cloud(seed + 20, at, 24) - 0.5)
-    c = mix(mix(back, side, step(0.24, 0.52, y + wave)), belly, step(0.60, 0.86, y + wave))
+    c = mix(mix(back, side, step(0.14, 0.60, y + wave)), belly, step(0.55, 0.92, y + wave))
     # Brass and lead lie along its side, and the slime on it has dried in places.
     c = mix(c, np.asarray(side) * (1.08, 0.98, 0.72), step(0.45, 0.85, clouds(seed + 21, at, (4, 13), stretch=(0.4, 1))) * step(0.30, 0.45, y) * step(0.85, 0.65, y) * 0.45)
     shade = scales(x, y, nx, ny)
     gill = 0.215 + 0.055 * np.sin(pi * np.clip((y - 0.08) / 0.84, 0, 1))
     body = step(-0.006, 0.012, x - gill)
-    c = c * (1 - 0.16 * (1 - shade) * body * step(0.92, 0.55, y))[..., None] * (0.86 + 0.28 * clouds(seed + 11, at, (5, 22, 70), stretch=(0.5, 1)))[..., None]
+    c = c * (1 - 0.34 * (1 - shade) * body * step(0.92, 0.55, y))[..., None] * (0.86 + 0.28 * clouds(seed + 11, at, (5, 22, 70), stretch=(0.5, 1)))[..., None]
     c = mix(c, np.asarray(back) * 0.8, bars * body * step(0.50, 0.75, cloud(seed + 1, at, 15, 1.6, (1, 0.3))) * step(0.50, 0.30, y))
     c = mix(c, np.asarray(back) * 0.6, 0.35 * np.clip(1 - np.abs(y - 0.44 - 0.04 * np.sin(x * 4)) * h / 2.0, 0, 1) * body)
     # Head: bare skin and bone, darker than the rest, with the edge of the gill and the red under it.
     head = 1 - body
-    c = mix(c, c * (0.80, 0.76, 0.68) * (0.80 + 0.42 * clouds(seed + 4, at, (7, 22, 60)))[..., None], head)
-    c = mix(c, (0.10, 0.075, 0.06), np.exp(-(((x - gill) * w / 3.2) ** 2)) * 0.55 * step(0.10, 0.25, y) * step(0.97, 0.85, y))
-    c = mix(c, (0.34, 0.09, 0.06), np.exp(-(((x - gill - 0.007) * w / 3.5) ** 2)) * 0.35 * step(0.45, 0.6, y))
+    c = mix(c, c * (0.92, 0.87, 0.77) * (0.80 + 0.42 * clouds(seed + 4, at, (7, 22, 60)))[..., None], head)
+    c = mix(c, (0.10, 0.075, 0.06), np.exp(-(((x - gill) * w / 3.2) ** 2)) * 0.34 * step(0.10, 0.25, y) * step(0.97, 0.85, y))
+    c = mix(c, (0.34, 0.09, 0.06), np.exp(-(((x - gill - 0.007) * w / 3.5) ** 2)) * 0.16 * step(0.45, 0.6, y))
     c = mix(c, (0.14, 0.12, 0.09), np.exp(-(((x - gill + 0.055 - 0.02 * y) * w / 2.0) ** 2)) * 0.22 * step(0.3, 0.45, y))
     d = np.hypot((x - 0.100) * w, (y - 0.38) * h)
     c = mix(c, (0.52, 0.44, 0.26), np.clip(h * 0.060 - d, 0, 1))
@@ -132,7 +132,7 @@ def fish(w, h, seed=1, back=(0.115, 0.145, 0.145), side=(0.46, 0.475, 0.44), bel
 
 def herring(w, h):
     """Hung in the smoke until it was gold."""
-    return fish(w, h, 21, (0.17, 0.135, 0.085), (0.47, 0.37, 0.20), (0.62, 0.51, 0.31), 50, 12, 0.1, (0.22, 0.14, 0.075))
+    return fish(w, h, 21, (0.17, 0.135, 0.085), (0.47, 0.37, 0.20), (0.62, 0.51, 0.31), 50, 12, 0.1, (0.40, 0.28, 0.14))
 
 
 def loaf(w, h):
@@ -632,11 +632,11 @@ def linen(w, h, seed, a, b, creases=0.5):
 
 
 def towel(w, h):
-    """Linen with blue stripes near its ends, washed until they nearly went."""
+    """Linen with brown stripes near its ends, washed until they nearly went."""
     x, y = plane(w, h)
     c = linen(w, h, 550, (0.84, 0.79, 0.69), (0.74, 0.68, 0.56))
     for at, wide in ((0.10, 0.016), (0.135, 0.006), (0.165, 0.016), (0.835, 0.016), (0.865, 0.006), (0.90, 0.016)):
-        c = mix(c, c * (0.42, 0.52, 0.68), np.clip((wide - np.abs(y - at)) * h, 0, 1) * (0.55 + 0.35 * cloud(551, (h, w), 20)))
+        c = mix(c, c * (0.66, 0.56, 0.47), np.clip((wide - np.abs(y - at)) * h, 0, 1) * (0.55 + 0.35 * cloud(551, (h, w), 20)))
     c = mix(c, c * (0.82, 0.72, 0.55), step(0.55, 1.0, clouds(553, (h, w), (3, 6))) * 0.5)
     return c * (1 - 0.25 * np.exp(-((np.minimum(x, 1 - x) * w / 3) ** 2)))[..., None]
 
@@ -823,7 +823,7 @@ def limewash(w, h):
     near = np.maximum(near, 0.8 * np.clip(1 - np.kron(fine, np.ones((4, 4))) / 0.045, 0, 1) * step(0.55, 0.75, clouds(824, at, (5, 12))))
     c = mix(c, c * (0.52, 0.44, 0.35), wander(near, 840) * 0.20)
     # Flies, and what was spat and splashed there.
-    c = mix(c, c * (0.40, 0.32, 0.24), step(0.968, 0.982, cloud(826, at, 130, 1.0)) * step(0.45, 0.7, cloud(827, at, 5)) * 0.5)
+    c = mix(c, c * (0.40, 0.32, 0.24), step(0.968, 0.990, cloud(826, at, 150, 1.0)) * step(0.55, 0.85, cloud(827, at, 5)) * 0.30)
     # Brown water has run down it, more than once.
     run = step(0.62, 0.90, cloud(828, at, 26, 1.0, (1, 0.05))) * step(0.45, 0.75, clouds(829, at, (3, 7)))
     c = mix(c, c * (0.84, 0.75, 0.62), run * 0.26)
