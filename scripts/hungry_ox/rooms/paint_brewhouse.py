@@ -2,7 +2,7 @@
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_brewhouse.py [--png DIRECTORY]
 
-writes assets/textures/ox_brmalt.ktx2, ox_brbarm.ktx2, ox_brwood.ktx2, ox_brcop.ktx2, ox_brlime.ktx2 and ox_brstone.ktx2 as paint.py does. All repeat, and all are pale, so that the brush says
+writes assets/textures/ox_bhmalt.ktx2, ox_bhbarm.ktx2, ox_bhwood.ktx2, ox_bhcop.ktx2, ox_bhlime.ktx2 and ox_bhstone.ktx2 as paint.py does. All repeat, and all are pale, so that the brush says
 whether it is dry malt, mash or draff, and whether it is white foam or brown crust.
 """
 import argparse
@@ -35,7 +35,7 @@ def stamp(out, high, x, y, half, draw):
     high[i[on], j[on]] = h[on]
 
 
-def brmalt():
+def bhmalt():
     """Corns of malt, each with its crease and its split husk, lying over each other."""
     r = np.random.default_rng(301)
     out, high = np.full((N, N, 3), (0.20, 0.155, 0.10)), np.full((N, N), -1.0)
@@ -62,7 +62,7 @@ def brmalt():
     return np.clip(out * (0.52 + 0.55 * np.clip(high, 0, 1))[..., None] * (0.90 + 0.2 * layers(310, (5, 20)))[..., None], 0, 1)
 
 
-def brbarm():
+def bhbarm():
     """Barm: bubbles of every size that press against each other, as fine as cream here and as wide as a thumb there, with brown scum between
     the large ones and a hole where one has burst."""
     r = np.random.default_rng(302)
@@ -100,7 +100,7 @@ def brbarm():
     return np.clip(mix(out, out * (0.72, 0.53, 0.34), dry), 0, 1)
 
 
-def brwood():
+def bhwood():
     """Oak that has been scrubbed for years: its yearly rings stand up pale, the soft wood between them has worn away dark, and it is
     bleached where the sun and the lye came. The rings are those of `paint_oak.py`, cut from another place."""
     c = paint_oak.oak()
@@ -118,7 +118,7 @@ def brwood():
     return np.clip(out, 0, 1)
 
 
-def brcop():
+def bhcop():
     """Copper that has been beaten out by hand and never polished: broad shallow marks, brown from the fire, and bright where it is rubbed."""
     high = layers(501, (7, 11))
     shade = lit(high, 0.8)
@@ -129,7 +129,7 @@ def brcop():
     return np.clip(out * (shade * (0.93 + 0.14 * rub))[..., None], 0, 1)
 
 
-def brlime():
+def bhlime():
     """An old coat of lime with coarse sand in it, laid on with a float, washed white many times, and worn through to the sand here and there."""
     r = np.random.default_rng(601)
     # The float has left it in low waves, and the brush has left the white thicker in some places than in others.
@@ -149,10 +149,10 @@ def brlime():
             out[(b + wide) % N, (a + np.arange(wide)) % N] *= 0.78
     # Here the last coats of white have scaled off: an edge as thin as paper, with its shadow, and the older, yellower coat under it.
     scale = layers(630, (4, 11, 26, 70, 150)) - 0.16 * np.clip(layers(632, (2, 3)) * 4 - 1.7, 0, 1)
-    off = np.clip((scale - 0.575) * 60, 0, 1)
+    off = np.clip((scale - 0.560) * 17, 0, 1)
     rim = np.clip(1 - np.abs(scale - 0.575) / 0.0045, 0, 1)
-    out = mix(out, out * (0.86, 0.805, 0.72) * (0.92 + 0.18 * field(631, 260))[..., None], off * 0.42)
-    out = out * (1 - 0.24 * rim * (scale > 0.573))[..., None] * (1 + 0.10 * np.clip(1 - np.abs(scale - 0.566) / 0.006, 0, 1))[..., None]
+    out = mix(out, out * (0.86, 0.805, 0.72) * (0.92 + 0.18 * field(631, 260))[..., None], off * 0.25)
+    out = out * (1 - 0.07 * rim * (scale > 0.573))[..., None] * (1 + 0.03 * np.clip(1 - np.abs(scale - 0.566) / 0.006, 0, 1))[..., None]
     # Where the float was lifted it has left a ridge, long and a little bent, bright on one side of it and dark on the other.
     def line(x, y, way, long, turn, tone, wide=1):
         for j in range(int(long)):
@@ -167,25 +167,24 @@ def brlime():
     for k in range(70):
         x, y, way, long = r.uniform(0, N), r.uniform(0, N), r.normal(0.25, 0.55) + np.pi * (r.random() < 0.5), r.uniform(40, 190)
         state, t = r.bit_generator.state, r.uniform(0.35, 1.0)
-        line(x, y, way, long, 0.012, 1 + 0.13 * t)
+        line(x, y, way, long, 0.012, 1 + 0.08 * t)
         r.bit_generator.state = state
         r.uniform(0.35, 1.0)
-        line(x + 0.3, y + 1.4, way, long, 0.012, 1 - 0.22 * t)
-    # Cracks: hair-thin, and here and there one wide enough for a finger-nail, with others that start from it.
-    for k in range(12):
-        x, y, way, long = r.uniform(0, N), r.uniform(0, N), r.uniform(0, 2 * np.pi), r.uniform(120, 420)
-        deep = 0.42 if k < 4 else 0.66
-        for part in range(4):
-            x, y, way = line(x, y, way, long / 4, 0.17, deep, 2 if k < 3 else 1)
-            way += r.normal(0, 0.35)
-            if r.random() < 0.6:
-                line(x, y, way + r.choice((-1, 1)) * r.uniform(0.8, 1.5), r.uniform(25, 110), 0.15, 0.68)
+        line(x + 0.3, y + 1.4, way, long, 0.012, 1 - 0.13 * t)
+    # Cracks: hair-thin, for a wider one would be known again wherever the picture comes back. They run nearly straight, and one starts from another.
+    for k in range(9):
+        x, y, way, long = r.uniform(0, N), r.uniform(0, N), r.normal(0.5 * np.pi, 0.55) + np.pi * (r.random() < 0.5), r.uniform(90, 330)
+        for part in range(5):
+            x, y, way = line(x, y, way, long / 5, 0.09, r.uniform(0.62, 0.80))
+            way += r.normal(0, 0.30)
+            if r.random() < 0.3:
+                line(x, y, way + r.choice((-1, 1)) * r.uniform(0.6, 1.2), r.uniform(20, 80), 0.09, 0.80)
     stain = np.clip(layers(614, (2, 5, 12, 40), stretch=(1, 0.45)) * 2.2 - 1.0, 0, 0.22)
     out = mix(out, out * (0.80, 0.70, 0.57), stain)
     return np.clip(out * (0.42 + 0.58 * lit(high, 2.1))[..., None], 0, 1)
 
 
-def brstone():
+def bhstone():
     """Field stone and quarry slabs as they come: a rough skin with its light and shade, grains, pits, a few seams, and lichen in specks."""
     r = np.random.default_rng(701)
     high = 0.46 * layers(702, (6, 14, 31)) + 0.30 * layers(706, (55, 120)) + 0.15 * field(709, 230) + 0.09 * field(710, 420)
@@ -209,7 +208,7 @@ def brstone():
     return np.clip(out * (0.55 + 0.25 * lit(high, 1.9) + 0.20 * lit(layers(780, (7, 17, 38)), 9.0))[..., None], 0, 1)
 
 
-def brsack():
+def bhsack():
     """Coarse cloth of hemp close by: threads over and under each other, none as thick as the next, with knots and slubs in them."""
     r = np.random.default_rng(801)
     n = 292  # Threads each way over the picture, which is half a metre.
@@ -237,7 +236,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    for make, n in ((brmalt, 512), (brbarm, 512), (brcop, 512), (brwood, 1024), (brlime, 1024), (brstone, 1024), (brsack, 1024)):
+    for make, n in ((bhmalt, 512), (bhbarm, 512), (bhcop, 512), (bhwood, 1024), (bhlime, 1024), (bhstone, 1024), (bhsack, 1024)):
         sized(n)
         rgb = np.clip(make(), 0, 1)
         if a.png:
