@@ -30,7 +30,7 @@ STRIPS = ("orange", "lilac", "white", "sea")
 SIGNS = dict(orange=(0.01, 0.01, 0.39, 0.39), lilac=(0.41, 0.01, 0.79, 0.39), white=(0.81, 0.01, 1.19, 0.39), saint=(1.21, 0.01, 1.50, 0.39))
 # The window is small and the corridor narrow, and by day the light from it is what one goes towards. And the lanterns may dazzle.
 TONE = dict(always=3.1, day=300.0, evening=3.0, glare=1.6, even=0.034)
-FILL = [((u, 1.3, 16.60), much) for u, much in ((1.3, 6_500), (4.0, 6_000), (7.0, 6_500), (9.9, 6_500))]
+FILL = [((u, 1.3, 16.60), much) for u, much in ((1.3, 7_500), (4.0, 7_500), (7.0, 8_000), (9.9, 8_500))]
 # By day some light comes in from the head of the stair, as a share of what the sky gives.
 DAYSPILL = dict(landing=0.021)
 # Where something stands on wood or before a wall, how far about it that has corners for its shadow, how close they are, and in which mesh.
@@ -47,10 +47,10 @@ LIME = LIMED * 1.02
 FRAMES = (1.52, 3.63, 5.88, 8.32, 10.60)
 JOIST = 0.58
 # Each with how strong it is, and whether it burns by day too. The one in the nook is a small one, for whoever looks for the pail in the
-# dark, and there and by the stair somebody puts the light to them at dusk.
-LANTERNS = {1.84: (210_000, False), 5.02: (185_000, True), 9.42: (330_000, False)}
-# In the evening the one that always burns has a new candle.
-MORE = 170_000
+# dark, and there somebody puts the light to it at dusk. By the head of the stair one always burns, for whoever goes down.
+LANTERNS = {1.84: (220_000, False), 5.02: (190_000, True), 9.42: (170_000, True)}
+# In the evening those that always burn have a new candle.
+MORE = 140_000
 # Where the rain came in, before somebody mended the roof, and comes in still when it blows from the yard.
 LEAK = (9.62, 17.06)
 # Where something hangs or stands before a wall, in U and Y, the lime has corners enough for its shadow, so many metres apart.
@@ -598,7 +598,9 @@ def under_the_roof(r):
     u0, u1, v0, v1 = r.spec.box
     for u in np.arange(u0 + 0.25, u1, JOIST):
         if min(abs(u - f) for f in FRAMES) > 0.17:
+            k.oak.kind = int(rnd.choice((0, 0, 1, 4)))
             k.beam(HOUSE.at(u, high - 0.065, v0 - 0.02), HOUSE.at(u, high - 0.065, v1 + 0.02), 0.11 * rnd.uniform(0.9, 1.1), 0.13, OVERHEAD * rnd.uniform(1.0, 1.4), chip=0.014, cut=0.45, ends=False)
+    k.oak.kind = None
     hatch = (6.98, 7.60)
 
     def tone(u, v):
@@ -639,6 +641,8 @@ def timbers(r):
     k, rnd, high = r.k, r.r, r.high
     v0, v1 = r.spec.v
     for n, u in enumerate(FRAMES):
+        # Each frame was cut from the one oak, and two of them hung in the smoke of another house before this.
+        k.oak.kind = (0, 4, 0, 0, 4)[n]
         k.beam(HOUSE.at(u, high - 0.115, v0 - 0.02), HOUSE.at(u, high - 0.115, v1 + 0.02), 0.20, 0.23, TIMBER * rnd.uniform(0.85, 1.0), chip=0.020, cut=0.30, ends=False)
         for side in ("front", "end"):
             w = r.w[side]
@@ -658,10 +662,12 @@ def timbers(r):
             # The pegs that hold it.
             for y in (high - 0.30, high - 0.38):
                 k.pole(w.f.at(x + 0.02 * (-1) ** n, y, 0.074), w.f.at(x + 0.02 * (-1) ** n, y, 0.0835), 0.010, WORN * 0.55, n=8)
+    k.oak.kind = 0
     for side in ("front", "end"):
         hewn(k, r.w[side].f, (0, high - 0.20), (r.w[side].long, high - 0.20), 0.14, TIMBER * 0.82, 0.050)
         skirt(r, side)
     skirt(r, "west")
+    k.oak.kind = None
 
 
 def skirt(r, side):

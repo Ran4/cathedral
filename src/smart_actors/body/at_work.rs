@@ -1088,7 +1088,7 @@ fn scrub(Work { ahead, up, .. }: Work, t: f32) -> Moment {
         elbows: [vec3(1.0, -0.6, 0.3), vec3(1.0, -0.5, 0.3)],
         stands: moved(
             stance(Craft::Scrub),
-            [0.10 * side, -0.003, 0.10 * out],
+            [0.10 * side, -0.022, 0.10 * out],
         ),
         lean: 0.34,
         twist: -0.25 * side,

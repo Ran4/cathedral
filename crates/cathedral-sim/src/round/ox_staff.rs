@@ -45,10 +45,10 @@ const fn behind(who: &'static str, room: Room, at: [f64; 2], looks: f64) -> Plac
 /// The benches are measured on the models of the rooms (`scripts/hungry_ox/rooms/the_kitchen.py` and
 /// `the_brewhouse.py`): how far it is to the edge, to what the hands are at, and how high that lies.
 pub static PLACES: [Place; 8] = [
-    behind("p001m", KITCHEN, [17.72, 14.25], 90.0).does(Craft::Fire, [0.61, 1.05, 0.40]),
+    behind("p001m", KITCHEN, [17.72, 14.25], 90.0).does(Craft::Fire, [0.45, 1.25, 0.32]),
     behind("p001l", KITCHEN, [17.20, 13.30], -90.0).does(Craft::Knead, [0.26, 0.52, 0.91]),
     behind("p001k", KITCHEN, [15.66, 14.12], 90.0).does(Craft::Chop, [0.32, 0.55, 0.875]),
-    behind("p001d", KITCHEN, [18.05, 16.62], 0.0).does(Craft::Scrub, [0.30, 0.50, 0.80]),
+    behind("p001d", KITCHEN, [18.05, 16.62], 0.0).does(Craft::Scrub, [0.30, 0.50, 0.70]),
     behind("p001c", KITCHEN, [12.50, 16.95], 0.0),
     behind("p001w", BREWHOUSE, [2.154, 4.416], -45.0).does(Craft::Stir, [0.40, 0.65, 1.175]),
     behind("p001v", BREWHOUSE, [4.08, 6.68], 180.0).does(Craft::Stir, [0.36, 0.65, 0.825]),
