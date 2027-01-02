@@ -10,6 +10,9 @@ use cathedral_sim::{
     round::ox_room::{LANE, Spot},
 };
 
+#[path = "evening_memory.rs"]
+mod memory;
+
 /// Those of the house whom the evening has in the new rooms.
 const OF_THE_HOUSE: [&str; 3] = ["p009f", "p009m", "p009n"];
 
