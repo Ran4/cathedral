@@ -190,8 +190,8 @@ def bacon(w, h):
     y, x = plane(w, h)
     rib = np.cos(2 * pi * (x * 9 + 0.9 * (y - 0.5) ** 2 + 0.25 * cloud(100, (h, w), 3)))
     lean = mix((0.36, 0.19, 0.125), (0.25, 0.125, 0.085), clouds(101, (h, w), (5, 20)))
-    lean = lean * (1 + 0.16 * rib)[..., None]
-    fat = mix((0.60, 0.50, 0.34), (0.47, 0.36, 0.22), clouds(106, (h, w), (3, 12)))
+    lean = lean * (1 + 0.26 * rib)[..., None]
+    fat = mix((0.76, 0.66, 0.49), (0.62, 0.49, 0.32), clouds(106, (h, w), (3, 12)))
     side = np.abs(y - 0.52 + 0.05 * np.sin(x * 5)) * 2 + 0.28 * (clouds(107, (h, w), (4, 11)) - 0.5) + 0.35 * np.clip(x - 0.62, 0, 1)
     c = mix(lean, fat, step(0.50, 0.80, side))
     c = mix(c, (0.62, 0.55, 0.43), step(0.62, 0.95, clouds(103, (h, w), (4, 12))) * 0.35)
@@ -252,8 +252,8 @@ def stew(w, h):
         u, v = (x - a) * cos(turn) + (y - b) * sin(turn), (-(x - a) * sin(turn) + (y - b) * cos(turn)) / flat
         d = (np.abs(u) ** 3 + np.abs(v) ** 3) ** (1 / 3)
         t = np.asarray(tones[int(r.integers(len(tones)))]) * r.uniform(0.7, 1.05)
-        c = mix(c, np.asarray(t) * 0.45, np.clip((s * 1.22 - d) * w * 0.14, 0, 1) * 0.40)
-        c = mix(c, t, np.clip((s - d) * w * 0.14, 0, 1) * r.uniform(0.15, 0.85))
+        c = mix(c, np.asarray(t) * 0.45, np.clip((s * 1.22 - d) * w * 0.30, 0, 1) * 0.55)
+        c = mix(c, t, np.clip((s - d) * w * 0.35, 0, 1) * r.uniform(0.40, 0.95))
     for k in range(60):
         a, b, s = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.006, 0.022)
         d = np.hypot(x - a, y - b)
@@ -466,7 +466,7 @@ def glazed(w, h, seed, clay, glaze, deep, runs):
     """A jug, round it and from its lip down. Lead glaze over the shoulder has run as it liked."""
     x, y = plane(w, h)
     body = mix(clay, np.asarray(clay) * 0.66, 0.28 * rings(w, h, 22, seed) + 0.6 * clouds(seed + 1, (h, w), (8, 40), stretch=(2.6, 1)))
-    edge = runs + 0.10 * np.sin(x * 2 * pi + seed) + 0.16 * (cloud(seed + 3, (h, w), 5, 1.0, (1, 0.3)) - 0.5) + 0.07 * np.clip(cloud(seed + 4, (h, w), 22, 1.6, (1, 0.02)) - 0.62, 0, 1) / 0.38
+    edge = runs + 0.10 * np.sin(x * 2 * pi + seed) + 0.16 * (cloud(seed + 3, (h, w), 5, 1.0, (1, 0.3)) - 0.5) + 0.06 * step(0.50, 0.95, cloud(seed + 4, (h, w), 16, 1.2, (1, 0.02)))
     on = step(-0.05, 0.03, edge - y) * (1 - 0.6 * step(0.60, 0.95, clouds(seed + 6, (h, w), (4, 9))))
     thick = np.exp(-(((edge - y) * 30) ** 2)) * on * 0.6
     c = mix(glaze, deep, clouds(seed + 5, (h, w), (5, 20, 70), stretch=(2.6, 1)) * 1.2 - 0.1 + 0.55 * thick)
@@ -499,7 +499,7 @@ def soot(w, h):
 def buff(w, h):
     """Grey ware, unglazed, with salt and ash on it."""
     x, y = plane(w, h)
-    c = mix((0.60, 0.555, 0.475), (0.47, 0.425, 0.355), 0.26 * rings(w, h, 24, 460) + 0.45 * clouds(461, (h, w), (6, 30), stretch=(2.6, 1)))
+    c = mix((0.60, 0.555, 0.475), (0.47, 0.425, 0.355), 0.17 * rings(w, h, 27, 460) + 0.45 * clouds(461, (h, w), (6, 30), stretch=(2.6, 1)))
     c = mix(c, (0.52, 0.37, 0.25), step(0.55, 0.9, cloud(463, (h, w), 3, stretch=(2.6, 1))) * 0.30)
     return mix(c, (0.25, 0.20, 0.16), step(0.80, 0.95, cloud(464, (h, w), 60)) * 0.30 + step(0.55, 1.0, clouds(465, (h, w), (3, 7))) * 0.25)
 
