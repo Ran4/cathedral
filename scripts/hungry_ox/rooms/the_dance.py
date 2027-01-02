@@ -11,19 +11,18 @@ from math import atan2, ceil, cos, degrees, hypot, pi, sin
 
 import numpy as np
 
+import drape
 import pictures
 from loft import candle
 from room import reveal, spans
 from shell import *  # noqa: F403
 from works import Batch, Marked
 
-for name_, metres_ in (("daboard", 2.0), ("dalime", 3.0)):
-    pictures.add(name_, metres_)
+pictures.add("dalime", 3.0)
 # What is hewn and what is limed has pictures of its own here, in the colours that the brushes of the kit stand for.
 OAK = vec(0.300, 0.246, 0.192)
-pictures.KINDS["oak"] = ("oak", OAK / pictures.even("oak"))
+pictures.KINDS["oak"] = ("board", OAK / pictures.even("board"))
 pictures.KINDS["plaster"] = ("dalime", vec(0.390, 0.330, 0.244) / pictures.even("dalime"))
-pictures.KINDS["sawn"] = ("daboard", None)
 pictures.FILES["dastuff"] = "ox_dastuff"
 # The grounds in the lower half of that picture, each so many metres wide. Those with a name of `ox_bake.THIN` are
 # seen from both sides.
@@ -67,21 +66,18 @@ class Skin(Marked):
         self.shift, self.tile = shift, tile
 
 
-class Strip(Marked):
-    """One of the seven boards of `daboard`. Its middle lies where the X of the picture is nothing."""
+class Sawn:
+    """`k.sawn`: boards and planks. They are of the same eight kinds of wood as `k.oak` and lie in its mesh, and their brush is what they
+    give back."""
 
-    wide = 0.28
+    def __init__(self, oak):
+        self.__dict__["oak"] = oak
 
-    def face(self, points, normal, uv, normals=None, tones=None):
-        q = np.asarray(uv, float)
-        most = np.abs(q[:, 0]).max()
-        by = min(1.0, 0.094 / max(most, 1e-6))
-        strip = int(self.shift[0] * 7) % 7
-        shift, tile = self.shift, self.tile
-        q = np.stack([(strip + 0.5) / 7 + q[:, 0] * by / 1.9, shift[1] + q[:, 1] / 1.9], 1)
-        self.shift, self.tile = np.zeros(2), 1.0
-        super().face(points, normal, q, normals, tones)
-        self.shift, self.tile = shift, tile
+    def __getattr__(self, name):
+        return self.oak.brush * OAK if name == "brush" else getattr(self.oak, name)
+
+    def __setattr__(self, name, value):
+        setattr(self.oak, name, np.asarray(value, float) / OAK if name == "brush" else value)
 
 
 class Whole(Marked):
@@ -96,7 +92,7 @@ def skins(k):
     for name, (cell, metres) in CELLS.items():
         k.batches[name] = Skin(cell, metres, k)
     k.batches["sacking"] = Whole(1.0, k)
-    k.batches["sawn"] = Strip(2.0, k)
+    k.sawn = Sawn(k.oak)
 
 
 # ------------------------------------------------------------------------------------------------------------ the tools
@@ -374,7 +370,7 @@ LIT = ((0.45, 22.58, 1, 0), (7.55, 27.55, 0, -1), (3.67, 27.55, 0, -1))
 def boards(r):
     k, rng = r.k, r.r
     u0, u1, v0, v1 = r.spec.box
-    m, n, seed = k.daboard, 29, 77
+    m, n, seed, tree = k.sawn, 29, 77, np.random.default_rng(611)
     dirt, pale, tread = vec(0.078, 0.056, 0.040), vec(0.385, 0.326, 0.258), vec(0.205, 0.154, 0.110)
     spilt = [(rng.uniform(u0 + 0.6, u1 - 0.5), rng.uniform(19.0, v1 - 0.5), rng.uniform(0.08, 0.20), rng.uniform(0.25, 0.5)) for _ in range(16)]
     spilt = [q for q in spilt if hypot(q[0] - MID[0], q[1] - MID[1]) > 2.5]
@@ -396,9 +392,9 @@ def boards(r):
             own = 1.0 if new else own
             warm = vec(1 + rng.uniform(-0.02, 0.02), 1, 1 + rng.uniform(-0.03, 0.03))
             y, g, off = -rng.uniform(0, 0.005), 0.0022, rng.uniform(0, 1)
-            s0, s1 = ((strip + e) / 7 for e in ((0.985, 0.015) if flip else (0.015, 0.985)))
             way, slip = 1 if rng.random() < 0.5 else -1, rng.normal(0, 0.16)
             parts = max(1, round((d - c) / 0.27))
+            m.shift, m.kind = tree.uniform(0, 1, 2), 3 if new else int(tree.choice((1, 0, 5), p=(0.60, 0.25, 0.15)))  # Oak for the most part, as it came.
 
             def tone(u, v):
                 w = hard * worn(u, MID[1] + (v - MID[1]) * (1 + slip * 0.4)) * (0.95 + 0.30 * float(noise([(j * 5.3, 0.2, v * 1.1)], seed)[0])) + 0.08 * float(noise([(j * 4.1, 0.9, v * 1.9)], seed + 2)[0])
@@ -410,29 +406,26 @@ def boards(r):
                     base = base + (vec(0.440, 0.395, 0.325) - base) * 0.30 * np.exp(-(((far - 1.05) / 0.60) ** 2) - (off_ / (0.42 + 0.16 * max(0.0, far))) ** 2)
                 # What was spilt and trodden in goes over the boards as it will, and least where they dance.
                 grime = 0.46 * float(noise([(u * 2.0, 0.3, v * 0.9)], seed + 5)[0]) + 0.50 * float(noise([(u * 4.6, 0.8, v * 2.1)], seed + 6)[0])
-                base = base + (dirt * 1.25 - base) * min(0.72, max(0.0, grime * 2.1 - 0.06)) * (1 - 0.66 * min(1.0, max(0.0, w)))
+                base = base + (dirt * 1.25 - base) * min(0.50, max(0.0, grime * 1.4 - 0.05)) * (1 - 0.66 * min(1.0, max(0.0, w)))
                 for u2, v2, s2, much in spilt:
                     base = base * (1 - much * np.exp(-((hypot(u - u2, (v - v2) * 0.8) / s2) ** 4)))
                 if new:
-                    base = vec(0.285, 0.226, 0.160) * (1 - 0.35 * max(0.0, 1 - near / 0.75)) * (1 - 0.5 * max(0.0, grime))
+                    base = vec(0.240, 0.196, 0.145) * (1 - 0.35 * max(0.0, 1 - near / 0.75)) * (1 - 0.5 * max(0.0, grime))
                 return under_foot(u, v) * base * own * warm * (1 + 0.08 * float(noise([(u * 0.9, 0.7, v * 0.9)], seed + 1)[0]))
 
             for i in range(parts):
                 p, q = (c + g + (d - c - 2 * g) * (i + e) / parts for e in (0, 1))
-                f = lambda v: off + way * (v - c) / 1.9
-                keep = m.shift
-                m.shift, m.tile = np.zeros(2), 1.0
+                f = lambda v: way * (v - c)
                 dark = np.array([[under_foot(u, v) for v in np.linspace(p, q, 5)] for u in np.linspace(a, b, 5)]) if near_feet((a + b) / 2, (p + q) / 2) < 0.28 else np.ones((5, 5))
                 split = [1 if bend < 0.10 else 2 if bend < 0.25 else 4 for bend in (float(np.ptp(dark, axis=e).max()) for e in (0, 1))]
                 us, vs = np.linspace(a + g, b - g, split[0] + 1), np.linspace(p, q, split[1] + 1)
-                to = lambda u: s0 + (s1 - s0) * (u - a - g) / (b - a - 2 * g)
+                to = lambda u: (u - a) * (-1 if flip else 1)
                 for ua, ub in zip(us, us[1:]):
                     for va, vb in zip(vs, vs[1:]):
-                        m.shift, m.tile = np.zeros(2), 1.0
                         m.face([HOUSE.at(ua, y, va), HOUSE.at(ub, y, va), HOUSE.at(ub, y, vb), HOUSE.at(ua, y, vb)], UP, [(to(ua), f(va)), (to(ub), f(va)), (to(ub), f(vb)), (to(ua), f(vb))], tones=[tone(ua, va), tone(ub, va), tone(ub, vb), tone(ua, vb)])
-                m.shift = keep
             nails += [(a + (b - a) * e, y, v) for v in np.arange(v0 + 0.3, v1, 0.72) for e in ((0.16, 0.84) if b - a > 0.29 else (0.5,)) if c + 0.03 < v < d - 0.03]
             nails += [(a + (b - a) * e, y, v) for v in (c + 0.03, d - 0.03) for e in ((0.2, 0.8) if b - a > 0.2 else (0.5,))]
+    m.kind = None
     for u, y, v in nails:
         if not (STAGE[0] < u < STAGE[1] and v < STAGE[3]):
             k.tint(k.iron, IRON, 0.0)
@@ -2006,9 +1999,25 @@ def worn_cloth(k, f, g, size, base, towards):
     sheet(k.cloth, [[f.at(*q) for q in row] for row in lie], lambda i, j: (i * size[0], j * size[1]), lambda i, j: float(np.clip(0.95 + 0.25 * bend[i, j], 0.60, 1.30)) * (0.74 if j == lie.shape[1] - 1 else 1.0) * (0.80 if i in (0, lie.shape[0] - 1) else 1.0), towards=towards)
 
 
+def fell(rows, down, across):
+    """What `drape` has worked out, with so many places down and across it, in the order that `worn_cloth` takes."""
+    return np.swapaxes(drape.finer(rows, down, across), 0, 1)
+
+
+def over_edge(seed, wide, front, back, down=13, across=24, flat=0.75, **more):
+    """A cloth that hangs over an edge: `front` of it in the air, and `back` of it on the board behind."""
+    p = drape.over(seed, wide, front, back, rows=30, across=32, **more)
+    top = int(np.argmax(p[:, :, 1].mean(1)))
+    lie = p[:top + 1].copy()
+    p[:top + 1, :, 1], p[:top + 1, :, 2] = 0.006 + np.maximum(0.0, -lie[..., 2]) * flat, lie[..., 1]
+    p[top + 1:, :, 2] = np.maximum(p[top + 1:, :, 2], 0.006)
+    return fell(p, down, across)
+
+
 def mantle(k, f, long, base, seed, lean=0.0, low=0.155, hood=True):
     """A cloak on its peg, with its hood turned out over it."""
-    worn_cloth(k, f, hung(long, low * 0.84, seed, lean), (0.025, long / 8), base, f.z)
+    rail = (-0.055, 0.060, 0.036)
+    worn_cloth(k, f, fell(drape.cloak(seed, long, 1.55 * long + 0.55, 0.44, 0.095, 0.004, rail, 30, 50, 0.09, 0.016, lean, 7), 13, 34), (0.035, long / 12), base, f.z)
     if hood:
         worn_cloth(k, f, hung(0.27, 0.085, seed + 1, lean * 0.3, 0.085, 16, 4), (0.025, 0.06), base * 0.92, f.z)
     for x in (-0.02, 0.02):
@@ -2167,7 +2176,7 @@ def broom(k, foot, head):
 
 def thrown(k, f, wide, deep, over, base, seed, sleeve=None):
     """A garment on a bench. Y nothing is the top of the bench, and Z nothing its edge."""
-    worn_cloth(k, f, draped(wide, deep, over, seed), (wide / 20, (deep + over) / 13), base, f.y + f.z)
+    worn_cloth(k, f, over_edge(seed, wide * 1.15, over, deep * 0.9, gather=0.72, edge=0.008, askew=0.28, sag=0.0), (wide / 20, (deep + over) / 13), base, f.y + f.z)
     if sleeve:  # An arm of it has slid down.
         x0, down = sleeve
         g = []
@@ -2439,14 +2448,7 @@ def coffer(r, f, long=1.12, deep=0.44, high=0.43):
         for z in (0.05, 0.18, 0.30):
             nail(k, g.at(x, 0.040, z), 0.008)
     k.plain(k.iron, f, (long / 2 - 0.05, long / 2 + 0.05), (0.25, 0.36), (deep - 0.008, deep - 0.002), IRON, skip="b")
-    n, phase = 9, 0.6
-    rows = []
-    for i in range(n + 1):
-        x = 0.16 + 0.34 * i / n
-        sway = 0.010 * sin(i * 1.7 + phase)
-        rows.append([f.at(x, high - 0.012 + 0.01, deep - 0.10), f.at(x, high - 0.004, deep + 0.024), f.at(x + sway, high - 0.045, deep + 0.045 + sway), f.at(x + sway * 1.5, high - 0.12, deep + 0.018 + sway), f.at(x + sway * 2, high - 0.20 + 0.012 * sin(i * 2.2), deep + 0.012 + sway)])
-    k.tint(k.cloth, vec(0.20, 0.17, 0.13), 0.03)
-    sheet(k.cloth, rows, lambda i, j: (i * 0.04, j * 0.06), lambda i, j: 0.9 + 0.2 * sin(i * 1.7), towards=f.z)
+    worn_cloth(k, f.on(0.34, high - 0.018, deep + 0.034), over_edge(41, 0.42, 0.25, 0.06, gather=0.74, edge=0.010, askew=0.30), (0.02, 0.03), vec(0.215, 0.180, 0.135), f.z)
     k.solid(f, (0, long), (0, deep + 0.03), (0, high))
     seats(r, f.on(0, 0, deep / 2), [long / 2], high, 0.52)
 
@@ -2477,7 +2479,7 @@ def credence(r):
         mug(k, top.on(x + rng.uniform(-0.01, 0.01), high_, z, roll=180, turn=rng.uniform(0, 360)), 0.041, high_, kind, kind != "turned")
     for j in range(4):
         k.bowl(top.on(0.97 + 0.004 * j, 0.022 * j, 0.15, turn=70 * j), 0.100 - 0.003 * j, 0.05, vec(0.27, 0.175, 0.10) * rng.uniform(0.75, 1.1))
-    worn_cloth(k, f.on(1.04, high + 0.004, deep), towel(0.34, 0.17, 0.33, 21), (0.024, 0.05), vec(0.330, 0.290, 0.220), f.y + f.z)
+    worn_cloth(k, f.on(1.04, high + 0.004, deep), over_edge(21, 0.42, 0.34, 0.15, gather=0.76, edge=0.006, askew=0.12, thick=0.007, bend=0.03, sag=0.0), (0.024, 0.04), vec(0.330, 0.290, 0.220), f.y + f.z)
     k.jug(f.on(0.34, 0.235, 0.21, turn=100), 0.11, 0.30, CLAY * 0.95, n=14)
     tub(k, f.on(0.72, 0.235, 0.20), 0.13, 0.17, solid=False, full=vec(0.05, 0.045, 0.038))
     k.jug(f.on(1.0, 0.235, 0.21, turn=-60), 0.085, 0.24, GREYWARE * 0.85, n=12)
@@ -2602,7 +2604,7 @@ TONE = dict(day=215.0, even=0.095, evening=3.2, glare=1.35)
 FILL = [((1.45 + 2.0 * i * 1.5, 1.4, 18.2 + 2.9 * j), 420) for i in range(3) for j in range(4)]
 # What comes in by day from the public room, as a share of the sky: its windows and bays are on the other side of it.
 DAYSPILL = dict(dance_south=0.010, dance_north=0.010)
-FINE = dict(daboard=0.25, sacking=0.25, sawn=0.30, plaster=0.178, oak=0.40)
+FINE = dict(sacking=0.25, plaster=0.20, oak=0.38)
 VIEWS = dict(
     stage=((4.6, 1.6, 22.4), (3.5, 1.2, 17.2), 62), poles=((3.2, 1.6, 23.0), (8.4, 1.25, 23.0), 62), ring=((1.6, 1.6, 26.4), (4.9, 1.9, 21.0), 70), settle=((3.0, 1.55, 21.3), (0.5, 0.9, 20.2), 60),
     serving=((2.9, 1.6, 25.1), (0.9, 1.0, 27.4), 60), tables=((5.9, 1.6, 20.4), (7.6, 0.8, 17.3), 62), south=((4.4, 1.6, 22.6), (4.6, 1.3, 27.5), 66), west=((5.2, 1.6, 24.4), (0.5, 1.15, 23.2), 62),
