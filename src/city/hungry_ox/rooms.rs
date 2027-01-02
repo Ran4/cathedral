@@ -722,7 +722,19 @@ pub(super) fn look_about(
     let plan = own(eye.xz());
     let open = open_doors(leaves.iter());
     sight.0 = Sight::of(vec3(plan.x, eye.y - house.translation.y, plan.y), &open).seen;
+    if *NOT_DRAWN {
+        sight.0[..ROOMS].fill(false);
+    }
 }
+
+/// To measure what the rooms cost: nobody sees into any of them. What stands there stops a body all the same.
+static NOT_DRAWN: LazyLock<bool> = LazyLock::new(|| {
+    let asked = std::env::var_os("CATHEDRAL_NO_OX_ROOMS").is_some();
+    if asked {
+        info!("[ox] CATHEDRAL_NO_OX_ROOMS: the eleven new rooms are not drawn");
+    }
+    asked
+});
 
 fn is_in(room: usize, plan: Vec2, up: bool) -> bool {
     match room {

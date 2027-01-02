@@ -499,9 +499,10 @@ def calm(a, light):
         np.maximum.at(most, e[:, 1], got[e[:, 0]])
         alone = ~np.isfinite(least)
         got = np.where(alone, got, np.clip(got, np.where(alone, 0, least), np.where(alone, 0, most)))
-    # The light of the sky has no hard shadows, and may be calmed more than that of a flame.
-    for turn in range(6):
-        for part, much_ in ((slice(0, 3), 0.25), (slice(3, 4), 0.60), (slice(4, 7), 0.25))[slice(None) if turn < 3 else slice(1, 2)]:
+    # The light of the sky has no hard shadows, and may be calmed more than that of a flame. A room says in CALM how much, and how often.
+    far, often = getattr(module, "CALM", (0.60, 6))
+    for turn in range(max(3, often)):
+        for part, much_ in ((slice(0, 3), 0.25), (slice(3, 4), far), (slice(4, 7), 0.25))[slice(None) if turn < 3 else slice(1, 2)]:
             v = got[:, part].sum(1)
             near = np.abs(v[e[:, 0]] - v[e[:, 1]]) < much_ * np.maximum(v[e[:, 0]], v[e[:, 1]]) + 0.006
             total, many = got[:, part].copy(), np.ones(n)

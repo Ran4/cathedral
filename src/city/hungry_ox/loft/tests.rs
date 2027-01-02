@@ -353,6 +353,11 @@ fn the_loft_has_no_holes() {
         // With the head on the pillow, and in the corner behind the door.
         vec3(15.55, 4.75, 26.5),
         vec3(15.3, 5.5, 21.6),
+        // Before the ways into the west corridor, the closet and the brown room, and close by the posts of the last.
+        vec3(11.4, 5.5, 16.6),
+        vec3(11.5, 5.5, 19.3),
+        vec3(12.0, 5.5, 19.8),
+        vec3(13.4, 5.5, 20.7),
     ];
     let (low, high) = (vec3(0.0, -0.06, 0.0), vec3(SIZE.x, HIGH + 0.6, SIZE.y));
     let mut leaks = Vec::new();

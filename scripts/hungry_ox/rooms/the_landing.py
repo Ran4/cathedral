@@ -53,8 +53,10 @@ JOIST = 0.58
 LANTERNS = {1.84: (220_000, False), 5.02: (190_000, True), 9.42: (170_000, True)}
 # In the evening those that always burn have a new candle.
 MORE = 190_000
-# The shadow of the broom goes aslant over the wall.
-SOFT = dict(river=0.06)
+# The shadow of the broom goes aslant over the wall, and the braces are bent piece by piece.
+SOFT = dict(river=0.05, oak=0.03)
+# The day comes by one window along both walls, and leaves the shadow of a ladder on them.
+CALM = (0.30, 4)
 # Where the rain came in, before somebody mended the roof, and comes in still when it blows from the yard.
 LEAK = (9.62, 17.06)
 # Where something hangs or stands before a wall, in U and Y, the lime has corners enough for its shadow, so many metres apart.
@@ -613,7 +615,7 @@ def mat(r, u, v, wide):
     spot = lambda s, t, y=0.0055: at(a0 + (a1 - a0) * s + skew * (t - 0.5) * 0.6, z0 + (z1 - z0) * t - skew * (s - 0.5) * 0.5, y + 0.0035 * sin(pi * s) * sin(pi * t))
     for j in range(6):
         s0, s1 = j / 6 + 0.004, (j + 1) / 6 - 0.004
-        green = vec(0.262, 0.226, 0.108) * rnd.uniform(0.90, 1.12)
+        green = vec(0.226, 0.190, 0.106) * rnd.uniform(0.90, 1.12)
         for i in range(4):
             t0, t1 = i / 4, (i + 1) / 4
             far = lambda t: (z1 - z0) * t + 0.31 * j
@@ -785,9 +787,9 @@ def horn_lantern(r, w, x, y, strong, size=1.0, out=0.125, always=True):
         shines = k.lit if always else r.evening.batches["flame"]
         shines.brush = vec(1, 1, 1)
         if not always:
-            # Horn is yellow and brown in streaks, and never as clear as one would like. It is made like wax, which stops no light.
-            k.tint(k.wax, vec(1, 1, 1), 0.0)
-            horn = lambda px, py: vec(0.105, 0.064, 0.028) * (0.50 + 0.55 * (1 - ((py - foot - h / 2) / (h / 2)) ** 2) + 0.34 * sin(190 * px + 2 * sin(40 * py) + 2 * q) * sin(70 * px + 1))
+            # Horn is yellow and brown in streaks, and never as clear as one would like. Its flame behind it must not light it once more, so it has the light of a fair day for good.
+            k.lit.brush = vec(1, 1, 1)
+            horn = lambda px, py: vec(0.040, 0.023, 0.009) * (0.50 + 0.55 * (1 - ((py - foot - h / 2) / (h / 2)) ** 2) + 0.34 * sin(190 * px + 2 * sin(40 * py) + 2 * q) * sin(70 * px + 1))
         side = lambda e: (a * 0.97 * sin(radians(90 * (e / n - 0.5))), a * 0.97 * cos(radians(90 * (e / n - 0.5))))
         for i in range(n):
             out = g.way(side(i + 0.5)[0], 0, side(i + 0.5)[1])
@@ -796,11 +798,11 @@ def horn_lantern(r, w, x, y, strong, size=1.0, out=0.125, always=True):
                 shines.face([g.at(px, py, pz) for px, pz, py in four], out, [(0, 0)] * 4, tones=[shine(px, py) for px, _, py in four])
                 if not always and j % 3 == 0:
                     four = [(side(i + e)[0] * 0.985, side(i + e)[1] * 0.985, foot + h * (j + d) / rows) for e, d in ((0, 0), (1, 0), (1, 3), (0, 3))]
-                    k.wax.face([g.at(px, py, pz) for px, pz, py in four], out, [(0, 0)] * 4, tones=[horn(px, py) for px, _, py in four])
+                    k.lit.face([g.at(px, py, pz) for px, pz, py in four], out, [(0, 0)] * 4, tones=[horn(px, py) for px, _, py in four])
     # Who looks at it is a little dazzled: a shine before it, towards either end of the corridor.
     shine_, heart = r.evening.batches["flame"], f.at(0, flame + 0.01, 0)
     shine_.brush = vec(1, 1, 1)
-    dazzle = lambda d: vec(1.0, 0.56, 0.21) * (0.26 * exp(-((d / 0.050) ** 2)) + 0.085 * exp(-((d / 0.115) ** 2))) * smooth((0.26 - d) / 0.08)
+    dazzle = lambda d: vec(1.0, 0.50, 0.15) * (0.10 * exp(-((d / 0.040) ** 2)) + 0.13 * exp(-((d / 0.105) ** 2))) * smooth((0.26 - d) / 0.08)
     rings, turns = [0.0, 0.018, 0.036, 0.058, 0.085, 0.12, 0.165, 0.21, 0.26], np.linspace(0, 2 * pi, 25)
     for way in (-1, 1):
         at = lambda d, q: heart + HOUSE.x * way * a * 1.35 + UP * d * sin(q) + HOUSE.z * d * cos(q)
@@ -1722,6 +1724,9 @@ def who_waits(r):
     a, b = min(a, b), max(a, b)
     y0, y1, z = 1.33, 1.64, 0.085
     k.oak.kind = 0
+    for x in np.arange(a + 0.05, b, 0.10):
+        for y in (y0 - 0.02, y1 - 0.02):
+            shade(w, x, y, 0.060, 0.028)
     for y, tone in ((y0, 1.0), (y1, 0.9)):
         # A young ash was split down its middle for the two, and it had grown with a bend.
         rod(k, [w.at(a + (b - a) * t, y + 0.006 * t + 0.011 * sin(4.2 * t + 0.6) + 0.004 * sin(13 * t + 9 * y), z + 0.004 * sin(7 * t)) for t in np.linspace(0, 1, 23)], 0.0245, 0.0200, BOARDS * vec(0.86, 0.90, 0.93) * tone, 14, 0.055)
@@ -1971,7 +1976,7 @@ def hood(k, f, rail, colour):
     k.tint(k.linen, colour * 1.08, 0.03)
     # One looks in where the face goes, with its edge rolled.
     hole = lambda i, j: ((i / 20 - 0.60) / 0.27) ** 2 + ((2 * pi * j / 30 - pi / 2 - 0.15) / 0.72) ** 2
-    skin(k.linen, rows, tones=np.array([[vec(1, 1, 1) * (0.16 if hole(i, j) < 0.80 else 1.0) for j in range(30)] for i in range(21)]))
+    skin(k.linen, rows, tones=np.array([[vec(1, 1, 1) * min(1.0, 0.26 + 0.50 * hole(i, j) ** 2) for j in range(30)] for i in range(21)]))
     at = lambda i, j: rows[int(i)][int(j)] + (rows[min(20, int(i) + 1)][int(j)] - rows[int(i)][int(j)]) * (i % 1) + (rows[int(i)][(int(j) + 1) % 30] - rows[int(i)][int(j)]) * (j % 1) + f.z * 0.002
     rim = [at(20 * (0.60 + 0.26 * sin(q)), 30 / (2 * pi) * (pi / 2 + 0.15 + 0.69 * cos(q))) for q in np.linspace(0, 2 * pi, 25)]
     for p, q in zip(rim, rim[1:]):
