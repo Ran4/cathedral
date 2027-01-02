@@ -185,7 +185,7 @@ def limed():
     c = mix((0.500, 0.505, 0.460), (0.700, 0.700, 0.650), t) * lit(hump * 0.30 + 0.004 * brush + 0.03 * grit, 1.1)[..., None]
     # The coat under it, which is paler and warmer, in scales with an edge.
     off = field(1740, 9) * 0.55 + field(1741, 34) * 0.30 + field(1742, 90) * 0.15
-    here = np.clip((off - 0.885) * 42, 0, 1) * 0.80
+    here = np.zeros_like(off)  # No scales that came off: three of them beside each other were read as figures.
     c = mix(c, c * (1.20, 1.12, 1.04), here)
     rim = np.clip(here - np.roll(here, (2, 1), (0, 1)), 0, 1)
     c = c * (1 - 0.30 * rim)[..., None]
