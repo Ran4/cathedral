@@ -28,7 +28,9 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 mod tests;
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
+    // The house fills in the second one, where there is a house.
     app.init_resource::<Loose>()
+        .init_resource::<AllRound>()
         .add_systems(PostUpdate, light_the_loose.after_ignore_deferred(SmartActorSet::Present));
     if hungry_ox::sky_goes_within() {
         return;
