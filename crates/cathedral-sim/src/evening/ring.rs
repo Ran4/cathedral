@@ -29,13 +29,14 @@ use super::{
     night, refusal,
     rooms::{DANCE_PLATFORM, DANCE_STANDS},
     seats::{self, Room},
-    send, shove, tell_player,
+    send, shove, tell_player, wants_a_word,
 };
 use crate::{
     error::ActionError,
     ids::ActorId,
     math::Vec3,
     music::{Company, Tune},
+    perception::{cap_first, identify_ids},
     round::{
         Round,
         ox_room::{self, Spot},
@@ -522,6 +523,12 @@ fn name(world: &World, who: &ActorId) -> String {
     world.characters.get(who).map_or_else(|| who.to_string(), |who| who.name().to_owned())
 }
 
+/// What the player calls somebody, if they know who it is.
+fn known<'w>(world: &'w World, player: &ActorId, who: &ActorId) -> Option<&'w str> {
+    let knows = world.characters.get(player)?.knows().contains(who);
+    knows.then(|| world.characters.get(who).map(|who| who.name()))?
+}
+
 pub(super) fn tick(world: &mut World, round: &mut Round, moment: &Moment) -> Vec<String> {
     let now = moment.now;
     let Some(hour) = hours(moment.time) else {
@@ -711,14 +718,18 @@ fn holds_out(world: &mut World, moment: &Moment, who: &ActorId) {
     if let Some(set) = &mut world.evening.ring.set {
         (set.asks, set.asked) = (Some(asks), true);
     }
-    let name = name(world, who);
+    let name = known(world, &moment.player, who).map_or_else(
+        || {
+            let man = world.characters[who].lore().is_some_and(|lore| lore.gender == "m");
+            if man { "A man" } else { "A woman" }.to_owned()
+        },
+        str::to_owned,
+    );
     let sits = world.evening.seats.player.is_some();
-    let line = if sits {
-        format!("{name} gets up and holds out a hand to you.")
-    } else {
-        format!("{name} holds out a hand to you.")
-    };
-    tell_player(world, line);
+    let gets_up = if sits { "gets up and " } else { "" };
+    tell_player(world, format!("{name} {gets_up}holds out a hand to you."));
+    // What they say to it is their own.
+    wants_a_word(world, who);
 }
 
 /// Whether the player has their hands full with something else of the evening, which has the same key.
@@ -1147,12 +1158,18 @@ pub(super) fn chances(world: &World, player: &ActorId) -> Vec<Chance> {
             && !world.custody.is_held(player)
     });
     if let Some(asks) = asks {
-        let line = format!("take {}'s hand and dance", name(world, &asks.who));
+        let line = known(world, player, &asks.who).map_or_else(
+            || "take the hand and dance".to_owned(),
+            |name| format!("take {name}'s hand and dance"),
+        );
         return vec![Chance::of(Key::E, EveningAct::Ring(Act::Take), line)];
     }
     let way = way_in(world, player);
     let way = way.map(|who| {
-        let line = format!("step into the ring beside {}", name(world, who));
+        let line = known(world, player, who).map_or_else(
+            || "step into the ring".to_owned(),
+            |name| format!("step into the ring beside {name}"),
+        );
         Chance::of(Key::E, EveningAct::Ring(Act::Join), line)
     });
     way.into_iter().collect()
@@ -1197,13 +1214,12 @@ pub(super) fn act(world: &mut World, moment: &Moment, act: Act) -> Result<String
             world.evening.seats.player = None;
             // They go on ahead to the ring.
             let_go(world, Part::Ring, &who);
-            let name = name(world, &who);
             if way_in(world, player).is_some() {
                 return join(world, moment);
             }
-            let line = format!("{name} goes ahead to the dance hall, and looks round for you.");
-            tell_player(world, line);
-            Ok(format!("the player takes the hand of {name}"))
+            let name = known(world, player, &who).unwrap_or("Whoever asked you").to_owned();
+            tell_player(world, format!("{name} goes ahead to the dance hall, and looks round for you."));
+            Ok(format!("the player takes the hand of {who}"))
         }
         Act::Join => join(world, moment),
         Act::Stamp => stamp(world, moment),
@@ -1234,9 +1250,7 @@ pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
         });
     }
     if let Some(nth) = set.place_of(actor) {
-        let beside = set.beside(nth).map(|who| {
-            if world.is_player(who) { "the stranger".to_owned() } else { name(world, who) }
-        });
+        let beside = set.beside(nth).map(|who| identify_ids(world, actor, who));
         let mut says = match tune {
             Some(tune) => format!("You dance in the ring in the dance hall of The Hungry Ox, to {tune}."),
             None => "You stand in the ring in the dance hall of The Hungry Ox, and wait for the music."
@@ -1244,29 +1258,38 @@ pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
         };
         says += &format!(" You have {} by the left hand and {} by the right.", beside[0], beside[1]);
         if let Some(player) = player {
-            if !beside.iter().any(|who| who == "the stranger") {
-                says += " The stranger is in the ring too.";
+            let them = identify_ids(world, actor, &set.people[player].who);
+            if !beside.contains(&them) {
+                says += &format!(" {} is in the ring too.", cap_first(&them));
             }
             let (hits, misses) = (set.steps.hits, set.steps.misses);
-            if set.people[player].who != *actor && hits + misses >= 3 {
-                says += if hits > 2 * misses {
-                    " The stranger comes down with the stamps like somebody who has done it before."
+            if hits + misses >= 3 {
+                let does = if hits > 2 * misses {
+                    "comes down with the stamps like somebody who has done it before"
                 } else if hits >= misses {
-                    " The stranger finds the stamps now and then."
+                    "finds the stamps now and then"
                 } else {
-                    " The stranger misses most of the stamps, and people laugh, and mean no harm by it."
+                    "misses most of the stamps, and people laugh, and mean no harm by it"
                 };
+                says += &format!(" {} {does}.", cap_first(&them));
             }
         }
         return Some(says);
     }
     if let Some(asks) = set.asks.as_ref().filter(|asks| asks.who == *actor) {
-        let says = if asks.taken {
-            "The stranger has taken your hand, and you go ahead to the dance hall to dance."
+        let player = world.player_id()?;
+        let them = identify_ids(world, actor, player);
+        return Some(if asks.taken {
+            format!(
+                "{} has taken your hand, and you go ahead to the dance hall of The Hungry Ox to dance.",
+                cap_first(&them)
+            )
         } else {
-            "You have got up and hold out your hand to the stranger, to take them along to the ring dance."
-        };
-        return Some(says.into());
+            format!(
+                "The four of the house are about to play for a ring dance in the dance hall of The \
+                 Hungry Ox. You have got up and hold out your hand to {them}, to take them along."
+            )
+        });
     }
     if coming(world).contains(actor) {
         return Some("You are on your way to the dance hall of The Hungry Ox, to dance in the ring.".into());
@@ -1294,7 +1317,7 @@ fn may_come(world: &World, actor: &ActorId) -> bool {
 }
 
 const DANCE: &str = "dance";
-const ASK: &str = "ask_the_stranger_to_dance";
+const ASK: &str = "ask_them_to_dance";
 const LEAVE: &str = "leave_the_dance";
 
 /// Whether somebody is so near the player that they can hold out a hand.
@@ -1302,7 +1325,7 @@ fn may_ask(world: &World, actor: &ActorId) -> bool {
     let Some(set) = world.evening.ring.set.as_ref().filter(|_| may_come(world, actor)) else {
         return false;
     };
-    let Some(player) = world.characters.keys().find(|who| world.is_player(who)) else {
+    let Some(player) = world.player_id() else {
         return false;
     };
     let near = world.characters.get(actor).and_then(|who| how_far(world, player, who.position_m()));
@@ -1329,7 +1352,7 @@ pub(super) fn offers(world: &World, actor: &ActorId) -> Vec<Offer> {
         all.push(offer(DANCE, "get up and dance in the ring"));
     }
     if may_ask(world, actor) {
-        all.push(offer(ASK, "hold out your hand to the stranger and ask them to dance"));
+        all.push(offer(ASK, "hold out your hand to them and ask them to dance"));
     }
     all
 }
@@ -1349,9 +1372,8 @@ pub(super) fn take_up(
             format!("{name} gets up to dance")
         }
         ASK => {
-            let player = world.characters.keys().find(|who| world.is_player(who)).cloned()?;
             let moment = Moment {
-                player,
+                player: world.player_id()?.clone(),
                 time: world.current_time?,
                 now: world.evening.ring.clock,
                 talks: None,
