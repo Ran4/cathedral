@@ -2,10 +2,10 @@
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_games.py [--png DIRECTORY]
 
-writes assets/textures/ox_gawood.ktx2, wood that hands and sleeves have polished, which repeats, ox_gaboard.ktx2, the boards of
-the floor and of the walls, each of which repeats along itself, ox_galime.ktx2, the green wash over them, and ox_games.ktx2, one
-picture with a place in it for each of a dozen things: `PLACES` says where. The one that one looks at is a painted cloth, the
-poor man's tapestry: the wheel of Fortune, with the ox of the house on top of it and a crown on its head.
+writes assets/textures/ox_gaboard.ktx2, the boards of the floor and of the walls, each of which repeats along itself,
+ox_galime.ktx2, the green wash over them, and ox_games.ktx2, one picture with a place in it for each of a dozen things: `PLACES`
+says where. The one that one looks at is a painted cloth, the poor man's tapestry: the wheel of Fortune, with the ox of the house
+on top of it and a crown on its head.
 """
 import argparse
 import sys
@@ -27,39 +27,6 @@ PLACES = dict(
     leather=(0, 560, 256, 256), weave=(256, 560, 256, 256), black=(512, 560, 256, 256), wool=(768, 560, 256, 256),
     fleece=(0, 816, 204, 208), plait=(204, 816, 204, 208), hemp=(408, 816, 204, 208), slate=(612, 816, 204, 208), food=(816, 816, 208, 208))
 PLACES = {name: tuple(2 * e for e in where) for name, where in PLACES.items()}
-
-
-def wood():
-    """Oak and elm that eighty years of sleeves have waxed. Its grain is fine and runs the whole length, with the flame of a board
-    sawn through the middle of a log here and there, a few knots, and scratches with dirt in them. It has no large spots: what
-    repeats is not to be seen."""
-    bend = 0.030 * np.sin(2 * pi * (X + field(301, 3, stretch=(1, 3)) * 0.5)) + 0.012 * np.sin(4 * pi * X + 1)
-    y = Y + bend
-    line = lambda seed, many, sharp=1.0: field(seed, many, sharp, stretch=(70, 1))
-    fibre = 0.5 * line(320, 74) + 0.3 * line(321, 130) + 0.2 * line(322, 300)
-    flame = np.zeros_like(X)
-    for k, (at, wide) in enumerate(((0.20, 0.085), (0.55, 0.13), (0.84, 0.07))):
-        d = np.abs((y - at + 0.5) % 1 - 0.5)
-        flame += np.exp(-((d / wide) ** 2)) * (0.5 + 0.5 * np.sin(2 * pi * (d * 52 + 2.2 * np.cos(2 * pi * (X + 0.31 * k)) + 0.5 * field(310 + k, 4, stretch=(2, 1))))) ** 1.5
-    c = mix((0.455, 0.325, 0.215), (0.635, 0.475, 0.325), 0.22 + 0.50 * fibre + 0.34 * (field(330, 12, stretch=(9, 1)) - 0.5) - 0.24 * flame)
-    pore = np.clip(field(340, 190, 1.4, stretch=(64, 1)) * 3.2 - 2.45, 0, 1)
-    c = c * (1 - 0.17 * pore)[..., None]
-    for a, b, r in ((0.31, 0.22, 0.012), (0.71, 0.64, 0.009), (0.06, 0.83, 0.010)):
-        d = np.hypot(((X - a + 0.5) % 1 - 0.5) * 0.62, (Y - b + 0.5) % 1 - 0.5)
-        c = mix(c, (0.20, 0.115, 0.07), np.clip(1.25 - d / r, 0, 1) * 0.80)
-        c = mix(c, c * 0.74, np.exp(-((d / r / 2.2) ** 2)) * (0.5 + 0.5 * np.sin(d * 1000)) * 0.7)
-    r = np.random.default_rng(350)
-    n = paint.N
-    for k in range(46):
-        # A knife, a buckle, the foot of a mug.
-        u, v, a, long = *r.uniform(0, 1, 2), r.normal(0, 0.9) + (pi / 2 if k % 3 == 0 else 0), r.uniform(0.02, 0.09)
-        t = np.linspace(0, 1, int(long * n * 1.5))
-        px = ((u + t * long * np.cos(a)) * n).astype(int) % n
-        py = ((v + t * long * np.sin(a)) * n).astype(int) % n
-        c[py, px] *= 0.80 if k % 4 else 1.15
-    return np.clip(c * (0.94 + 0.12 * layers(360, (14, 40)))[..., None], 0, 1).transpose(1, 0, 2)
-
-
 BOARDS_, LONG, BROAD = 8, 1024, 2048
 
 
@@ -235,8 +202,8 @@ def weave():
     half = lambda t: np.sqrt(np.clip(1 - (2 * (t % 1) - 1) ** 2, 0, 1))
     shade = np.where(over, (0.50 + 0.5 * half(a)) * thick[0][np.floor(a).astype(int) % n], (0.42 + 0.45 * half(b)) * thick[1][np.floor(b).astype(int) % n])
     shade = 0.72 + 0.28 * shade * (0.6 + 0.8 * field(432, 60))
-    c = mix((0.60, 0.58, 0.55), (0.88, 0.86, 0.82), layers(440, (6, 40, 150))) * (shade * (0.92 + 0.16 * layers(450, (3, 9))))[..., None]
-    return calm(np.clip(c * 1.15, 0, 1), 0.55)
+    c = mix((0.66, 0.64, 0.61), (0.84, 0.82, 0.78), layers(440, (12, 60, 170))) * shade[..., None]
+    return calm(np.clip(c * 1.15, 0, 1), 0.40)
 
 
 def wool():
@@ -247,9 +214,10 @@ def wool():
 
 
 def black():
+    """Iron from the hammer: nearly smooth, with the grain of its scale and some rust."""
     grain = layers(480, (9, 34, 120))
-    c = mix((0.40, 0.395, 0.39), (0.50, 0.49, 0.48), grain) * lit(layers(490, (14, 36)), 0.8)[..., None]
-    return calm(mix(c, (0.52, 0.36, 0.25), np.clip(layers(500, (5, 18, 90)) * 2.5 - 1.5, 0, 0.55)), 0.75)
+    c = mix((0.41, 0.405, 0.40), (0.49, 0.48, 0.47), grain) * lit(layers(490, (20, 60)), 0.45)[..., None]
+    return calm(mix(c, (0.50, 0.37, 0.27), np.clip(layers(500, (14, 50, 160)) * 2.5 - 1.6, 0, 0.45)), 0.55)
 
 
 def pewter():
@@ -399,7 +367,7 @@ def bone():
 def wheel():
     """The painted cloth. Whoever painted the sign and the doors of the house had size, ochre, red lead, verdigris and soot, and a
     week in which it rained."""
-    from PIL import Image, ImageChops, ImageDraw
+    from PIL import Image, ImageDraw
 
     s, n = 4, 1120
     size = 560 * s
@@ -573,9 +541,11 @@ if __name__ == "__main__":
     p.add_argument("--png", type=Path)
     p.add_argument("--only")
     a = p.parse_args()
-    for name, paint_it in (("gawood", fine(wood)), ("gaboard", boards), ("galime", limed), ("games", games)):
+    small = paint.N
+    for name, paint_it in (("gaboard", boards), ("galime", limed), ("games", games)):
         if a.only not in (None, name):
             continue
+        paint.N = small
         rgb = paint_it()
         if a.png:
             from PIL import Image

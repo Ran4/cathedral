@@ -171,7 +171,7 @@ def tube(k, m, points, radii, base, n=6, spread=0.06, caps=(True, True), flat=1.
     skin(m, rings, caps)
 
 
-def plank(k, f, x, z, top, thick, base, wear=None, m=None, chip=0.007, cut=0.36, rough=0.004, spread=0.14, ends=True, skip_under=False):
+def plank(k, f, x, z, top, thick, base, wear=None, m=None, chip=0.007, cut=0.30, rough=0.004, spread=0.14, ends=True, skip_under=False):
     """A board of polished wood along the X of a frame. Its edges were never quite straight. `wear(x, z)` is what years have done to
     its colour there: a tone, or a colour of its own."""
     m = m or k.gawood
@@ -323,10 +323,11 @@ def beaker(k, f, r=0.040, high=0.105, base=CLAY, full=0.6, ear=True, m=None, n=1
     m = m or k.glaze
     base = base * k.r.uniform(0.50, 0.78)
     k.tint(m, base, 0.06)
-    k.lathe(m, f, [(r * 0.80, 0), (r * 1.04, high * 0.24), (r * 1.08, high * 0.42), (r * 0.97, high * 0.74), (r * 0.99, high), (r * 0.90, high), (r * 0.90, high * (0.45 + 0.45 * full) - 0.003)], n)
+    skin(m, [[f.at(s * r * cos(t), y * high, s * r * sin(t)) for t in round_about(n)] for s, y in ((0.80, 0), (1.04, 0.24), (1.08, 0.42), (0.97, 0.74), (0.99, 1.0))], (False, False), [0.72, 0.95, 1.05, 1.0, 1.08])
+    k.lathe(m, f, [(r * 0.99, high), (r * 0.90, high), (r * 0.90, high * (0.45 + 0.45 * full if full else 0.9) - 0.003)], n)
     if not full:
-        k.tint(k.clay, base * 0.3, 0.1)
-        k.lathe(k.clay, f, [(r * 0.90, high * 0.46), (0.0, high * 0.44)], 7)
+        k.tint(k.clay, base * 0.10, 0.1)
+        k.clay.face([f.at(0.91 * r * cos(t), high * 0.90, 0.91 * r * sin(t)) for t in round_about(n)], f.y, [(0, 0)] * n)
     if full:
         ale(k, f, r * 0.9, high * (0.45 + 0.45 * full))
     if ear:
@@ -358,7 +359,7 @@ def crock(k, f, r=0.085, high=0.25, base=CLAY, n=18, glazed=None, ear=True):
     tones = [[(base * (0.9 + 0.2 * (i == 0)) if i < 5 else glazed * (0.80 + 0.55 * (i == 5))) * (0.45 if i > 13 else 1.0) for j in range(n)] for i, (a, y) in enumerate(rows)]
     skin(m, rings, (False, True), tones)
     if ear:
-        handle(k, m, f, r * 0.72, high * 0.44, high * 0.93, r * 0.62, r * 0.13, glazed, 6)
+        handle(k, m, f, r * 0.58, high * 0.46, high * 0.90, r * 0.78, r * 0.13, glazed, 6)
     # The lip that it pours with.
     k.tint(m, glazed, 0.05)
     a, b = r * 0.60, high
@@ -417,7 +418,8 @@ def cup(k, f, r=0.038, high=0.095, base=vec(0.13, 0.062, 0.030)):
     k.tint(m, base, 0.12)
     k.lathe(m, f, [(r * 0.86, 0), (r * 0.9, high * 0.06), (r * 0.96, high * 0.5), (r * 1.06, high * 0.95), (r * 1.06, high), (r * 0.98, high), (r * 0.88, high * 0.5)], 12)
     k.tint(m, base * 0.4, 0.05)
-    k.lathe(m, f, [(r * 0.88, high * 0.5), (0.0, high * 0.1)], 10)
+    k.clay.brush = base * 0.14
+    k.clay.face([f.at(0.95 * r * cos(t), high * 0.84, 0.95 * r * sin(t)) for t in round_about(12)], f.y, [(0, 0)] * 12)
     k.tint(k.clay, vec(0.30, 0.22, 0.12), 0.05)
     for j in range(6):
         y = high * (0.12 + 0.14 * j)
@@ -562,7 +564,7 @@ def fallen(m, f, p, base, size=(10, 26), mud=0.13, seed=0, all_=False):
                     m.face([g[c] + n[c] * 0.002 * side for c in e], way, [(over[b], -down[a]) for a, b in e], [n[c] * side for c in e], [tone[a][b] * dark for a, b in e])
 
 
-def cloak(k, f, long=1.1, wide=0.44, base=vec(0.06, 0.055, 0.06), m=None, hood=True, hem=None, seed=None, loose=True):
+def cloak(k, f, long=1.1, wide=0.44, base=vec(0.06, 0.055, 0.06), m=None, hood=True, hem=None, seed=None, loose=True, fine=None):
     """A cloak that hangs by its neck from a peg. It fell as it does (`drape.py`), and its hem has been through the mud."""
     m = m or k.weave
     q = k.r
@@ -570,7 +572,10 @@ def cloak(k, f, long=1.1, wide=0.44, base=vec(0.06, 0.055, 0.06), m=None, hood=T
     up = f.o[1] - HOUSE.o[1]
     k.tint(m, base, 0.06)
     how = dict(long=long, out=0.0, back=-0.068, rail=(-3.0, round(1.178 - up, 3), 0.078))
-    if loose:
+    if fine:
+        p = gravity.cloak(seed, hem=2.0, neck=0.50, rows=30, across=56, thick=0.017, bend=0.08, slant=0.0, loop=11, **how)
+        fallen(m, f, p, base, fine, seed=seed)
+    elif loose:
         p = gravity.cloak(seed, hem=hem or wide * 5.2, neck=0.46, rows=34, across=56, thick=0.017, bend=0.10, slant=0.0, loop=9, **how)
         fallen(m, f, p, base, (11, 41), seed=seed)
     else:
@@ -677,7 +682,7 @@ def boot(k, f, high=0.30, base=vec(0.050, 0.031, 0.020), lean=0.0, cuff=True):
         k.tint(m, base * 1.10, 0.04)
         skin(m, [[p + (p - o) * 0.02 for p in top], [p + (p - o) * 0.07 + f.y * 0.003 for p in top], [p + (p - o) * 0.10 - f.y * 0.05 for p in top], [p + (p - o) * 0.05 - f.y * (0.062 + 0.012 * sin(3 * j)) for j, p in enumerate(top)]], (False, False), [1.0, 1.15, 0.9, 0.6])
     k.tint(k.clay, SOOT * 0.8, 0.05)
-    k.clay.face([p - f.y * 0.012 for p in top], f.y, [(0, 0)] * 14)
+    k.clay.face([p + f.y * 0.001 for p in top], f.y, [(0, 0)] * 14)
     k.tint(m, base * 0.9, 0.03)
     foot = []
     for z, a, h in ((-0.095, 0.020, 0.045), (-0.085, 0.034, 0.075), (-0.03, 0.038, 0.110), (0.02, 0.039, 0.098), (0.06, 0.043, 0.070), (0.11, 0.043, 0.055), (0.15, 0.034, 0.046), (0.18, 0.018, 0.036), (0.190, 0.006, 0.026)):
@@ -727,7 +732,7 @@ def cask(k, f, r, high, base, n=18, hoops=(0.07, 0.24, 0.76, 0.93), solid=True, 
         k.lathe(k.black, f, [(wide(t - 0.02) + 0.001, high * t - 0.018), (wide(t - 0.02) + 0.005, high * t - 0.016), (wide(t + 0.02) + 0.005, high * t + 0.016), (wide(t + 0.02) + 0.001, high * t + 0.018)], n)
     if head:
         for y, s in ((0, -1), (1, 1)):
-            planks(k, f.on(0, high * y - s * sunk, 0), wide(y) - 0.02, base * 0.95, s)
+            planks(k, f.on(0, high * y - s * sunk, 0), wide(y) - 0.008, base * 0.95, s)
     if solid:
         k.drum(f, r, (0, high))
 
@@ -738,7 +743,7 @@ def planks(k, f, r, base, side=1, count=5, m=None, tone=1.0):
     for j in range(count):
         a, b = -r + 2 * r * j / count, -r + 2 * r * (j + 1) / count
         k.tint(m, base, 0.16)
-        edge = [(x + (0.002 if x == a else -0.002 if x == b else 0), (max(0.0, r * r - x * x)) ** 0.5) for x in (a, (a + b) / 2, b)]
+        edge = [(x + (0.0012 if x == a else -0.0012 if x == b else 0), (max(0.0, r * r - x * x)) ** 0.5) for x in np.linspace(a, b, 5 if j in (0, count - 1) else 3)]
         ring = edge + [(x, -z) for x, z in edge[::-1]]
         ring = [p for n, p in enumerate(ring) if n == 0 or hypot(p[0] - ring[n - 1][0], p[1] - ring[n - 1][1]) > 1e-4]
         m.face([f.at(x, 0, z) for x, z in ring], f.y * side, ring, tones=[tone] * len(ring))
@@ -1108,7 +1113,7 @@ def fall(k, f, x, y, a, b):
     n, seed = 38, int(q.integers(1 << 20))
     far = [1 + 0.34 * wave(1.3 * cos(t), 1.3 * sin(t), seed) + 0.22 * wave(3.4 * cos(t), 3.4 * sin(t), seed + 1) + 0.07 * wave(7 * cos(t), 7 * sin(t), seed + 2) + 0.07 * wave(19 * cos(t), 19 * sin(t), seed + 9) + 0.04 * q.uniform(-1, 1) for t in round_about(n)]
     ring = lambda s, z: [f.at(x + a * e * s * cos(t), y + b * e * s * sin(t), z) for t, e in zip(round_about(n), far)]
-    k.tint(k.galime, vec(0.052, 0.039, 0.026), 0.0)
+    k.tint(k.galime, vec(0.022, 0.017, 0.012), 0.0)
     k.galime.face(ring(1.0, 0.0008), f.z, [((p - f.o) @ f.x, (p - f.o) @ f.y) for p in ring(1.0, 0)])
     # The thickness of it shows at the lower edge, as broken clay and hair with a skin of lime, and the upper one lies in its own shadow.
     thin = [1.010 + 0.085 * max(0.0, 0.25 - sin(t)) * max(0.0, 0.35 + 1.5 * wave(4 * cos(t), 4 * sin(t), seed + 4)) for t in round_about(n)]
@@ -1136,7 +1141,7 @@ def fall(k, f, x, y, a, b):
             lo, hi, tip = max(map(min, cross)) + 0.001, min(map(max, cross)) - 0.001, 0.0
             if q.random() < 0.10:
                 lo = lo + (hi - lo) * q.uniform(0.2, 0.5)
-            k.tint(k.gawood, GREY * q.uniform(0.44, 0.58), 0.05)
+            k.tint(k.gawood, GREY * q.uniform(0.38, 0.60), 0.07)
             four = [(lo, h - 0.009 - tip), (hi, h - 0.008 + tip), (hi, h + 0.009 + tip), (lo, h + 0.008 - tip)]
             k.gawood.face([f.at(u, v, 0.0030) for u, v in four], f.z, [(v, u) for u, v in four], tones=[e * (1 - 0.72 * smooth((h - y) / b * 1.3 - 0.05)) for e in (0.8, 1.0, 1.1, 0.9)])
         h += 0.030
@@ -1146,10 +1151,10 @@ def crack(k, f, x, y, way, n=7, thick=0.0020):
     """A crack in the wash, in strokes that get thinner. Now and then it forks."""
     q = k.r
     k.tint(k.clay, vec(0.052, 0.070, 0.056), 0.0)
-    p = vec(x, y)
+    p, wild, far = vec(x, y), q.uniform(0.10, 0.50), q.uniform(0.7, 1.8)
     for j in range(n):
-        way += q.normal(0, 0.27)
-        o = p + vec(cos(way), sin(way)) * q.uniform(0.025, 0.075)
+        way += q.normal(0, wild)
+        o = p + vec(cos(way), sin(way)) * q.uniform(0.020, 0.070) * far
         s = vec(-sin(way), cos(way))
         if o[1] < 1.19:
             break
@@ -1501,7 +1506,7 @@ def tables_cask(r, f):
 
 # ------------------------------------------------------------------------------------------------- what burns
 LUMENS = dict(north=95_000, dice=1_060_000, pole=680_000, pan=530_000, cask=380_000, ede=220_000, wall=62_000, post=210_000, coals=4_300_000)
-TONE = dict(always=2.0, day=11000.0, evening=2.7, glare=6.0, even=0.210, about=0.34)
+TONE = dict(always=2.0, day=11000.0, evening=2.85, glare=6.0, even=0.215, about=0.27)
 FILL = [((u, 1.1, v), 28) for u in (1.6, 3.8, 6.0, 7.9) for v in (11.2, 13.4, 15.6)] + [((u, 2.0, v), 16) for u in (2.6, 6.6) for v in (12.0, 15.2)]
 
 
@@ -1644,6 +1649,11 @@ def cross_lamp(r, f, post):
     k.pole(g.at(0, -0.075, -0.028), g.at(0, -0.075, 0.028), 0.028, HONEY_ * 0.8, k.gawood, 10, 1.0)
     a, b = f.at(0, top - 0.05, 0), post.at(0.15, top - 0.30, 0.10)
     cleat = post.at(0.118, 1.22, 0.03)
+    # The second wheel, of iron, in a strap that is nailed to the timber over it.
+    across = unit(np.cross(b - a, UP))
+    k.pole(b - across * 0.008 - UP * 0.020, b + across * 0.008 - UP * 0.020, 0.021, FE * 1.3, k.black, 10, 1.0)
+    for s in (-1, 1):
+        k.pole(b + across * 0.013 * s - UP * 0.026, b + across * 0.010 * s + UP * 0.085, 0.0045, FE, k.black, 4, 1.0)
     k.rope([a, b], 0.0065, HEMP * 0.55, 5, slack=0.02, parts=6)
     k.rope([b, (b + cleat) / 2 + post.z * 0.03 + post.x * 0.012, cleat], 0.0085, HEMP * 0.75, 6)
     k.beam(post.at(0.122, 1.12, 0.03), post.at(0.122, 1.32, 0.03), 0.022, 0.022, HONEY_ * 0.5, up=post.z, m=k.gawood, chip=0.005)
@@ -1822,16 +1832,16 @@ def brazier(r, f):
             lean = q.normal(0, 0.012, 2)
             c = [[vec(x0 + e + q.uniform(0, 0.007), z0 + e + q.uniform(0, 0.007)), vec(x1 - e - q.uniform(0, 0.007), z0 + e + q.uniform(0, 0.007))], [vec(x0 + e + q.uniform(0, 0.007), z1 - e - q.uniform(0, 0.007)), vec(x1 - e - q.uniform(0, 0.007), z1 - e - q.uniform(0, 0.007))]]
             at = lambda s, t, d=0.0: (c[0][0] * (1 - s) + c[0][1] * s) * (1 - t) + (c[1][0] * (1 - s) + c[1][1] * s) * t
-            k.tint(k.galime, vec(0.105, 0.094, 0.080) * q.uniform(0.65, 1.25), 0.03)
+            k.tint(k.black, vec(0.100, 0.076, 0.057) * q.uniform(0.75, 1.25), 0.03)
             spot = lambda p: f.at(p[0], y + lean @ (p - at(0.5, 0.5)), p[1])
             for i in range(3):
                 for j in range(2):
                     four = [at(a * 0.94 + 0.03, b * 0.94 + 0.03) for a, b in ((i / 3, j / 2), ((i + 1) / 3, j / 2), ((i + 1) / 3, (j + 1) / 2), (i / 3, (j + 1) / 2))]
-                    k.galime.face([spot(p) for p in four], f.y, [tuple(p * 0.8 + 1.0) for p in four], tones=[ash(*p) for p in four])
+                    k.black.face([spot(p) for p in four], f.y, [tuple(p * 0.36 + 0.18) for p in four], tones=[ash(*p) for p in four])
             for (a, b), (d, g) in zip(((0, 0), (1, 0), (1, 1), (0, 1)), ((1, 0), (1, 1), (0, 1), (0, 0))):
                 p0, p1, t0, t1 = at(a, b), at(d, g), at(a * 0.94 + 0.03, b * 0.94 + 0.03), at(d * 0.94 + 0.03, g * 0.94 + 0.03)
                 m_ = (p0 + p1) / 2 - at(0.5, 0.5)
-                k.galime.face([f.at(p0[0], 0.020, p0[1]), f.at(p1[0], 0.020, p1[1]), spot(t1), spot(t0)], f.way(m_[0], 0.05, m_[1]), [tuple(p * 0.8 + 1.0) for p in (p0, p1, t1, t0)], tones=[0.35, 0.35, 0.95, 0.95])
+                k.black.face([f.at(p0[0], 0.020, p0[1]), f.at(p1[0], 0.020, p1[1]), spot(t1), spot(t0)], f.way(m_[0], 0.05, m_[1]), [tuple(p * 0.36 + 0.18) for p in (p0, p1, t1, t0)], tones=[0.35, 0.35, 0.95, 0.95])
     for _ in range(17):
         # What has fallen through the bars.
         t, s = q.uniform(0, 2 * pi), 0.42 * q.random() ** 0.7
@@ -1844,7 +1854,9 @@ def brazier(r, f):
         # Each foot ends in a curl.
         disc(k, k.black, f.on(0.345 * cos(a), 0.046, 0.345 * sin(a), pitch=90, turn=-np.degrees(a)), 0.018, 0.006, 0.012, FE, 9)
     k.tint(k.black, FE * 1.2, 0.05)
-    k.lathe(k.black, f, [(0.10, 0.305), (0.19, 0.325), (0.238, 0.385), (0.252, 0.455), (0.262, 0.46), (0.258, 0.475), (0.244, 0.47), (0.226, 0.39), (0.17, 0.345), (0.0, 0.335)], n)
+    k.lathe(k.black, f, [(0.10, 0.305), (0.19, 0.325), (0.238, 0.385), (0.252, 0.455), (0.262, 0.46), (0.258, 0.475)], n)
+    k.black.brush = vec(0.017, 0.010, 0.007)
+    k.lathe(k.black, f, [(0.258, 0.475), (0.244, 0.47), (0.226, 0.39), (0.17, 0.345), (0.0, 0.335)], n)
     # A plate under it for the ash. Each of its faces goes from the middle to the rim, where one sees it, so that none is taken out as
     # hidden when the light is made: then the coals would shine through on the flags.
     for a, b in zip(round_about(20), [*round_about(20)[1:], round_about(20)[0]]):
@@ -2072,15 +2084,15 @@ def scales(r, f):
 
 @of(PINE)
 def fiddle(r, f):
-    """A fiddle of five strings that has two. It hangs by its neck, along Y, with its belly to Z."""
+    """A gittern of five strings that has two. It hangs by its neck, along Y, with its belly to Z."""
     k = r.k
-    half = lambda t: 0.092 * (1 - 0.15 * np.exp(-(((t - 0.52) / 0.15) ** 2))) * max(0.0, 1 - abs(2 * t - 1) ** 2.7) ** 0.5 * (1.06 - 0.12 * t)
+    half = lambda t: 0.094 * max(0.0, 1 - ((0.36 - t) / 0.36) ** 2) ** 0.5 if t < 0.36 else 0.020 + 0.074 * (0.5 + 0.5 * cos(pi * (t - 0.36) / 0.64))
     ts = [0.0, 0.02, 0.06, 0.13, 0.22, 0.32, 0.41, 0.5, 0.59, 0.68, 0.78, 0.87, 0.94, 0.98, 1.0]
     long = 0.36
     edge = [(half(t), -long * (1 - t)) for t in ts]
     ring = edge + [(-x, y) for x, y in edge[-2:0:-1]]
     m = k.gawood
-    for z, s, tone in ((0.046, 1, HONEY_ * 1.05), (0.0, -1, HONEY_ * 0.7)):
+    for z, s, tone in ((0.046, 1, vec(0.150, 0.066, 0.028)), (0.0, -1, HONEY_ * 0.7)):
         k.tint(m, tone, 0.03)
         for (x0, y0), (x1, y1) in zip(edge, edge[1:]):
             m.face([f.at(-x0, y0, z), f.at(x0, y0, z), f.at(x1, y1, z), f.at(-x1, y1, z)], f.z * s, [(-x0, -y0), (x0, -y0), (x1, -y1), (-x1, -y1)], [f.way(-x0 * 4, 0, 1 * s), f.way(x0 * 4, 0, s), f.way(x1 * 4, 0, s), f.way(-x1 * 4, 0, s)])
@@ -2094,14 +2106,17 @@ def fiddle(r, f):
     k.block(f, (-0.040, 0.040), (0.17, 0.245), (0.018, 0.040), RED_ELM * 0.9, 0.008, m=m)
     for x, y in ((-0.022, 0.195), (0.0, 0.215), (0.022, 0.195), (-0.014, 0.23), (0.014, 0.23)):
         k.pole(f.at(x, y, 0.035), f.at(x, y, 0.066), 0.0045, vec(0.03, 0.02, 0.014), m, 6, 1.1)
-    for s in (-1, 1):
-        k.tint(k.clay, SOOT * 0.3, 0)
-        k.clay.face([f.at(s * (0.033 + 0.007 * cos(t)), -0.190 + 0.027 * sin(t), 0.0475) for t in np.linspace(-pi / 2, pi / 2, 7)], f.z, [(0, 0)] * 7)
-    k.plain(m, f, (-0.030, 0.030), (-0.232, -0.226), (0.046, 0.064), PALE)
-    k.plain(m, f, (-0.018, 0.018), (-0.335, -0.265), (0.047, 0.053), vec(0.03, 0.02, 0.014))
+    # The rose: a ring of bone about a hole with a star in it.
+    for z, rr, c in ((0.0468, 0.032, vec(0.20, 0.155, 0.095)), (0.0474, 0.027, vec(0.040, 0.020, 0.010)), (0.0480, 0.023, SOOT * 0.3)):
+        k.tint(k.clay, c, 0.02)
+        k.clay.face([f.at(rr * cos(t), -0.150 + rr * sin(t), z) for t in round_about(14)], f.z, [(0, 0)] * 14)
+    for j in range(3):
+        t = pi * j / 3
+        k.pole(f.at(0.023 * cos(t), -0.150 + 0.023 * sin(t), 0.0475), f.at(-0.023 * cos(t), -0.150 - 0.023 * sin(t), 0.0475), 0.0018, vec(0.110, 0.050, 0.022), m, 4, 1.0, ends=False)
+    k.plain(m, f, (-0.034, 0.034), (-0.262, -0.254), (0.046, 0.058), vec(0.050, 0.028, 0.016))
     for x in (-0.012, 0.004):
-        k.pole(f.at(x, -0.27, 0.053), f.at(x, -0.229, 0.0655), 0.0008, TALLOW * 0.8, k.wax, 3, 1.0, ends=False)
-        k.pole(f.at(x, -0.229, 0.0655), f.at(x, 0.19, 0.050), 0.0008, TALLOW * 0.8, k.wax, 3, 1.0, ends=False)
+        k.pole(f.at(x, -0.262, 0.050), f.at(x, -0.255, 0.0585), 0.0008, TALLOW * 0.8, k.wax, 3, 1.0, ends=False)
+        k.pole(f.at(x, -0.255, 0.0585), f.at(x, 0.19, 0.050), 0.0008, TALLOW * 0.8, k.wax, 3, 1.0, ends=False)
     k.pole(f.at(0.012, 0.21, 0.05), f.at(0.05, 0.06, 0.07), 0.0008, TALLOW * 0.8, k.wax, 3, 1.0, ends=False)
 
 
@@ -2114,8 +2129,15 @@ def drum_(r, f, rr=0.13, high=0.15):
         k.tint(k.gawood, PALE, 0.05)
         k.lathe(k.gawood, f, [(rr + 0.002, y - 0.012), (rr + 0.008, y - 0.010), (rr + 0.008, y + 0.010), (rr + 0.002, y + 0.012), (rr - 0.008, y + 0.010)], 16)
     for y, s in ((0.0, -1), (high, 1)):
-        k.tint(k.food, vec(0.50, 0.42, 0.29), 0.03)
-        k.food.face([f.at((rr - 0.003) * cos(t), y + s * 0.006, (rr - 0.003) * sin(t)) for t in round_about(16)], f.y * s, [(0.12 * cos(t), 0.12 * sin(t)) for t in round_about(16)])
+        # It is brown where the stick falls, and dark along the hoop where hands hold it.
+        k.tint(k.food, vec(1, 1, 1), 0.03)
+        at = lambda a, t: f.at(rr * a * cos(t), y + s * 0.006, rr * a * sin(t))
+        skin_ = lambda a, t: blend(blend(vec(0.215, 0.165, 0.100), vec(0.115, 0.075, 0.042), smooth(1.4 - a / 0.30)), vec(0.120, 0.080, 0.046), smooth((a - 0.70) / 0.28)) * (1 + 0.35 * wave(3 * a * cos(t), 3 * a * sin(t), 23))
+        for a, b in zip((0.0, 0.24, 0.55, 0.80), (0.24, 0.55, 0.80, 0.975)):
+            for t0, t1 in zip(round_about(16), [*round_about(16)[1:], 2 * pi]):
+                four = [(a, t0), (b, t0), (b, t1), (a, t1)][1 if a == 0 else 0:]
+                four = [(0.0, t0), (b, t0), (b, t1)] if a == 0 else four
+                k.food.face([at(*e) for e in four], f.y * s, [(0.12 * c * cos(t), 0.12 * c * sin(t)) for c, t in four], tones=[skin_(*e) for e in four])
     for j in range(16):
         a, b = 2 * pi * j / 16, 2 * pi * (j + 1) / 16
         y0, y1 = (0.0, high) if j % 2 else (high, 0.0)
@@ -2174,7 +2196,8 @@ def score_board(r, w, x, y):
         mid = (a + b) / 2 + o * q.normal(0, 0.0015)
         for p0, p1, t0, t1, c0, c1 in ((a, mid, thick * 0.55, thick * 0.5, 1.0, 0.8), (mid, b, thick * 0.5, thick * 0.28, 0.8, 0.5)):
             k.clay.face([g.at(e[0], 0, e[1]) for e in (p0 - o * t0, p0 + o * t0, p1 + o * t1, p1 - o * t1)], g.y, [(0, 0)] * 4, tones=[c0, c0, c1, c1])
-    signs = [[(0.025 + 0.024 * cos(a), 0.026 + 0.024 * sin(a), 0.025 + 0.024 * cos(b), 0.026 + 0.024 * sin(b)) for a, b in zip(np.linspace(0, 2 * pi, 9), np.linspace(0, 2 * pi, 9)[1:])] + [(0.025, 0.004, 0.025, 0.048), (0.003, 0.026, 0.047, 0.026)],  # a wheel
+    signs = [[(-0.002, 0.034, 0.052, 0.034), (-0.002, 0.034, 0.010, 0.050), (0.010, 0.050, 0.042, 0.050), (0.042, 0.050, 0.052, 0.034), (0.023, 0.034, 0.023, -0.006), (0.024, -0.004, 0.046, 0.026), (0.046, 0.026, 0.024, 0.028),
+              (-0.004, 0.060, 0.008, 0.058), (0.018, 0.060, 0.030, 0.058), (0.040, 0.060, 0.054, 0.058)],  # a boat
              [(-0.008, 0.028, 0.012, 0.010), (0.012, 0.010, 0.036, 0.022), (0.036, 0.022, 0.058, 0.042), (-0.008, 0.028, 0.012, 0.046), (0.012, 0.046, 0.036, 0.034), (0.036, 0.034, 0.058, 0.014), (0.058, 0.014, 0.057, 0.042)],  # a fish
              [(0.025, 0.054, 0.025, 0.0), (0.025, 0.002, 0.012, 0.016), (0.025, 0.002, 0.038, 0.016), (0.025, 0.013, 0.007, 0.030), (0.025, 0.013, 0.043, 0.030), (0.025, 0.025, 0.002, 0.045), (0.025, 0.025, 0.048, 0.045)],  # a fir
              [(0.025, 0.002, 0.025, 0.052), (0.003, 0.014, 0.047, 0.040), (0.003, 0.040, 0.047, 0.014)]]  # a star
@@ -2392,9 +2415,9 @@ def bunch(k, f, long, base, stems=14):
         k.pole(a, b, 0.0026, base * 0.7, k.clay, 3, 0.7, ends=False)
         for s in np.linspace(0.34, 1.0, 5):
             p = a + (b - a) * s
-            w = unit(vec(q.normal(), q.normal() - 0.6, q.normal())) * q.uniform(0.034, 0.062)
-            o = unit(np.cross(w, vec(q.normal(), q.normal(), q.normal()))) * 0.0135
-            k.tint(k.clay, base * q.uniform(0.55, 1.5), 0.1)
+            w = unit(vec(q.normal(), q.normal() - 0.6, q.normal())) * q.uniform(0.026, 0.050)
+            o = unit(np.cross(w, vec(q.normal(), q.normal(), q.normal()))) * 0.0085
+            k.tint(k.clay, base * q.uniform(0.35, 0.95), 0.1)
             k.clay.face([p, p + w * 0.5 + o, p + w, p + w * 0.5 - o], np.cross(w, o), [(0, 0)] * 4)
 
 
@@ -2460,8 +2483,25 @@ def lies_about(r):
     stool(k, place(5.72, 0, 11.44, 50), 0.45, 0.155, RED_ELM * 0.5)
     r.spot("sit", 5.55, 11.10, 20, (5.72, 11.44), 0.45)
     w = r.w["end"]
-    b = w.f.on(w.at(3.95), 0.455, 0.325)
-    rag(k, b.on(0, 0.027, 0.012), vec(0.075, 0.062, 0.050), 0.56, 0.72, 0.36, m=k.wool)
+    # Somebody's blanket for the night, rolled up and tied. He sleeps on the bench when the gate is shut.
+    b = w.f.on(w.at(3.98), 0.454, 0.18, turn=9)
+    base, rr = vec(0.185, 0.150, 0.108), 0.072
+    shape = lambda x, t: rr * (1 + 0.05 * wave(x * 7, 2 * cos(t), 5) - 0.16 * sum(np.exp(-(((x - c) / 0.018) ** 2)) for c in (-0.13, 0.12)))
+    xs = (-0.225, -0.215, -0.17, -0.145, -0.13, -0.115, -0.06, 0.0, 0.06, 0.105, 0.12, 0.135, 0.17, 0.205, 0.215)
+    stripe = lambda x: vec(0.44, 0.24, 0.20) if min(abs(x + 0.17), abs(x - 0.17)) < 0.01 else vec(1, 1, 1)
+    k.tint(k.wool, base, 0.03)
+    skin(k.wool, [[b.at(x, rr * 0.93 + shape(x, t) * sin(t) * 0.93 * (0.80 if e in (0, 14) else 1), shape(x, t) * cos(t) * 1.04 * (0.80 if e in (0, 14) else 1)) for t in round_about(14)] for e, x in enumerate(xs)], (False, False), [stripe(x) for x in xs])
+    for x, s in ((-0.222, -1), (0.212, 1)):
+        # One sees how it was rolled.
+        ends = [(0.0, 0.0), *((rr * 0.84 * (j + 1) / 30, j * 2 * pi / 10) for j in range(30))]
+        k.tint(k.wool, base * 0.62, 0.02)
+        k.wool.face([b.at(x, rr * 0.93 + rr * 0.84 * sin(t), rr * 0.84 * cos(t)) for t in round_about(14)], b.x * s, [(rr * cos(t), rr * sin(t)) for t in round_about(14)])
+        for (p, t0), (q_, t1) in zip(ends[4:], ends[5:]):
+            k.pole(b.at(x + 0.002 * s, rr * 0.93 + p * sin(t0), p * cos(t0)), b.at(x + 0.002 * s, rr * 0.93 + q_ * sin(t1), q_ * cos(t1)), 0.0034, base * 1.05, k.wool, 3, 1.0, ends=False)
+    for x in (-0.13, 0.12):
+        ring = [b.at(x + 0.004 * sin(3 * t), rr * 0.93 + rr * 0.845 * sin(t), rr * 0.90 * cos(t)) for t in round_about(12)]
+        for p, q_ in zip(ring, ring[1:] + ring[:1]):
+            k.pole(p, q_, 0.0042, HEMP * 0.55, k.rope_batch, 4, 1.0, ends=False)
     d = place(DICE[0] - 0.42, 0.742, DICE[1] + 0.02, 30)
     purse(k, d.on(0, 0.018, 0, pitch=80), 0.034, vec(0.16, 0.085, 0.04))
     for x, z, n_, face in ((0.02, 0.085, 1, 0), (0.05, 0.07, 1, 1), (-0.03, 0.10, 2, 0), (0.075, 0.10, 1, 0), (0.01, 0.13, 1, 1)):
@@ -2544,9 +2584,9 @@ def ninepin(k, f, size=1.0, base=None):
     q = k.r
     k.tint(k.gawood, PALE * 0.8 if base is None else base, 0.14)
     fat, neck = q.uniform(0.82, 1.12), q.uniform(0.88, 1.12)
-    rows = [(0.040, 0.0), (0.046, 0.008), (0.047 * fat, 0.050), (0.045 * fat, 0.100), (0.042 * fat, 0.145), (0.034 * neck, 0.190), (0.031 * neck, 0.215), (0.028 * neck, 0.236), (0.020 * neck, 0.246)]
+    rows = [(0.040, 0.0), (0.046, 0.008), (0.047 * fat, 0.050), (0.045 * fat, 0.100), (0.039, 0.145), (0.031 * neck, 0.180), (0.029 * neck, 0.200), (0.032 * neck, 0.222), (0.028 * neck, 0.240), (0.014, 0.249)]
     cut = q.uniform(0.86, 1.10, 7)[None] * q.uniform(0.93, 1.05, (len(rows), 7))
-    skin(k.gawood, [[f.at(size * rr * c * cos(t), y * size, size * rr * c * sin(t)) for t, c in zip(round_about(7), cs)] for (rr, y), cs in zip(rows, cut)], (True, True), [0.55, 0.9, 1.0, 1.1, 1.0, 0.95, 0.95, 1.10, 1.0])
+    skin(k.gawood, [[f.at(size * rr * c * cos(t), y * size, size * rr * c * sin(t)) for t, c in zip(round_about(7), cs)] for (rr, y), cs in zip(rows, cut)], (True, True), [0.55, 0.9, 1.0, 1.1, 1.0, 0.85, 0.85, 1.10, 1.05, 1.0])
 
 
 def ball(k, f, r, base):
@@ -2641,11 +2681,13 @@ def shell_of(m, g, f, tone):
 def cartwheel(k, f, r=0.46):
     """The wheel of a cart. It stands along X and Y, with its nave to Z and its foot at Y = 0."""
     o = f.on(0, r, 0)
-    m, n = k.gawood, 42
-    for a in range(6):
+    m, n = k.gawood, 40
+    k.tint(m, HONEY_, 0.18)
+    for a in range(5):
         k.tint(m, HONEY_ * 0.6, 0.18)
-        for j in range(7):
-            t0, t1 = 2 * pi * (a * 7 + j + (0.09 if j == 0 else 0)) / n, 2 * pi * (a * 7 + j + 1) / n
+        for j in range(8):
+            # Two spokes stand in each, and none in the middle of a face: what it hides is taken out when the light is made.
+            t0, t1 = 0.15 + 2 * pi * (a * 8 + j + 2 + (0.09 if j == 0 else 0)) / n, 0.15 + 2 * pi * (a * 8 + j + 3) / n
             at = lambda s, t, z: o.at(s * cos(t), s * sin(t), z)
             i, e = r - 0.075, r - 0.008
             way = o.way(cos((t0 + t1) / 2), sin((t0 + t1) / 2), 0)
@@ -2801,7 +2843,7 @@ def north_side(r):
         r.spot("sit", u, 10.72, 0, (u, 10.235), high)
     peg_rail(k, f, (w.at(2.20), w.at(4.45)), 1.80)
     pegs = {u: peg(k, f, w.at(u), 1.80) for u in (2.34, 2.72, 3.10, 3.48, 3.86, 4.24)}
-    hat(k, pegs[2.72].on(0.0, 0.01, 0.075, pitch=72, roll=7), 0.185, vec(0.046, 0.038, 0.032), crown=0.10, sag=0.055)
+    coat(k, pegs[2.72], 0.80, 0.37, vec(0.125, 0.080, 0.046))
     cloak(k, pegs[3.48], 1.02, 0.44, vec(0.062, 0.088, 0.076), k.wool, hood=True, seed=35)
     hat(k, pegs[3.86].on(0.0, 0.01, 0.03, pitch=78, roll=-9), 0.205, vec(0.25, 0.175, 0.078), vec(0.045, 0.025, 0.016), k.plait, crown=0.09, sag=0.05)
     # A bag with a long strap, and a scarf.
@@ -2820,7 +2862,7 @@ def north_side(r):
     body = c.on(0, 0.655, -0.33, pitch=90)
     cask(k, body, 0.30, 0.68, vec(0.080, 0.068, 0.054), 26, solid=False)
     # Its tap of pear wood in the head, a plug, and the towel round it.
-    k.pole(c.at(0, 0.475, 0.33), c.at(0, 0.465, 0.47), 0.018, HONEY_ * 1.3, k.gawood, 9, 0.8)
+    k.pole(c.at(0, 0.476, 0.300), c.at(0, 0.465, 0.47), 0.018, HONEY_ * 1.3, k.gawood, 9, 0.8)
     k.pole(c.at(0, 0.462, 0.43), c.at(0, 0.415, 0.432), 0.012, HONEY_ * 1.2, k.gawood, 8, 0.85)
     k.pole(c.at(0, 0.47, 0.43), c.at(0, 0.525, 0.43), 0.010, HONEY_ * 1.1, k.gawood, 7, 1.0)
     k.beam(c.at(-0.035, 0.53, 0.43), c.at(0.035, 0.53, 0.43), 0.014, 0.016, HONEY_ * 1.1, m=k.gawood, chip=0.003)
@@ -2859,6 +2901,9 @@ def north_side(r):
             k.pole(a, b, 0.0030, IRON, k.iron, 5, 1.0, ends=False)
         g = p.on(0, -0.056, 0.012, turn=q.uniform(-16, 16)).on(roll=66 + q.uniform(-6, 6)).on(-1.50 * rr, -0.56 * high, 0)
         beaker(k, g, rr, high, base, 0.0, m=k.pewter if n == 1 else None)
+        # One sees what it stands on.
+        k.clay.brush = base * 0.42
+        k.clay.face([g.at(0.81 * rr * cos(t), 0.0, 0.81 * rr * sin(t)) for t in round_about(11)], -g.y, [(0, 0)] * 11)
     # A lath with a towel, and the crate of a small table with the jug that goes round.
     t = place(5.60, 0, 10.34)
     for z in (-0.1, 0.1):
@@ -2934,11 +2979,7 @@ def east_side(r):
     peg_rail(k, f, (w.at(11.52), w.at(13.55)), 1.84)
     ps = {v: peg(k, f, w.at(v), 1.84) for v in (11.66, 12.02, 12.38, 12.74, 13.10, 13.44)}
     coat(k, ps[11.66], 1.14, 0.45, vec(0.070, 0.034, 0.027))
-    # A bag for a journeyman's tools.
-    g = ps[12.74]
-    for s in (-1, 1):
-        k.rope([g.at(s * 0.01, 0, 0), g.at(s * 0.080, -0.30, 0.012)], 0.006, vec(0.20, 0.11, 0.055))
-    bag(k, g.on(0, -0.25, 0.005, roll=3))
+    coat(k, ps[12.74], 0.94, 0.41, vec(0.088, 0.066, 0.042))
     # A shirt that was washed and hung up by its shoulders on a stick, and a scarf with it.
     g = ps[12.38].on(0, -0.07, 0.03)
     k.pole(g.at(-0.24, -0.014, 0), g.at(0.25, 0.010, 0), 0.010, GREY * 0.6, k.gawood, 7, 0.9)
@@ -2995,7 +3036,7 @@ def ede(r):
                 k.gawood.face([o.at(x, h, z) for x, z in p], UP, [(z + j * 0.2, -x) for x, z in p], tones=[wear(x, z) for x, z in p])
     edge = [(a, 0.0), (a, a - 0.52), (a - 0.52, a), (0.0, a)]
     for (x0, z0), (x1, z1) in zip(edge, edge[1:]):
-        k.beam(o.at(x0 - 0.02, h / 2 - 0.018, z0 - 0.02), o.at(x1 - 0.02, h / 2 - 0.018, z1 - 0.02), 0.04, h - 0.03, DEEP * 0.75, m=k.gawood, chip=0.012, cut=0.16, spread=0.30)
+        k.beam(o.at(x0 - 0.02, h / 2 - 0.018, z0 - 0.02), o.at(x1 - 0.02, h / 2 - 0.018, z1 - 0.02), 0.04, h - 0.03, vec(0.030, 0.043, 0.034), m=k.gawood, chip=0.012, cut=0.16, spread=0.34)
     k.solid(o, (0, a), (0, a - 0.52), (0, h))
     k.solid(o, (0, a - 0.52), (0, a), (0, h))
     chair = place(EDE[0], h, EDE[1], 225)
@@ -3123,7 +3164,7 @@ def pledges(r):
     tag(k, g.at(0.03, -0.06, 0.02), f.z)
     # A cloak that is too good for its owner, lined with grey fur.
     blue = vec(0.040, 0.050, 0.068)
-    cloak(k, at[6.20], 1.02, 0.44, blue, k.wool, hood=False, hem=2.3, seed=3)
+    cloak(k, at[6.20], 0.96, 0.44, blue, k.wool, hood=False, seed=8, fine=(18, 46))
     tag(k, at[6.20].at(0.030, -0.030, 0.105), f.z)
     drum_(r, at[5.78].on(0.0, -0.20, -0.05, pitch=82), 0.125, 0.12)
     k.rope([at[5.78].at(0, 0.012, 0), at[5.78].at(-0.06, -0.09, 0.03)], 0.003, HEMP * 0.6)
@@ -3146,7 +3187,7 @@ def pledges(r):
     # A chest with a flat lid bears what is small.
     c = f.on(side(7.08), 0, 0.02)
     for j, (y0, y1) in enumerate(((0.05, 0.222), (0.226, 0.402))):
-        k.beam(c.at(0, (y0 + y1) / 2, 0.21), c.at(1.16, (y0 + y1) / 2, 0.21), 0.42 - 0.006 * j, y1 - y0, vec(0.042, 0.085, 0.078) * (1.0 - 0.18 * j), m=k.gawood, chip=0.006, cut=0.3, spread=0.05)
+        k.beam(c.at(0, (y0 + y1) / 2, 0.21), c.at(1.16, (y0 + y1) / 2, 0.21), 0.42 - 0.006 * j, y1 - y0, vec(0.042, 0.066, 0.055) * (1.0 - 0.18 * j), m=k.gawood, chip=0.006, cut=0.3, spread=0.05)
     plank(k, c, (-0.02, 1.18), (-0.01, 0.215), 0.436, 0.032, vec(1, 1, 1), lambda u, z: blend(vec(0.045, 0.095, 0.082), vec(0.17, 0.095, 0.045), 0.35 + 0.6 * wave(u * 4, z * 6, 99)))
     plank(k, c, (-0.02, 1.18), (0.219, 0.445), 0.436, 0.032, vec(1, 1, 1), lambda u, z: blend(vec(0.045, 0.095, 0.082), vec(0.17, 0.095, 0.045), 0.55 + 0.6 * wave(u * 4, z * 6, 99)))
     for x in (0.16, 1.0):
@@ -3198,7 +3239,7 @@ def south_side(r):
     w = r.w["end"]
     b = w.f.on(w.at(2.60), 0, 0.20)
     bench(k, b, 3.3, 0.45, 0.30, HONEY_ * 0.55, (-1.2, -0.45, 0.3, 1.15), split=True)
-    pelt(k, b.on(0.95, 0.468, 0.048), 0.66, 0.44, 0.10, vec(0.30, 0.215, 0.135), 0.022, (10, 9))
+    pelt(k, b.on(0.95, 0.45, 0.0), 0.66, 0.42, 0.09, vec(0.30, 0.215, 0.135))
     hat(k, b.on(-0.84, 0.452, -0.02, turn=30), 0.150, vec(0.060, 0.050, 0.040), crown=0.085, sag=0.05)
     beaker(k, b.on(-0.08, 0.45, 0.05, turn=140), base=CLAY * 0.85, full=0.3)
     score_board(r, w, w.at(3.55), 1.42)
@@ -3253,9 +3294,9 @@ def by_the_fire(r):
     b = place(3.84, 0, 13.16)
     k.tint(k.plait, vec(0.19, 0.115, 0.05), 0.05)
     k.lathe(k.plait, b, [(0.145, 0), (0.17, 0.10), (0.185, 0.20), (0.195, 0.215), (0.185, 0.235), (0.17, 0.21), (0.155, 0.12)], 20)
-    for j in range(42):
-        a, s = q.uniform(0, 2 * pi), 0.125 * q.random() ** 0.5
-        g = b.on(s * cos(a), 0.135 + 0.06 * (1 - s / 0.16) + q.uniform(0, 0.03), s * sin(a), turn=q.uniform(0, 180), pitch=q.uniform(30, 130))
+    for j in range(50):
+        a, s = q.uniform(0, 2 * pi), 0.128 * q.random() ** 0.5
+        g = b.on(s * cos(a), 0.160 + 0.06 * (1 - s / 0.16) + q.uniform(0, 0.03), s * sin(a), turn=q.uniform(0, 180), pitch=q.uniform(30, 130))
         k.tint(k.clay, blend(vec(0.011, 0.010, 0.010), vec(0.060, 0.055, 0.050), q.random() ** 3), 0.25)
         long, e, n = q.uniform(0.016, 0.050), q.uniform(0.008, 0.023), int(q.integers(4, 7))
         cuts = q.uniform(0.65, 1.2, (2, n))
@@ -3321,7 +3362,7 @@ def hide(k, f, a=1.5, b=0.95):
         return 0.74 + legs + 0.20 * np.exp(-((t % (2 * pi) - pi) / 0.22) ** 2) + 0.16 * np.exp(-(min(t, 2 * pi - t) / 0.16) ** 2) + 0.03 * sin(5 * t + 1) + 0.035 * wave(5 * cos(t), 5 * sin(t), seed + 5) + 0.022 * wave(13 * cos(t), 13 * sin(t), seed + 8)
     def spot(s, t):
         e = edge(t) * s
-        curl = smooth((s - 0.72) / 0.28) ** 2 * 0.007 * smooth(0.3 + 1.2 * wave(2.2 * cos(t), 2.2 * sin(t), seed + 6))
+        curl = smooth((s - 0.72) / 0.28) ** 2 * 0.011 * smooth(0.4 + 1.2 * wave(2.2 * cos(t), 2.2 * sin(t), seed + 6))
         return e * a / 2 * cos(t) * (1 - 0.3 * curl), 0.0045 + 0.006 * wave(5 * e * cos(t), 5 * e * sin(t), seed + 7) * (1 - s) + curl, e * b / 2 * sin(t) * 1.15 * (1 - 0.3 * curl)
     def tone(x, z, s):
         mark = smooth((wave(x * 2.3, z * 2.3, seed) + 0.25 * wave(x * 9, z * 9, seed + 1) + 0.10) * 7 + 0.5)
