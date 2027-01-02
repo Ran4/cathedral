@@ -11,7 +11,7 @@ use serde_json::json;
 use super::{
     Chance, EveningAct, Key, Moment, Offer, Part, closing, drinks, hours, how_far, is_there,
     let_go, lot,
-    memory::{self, listed, o_clock},
+    memory::{self, listed, number, o_clock},
     night, player_is_in, refusal, ring,
     seats::{self, Number, PLACES, Place, Room, place_of},
     send, shove, tell_player, wants_a_word,
@@ -437,7 +437,8 @@ fn the_evening_before(world: &World, you: &str, tonight: i64) -> Option<String> 
     if went.won + went.lost > 0 {
         did.push(format!(
             "won {} and lost {} of the games they played",
-            went.won, went.lost
+            number(went.won),
+            number(went.lost)
         ));
     }
     match went.paid {
@@ -449,9 +450,9 @@ fn the_evening_before(world: &World, you: &str, tonight: i64) -> Option<String> 
         did.push("danced".into());
     }
     if went.drunk >= memory::FAR_GONE {
-        did.push("was far gone in drink".into());
+        did.push("were far gone in drink".into());
     } else if went.drunk >= memory::MERRY {
-        did.push("was merry with drink".into());
+        did.push("were merry with drink".into());
     }
     if !did.is_empty() {
         told.push_str(&format!(". They {}", listed(&did)));

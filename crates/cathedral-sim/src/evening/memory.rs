@@ -30,6 +30,8 @@ const EVENINGS: usize = 3;
 /// So much of what was said stays with them, and no line of it is longer.
 const LINES: usize = 6;
 const LINE_CHARS: usize = 140;
+/// A line with less in it than that ([`weight`]) is talk about nothing, and is not kept.
+const WORTH_KEEPING: usize = 2;
 /// What was said is gone after so many days, and only what they did is left.
 const TALK_DAYS: i64 = 3;
 /// Whoever has not seen the player for longer than that gives no sign of it.
@@ -43,8 +45,13 @@ const LOOK_S: f64 = 0.5;
 /// So near they know the player again. Further off than an arm's length or two they wave.
 const KNOWS_M: f64 = 6.0;
 const WAVES_M: f64 = 3.0;
+/// So close there is no house between them, and so close to a wall one can stand.
+const CLOSE_M: f64 = 2.5;
+const AT_A_WALL_M: f64 = 1.0;
 /// The next one waits so long, so that a whole table does not nod at once.
 const APART_S: f64 = 8.0;
+/// So many a day have a word of it, and the player is told of them. The others only nod.
+const SPEAK_A_DAY: usize = 2;
 /// From here on one is merry, and from here on far gone ([`ale::felt`]).
 pub(super) const MERRY: f64 = 0.3;
 pub(super) const FAR_GONE: f64 = 0.6;
@@ -210,16 +217,21 @@ pub(crate) fn happened(world: &mut World, with: &ActorId, what: Happened) {
 /// for those are what one has in mind afterwards.
 fn weight(words: &str) -> usize {
     let mut all = BTreeSet::new();
-    words
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|word| all.insert(word.to_lowercase()))
-        .map(|word| {
-            let long = word.chars().count();
-            let capital = word.starts_with(char::is_uppercase) && !word.starts_with("I'");
-            let name = capital && long > 2 || word.starts_with(|c: char| c.is_ascii_digit());
-            usize::from(long > 4) + 3 * usize::from(name)
-        })
-        .sum()
+    let mut begins = true;
+    let mut sum = 0;
+    for word in words.split_whitespace() {
+        let first = std::mem::replace(&mut begins, word.ends_with(['.', '!', '?', '…']));
+        let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+        if !all.insert(word.to_lowercase()) {
+            continue;
+        }
+        let long = word.chars().count();
+        let name = !first && long > 2 && word.starts_with(char::is_uppercase);
+        let name = name && !word.starts_with("I'");
+        let number = word.starts_with(|c: char| c.is_ascii_digit());
+        sum += usize::from(long > 4) + 3 * usize::from(name || number);
+    }
+    sum
 }
 
 /// On one line, and no longer than somebody has it in mind.
@@ -265,7 +277,7 @@ pub(super) fn heard(world: &mut World, player: &ActorId, said: &DomainEvent) {
         };
         kept.spoke += 1;
         let words = short(words);
-        if kept.said.iter().any(|said| said.words == words) {
+        if weight(&words) < WORTH_KEEPING || kept.said.iter().any(|said| said.words == words) {
             continue;
         }
         kept.said.push(Said {
@@ -349,6 +361,7 @@ fn know_again(world: &mut World, moment: &Moment) -> Option<String> {
         .filter_map(|who| Some((meets(world, who, &moment.player)?, who.clone())))
         .min_by(|a, b| a.0.total_cmp(&b.0))?;
     let memory = &mut world.evening.memory;
+    let others = memory.greeted.values().filter(|day| **day == today).count();
     memory.greeted.insert(who.clone(), today);
     // Who talks with the player has found them already.
     if moment.talks.as_ref() == Some(&who) {
@@ -374,8 +387,10 @@ fn know_again(world: &mut World, moment: &Moment) -> Option<String> {
     };
     let told = format!("{name} {sign}s to you: you {sat} together {met} {when}");
     world.characters.get_mut(&who)?.notify_percept(news);
-    wants_a_word(world, &who);
-    tell_player(world, told);
+    if others < SPEAK_A_DAY {
+        wants_a_word(world, &who);
+        tell_player(world, told);
+    }
     Some(format!("{who} knows the player again, from {when}"))
 }
 
@@ -391,11 +406,13 @@ fn meets(world: &World, who: &ActorId, player: &ActorId) -> Option<f64> {
     if far > KNOWS_M || !free || !sees(them, you, world.view_cone_degrees) {
         return None;
     }
-    // Not through the wall of a house, and not from the room to the lane.
+    // Not from the room to the lane, and not round the corner of a house. Whoever stands close to a
+    // wall is off the ground that is for walking, so only what is between them counts.
     let within = ox_room::inside(a);
     let street = !within && crate::neighbours::space_of(world, who).is_none();
-    let nav = world.nav.as_deref();
-    let open = !street || nav.is_none_or(|nav| nav.segment_walkable(a, b));
+    let nav = world.nav.as_deref().filter(|_| street && far > CLOSE_M);
+    let step = (b - a) * (AT_A_WALL_M / far);
+    let open = nav.is_none_or(|nav| nav.segment_walkable(a + step, b - step));
     (within == ox_room::inside(b) && open && world.hears_between(a, b)).then_some(far)
 }
 
@@ -418,7 +435,7 @@ pub(super) fn o_clock(hour: f64) -> &'static str {
     HOURS[(hour.round().max(0.0) as usize).min(HOURS.len() - 1)]
 }
 
-fn number(n: u32) -> String {
+pub(super) fn number(n: u32) -> String {
     const SMALL: [&str; 11] = [
         "none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     ];
@@ -445,13 +462,17 @@ pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
     let last = evenings.next()?;
     let today = night(time);
     let mut told = in_full(world, actor, last, &player, today - last.night, time);
+    let mut past = last.night < today;
     for kept in evenings {
         let when = cap_first(&when(today - kept.night, time));
         told.push_str(&format!("\n{when} you were there with them too."));
+        past = true;
     }
-    told.push_str(
-        "\nThat is what you know of it. Whether you speak of it, and how, is your own affair.",
-    );
+    if past {
+        told.push_str(
+            "\nThat is what you know of it. Whether you speak of it, and how, is your own affair.",
+        );
+    }
     Some(told)
 }
 
@@ -513,7 +534,7 @@ fn in_full(
         [Some(they), Some(you)] => told.push(format!("They were {they}, and you {you}.")),
     }
     let said = if days <= TALK_DAYS {
-        still_in_mind(world, actor, kept)
+        still_in_mind(world, actor, kept, days)
     } else {
         Vec::new()
     };
@@ -554,14 +575,23 @@ fn together(
         ),
         None => format!("{when} you {have}talked with {player} in The Hungry Ox, {hours}."),
     };
-    let with = kept
-        .with
-        .iter()
-        .filter(|who| table.is_some() && *who != actor);
-    let with: Vec<String> = with
-        .filter(|who| world.characters.contains_key(*who))
+    // Who sits there now is told beside this ([`seats::briefing`]).
+    if sits || table.is_none() {
+        return told;
+    }
+    let knows = |who: &&ActorId| world.characters[actor].state.knows.contains(*who);
+    let with = kept.with.iter();
+    let with = with.filter(|who| *who != actor && world.characters.contains_key(*who));
+    let (known, others): (Vec<&ActorId>, Vec<&ActorId>) = with.partition(knows);
+    let mut with: Vec<String> = known
+        .into_iter()
         .map(|who| identify_ids(world, actor, who))
         .collect();
+    match others.len() {
+        0 => {}
+        1 => with.push("one whom you do not know".into()),
+        n => with.push(format!("{} whom you do not know", number(n as u32))),
+    }
     if !with.is_empty() {
         told.push_str(&format!(
             " {} sat there as well.",
@@ -571,10 +601,10 @@ fn together(
     told
 }
 
-/// What was said that the rest of the prompt does not have any more.
-fn still_in_mind<'k>(world: &World, actor: &ActorId, kept: &'k Kept) -> Vec<&'k Said> {
-    let Some(actor) = world.characters.get(actor) else {
-        return Vec::new();
+/// What was said then. Of this evening it is only what the rest of the prompt does not have any more.
+fn still_in_mind<'k>(world: &World, actor: &ActorId, kept: &'k Kept, days: i64) -> Vec<&'k Said> {
+    let Some(actor) = world.characters.get(actor).filter(|_| days == 0) else {
+        return kept.said.iter().collect();
     };
     let fresh = [
         actor.recent_history(),
@@ -583,9 +613,8 @@ fn still_in_mind<'k>(world: &World, actor: &ActorId, kept: &'k Kept) -> Vec<&'k 
     ];
     let said = kept.said.iter().filter(|said| {
         let words = said.words.trim_end_matches('…');
-        !fresh
-            .iter()
-            .any(|lines| lines.iter().any(|line| line.contains(words)))
+        let has = |lines: &&[String]| lines.iter().any(|line| line.contains(words));
+        !fresh.iter().any(has)
     });
     said.collect()
 }
@@ -621,4 +650,45 @@ pub(super) fn stage(
     memory.greeted.remove(&who);
     memory.evenings.insert(who.clone(), vec![kept]);
     Ok(format!("{who} had an evening with the player yesterday"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_with_a_name_or_a_number_stays_longer_than_talk_of_nothing() {
+        for nothing in [
+            "Well, well.",
+            "Is it late?",
+            "It is good. This is good.",
+            "I'm so, so, so.",
+        ] {
+            assert!(weight(nothing) < WORTH_KEEPING, "{nothing}");
+        }
+        let fire = weight("There is a pleasant warmth from that hearth.");
+        assert!(fire >= WORTH_KEEPING);
+        assert!(weight("My name is Aldous, from Ferrick.") > fire);
+        assert!(weight("He wants 12 sparks for it.") >= WORTH_KEEPING);
+    }
+
+    #[test]
+    fn a_long_line_is_cut_between_two_words() {
+        assert_eq!(short(" two\nlines  of it "), "two lines of it");
+        let cut = short(&"värmen ".repeat(40));
+        assert!(
+            cut.ends_with("värmen…") && cut.chars().count() <= LINE_CHARS + 1,
+            "{cut}"
+        );
+        assert!(short(&"å".repeat(200)).chars().count() <= LINE_CHARS + 1);
+    }
+
+    #[test]
+    fn the_hours_of_an_evening_have_names() {
+        let hours = [0.0, 0.4, 1.6, 5.9, 7.1, 8.0, 9.0].map(o_clock);
+        assert_eq!(
+            hours,
+            ["six", "six", "eight", "midnight", "one", "two", "two"]
+        );
+    }
 }

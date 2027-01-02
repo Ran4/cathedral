@@ -323,6 +323,12 @@ sees, and who builds what.
 - **`guests.rs`**: who comes tonight, for how long, and who moves over to the player's table.
 - **`ale.rs`**: how much somebody has in them. `swallow` is the one way in. Whoever is not `GROWN` gets nothing of it, and no part asks them to
   drink ale or to play. Tib and Ansel Mott, who are in the house every evening, sit on the bench by the dancing floor.
+- **`memory.rs`**: what somebody has in mind of an evening with the player: the table, the hours, who else sat there, the drinks, rounds, games and dances
+  that the parts tell it of with `memory::happened`, and up to six lines of what was said, the ones with most in them (`heard`). It fills while they sit there, and
+  `briefing` has it on their prompt by day too, for the last three evenings. What was said is gone after three days. Within a week whoever
+  sees the player again nods or waves, once a day, and the first two are asked what they say (`wants_a_word`).
+- **`keeper.rs`**: Bertran stands by his casks as long as nobody wants anything of the pot in the lane, and goes out to whoever does. At his side a key asks him whom
+  to sit down with. His prompt has who sits where, the free seats, and how the evening before went for the player.
 - `evening::lot` is the chance of an evening: the same number whenever it is asked for, so nothing of it is saved.
 - `evening::stage` is for scripted runs (`CATHEDRAL_DRIVE`'s `evening`).
 

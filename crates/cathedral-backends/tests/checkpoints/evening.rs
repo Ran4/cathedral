@@ -16,10 +16,12 @@ mod memory;
 /// Those of the house whom the evening has in the new rooms.
 const OF_THE_HOUSE: [&str; 3] = ["p009f", "p009m", "p009n"];
 
-/// Those whom the evening has in the house, and has come to where they are to be.
+/// Those whom the evening has in the house, and has come to where they are to be. Bertran goes in and
+/// out as they buy of him, and is no guest.
 fn there(city: &City) -> Vec<(ActorId, Spot)> {
     let world = city.engine.world();
     let all = world.evening.places();
+    let all = all.filter(|(who, _)| who.as_str() != memory::BERTRAN);
     all.filter(|(who, _)| evening::is_there(world, who))
         .map(|(who, spot)| (who.clone(), spot))
         .collect()

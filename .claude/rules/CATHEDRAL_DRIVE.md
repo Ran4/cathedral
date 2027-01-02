@@ -249,7 +249,9 @@ Actions (each fires ~0.5 s after the previous):
 - `evening <part> <what>` — the short way to something of a long evening at The Hungry Ox (`features/vardshuskvallen.md`), from
   Lamplight (18:00) to 02:00. `evening guests now` has all of tonight's guests set out for their seats at once, `evening seats 3` has the player sit down on seat 3
   of the long table (0 to 22 are in the taproom, 23 to 45 in Ede Rook's room, 46 to 64 by the dancing floor; `tp` into the house first), and
-  `evening ale 0.5` has the player drunk so much, from 0 to 1. By hand, E sits down on the nearest seat, and the keys that one walks with, or P, get
+  `evening ale 0.5` has the player drunk so much, from 0 to 1. `evening memory Wyn Alder` has her (or anybody, by name or id) have sat with the player the
+  evening before, by day too, so that she nods when they meet. `evening keeper in` and `out` send Bertran to his casks or back to his pot, which he
+  otherwise sees to himself: `tp -230.45 0.91 -331.95 5 -4; key Quote` stands before him, where E asks whom to sit down with. By hand, E sits down on the nearest seat, and the keys that one walks with, or P, get
   up. The `[evening] …` lines in `logs.jsonl` say who came, moved over and went home.
 - `frame <name-or-id> [distance [bearing_deg]]` — photograph a named actor:
   stand off their *front* by `distance` metres (default 2.6) at eye height and
