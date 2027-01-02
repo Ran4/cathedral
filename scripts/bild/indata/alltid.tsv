@@ -13,7 +13,7 @@ X09	tp 192.3 0.91 327 5.84 4	båda	dag kväll regn	fälten i väster (54)
 stone-stad	tp 323.5 0.95 95.5 -90 8	båda	dag natt	Stone Gate från staden: springan mellan bladen
 mur-insida	tp 331 0.95 -15 -14 9	båda	dag natt regn	norra stadsmurens insida (54)
 rag-stone	tp 386 0.95 96.5 90 6	båda	dag natt	landsvägen och rågen: inget får vara ljusare än vägen på natten
-karta-wool	tp -26.5 0.95 357 -90 8	båda	dag kväll natt	kartan i Wool Gate och lyktan bredvid
+karta-wool	tp -26.5 0.95 350.35 -90 8	båda	dag kväll natt	kartan i Wool Gate och lyktan bredvid
 sken-1955	tp -46 55.35 72 90 -24	klättrande	19:51	solskivan i diset, diset blått bort från solen
 bort-1935	tp -34 56 84 180 -24	klättrande	19:30	bort från solen: ingen vågrät linje, inga hopp i portarna
 gata-1930	tp -213.5 0.90 -200 40 4	båda	19:30	skymning från gatan: marken ska gå att läsa
