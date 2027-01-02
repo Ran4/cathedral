@@ -1,11 +1,11 @@
 # Gör dessa grejer
 # Bara det som inte är byggt. Den som för in något i develop flyttar raden och specen i samma framflyttning, se "Vägen till develop" i docs/orkestrering/README.md.
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
+features/vardshuskvallen.md ⟨solo⟩ [inne i develop: de elva nya rummen i The Hungry Ox, och att sätta sig vid ett bord, få sällskap och sitta kvar till 02. Ska ses i spelet och mätas, ingen natt är skriven för det. Kvar att bygga: dryckerna, minnet av kvällen och Bertran vid tunnorna, skjuta slant, ringdansen, lyran och stängningen. De byggs i var sin tråd, se "Så byggs den" i filen]
 features/uppe_pa_stadsmuren.md ⟨solo⟩ [inne i develop: från Stone Gate till tornet vid Harne Gate, genom sju torn, med en vakt. Ska ses i spelet, ingen natt är skriven för det. Kvar att bygga: resten av varvet (S4)]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan
-features/vardshuskvallen.md ⟨solo⟩ [de elva nya rummen i The Hungry Ox är inne i develop. De ska ses i spelet och mätas, ingen natt är skriven för dem. Kvar att bygga: resten av en lång kväll på värdshuset, att sitta med folk, dricka, spela, dansa och prata med bartendern. Utvecklaren sa ja 2027-01-02, och det byggs nu i sex delar, se "Så byggs den" i filen]
 
 # Inne i develop, ska ses, höras eller mätas i spelet (flytta raden till "Färdiga features" när det är gjort)
 features/implemented/korpdrommen.md [inne sedan 2027-01-01 23:57. Kvar: Rasmus flyger den nya formen. Bilder och mätningen från luften tas i 60:s natt]

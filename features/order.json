@@ -1,6 +1,9 @@
 {
     "order": [
         {
+            "path": "features/vardshuskvallen.md"
+        },
+        {
             "path": "features/uppe_pa_stadsmuren.md"
         },
         {
@@ -47,9 +50,6 @@
         },
         {
             "path": "features/adhd-new-cool-features/"
-        },
-        {
-            "path": "features/vardshuskvallen.md"
         },
         {
             "path": "features/keys_and_locked_places.md"
