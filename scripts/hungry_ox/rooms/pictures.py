@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 TEXTURES = Path(__file__).resolve().parents[3] / "assets/textures"
-FILES = dict(oak="ox_oak", lime="wickmarket_plaster", stone="coswald_stone", tile="wickmarket_tile", sack="tally_sacking", wicker="wickmarket_wicker")
+FILES = dict(oak="coswald_oak", lime="wickmarket_plaster", stone="coswald_stone", tile="wickmarket_tile", sack="tally_sacking", wicker="wickmarket_wicker")
 OWN = ("brick", "copper", "forged", "linen", "hay", "hide", "crust", "earthen")
 FILES.update({name: "ox_" + name for name in OWN})
 # The material of the kit: the mesh, and the tint that its brush is multiplied by. None is `1 / what the picture gives back`.
