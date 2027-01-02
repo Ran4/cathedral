@@ -29,12 +29,13 @@ use super::{
     send, tell_player,
 };
 use crate::{
+    character::Movement,
     error::ActionError,
     event::DomainEvent,
     gesture::GestureKind,
     ids::ActorId,
     perception::identify_ids,
-    round::{Round, ox_room::Spot},
+    round::{Round, at_work::THE_LONG_BOARD, ox_room::Spot},
     world::World,
 };
 
@@ -42,8 +43,15 @@ use crate::{
 pub const OUT: u8 = 31;
 /// What one does with `join_in` to play.
 const WHAT: &str = "shove_the_coin";
-/// Where the one who plays against the player stands, at the long side of the board.
+/// Where the one who plays against the player comes to the long side of the board, and where they stand at the
+/// line. The ways of the house end at the first, and the step from there is taken here ([`goes_to_the_line`]).
 const THEIR_PLACE: Spot = GAMES_STANDS[1];
+pub const AT_THE_LINE: Spot = Spot {
+    at: THE_LONG_BOARD.at,
+    ..THEIR_PLACE
+};
+/// So near the line they stand at it.
+const AT_IT_M: f64 = 0.03;
 
 /// From the press of the key until the coin leaves the line, and how long one looks at it when it lies.
 pub const PUSH_S: f64 = 0.14;
@@ -559,7 +567,8 @@ fn plays(world: &mut World, moment: &Moment, lines: &mut Vec<String>) {
     let (with, now) = (&game.with, moment.now);
     let they = name(world, with);
     // Something that comes before a game has them now, or they are not here at all.
-    if world.evening.place(with) != Some(THEIR_PLACE) || !world.characters.contains_key(with) {
+    let sent = world.evening.place_by(Part::Shove, with);
+    if sent.is_none() || world.evening.place(with) != sent || !world.characters.contains_key(with) {
         over(world, Some(format!("{they} has to leave the game.")), lines);
         return;
     }
@@ -588,7 +597,7 @@ fn plays(world: &mut World, moment: &Moment, lines: &mut Vec<String>) {
         over(world, told, lines);
         return;
     }
-    let here = is_there(world, with);
+    let here = goes_to_the_line(world, with);
     match game.phase {
         Phase::Comes if here => begin(world, Side::Player, now),
         Phase::Comes if gone(game.since) > COMES_S => {
@@ -605,6 +614,40 @@ fn plays(world: &mut World, moment: &Moment, lines: &mut Vec<String>) {
         Phase::Won(_) if gone(game.since) > ANOTHER_S => over(world, None, lines),
         _ => {}
     }
+}
+
+/// The last step from where the ways end up to the line, and whether they stand there. They are wanted where they
+/// are for as long as it takes, so that nothing else walks them.
+fn goes_to_the_line(world: &mut World, who: &ActorId) -> bool {
+    let sent = world.evening.place_by(Part::Shove, who);
+    if sent == Some(THEIR_PLACE) && !is_there(world, who) {
+        return false;
+    }
+    let Some(character) = world.characters.get_mut(who) else {
+        return false;
+    };
+    let at = character.position_m();
+    let there = at.distance(AT_THE_LINE.at) <= AT_IT_M;
+    if !there && !character.is_walking() {
+        character.state.movement = Some(Movement {
+            exact_local: true,
+            path: vec![AT_THE_LINE.at],
+            speed: 0.0,
+            gait_phase: character.state.movement.as_ref().map_or(0.0, |walk| walk.gait_phase),
+            patrol: None,
+            choke_wait: 0.0,
+        });
+    }
+    let here = there && !character.is_walking();
+    let turned = (character.facing_yaw() - AT_THE_LINE.yaw()).cos() > 0.99;
+    let to = Spot {
+        at: if here { AT_THE_LINE.at } else { at },
+        ..AT_THE_LINE
+    };
+    if sent != Some(to) {
+        send(world, Part::Shove, who, to);
+    }
+    here && turned
 }
 
 /// How far somebody's coin strays from where they want it, in metres: each has a hand of their own, and the ale
@@ -812,6 +855,18 @@ pub(super) fn take_up(
         world.evening.shove.agreed = Some(actor.clone());
         Ok("You will shove the coin with them on the long board, and go there when this talk is over.".into())
     })
+}
+
+/// Who stands at the line of the board to play against the player, and whether their hand is on the coin.
+pub fn at_the_line(world: &World) -> Option<(&ActorId, bool)> {
+    let game = world.evening.shove.game.as_ref()?;
+    let here = world.evening.place(&game.with) == Some(AT_THE_LINE);
+    let hand = match game.phase {
+        Phase::StepsUp | Phase::DrawsBack => true,
+        Phase::Glides => world.evening.shove.made?.by == Side::Them,
+        _ => false,
+    };
+    here.then_some((&game.with, hand))
 }
 
 pub(super) fn view(world: &World, player: &ActorId) -> View {

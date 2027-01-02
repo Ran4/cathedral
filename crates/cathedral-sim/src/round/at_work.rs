@@ -70,6 +70,8 @@ pub enum Craft {
     Chop,
     /// A rag in the right hand that goes round on what the left one holds.
     Scrub,
+    /// The left hand on a coin, which it shoves along the long board ([`THE_LONG_BOARD`]).
+    Shove,
     /// What the players have in their hands ([`super::players`]). Whether they play is for
     /// [`crate::music`] to say.
     Fiddle,
@@ -244,6 +246,21 @@ pub static PLACES: [Place; 33] = [
     place("ax5nf", CHARNEL, AFTERNOON, [-190.375, -248.125], -90.0),
     place("p004g", GATE, ALL_DAY, [-174.375, -272.375], 90.0),
 ];
+
+/// Where whoever plays against the player stands at the long board of the Hungry Ox, with the line to shove from
+/// before them to the left ([`crate::evening::shove`]). It is nobody's work, and the round sends nobody there.
+pub static THE_LONG_BOARD: Place = {
+    let [corner, along, into] = ox_room::HOUSE;
+    let [u, v] = [4.07, 14.92];
+    let at = [
+        corner[0] + along[0] * u + into[0] * v,
+        corner[1] + along[1] * u + into[1] * v,
+    ];
+    let room = room("The Hungry Ox", "Ede Rook's room at the Hungry Ox");
+    place("", room, &[Office::Lamplight, Office::Snuffing], at, 185.0)
+        .does(Craft::Shove, [0.24, 0.58, 0.867])
+        .up(0.12)
+};
 
 /// All who have a place by the hour: those who work in the open houses, those who play, and those
 /// behind the room of the Hungry Ox.

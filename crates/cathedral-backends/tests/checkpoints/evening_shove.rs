@@ -3,7 +3,7 @@ use super::*;
 use cathedral_sim::evening::{
     EveningView,
     shove::{
-        Act, OUT, Phase, Side, View,
+        AT_THE_LINE, Act, OUT, Phase, Side, View, at_the_line,
         board::{Glide, STRENGTHS, Stroke, Worth, speed_of, worth},
     },
 };
@@ -126,6 +126,11 @@ fn a_game_at_the_long_board() {
     let world = board.city.engine.world();
     assert!(evening::ale::is_grown(world, &with));
     assert!(evening::is_there(world, &with));
+    // They have stepped up to the line, and look over the board.
+    let who = &world.characters[&with];
+    assert!(who.position_m().distance(AT_THE_LINE.at) < 0.04, "{:?}", who.position_m());
+    assert!((who.facing_yaw() - AT_THE_LINE.yaw()).cos() > 0.99);
+    assert_eq!(at_the_line(world), Some((&with, false)));
     let brief = evening::briefing(world, &with).expect("they know what they do");
     println!("SHOVE: {brief}");
     assert!(brief.contains("never for money"));
@@ -175,6 +180,11 @@ fn a_game_at_the_long_board() {
     }
     let world = board.city.engine.world();
     assert_eq!(world.evening.place(&with), seat, "back to their table");
+    let began = board.city.now;
+    while !evening::is_there(board.city.engine.world(), &with) {
+        board.step(Vec::new());
+        assert!(board.city.now - began < 60.0, "they never sit down again");
+    }
 }
 
 /// In the middle of a stroke the city is saved, and the loaded one has the same coins, and the same end.
