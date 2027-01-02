@@ -336,10 +336,10 @@ fn the_porter_returns_the_regulars_finish_their_pots_and_the_same_man_leaves_at_
     });
     let night = night.expect("Quern at the oven, Grigor at home");
     let city = City::from_checkpoint(night.clone(), city.spatial_seq).unwrap();
-    assert_eq!(
-        city.engine.round().ox_drinkers(city.engine.world()),
-        [true; 2]
-    );
+    // The two from the lane went in to the others at the Snuffing, and sit there (`evening.rs`).
+    let sits =
+        |id: &str| cathedral_sim::evening::is_there(city.engine.world(), &ActorId::from_raw(id));
+    assert_eq!(REGULARS.map(sits), [true; 2]);
     assert_eq!(REGULARS.map(|id| rest(&city, id)), [None; 2]);
     assert_eq!(rest(&city, RENNA), None);
     if let Some(dir) = &dir {

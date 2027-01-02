@@ -266,6 +266,25 @@ fn come_and_go(
     lines
 }
 
+/// Whoever has come for the evening knows how long they mean to stay. Those of the house live there.
+pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
+    let guest = world.evening.guests.guests.get(actor)?;
+    let hour = hours(world.current_time?)?;
+    world.evening.place_by(Part::Guests, actor)?;
+    if OF_THE_HOUSE.iter().any(|(own, _)| *own == actor.as_str()) {
+        return None;
+    }
+    let until = if guest.goes >= WATCH_H {
+        "You mean to sit there until it shuts at the Watch bell. The curfew is for the streets, and not \
+         for those within its doors."
+    } else if hour < guest.goes {
+        "You mean to be home before the Snuffing rings."
+    } else {
+        "You meant to be home before the Snuffing rang, and have stayed for the company."
+    };
+    Some(format!("You spend this evening at The Hungry Ox. {until}"))
+}
+
 /// Two to four of them move over to the player's table.
 fn come_over(world: &mut World, round: &Round, moment: &Moment) -> Option<String> {
     let Some(at) = world.evening.seats.player else {
