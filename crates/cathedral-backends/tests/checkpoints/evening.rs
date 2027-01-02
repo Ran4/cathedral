@@ -23,7 +23,7 @@ fn there(city: &City) -> Vec<(ActorId, Spot)> {
 }
 
 /// What the sim last knew of the clock.
-fn time(city: &City) -> cathedral_sim::WorldTime {
+pub(super) fn time(city: &City) -> cathedral_sim::WorldTime {
     city.engine.world().current_time.expect("a clock")
 }
 
@@ -32,7 +32,7 @@ fn sitters(city: &City) -> Vec<(ActorId, Spot)> {
 }
 
 /// The evening of a working day, a little before the Lamplight bell.
-fn before_the_bell(player_at: Vec3) -> City {
+pub(super) fn before_the_bell(player_at: Vec3) -> City {
     let clock = WorldClock::new(3_600.0, Office::Lamplight, 1, 0.1);
     let mut city = City::build(
         EngineConfig {
@@ -48,14 +48,14 @@ fn before_the_bell(player_at: Vec3) -> City {
 }
 
 /// Let it run until so many hours of the evening have gone.
-fn until(city: &mut City, hour: f64) {
+pub(super) fn until(city: &mut City, hour: f64) {
     while evening::hours(time(city)).is_some_and(|now| now < hour) {
         city.step(Vec::new());
     }
 }
 
 impl City {
-    fn press(&mut self, act: EveningAct, at: Vec3) -> Vec<EngineMessage> {
+    pub(super) fn press(&mut self, act: EveningAct, at: Vec3) -> Vec<EngineMessage> {
         self.spatial_seq += 1;
         let command = EngineCommand::PlayerEvening {
             request_id: "evening".into(),

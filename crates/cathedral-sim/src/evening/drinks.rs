@@ -74,7 +74,7 @@ const TAKES_IT_BACK_S: f64 = 15.0;
 const TOAST_M: f64 = 3.4;
 const TOAST_DEGREES: f64 = 14.0;
 /// At the casks, and at Renna's side.
-const AT_THE_CASKS_M: f64 = 2.4;
+const AT_THE_CASKS_M: f64 = 2.6;
 const AT_THE_LADLE_M: f64 = 2.5;
 /// So far from the house the pot goes back to it.
 const IN_THE_LANE_M: f64 = 9.0;
@@ -133,7 +133,9 @@ impl Drink {
     fn named(what: &str) -> Option<Self> {
         let what = what.replace('_', " ");
         Self::ALL.into_iter().find(|drink| {
-            drink.name() == what || drink.kind().as_str() == what || what == "small" && *drink == Self::Small
+            drink.name() == what
+                || drink.kind().as_str() == what
+                || what == "small" && *drink == Self::Small
                 || what == "wine" && *drink == Self::Wine
         })
     }
@@ -351,7 +353,8 @@ fn is_good_for(world: &World, player: &ActorId, drink: Drink, cost: u32) -> bool
     all_small || world.spendable_sparks(player) >= cost || slate::has_room_for(world, cost)
 }
 
-const NO_MORE: &str = "Bertran chalks up no more strong drink for you before you have paid him some";
+const NO_MORE: &str =
+    "Bertran chalks up no more strong drink for you before you have paid him some";
 
 /// Who sits at the player's table and is down on the seat, or who stands about them if they are on
 /// their feet themselves.
@@ -395,18 +398,23 @@ fn is_staff(who: &ActorId) -> bool {
     SERVERS.contains(&who) || who == DRAWER || who == tenancy::HOST
 }
 
-/// Whether the player stands so near whoever draws the ale that they get it over the cask.
+/// Whether the player stands at the casks, and gets it there.
 fn at_the_casks(world: &World, player: &ActorId) -> bool {
-    let drawer = id(DRAWER);
-    let Some(at) = world.characters.get(&drawer) else {
-        return false;
-    };
     world.evening.seats.player.is_none()
-        && world.is_present(&drawer)
-        && !at.is_walking()
-        && at.position_m().distance(casks().at) <= 0.5
         && seats::is_in(world, player, Room::Taproom)
-        && how_far(world, player, at.position_m()).is_some_and(|far| far <= AT_THE_CASKS_M)
+        && how_far(world, player, casks().at).is_some_and(|far| far <= AT_THE_CASKS_M)
+}
+
+/// Who of the house stands there too with a hand free, and draws it at once.
+fn stands_at_the_casks(world: &World, player: &ActorId) -> Option<ActorId> {
+    let all = [DRAWER, tenancy::HOST].into_iter().chain(SERVERS).map(id);
+    let mut all = all.filter(|who| {
+        world.is_present(who)
+            && !world.custody.holds(who)
+            && !world.characters[who].is_walking()
+            && how_far(world, who, casks().at).is_some_and(|far| far <= AT_THE_CASKS_M)
+    });
+    at_the_casks(world, player).then(|| all.next())?
 }
 
 /// Where whoever draws the ale stands.
@@ -420,7 +428,6 @@ fn at_the_ladle(world: &World, player: &ActorId) -> bool {
     let renna = id(LADLE);
     world.tenancy.is_some()
         && world.is_present(&renna)
-        && !world.characters[&renna].is_walking()
         && !world.characters[&renna].state.you_sell.is_empty()
         && !world.custody.holds(&renna)
         && how_far(world, player, world.characters[&renna].position_m())
@@ -530,11 +537,19 @@ fn asks(world: &World, player: &ActorId) -> Vec<Chance> {
         all.push(Chance::idle(Key::H, NO_MORE));
     } else if for_all {
         let put = puts_it(world, player, cost);
-        let what = if owes { "stand the round you owe" } else { "stand the table a round" };
+        let what = if owes {
+            "stand the round you owe"
+        } else {
+            "stand the table a round"
+        };
         all.push(press(Key::H, Act::Round(drink), format!("{what}, {put}")));
     } else {
         let put = puts_it(world, player, cost);
-        all.push(press(Key::H, Act::Ask(drink), format!("ask for {}, {put}", drink.name())));
+        all.push(press(
+            Key::H,
+            Act::Ask(drink),
+            format!("ask for {}, {put}", drink.name()),
+        ));
     }
     let other = drink.next().name();
     if round && empty && !owes {
@@ -581,17 +596,15 @@ fn wine(world: &World, player: &ActorId) -> Option<Chance> {
     })
 }
 
-pub(super) fn act(
-    world: &mut World,
-    moment: &Moment,
-    act: Act,
-) -> Result<String, ActionError> {
+pub(super) fn act(world: &mut World, moment: &Moment, act: Act) -> Result<String, ActionError> {
     let player = &moment.player;
     if matches!(act, Act::Drink | Act::DrinkTo) {
         let held = world.custody.is_held(player) || !is_on(moment.time);
         let mug = world.evening.drinks.mug.filter(|mug| mug.left > 0 && !held);
         let mug = mug.ok_or_else(|| refusal("there is nothing in your hand to drink from"))?;
-        let to = looks_at(world, player).filter(|_| act == Act::DrinkTo).cloned();
+        let to = looks_at(world, player)
+            .filter(|_| act == Act::DrinkTo)
+            .cloned();
         return Ok(match to {
             Some(who) => drink_to(world, player, &who),
             None => {
@@ -603,8 +616,12 @@ pub(super) fn act(
     let named = Some(EveningAct::Drinks(act));
     let now = chances(world, player);
     if !now.iter().any(|chance| chance.act == named) {
-        let why = now.into_iter().find(|chance| chance.key == Key::H && chance.act.is_none());
-        let why = why.map_or("nobody is there to ask for that".into(), |chance| chance.line);
+        let why = now
+            .into_iter()
+            .find(|chance| chance.key == Key::H && chance.act.is_none());
+        let why = why.map_or("nobody is there to ask for that".into(), |chance| {
+            chance.line
+        });
         return Err(refusal(why));
     }
     match act {
@@ -626,7 +643,11 @@ pub(super) fn act(
         Act::ForAll => {
             let drinks = &mut world.evening.drinks;
             drinks.for_all = !drinks.for_all;
-            let whom = if drinks.for_all { "the table" } else { "themselves" };
+            let whom = if drinks.for_all {
+                "the table"
+            } else {
+                "themselves"
+            };
             Ok(format!("the player thinks of {whom}"))
         }
     }
@@ -639,9 +660,13 @@ fn pour_the_wine(world: &mut World, player: &ActorId) -> Result<String, ActionEr
     let who = cap_first(&identify_ids(world, &renna, player));
     let cost = sparks(cost);
     if let Some(renna) = world.characters.get_mut(&renna) {
-        renna.remember_percept(format!("{who} bought a cup of your hot spiced wine for {cost}."));
+        renna.remember_percept(format!(
+            "{who} bought a cup of your hot spiced wine for {cost}."
+        ));
     }
-    Ok(format!("the player buys a cup of hot spiced wine for {cost}"))
+    Ok(format!(
+        "the player buys a cup of hot spiced wine for {cost}"
+    ))
 }
 
 // --- Drinking ------------------------------------------------------------------
@@ -650,7 +675,11 @@ fn pour_the_wine(world: &mut World, player: &ActorId) -> Result<String, ActionEr
 fn fill(world: &mut World, who: &ActorId, drink: Drink, at: Option<Number>) {
     let player = world.is_player(who);
     let drinks = &mut world.evening.drinks;
-    let old = if player { drinks.mug } else { drinks.pots.get(who).copied() };
+    let old = if player {
+        drinks.mug
+    } else {
+        drinks.pots.get(who).copied()
+    };
     let pot = Pot {
         drink,
         left: SIPS,
@@ -670,7 +699,11 @@ fn fill(world: &mut World, who: &ActorId, drink: Drink, at: Option<Number>) {
 fn sips(world: &mut World, who: &ActorId, to_somebody: bool) {
     let player = world.is_player(who);
     let drinks = &mut world.evening.drinks;
-    let pot = if player { drinks.mug.as_mut() } else { drinks.pots.get_mut(who) };
+    let pot = if player {
+        drinks.mug.as_mut()
+    } else {
+        drinks.pots.get_mut(who)
+    };
     let Some(pot) = pot.filter(|pot| pot.left > 0) else {
         return;
     };
@@ -679,7 +712,10 @@ fn sips(world: &mut World, who: &ActorId, to_somebody: bool) {
     pot.toasts += u32::from(to_somebody);
     let kind = pot.drink.kind();
     let of_it = 1.0 / f64::from(SIPS);
-    let edible = world.item_catalog.get(&kind).and_then(|def| def.edible.as_ref());
+    let edible = world
+        .item_catalog
+        .get(&kind)
+        .and_then(|def| def.edible.as_ref());
     let [satiety, thirst] = edible.map_or([0, 0], |it| [it.satiety, it.thirst]);
     let strength = world.item_catalog.strength(&kind);
     if let Some(body) = world.characters.get_mut(who) {
@@ -692,13 +728,19 @@ fn sips(world: &mut World, who: &ActorId, to_somebody: bool) {
 
 /// The player lifts their pot to somebody, who lifts theirs, and both drink.
 fn drink_to(world: &mut World, player: &ActorId, who: &ActorId) -> String {
-    let first = world.evening.drinks.pots.get(who).is_some_and(|pot| pot.toasts == 0);
+    let first = world
+        .evening
+        .drinks
+        .pots
+        .get(who)
+        .is_some_and(|pot| pot.toasts == 0);
     sips(world, player, true);
     sips(world, who, true);
     memory::happened(world, who, Happened::Drank);
     let from = cap_first(&identify_ids(world, who, player));
     if let Some(who) = world.characters.get_mut(who) {
-        let words = format!("{from} lifted their pot to you. You lifted yours, and you both drank.");
+        let words =
+            format!("{from} lifted their pot to you. You lifted yours, and you both drank.");
         if first {
             who.notify_percept(words);
         } else {
@@ -810,8 +852,13 @@ fn hand_over(world: &mut World, moment: &Moment, order: &Order, by: &ActorId) ->
     if order.table.as_ref().is_some_and(|pays| *pays != Pays::Own) {
         world.evening.drinks.cheers = Some(moment.now + CHEERS_S);
     }
-    let mine = mine.map_or(String::new(), |(drink, _)| format!(", {} for the player", drink.name()));
-    format!("{by} brings {} to the table{mine}, {cost} to pay", names.len())
+    let mine = mine.map_or(String::new(), |(drink, _)| {
+        format!(", {} for the player", drink.name())
+    });
+    format!(
+        "{by} brings {} to the table{mine}, {cost} to pay",
+        names.len()
+    )
 }
 
 fn the_player_stood_it(world: &mut World, player: &ActorId, table: &[ActorId]) {
@@ -909,7 +956,11 @@ fn goes_with_them(world: &mut World, moment: &Moment) -> Option<String> {
     if gone {
         world.evening.drinks.mug = None;
         if mug.at.is_none() {
-            let whose = if mug.drink == Drink::Wine { "the cup to Renna" } else { "the pot to the house" };
+            let whose = if mug.drink == Drink::Wine {
+                "Renna her cup"
+            } else {
+                "the house its pot"
+            };
             tell_player(world, format!("you give {whose} back"));
         }
         return Some("the player's pot is back where it belongs".into());
@@ -977,7 +1028,9 @@ fn sit_and_drink(world: &mut World, moment: &Moment) -> Vec<String> {
     let drinks = &mut world.evening.drinks;
     let pots = &drinks.pots;
     drinks.thirsty.retain(|who, _| pots.contains_key(who));
-    let cheers = drinks.cheers.filter(|at| *at <= moment.now || *at - moment.now > CHEERS_S);
+    let cheers = drinks
+        .cheers
+        .filter(|at| *at <= moment.now || *at - moment.now > CHEERS_S);
     if cheers.is_some() {
         drinks.cheers = None;
     }
@@ -991,7 +1044,10 @@ fn sit_and_drink(world: &mut World, moment: &Moment) -> Vec<String> {
             world.evening.drinks.thirsty.remove(&who);
         }
     }
-    cheers.map(|_| "the table lifts its pots".into()).into_iter().collect()
+    cheers
+        .map(|_| "the table lifts its pots".into())
+        .into_iter()
+        .collect()
 }
 
 /// When somebody drinks next.
@@ -1022,7 +1078,15 @@ fn comes_round(world: &mut World, moment: &Moment) -> Option<String> {
         drinks.dry = None;
         return None;
     }
-    let empty = drinks.pots.values().filter(|pot| pot.left == 0).count();
+    // Whoever owes the player a round does not wait until the last drop, and less when the player has
+    // nothing to drink.
+    let low = match (drinks.returns, drinks.mug) {
+        (0, _) => 0,
+        (_, Some(mug)) if mug.left > 0 => 2,
+        _ => 4,
+    };
+    let empty = drinks.pots.values();
+    let empty = empty.filter(|pot| pot.left <= low).count();
     if empty * 2 < drinks.pots.len() && !drinks.last_round {
         drinks.dry = None;
         return None;
@@ -1105,8 +1169,8 @@ fn serve(world: &mut World, round: &Round, moment: &Moment) -> Option<String> {
     }
     match (order.stage, order.by.clone()) {
         (Stage::Called, _) | (_, None) => {
-            if at_the_casks(world, player) {
-                order.by = Some(id(DRAWER));
+            if let Some(by) = stands_at_the_casks(world, player) {
+                order.by = Some(by);
                 step(&mut order, Stage::Draws);
             } else if let Some((who, to)) = has_a_hand_free(world, round, moment) {
                 send(world, Part::Drinks, &who, to);
@@ -1198,11 +1262,7 @@ fn goal(world: &World, player: &ActorId) -> Vec3 {
 }
 
 /// Who of the house can go, and where they stand by the casks: the nearest to them.
-fn has_a_hand_free(
-    world: &World,
-    round: &Round,
-    moment: &Moment,
-) -> Option<(ActorId, Spot)> {
+fn has_a_hand_free(world: &World, round: &Round, moment: &Moment) -> Option<(ActorId, Spot)> {
     let casks = casks();
     let free = |who: &ActorId| {
         world.characters.contains_key(who)
@@ -1266,7 +1326,9 @@ fn is_clear(world: &World, at: Vec3, but: &ActorId) -> bool {
     const ELBOW_ROOM_M: f64 = 0.45;
     let near = |to: Vec3| to.distance(at) < ELBOW_ROOM_M;
     let sent = world.evening.places();
-    !sent.into_iter().any(|(who, spot)| who != but && near(spot.at))
+    !sent
+        .into_iter()
+        .any(|(who, spot)| who != but && near(spot.at))
         && !world
             .characters
             .iter()
@@ -1412,7 +1474,7 @@ pub(super) fn offers(world: &World, actor: &ActorId) -> Vec<Offer> {
     };
     let free = !drinks.orders.iter().any(on_its_way);
     let mut all = Vec::new();
-    let mut offer = |what, does: String| all.push(Offer { what, does });
+    let mut offer = |what, does| all.push(Offer { what, does });
     let their_round = || {
         format!(
             "have a round brought to the whole table that {who} pays for, only when they have just \
@@ -1494,7 +1556,10 @@ pub(super) fn take_up(
 
 pub(super) fn view(world: &World, _: &ActorId) -> View {
     let drinks = &world.evening.drinks;
-    let brings = drinks.orders.first().filter(|order| order.stage == Stage::Brings);
+    let brings = drinks
+        .orders
+        .first()
+        .filter(|order| order.stage == Stage::Brings);
     let brings = brings.and_then(|order| {
         let table = order.table.as_ref().map_or(0, |_| drinks.pots.len());
         let pots = table + usize::from(order.mine.is_some());
@@ -1502,14 +1567,18 @@ pub(super) fn view(world: &World, _: &ActorId) -> View {
     });
     View {
         mug: drinks.mug,
-        pots: drinks.pots.iter().map(|(who, pot)| (who.clone(), *pot)).collect(),
+        pots: drinks
+            .pots
+            .iter()
+            .map(|(who, pot)| (who.clone(), *pot))
+            .collect(),
         brings,
     }
 }
 
 /// `evening drinks cider`: the player has a full pot of it at once, on the table or in the hand.
 /// `round` fills the pots of the table, and they drink to each other. `sip` and `toast` have the
-/// player drink, and drink to the nearest of them.
+/// player drink, and drink to the nearest of them. `last` is the last round.
 pub(super) fn stage(
     world: &mut World,
     _: &mut Round,
@@ -1528,6 +1597,10 @@ pub(super) fn stage(
     }
     let has = |world: &World| world.evening.drinks.mug.is_some_and(|mug| mug.left > 0);
     match what {
+        "last" => {
+            call_the_last_round(world);
+            Ok("the last round is called".into())
+        }
         "round" => {
             let party = party(world, player);
             for (who, at) in &party {
