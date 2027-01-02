@@ -15,7 +15,7 @@ import os
 import pickle
 import re
 import tempfile
-from functools import partial
+from functools import partial, wraps
 from math import atan2, ceil, cos, degrees, hypot, pi, radians, sin, sqrt
 
 from shell import *  # noqa: F403
@@ -25,7 +25,6 @@ from loft import flat as painted  # noqa: E402
 
 pictures.add("dormclo", 1.0)
 pictures.add("dormlim", 2.4)
-pictures.add("dormoak", 1.3)
 CLOTHS = Path(os.environ.get("OX_CLOTHS", Path(tempfile.gettempdir()) / "ox_cloths"))
 
 # ------------------------------------------------------------------------------------------------- what things are made of
@@ -63,8 +62,9 @@ class Ours(Batch):
     """A picture of this room in the place of the one that the tools of the house draw with. `of` is what those take the colour of a thing by."""
 
     def __init__(self, k, name, of, along=(1, 1), grey=0.0):
-        super().__init__(pictures.TILES[name])
+        super().__init__(pictures.TILES.get(name, 2.0))
         self.to, self.of, self.along, self.grey = k.batches[name], of, along, grey
+        self.p, self.n, self.uv, self.c, self.i = (getattr(self.to, e) for e in ("p", "n", "uv", "c", "i"))  # For who looks at what was made.
 
     def face(self, points, normal, uv, normals=None, tones=None):
         brush = self.brush / self.of
@@ -75,11 +75,46 @@ class Ours(Batch):
         self.to.face(points, normal, uv, normals, tones)
 
 
+class Wood(Ours):
+    """The eight kinds of wood of the house (`paint_board.py`). What one asks for is the colour that it has got since, and of its own each
+    kind keeps a part. A maker says of which it is `made_of`."""
+
+    def __init__(self, k):
+        super().__init__(k, "oak", on_oak(vec(1, 1, 1)), grey=0.38)
+        board = pictures.picture("board")
+        part = board.shape[1] // 8
+        kinds = np.array([board[:, j * part:(j + 1) * part].mean((0, 1)) for j in range(8)])
+        self.each = [on_oak(vec(1, 1, 1)) * pictures.tint("oak") * mean**0.72 * kinds.mean(0) ** 0.28 for mean in kinds]
+        self.kind = 5
+
+    def face(self, *a, **more):
+        self.to.kind, self.of = self.kind, self.each[self.kind]
+        super().face(*a, **more)
+
+
+CLEFT, SAWN, GREY_OAK, PINE, SMOKED, SILVER, ASH, ELM = range(8)
+
+
+def made_of(kind):
+    """Whatever this maker makes of wood is of one kind, or of that which `kind` picks by what the maker is given."""
+    def of(make):
+        @wraps(make)
+        def made(r, *a, **more):
+            k = getattr(r, "k", r)
+            old = k.oak.kind
+            k.oak.kind = kind(*a, **more) if callable(kind) else kind
+            out = make(r, *a, **more)
+            k.oak.kind = old
+            return out
+        return made
+    return of
+
+
 def stuff(k):
     for name in SQUARES:
         setattr(k, "m_" + name, Scrap(k, name))
     k.plaster = Ours(k, "dormlim", on_lime(vec(1, 1, 1)), (1, 0))  # The picture is as high as the room is.
-    k.oak = Ours(k, "dormoak", on_oak(vec(1, 1, 1)), grey=0.38)
+    k.oak = Wood(k)
 
 
 # ------------------------------------------------------------------------------------------------- cloth that falls
@@ -945,6 +980,7 @@ def pot(k, f, kind, colour, size=1.0, full=None):
         k.lathe(k.clay, f, [(at[0] * s, at[1] * s), (0, at[1] * s + 0.0005)], 16)
 
 
+@made_of(CLEFT)
 def pail(k, f, r=0.14, high=0.26, base=WORN * 0.9, full=None, bail=True, down=True):
     """Staves and two hoops, and a bail of iron."""
     k.tint(k.oak, base, 0.08)
@@ -1229,6 +1265,7 @@ def sack(k, w, x, y, colour, seed=1):
     k.pole(f.at(0, 0.298, 0), f.at(0, 0.318, 0), 0.028, ROPE * 0.7, k.m_rope, 9, 1.0)
 
 
+@made_of(lambda f, b: dict(west_1=GREY_OAK, west_2=PINE, west_3=ELM, corner=GREY_OAK, window=SMOKED, east_4=SAWN, east_3=ASH, east_2=CLEFT, east_1=GREY_OAK)[b.name])
 def bedstead(k, f, b):
     r, L, W, h = k.r, b.long, b.wide, b.high
     wood = np.asarray(b.wood, float)
@@ -1413,6 +1450,7 @@ def soil(p, b, much=0.16):
 MARKS = ("fish", "moon", "key", "pear", "wheel", "star", "cup", "boot", "goose")
 
 
+@made_of(SMOKED)
 def mark(k, w, x, y, what, colour, tilt=0.0, ground=vec(0.24, 0.185, 0.125)):
     """A small board over a bed with the picture that it goes by."""
     f = w.on(x, y, 0.0, roll=tilt)
@@ -1710,7 +1748,7 @@ def in_parts(differs, a, b, c, d, least=0.28, much=0.42):
     return in_parts(differs, a, b, c, (c + d) / 2, least, much) + in_parts(differs, a, b, (c + d) / 2, d, least, much)
 
 
-def worktop(k, f, x, zs, y, base, seed=1):
+def worktop(k, f, x, zs, y, base, seed=1, least=0.042, much=0.15):
     """The top of a table along X, with the shadows of what stands on it, and the rings and stains of what stood there."""
     g = np.random.default_rng(seed)
     dark, differs = shaded(k, f, (x[0], x[1], zs[0], zs[-1]), y, 0.22, 0.01, 0.010, 0.030)
@@ -1718,7 +1756,7 @@ def worktop(k, f, x, zs, y, base, seed=1):
     for j, (a, b) in enumerate(zip(zs, zs[1:])):
         k.tint(k.oak, np.asarray(base[j]), 0.0)
         for c in np.linspace(x[0], x[1], 6)[:-1]:
-            for p, q, s, t in in_parts(differs, c, c + (x[1] - x[0]) / 5, a + 0.004, b - 0.004, 0.035, 0.10):
+            for p, q, s, t in in_parts(differs, c, c + (x[1] - x[0]) / 5, a + 0.004, b - 0.004, least, much):
                 z = [(p, s), (q, s), (q, t), (p, t)]
                 tone = [dark(e, h) * (1 + 0.07 * float(noise([(e * 5, h * 9, j)], seed)[0])) * (1 - sum(m * exp_((e - u) / w, (h - v) / w) for u, v, w, m in stains)) for e, h in z]
                 k.oak.face([f.at(e, y, h) for e, h in z], f.y, [(h, -e) for e, h in z], tones=tone)
@@ -1766,6 +1804,7 @@ def boarded(r, paths):
         ends = [v0, *(joists[e] for e in last), v1]
         for c, d in zip(ends, ends[1:]):
             hue = vec(1.0, 1.0, 1.0) + g.uniform(-1, 1) * vec(-0.03, 0.01, 0.06)
+            k.oak.kind = (SILVER, SILVER, SILVER, CLEFT, ASH, SILVER, GREY_OAK)[int(g.integers(7))]
             k.tint(k.oak, on_oak(FLOOR) * hue, 0.13)
             y, tip = -g.uniform(0, 0.005), g.uniform(-0.003, 0.003)
             a_, b_, c_, d_ = a + 0.0004 + 0.0065 * g.random() ** 2.4, b - 0.0004 - 0.0065 * g.random() ** 2.4, c + 0.0006 + 0.004 * g.random() ** 2, d - 0.0006 - 0.004 * g.random() ** 2
@@ -1777,10 +1816,10 @@ def boarded(r, paths):
             for p, q in zip(vs, vs[1:]):
                 for e, f, s, t in [w_ for x_, y_ in zip(us, us[1:]) for w_ in in_parts(differs, x_, y_, p, q)]:
                     z = [(e, s), (f, s), (f, t), (e, t)]
-                    k.oak.face([HOUSE.at(u, level(u), v) for u, v in z], UP, [(3.9 * u, -1.5 * v) for u, v in z], tones=[worn(u, v) for u, v in z])
+                    k.oak.face([HOUSE.at(u, level(u), v) for u, v in z], UP, [((u - a) * 1.15, -0.85 * v) for u, v in z], tones=[worn(u, v) for u, v in z])
             # The edge of a board that stands a little proud shows.
             for u, way in ((b_, HOUSE.x), (a_, -HOUSE.x)):
-                k.oak.face([HOUSE.at(u, level(u), c_), HOUSE.at(u, level(u), d_), HOUSE.at(u, -0.02, d_), HOUSE.at(u, -0.02, c_)], way, [(0, -c_), (0, -d_), (0.02, -d_), (0.02, -c_)], tones=[0.62, 0.62, 0.40, 0.40])
+                k.oak.face([HOUSE.at(u, level(u), c_), HOUSE.at(u, level(u), d_), HOUSE.at(u, -0.02, d_), HOUSE.at(u, -0.02, c_)], way, [(0, -0.85 * c_), (0, -0.85 * d_), (0.02, -0.85 * d_), (0.02, -0.85 * c_)], tones=[0.62, 0.62, 0.40, 0.40])
             # Two nails in each joist.
             for v in [c_ + 0.035, *(e for e in (v0 + 0.95, *joists, v1 - 0.95) if c_ + 0.2 < e < d_ - 0.2), d_ - 0.035]:
                 for u in (a_ + 0.05, b_ - 0.05):
@@ -1879,6 +1918,7 @@ def white(r, side, stains=(), posts=(), gone=(), signs=(), hangs=()):
     return hue
 
 
+@made_of(GREY_OAK)
 def shutters(r):
     """What is shut before the windows when it blows: two leaves of board, that stand open in the thickness of the wall."""
     k = r.k
@@ -1924,6 +1964,7 @@ def as_there(m, w, first, end):
     return at
 
 
+@made_of(CLEFT)
 def lath(k, w, x, y, a, b, hue, seed=1):
     """Where the lime has come down one sees the laths, and the clay that was pressed through them."""
     r = np.random.default_rng(seed)
@@ -2003,6 +2044,7 @@ def crack(k, w, x, y, way, long, seed=1, wide=0.004):
 
 
 # ------------------------------------------------------------------------------------------------- what stands about
+@made_of(lambda f, long, *a, **more: (CLEFT, ELM, SAWN, PINE)[round(long * 50) % 4])
 def coffer(k, f, long, deep, high, colour, lid=0.0, feet=True, straps=2, grips=False, worn=0.10):
     """A chest of six boards. X is its length, it opens towards Z, and `lid` is how far it gapes in degrees."""
     base, t = np.asarray(colour, float), 0.024
@@ -2041,6 +2083,7 @@ def coffer(k, f, long, deep, high, colour, lid=0.0, feet=True, straps=2, grips=F
     k.solid(f, (0, long), (0, deep), (0, high))
 
 
+@made_of(lambda f, high=0.42, *a, **more: (ASH, ELM, SAWN)[round(high * 100) % 3])
 def milk_stool(k, f, high=0.42, r=0.16, base=WORN, legs=3, solid=True):
     k.tint(k.oak, np.asarray(base), 0.10)
     round_(k, k.oak, f, [(0.0, high - 0.042), (r * 0.94, high - 0.040), (r, high - 0.022), (r * 0.97, high - 0.003), (r * 0.6, high - 0.004), (0, high - 0.008)], 18, 0.028, seed=k.r.uniform(0, 6), board=True)
@@ -2051,6 +2094,7 @@ def milk_stool(k, f, high=0.42, r=0.16, base=WORN, legs=3, solid=True):
         k.drum(f, r, (0, high))
 
 
+@made_of(SAWN)
 def form(k, f, long, high=0.44, deep=0.27, base=WORN):
     """A bench: a thick board, hollowed by those who sat on it, on two splayed boards."""
     timber(k, f.at(-long / 2, high - 0.025, 0), f.at(long / 2, high - 0.025, 0), deep, 0.050, np.asarray(base) * 1.05, seg=0.35, bow=0.004, rough=0.005, edge=0.014, ends=True)
@@ -2115,6 +2159,7 @@ def peg(k, w, x, y, base=WORN * 0.7):
     k.pole(w.at(x, y, 0.0), w.at(x, y + 0.03, 0.125), 0.012, base, n=7, thin=0.9)
 
 
+@made_of(ELM)
 def rail(k, w, x, y, count, base=None):
     timber(k, w.at(x[0], y, 0.016), w.at(x[1], y + 0.006, 0.016), 0.032, 0.095, on_oak(WASHED * 0.8) if base is None else base, seg=0.5, bow=0.004, rough=0.003, edge=0.010, ends=True, bare=on_oak(vec(0.25, 0.185, 0.125)) if base is None else None)
     out = []
@@ -2170,6 +2215,7 @@ def broom(k, a, b, seed=1):
         k.pole(a + d * (t - 0.012), a + d * (t + 0.012), 0.030, ROPE * 0.8, k.m_rope, 9, 1.0)
 
 
+@made_of(CLEFT)
 def press(k, f, long, deep, high, levels):
     """A rack for the bedding: two ladders of ash poles against the wall, and boards of all kinds on their rungs."""
     for x in (0.06, long - 0.06):
@@ -2277,8 +2323,10 @@ def make(r):
     bare["west"] = white(r, "west", dirt["west"], at("west", 17.52, 19.95, 21.72, 23.28, 25.15, 27.44), [(W["west"].at(20.62), 1.66, 0.62)], signs=hung.get("west", ()), hangs=[(W["west"].at(19.95), 0.17), (W["west"].at(21.50), 0.15)])
     bare["east"] = white(r, "east", dirt["east"], at("east", 17.52, 20.62, 22.45, 24.36, 26.2, 27.44), [(W["east"].at(23.3), 0.98, 0.5)] and [], signs=hung.get("east", ()), hangs=[(W["east"].at(24.36), 0.19)])
     bare["end"] = white(r, "end", dirt["end"], at("end", 0.56, 1.72, 3.45, 5.06, 6.98, 8.78), [], signs=hung.get("end", ()))
+    k.oak.kind = CLEFT
     r.doorways()
     r.windows()
+    k.oak.kind = SILVER
     shutters(r)
     f = {side: W[side].f for side in W}
     for side, p, y, way, long, seed in (("west", 20.45, 1.72, 150, 0.55, 2), ("west", 20.60, 1.50, -95, 0.45, 9), ("west", 23.08, 0.55, -60, 0.40, 14), ("end", 3.72, 0.56, -120, 0.42, 17), ("east", 21.4, 2.10, -100, 0.9, 23), ("east", 26.7, 1.95, -70, 0.7, 27), ("front", 3.1, 2.12, -80, 0.55, 31)):
@@ -2322,6 +2370,7 @@ def stripped(r, b, got):
     lay(k, "ticking", f.on(1.08, b.high + 0.185, b.wide / 2 + 0.02, turn=14), p * (0.95, 1, 0.9), vec(0.50, 0.45, 0.35), per=(5, 6), both=False, around=True, folds=0.7)
 
 
+@made_of(SAWN)
 def by_the_door(r, got):
     """Where one leaves what is wet: pegs with cloaks, and the boots in a row, each pair as its owner left it."""
     k, w = r.k, r.w["front"]
@@ -2421,6 +2470,7 @@ def pool(k, f, r, y, colour=vec(0.10, 0.105, 0.098), seed=1):
             k.clay.face([f.at(r * q * cos(t), y, r * q * sin(t)) for q, t in c], f.y, [(0, 0)] * len(c), tones=[pale(q, t) for q, t in c])
 
 
+@made_of(ASH)
 def washing(r, got):
     """A shelf for basins as long as three people are wide, towels over a rail, and what it drips on."""
     k, w = r.k, r.w["front"]
@@ -2483,9 +2533,10 @@ def washing(r, got):
         k.lathe(k.m_rust, g, [(0.2035 + 0.125 * (y_ - 0.014), y_ - 0.014), (0.2045 + 0.125 * (y_ + 0.014), y_ + 0.014)], 20)
     pool(k, g, 0.20, 0.13, vec(0.13, 0.125, 0.105), 4)
     candle(r, f.on(x1 - 0.14, y, 0.17), 150_000, 0.10, 0.016)
-    worktop(k, f, (x0 + 0.01, x1 - 0.01), (0.045, 0.03 + deep / 2, 0.015 + deep), y + 0.0050, [vec(0.60, 0.49, 0.38) * c for c in (1.0, 0.88)], 9)
+    worktop(k, f, (x0 + 0.01, x1 - 0.01), (0.045, 0.03 + deep / 2, 0.015 + deep), y + 0.0050, [vec(0.60, 0.49, 0.38) * c for c in (1.0, 0.88)], 9, 0.06, 0.20)
 
 
+@made_of(PINE)
 def by_the_beds(r, beds, got):
     """Chests, stools, and what those who sleep here have about them."""
     k, W = r.k, r.w
@@ -2643,6 +2694,7 @@ def drips(k, f, count=7, wide=0.05, seed=1, colour=vec(0.50, 0.44, 0.31)):
         k.clay.face(ring[::-1], f.y, [(0, 0)] * 6)
 
 
+@made_of(ASH)
 def spoon(k, f, long=0.17, base=WORN * 0.9):
     """Of wood. It lies along X."""
     k.pole(f.at(0.026, 0.019, 0), f.at(long, 0.012, 0), 0.0055, base, n=6, thin=0.85)
@@ -2653,6 +2705,7 @@ def spoon(k, f, long=0.17, base=WORN * 0.9):
         k.oak.face([f.at(0.016 * cos(p), 0.003, 0.010 * sin(p)), f.at(0.016 * cos(q), 0.003, 0.010 * sin(q)), f.at(0.033 * cos(q), 0.021, 0.023 * sin(q)), f.at(0.033 * cos(p), 0.021, 0.023 * sin(p))], f.way(cos(p), -0.3, sin(p)), [(0, 0), (0.02, 0), (0.02, 0.02), (0, 0.02)])
 
 
+@made_of(ASH)
 def dish(k, f, r=0.085, high=0.05, base=WORN, full=None):
     """A bowl turned out of a lump of ash, a little oval since."""
     k.tint(k.oak, np.asarray(base), 0.06)
@@ -2671,6 +2724,7 @@ def dish(k, f, r=0.085, high=0.05, base=WORN, full=None):
         k.clay.face(ring[-1], f.y, [(0, 0)] * n, tones=[hue(3, j) for j in range(n)])
 
 
+@made_of(SAWN)
 def at_table(r, got):
     """One long table on trestles, where they eat their porridge in the morning and mend what they tore the night before."""
     k = r.k
@@ -3027,7 +3081,7 @@ VIEWS = dict(
     meal=((4.65, 1.50, 20.9), (3.45, 0.72, 21.75), 52),
     hat=((2.4, 1.75, 18.2), (2.07, 1.64, 17.45), 45),
 )
-FINE = dict(dormclo=0.3, dormoak=2.0, dormlim=2.0)
+FINE = dict(dormclo=0.3, oak=2.0, dormlim=2.0)
 # The daylight falls off from the windows, and little comes back from the corners.
 TONE = dict(day=112.0, even=0.030, evening=3.0, glare=2.6)
 FILL = [((u, 1.32, v), 11_000 if u < 2 and v < 19 else 3_200 if v < 19 or (u < 2 and v < 22) else 900) for u in (1.85, 4.67, 7.49) for v in (18.7, 21.2, 23.7, 26.2)]

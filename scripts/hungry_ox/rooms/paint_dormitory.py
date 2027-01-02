@@ -1,8 +1,8 @@
-"""Paint what is woven, tanned, plaited and thrown in the long white room of the Hungry Ox, the lime on its walls, and its wood.
+"""Paint what is woven, tanned, plaited and thrown in the long white room of the Hungry Ox, and the lime on its walls.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_dormitory.py [--png DIRECTORY]
 
-writes assets/textures/ox_dormlim.ktx2, a wall from the floor at its foot to the joists, ox_dormoak.ktx2, and ox_dormclo.ktx2, one picture for all the rest, so that it costs the room no more than one cloth would. It has four
+writes assets/textures/ox_dormlim.ktx2, a wall from the floor at its foot to the joists, and ox_dormclo.ktx2, one picture for all the rest, so that it costs the room no more than one cloth would. It has four
 by four squares of 256, and each of them repeats. Every square gives back the same on the whole, so the brush in
 `the_dormitory.py` is the colour of the thing, and nothing shows where one runs into the next from afar.
 """
@@ -265,45 +265,12 @@ def lime():
     return np.clip(c, 0.02, 1) ** (1 / 2.2)
 
 
-def oak():
-    """Old wood that has been scrubbed for a lifetime: fine fibre that runs up the picture, hardly lighter here than there, a few long cracks, and two
-    knots that the fibre goes round. 1.3 m across."""
-    f = paint.field
-    n = paint.N
-    y, x = np.mgrid[0:n, 0:n] / n
-    u = x + 0.085 * (f(401, 3, 1.0, stretch=(1, 2)) - 0.5) + 0.026 * (f(402, 8, 1.0, stretch=(1, 3)) - 0.5)
-    eye = np.zeros((n, n))
-    for a, b, size in ((0.23, 0.31, 0.026), (0.71, 0.77, 0.017), (0.48, 0.06, 0.010)):
-        dx, dy = (x - a + 0.5) % 1 - 0.5, (y - b + 0.5) % 1 - 0.5
-        r2 = dx**2 + (dy * 0.45) ** 2
-        u = u + np.sign(dx) * size * 0.9 * np.exp(-r2 / (2 * (size * 1.5) ** 2))
-        eye += np.exp(-((dx**2 + (dy * 0.8) ** 2) / (size * 0.42) ** 2) ** 2)
-    r = np.random.default_rng(400)
-    year = lambda count, seed, soft: np.interp((u % 1) * count, np.arange(count + 1), (lambda t: np.append(t, t[0]))(np.random.default_rng(seed).normal(0, 1, count)))
-    ring = 0.75 * year(46, 403, 1) + 0.55 * year(130, 404, 1)
-    fibre = f(405, 330, 1.0, stretch=(1, 40)) - 0.5
-    pore = np.clip(f(406, 420, 1.5, stretch=(1, 16)) - 0.80, 0, 1) / 0.2
-    broad = f(407, 3, 1.0, stretch=(1, 2)) - 0.5
-    tone = 1 + 0.085 * ring * (0.4 + 1.2 * f(408, 4)) + 0.17 * fibre - 0.17 * pore + 0.20 * broad + 0.05 * (f(409, 22) - 0.5)
-    tone = tone * (1 - 0.34 * np.clip(eye, 0, 1))
-    crack = np.zeros((n, n))
-    for _ in range(13):
-        at, top, long, w = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.12, 0.55), r.uniform(0.0006, 0.0017)
-        t = ((y - top) % 1) / long
-        way = at + 0.004 * np.sin(t * r.uniform(3, 9) + r.uniform(0, 6)) + 0.35 * (u - x)
-        d = np.abs((x - way + 0.5) % 1 - 0.5)
-        crack = np.maximum(crack, np.clip(1.2 - d / (w * np.sqrt(np.clip(4 * t * (1 - t), 0, 1)) + 1e-6), 0, 1) * (t < 1))
-    c = np.array((0.50, 0.40, 0.285))[None, None] * np.clip(tone, 0.2, 2)[..., None] ** np.array((0.9, 1.0, 1.15))
-    c = paint.mix(c, c * (0.36, 0.31, 0.27), crack * 0.85)
-    return np.clip(c, 0.02, 1) ** (1 / 2.2)
-
-
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
     paint.N = S * GRID
-    for name, make in (("ox_dormclo", sheet), ("ox_dormlim", lime), ("ox_dormoak", oak)):
+    for name, make in (("ox_dormclo", sheet), ("ox_dormlim", lime)):
         rgb = make()
         if a.png:
             from PIL import Image
