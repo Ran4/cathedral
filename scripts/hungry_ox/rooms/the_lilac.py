@@ -32,7 +32,7 @@ for _kind, _cell in SQUARES.items():
     pictures.TILES.setdefault(_kind, 1.0)
 pictures.KINDS["art"] = ("lilart", (1, 1, 1))
 pictures.TILES["art"] = 1.0
-FINE = dict(oak=0.17, plaster=0.15)
+FINE = dict(oak=0.17, plaster=0.25)
 # Two candles and a lantern: bright beside them, and dark where they do not reach.
 TONE = dict(always=2.00, evening=0.94, glare=5.0)
 
@@ -109,10 +109,18 @@ class Skin:
 
     def __init__(self, f, seed):
         self.f, self.seed, self.x, self.y, self.z = f, seed, f.x, f.y, f.z
+        self.corners = []
 
     def at(self, x, y, z=0.0):
         p = self.f.at(x, y, 0)
         return p + self.z * (z + 0.0022 * float(noise([p * 1.3], self.seed)[0]))
+
+    def beside(self, x, y):
+        """As near as may be to a place, but not over a corner of the wall, which would be dark behind what hangs there, and the wall about it."""
+        for e in (0, 0.02, -0.02, 0.04, -0.04, 0.06, -0.06):
+            if all(hypot(x + e - a, y - b) > 0.034 for a, b in self.corners):
+                return x + e, y
+        return x, y
 
     def way_in(self, p, mid):
         """From a place on it towards another."""
@@ -661,7 +669,7 @@ def floor(r):
         spill = np.exp(-(((u - 8.22) / 0.16) ** 2) - ((v - 11.55) / 0.13) ** 2)
         for a, b, e, h in STANDING:
             c = c * (1 - 0.50 * np.exp(-((max(0, hypot(max(0, abs(u - a) - e), max(0, abs(v - b) - h))) / 0.085) ** 2)))
-        c = c * (1 + 0.42 * np.exp(-(((u - LANTERN[0]) ** 2 + (v - LANTERN[1]) ** 2) / 0.45)))
+        c = c * (1 + 0.60 * np.exp(-(((u - LANTERN[0]) ** 2 + (v - LANTERN[1]) ** 2) / 0.50)))
         return c * (1 - np.clip(0.75 * wet + 0.8 * spill, 0, 0.9) * (1 - vec(0.52, 0.24, 1.05)))
 
     # Where the joists are under it.
@@ -706,11 +714,11 @@ def floor(r):
     # Somebody stepped in what ran out of the trough, and went to the bed without shoes. Each step has less on it.
     for q, (u, v, way_, side) in enumerate(((8.19, 13.02, 262, 1), (7.93, 12.86, 252, -1), (7.58, 12.93, 262, 1), (7.27, 12.72, 246, -1), (6.96, 12.72, 250, 1), (6.70, 12.47, 240, -1))):
         here = place(u, 0, v, way_)
-        much = lambda x, z: np.clip((1 - q / 7.0) * (1.10 + 0.8 * float(noise([(u + x * 16, q, v + z * 16)], 61)[0])), 0, 1)
+        much = lambda x, z: np.clip((1 - q / 5.6) * (1.10 + 1.3 * float(noise([(u + x * 16, q, v + z * 16)], 61)[0]) + 0.9 * float(noise([(u + x * 60, q, v + z * 9)], 62)[0])), 0, 1)
         wood = lambda m: vec(0.80, 0.84, 0.90) * (1 - m * (1 - vec(0.56, 0.27, 0.86)))
         k.tint(k.oak, vec(1, 1, 1), 0)
         # From the heel along the outer side of the foot to the ball of it.
-        rows = [(-0.130, -0.008, 0.012), (-0.122, -0.026, 0.028), (-0.098, -0.035, 0.034), (-0.068, -0.035, 0.030), (-0.030, -0.036, 0.016), (0.008, -0.043, 0.020), (0.034, -0.050, 0.040), (0.060, -0.051, 0.050), (0.080, -0.044, 0.050), (0.093, -0.022, 0.040)]
+        rows = [(-0.130, -0.008, 0.012), (-0.122, -0.026, 0.028), (-0.098, -0.035, 0.034), (-0.068, -0.037, 0.032), (-0.030, -0.040, 0.023), (0.008, -0.045, 0.026), (0.034, -0.050, 0.040), (0.060, -0.051, 0.050), (0.080, -0.044, 0.050), (0.093, -0.022, 0.040)]
         for (z0, a0, b0), (z1, a1, b1) in zip(rows, rows[1:]):
             for lo, hi in ((0.0, 0.5), (0.5, 1.0)):
                 pts = [(a0 + (b0 - a0) * lo, z0), (a0 + (b0 - a0) * hi, z0), (a1 + (b1 - a1) * hi, z1), (a1 + (b1 - a1) * lo, z1)]
@@ -821,10 +829,13 @@ def walls(r, side):
     skin.tone = tone
 
     def panel(x0, x1, y0, y1, base):
-        # The shadow of the table goes up on the dado there, and wants corners enough to have a straight edge.
+        # No side of a triangle is longer than what the baking would cut in two, for a cut beside one that is whole shows as a step in the light.
+        # The shadow of the table goes up on the dado there, and has a straight edge.
         sharp = side == "east" and y0 == 0.0
-        xs = beside(x0, x1, [(x, 0.090, 0.100 if side == "front" and x == 1.72 else 0.054) for x in POSTS[side]], (lambda p: 0.108 if sharp and p < 1.7 or side == "west" and y0 > 1 and p > 1.65 - 0.9 and p < 1.9 else 0.215))
-        ys = beside(y0, y1, [(0.062, 0.068), (r.high - 0.245, 0.077)], 0.108 if sharp else 0.215)
+        each = 0.170 if y0 == 0.0 else 0.130
+        xs = beside(x0, x1, [(x, 0.090, 0.100 if side == "front" and x == 1.72 else 0.054) for x in POSTS[side]], lambda p: 0.105 if sharp and p < 1.7 else each)
+        ys = beside(y0, y1, [(0.062, 0.068), (r.high - 0.245, 0.077)], 0.110 if sharp else each)
+        skin.corners += [(x, y) for x in xs for y in ys]
         grid = np.array([[skin.at(x, y) for y in ys] for x in xs])
         uv = np.stack(np.meshgrid(xs, -ys, indexing="ij"), -1)
         k.tint(k.plaster, base, 0.0)
@@ -932,11 +943,11 @@ def scar(k, skin, x, y, name):
 BREACHES = dict(front=(), east=((3.02, 1.70, 0.46, 0.50, 76),), end=(), west=((0.60, 1.86, 0.56, 0.34, 46),))
 
 
-def steps(a, b, each=0.215):
-    return np.linspace(a, b, max(1, round((b - a) / each)) + 1)
+def steps(a, b, each=0.105):
+    return np.linspace(a, b, max(1, ceil((b - a) / each - 1e-6)) + 1)
 
 
-def beside(a, b, timbers, each=0.215):
+def beside(a, b, timbers, each=0.105):
     """From `a` to `b` with corners just outside each of the `timbers` (middle, half its breadth) and others well in behind it: then what is dark
     behind the wood stays there. A third number says how far outside, where a flame stands close."""
     must = sorted({a, b} | {q for c, e, *o in timbers for o in (o[0] if o else 0.054,) for q in (c - e - o, c - e + 0.032, c + e - 0.032, c + e + o) if a + 0.075 < q < b - 0.075})
@@ -967,7 +978,7 @@ def breach(k, skin, hole, tone, base, shift, xs, ys):
     round_ = np.array([atan2(sin(q), cos(q)) % (2 * pi) for q in t])
     order = np.argsort(round_)
     t, rad, edge, round_ = t[order], rad[order], edge[order], round_[order]
-    lip = np.array([x, y]) + (edge - (x, y)) * (1 - g.uniform(0.004, 0.022, n))[:, None]
+    lip = np.array([x, y]) + (edge - (x, y)) * (1 - g.uniform(0.012, 0.060, n))[:, None]
     foot = np.array([x, y]) + (edge - (x, y)) * (1 + g.uniform(0.0, 0.05, n))[:, None]
     fall = np.array([float(noise([(a * 30, b * 30, 0)], 6)[0]) for a, b in edge])
     k.plaster.brush = vec(1, 1, 1)
@@ -994,7 +1005,7 @@ def breach(k, skin, hole, tone, base, shift, xs, ys):
         j = (i + 1) % n
         mid = skin.way_in(edge[i], (x, y))
         # Coats of lime, one over the other, and under them the brown daub.
-        for (p, zp), (o, zo), c in (((edge, 0.0016), (lip, -0.0035), vec(0.56, 0.52, 0.55) * (1 + 0.5 * fall[i])), ((lip, -0.0035), (foot, -0.030), vec(0.40, 0.295, 0.20) * (1 + 0.35 * fall[i]))):
+        for (p, zp), (o, zo), c in (((edge, 0.0016), (lip, -0.0035), vec(0.62, 0.57, 0.57) * (1 + 0.5 * fall[i])), ((lip, -0.0035), (foot, -0.030), vec(0.40, 0.295, 0.20) * (1 + 0.35 * fall[i]))):
             m = k.clay if zp > 0 else k.daub
             k.tint(m, c, 0.10)
             m.face([skin.at(*p[i], zp), skin.at(*p[j], zp), skin.at(*o[j], zo), skin.at(*o[i], zo)], mid + skin.z * 0.4, [(t[i], 0), (t[j], 0), (t[j], 0.02), (t[i], 0.02)])
@@ -1461,8 +1472,8 @@ def blankets(k, f, wide, long, lying):
             for t in (0.5,):
                 e = p[i, j] + (p[i2, j2] - p[i, j]) * (t + g.uniform(-0.12, 0.12)) + up_[i, j] * 0.006
                 d = unit(mid - e) * g.uniform(0.005, 0.010) + unit(p[i2, j2] - p[i, j]) * g.uniform(0.001, 0.005)
-                k.tint(k.lilwool, vec(0.62, 0.56, 0.44), 0.10)
-                tube(k.lilwool, [e - d, e + up_[i, j] * 0.0025, e + d], 0.0013, 3, ends=False)
+                k.tint(k.lilwool, vec(0.95, 0.86, 0.66), 0.10)
+                tube(k.lilwool, [e - d * 1.3, e + up_[i, j] * 0.0035, e + d * 1.3], 0.0019, 3, ends=False)
     # The warp stands out as a fringe along the side that hangs.
     for j in range(nz):
         for h in (0.0,):
@@ -2440,9 +2451,25 @@ def small(r):
     for j in range(11):
         x, y = 3.86 + 0.030 * (j % 6) + g.uniform(-0.004, 0.004), 1.335 - 0.050 * (j // 6) + g.uniform(-0.005, 0.005)
         blob(k, w, x, y, g.uniform(0.0065, 0.0085), vec(0.17, 0.055, 0.30) * g.uniform(0.8, 1.6), 0.0028, 9, 1.35, 0.14, g.uniform(-0.3, 0.3))
+    rag(r)
     nails(r)
     twigs(r)
     tansy(k, r.w["west"].f.on(4.62, 1.74, 0.0))
+
+
+def rag(r):
+    """By the stand for washing: what the floor was wiped with, left where it fell."""
+    k = r.k
+    f = place(8.02, 0, 14.50, 31)
+    nx, nz = 17, 14
+    a, b = np.linspace(-0.5, 0.5, nx), np.linspace(-0.5, 0.5, nz)
+    lump = lambda i, j: 0.5 + 0.5 * float(noise([(i * 2.6, 3, j * 2.9)], 88)[0]) + 0.35 * float(noise([(i * 6, 5, j * 5)], 89)[0])
+    p = np.array([[f.at(0.30 * i + 0.05 * sin(6 * j + 1), 0.05 + 0.20 * lump(i, j), 0.21 * j + 0.05 * sin(7 * i)) for j in b] for i in a])
+    rest = np.array([[vec(0.50 * i, 0, 0.40 * j) for j in b] for i in a])
+    p = hang(p, (over(0.0),), rest=rest, steps=55, rounds=7, thick=0.009, rub=0.9, stiff=(1, 0.4, 0.10))
+    wet = np.array([[np.clip(0.55 + 1.2 * float(noise([(i * 2.2, 9, j * 2.4)], 90)[0]), 0, 1) for j in b] for i in a])[..., None]
+    k.tint(k.linen, vec(0.50, 0.43, 0.34), 0.0)
+    sheet(k.linen, p, rest[..., (0, 2)], k.linen.brush * (1 - wet * (1 - vec(0.62, 0.34, 0.82))), 0.004, flip=True)
 
 
 def shelf(r):
@@ -2546,7 +2573,7 @@ def drying(r):
     """What gives colour too, hung from the joists to dry: weld and madder in bundles, heads down, and nobody has come back for them."""
     k, g = r.k, np.random.default_rng(54)
     joist = lambda j: r.v0 + (r.v1 - r.v0) * (j + 0.5) / 7
-    for u, j, long, colour, head, seed in ((5.98, 1, 0.44, vec(0.17, 0.165, 0.075), vec(0.36, 0.30, 0.10), 1), (6.22, 1, 0.36, vec(0.20, 0.135, 0.075), vec(0.27, 0.13, 0.075), 2), (8.05, 1, 0.38, vec(0.18, 0.155, 0.075), vec(0.34, 0.27, 0.10), 3)):
+    for u, j, long, colour, head, seed in ((5.98, 1, 0.44, vec(0.145, 0.135, 0.080), vec(0.27, 0.215, 0.105), 1), (6.22, 1, 0.36, vec(0.20, 0.135, 0.075), vec(0.27, 0.13, 0.075), 2), (8.05, 1, 0.38, vec(0.155, 0.130, 0.080), vec(0.255, 0.195, 0.100), 3)):
         side = -1 if seed % 2 else 1
         o = HOUSE.at(u, r.high - 0.155, joist(j) + 0.083 * side)
         k.tint(k.iron, vec(1.7, 1.4, 1.2), 0.05)
@@ -2558,18 +2585,18 @@ def drying(r):
             tube(k.rope_batch, [q, (q + knot) / 2 + HOUSE.x * 0.006 * e, knot], 0.0016, 3, ends=False)
         for e in (0, 0.007, 0.013):
             tube(k.rope_batch, [knot - UP * e + HOUSE.x * 0.015 * cos(t) + HOUSE.z * 0.013 * sin(t) for t in np.linspace(0, 2 * pi, 9)], 0.0026, 3, ends=False)
-        for _ in range(11):
-            a, far = g.uniform(0, 2 * pi), g.uniform(0.015, 0.105)
+        for _ in range(12):
+            a, far = g.uniform(0, 2 * pi), 0.088 * g.random() ** 0.7 + 0.008
             out = HOUSE.x * cos(a) + HOUSE.z * sin(a)
             l = long * g.uniform(0.65, 1.05)
             way = bend([knot + UP * g.uniform(0.025, 0.055) + out * 0.014, knot + out * 0.010, knot - UP * l * 0.5 + out * far * 0.62, knot - UP * l + out * far], 1)
             k.tint(k.clay, colour, 0.2)
             tube(k.clay, way, np.linspace(0.0021, 0.0010, len(way)), 3, ends=False)
-            for t in g.uniform(0.25, 0.95, 2):
+            for t in g.uniform(0.15, 0.95, 3):
                 i = min(len(way) - 2, int(t * (len(way) - 1)))
                 p = way[i] * 0.5 + way[i + 1] * 0.5
                 turn = a + g.normal(0, 0.9)
-                dry_leaf(k, p, unit(HOUSE.x * cos(turn) * 0.5 + HOUSE.z * sin(turn) * 0.5 - UP * g.uniform(0.8, 1.8)), g.uniform(0.026, 0.044), colour * g.uniform(0.9, 1.5))
+                dry_leaf(k, p, unit(HOUSE.x * cos(turn) * 0.5 + HOUSE.z * sin(turn) * 0.5 - UP * g.uniform(0.8, 1.8)), g.uniform(0.018, 0.032), colour * g.uniform(0.8, 1.4))
             # The head of it: a spike of seeds, shrunk and a little bent.
             on = unit(way[-1] - way[-2])
             l, e = g.uniform(0.045, 0.085), g.uniform(0.0022, 0.0034)
@@ -2711,7 +2738,7 @@ def tray(r):
     nx, nz = 25, 21
     a, b = np.linspace(-0.5, 0.5, nx), np.linspace(-0.5, 0.5, nz)
     # And the lantern lies in it, in the slivers that the last ripple left.
-    flame_ = lambda q, e: f.at(-0.17 + 0.030 * q * cos(e) * (1 + 0.22 * sin(3 * e + 1)) + 0.008 * q * sin(2 * e), 0.1006, room_ * (0.055 + 0.050 * q * sin(e) * (1 + 0.16 * sin(5 * e))))
+    flame_ = lambda q, e: f.at(-0.17 + 0.021 * q * cos(e) * (1 + 0.07 * sin(3 * e + 1)) + 0.007 * q * sin(2 * e), 0.1006, room_ * (0.050 + 0.062 * q * sin(e)))
     k.tint(k.clay, vec(1, 1, 1), 0.0)
     for (q0, t0), (q1, t1) in zip(((0, 1.0), (0.26, 0.88), (0.52, 0.36)), ((0.26, 0.88), (0.52, 0.36), (1.0, 0.0))):
         for e0, e1 in zip(np.linspace(0, 2 * pi, 15), np.linspace(0, 2 * pi, 15)[1:]):
@@ -2806,6 +2833,7 @@ def nails(r):
     for side, x, y, left in (("west", 4.28, 1.66, 1), ("west", 2.20, 1.72, 0), ("west", 1.72, 1.78, 1), ("front", 0.62, 1.58, 1), ("front", 1.34, 1.71, 0), ("front", 1.49, 1.56, 1), ("east", 4.18, 1.58, 1), ("east", 2.62, 1.50, 1), ("east", 2.34, 1.66, 0), ("east", 4.55, 1.82, 1), ("end", 2.92, 1.64, 1), ("end", 3.40, 1.58, 0), ("end", 1.24, 1.72, 1)):
         w, f = r.skin[side], r.w[side].f
         if left:
+            x, y = w.beside(x, y)
             stroke(k, w, [(x + 0.001, y), (x + g.uniform(-0.003, 0.003), y - 0.03), (x, y - g.uniform(0.07, 0.16))], (0.003, 0.0055, 0.0015), WASH * vec(0.62, 0.45, 0.28), 0.0027)
             k.tint(k.iron, vec(2.4, 1.8, 1.4), 0.2)
             o = f.at(x, y, 0)
@@ -2897,7 +2925,7 @@ def lights(r):
     stick(r, candle_table, 0.145, 1_000_000)
     w = r.w["front"].f
     bracket(k, w, 1.72, 1.36)
-    stick(r, w.on(1.72, 1.36, 0.205), 0.10, 950_000, 0.060)
+    stick(r, w.on(1.72, 1.36, 0.205), 0.10, 640_000, 0.060)
 
 
 def lantern(k, f):
@@ -2941,7 +2969,7 @@ def lantern(k, f):
                 bright = 0.05 + 0.20 * np.exp(-(((y - 0.40) / 0.30) ** 2)) * (0.8 + 0.2 * sin(3 * t)) + 1.9 * np.exp(-(((y - 0.40) / 0.13) ** 2)) * cos(1.5 * t + 0.6) ** 6
                 # Horn is never clear: it has clouds in it, and smoke has browned it from above.
                 bright *= (0.80 + 0.45 * float(noise([(cos(t) * 2.2, y * 1.3, sin(t) * 2.2)], 44)[0])) * (1 - 0.45 * max(0, y - 0.55) / 0.45)
-                tone.append(vec(1.0, 0.56 + 0.38 * min(1, bright), 0.20 + 0.55 * min(1, bright)) * bright * 0.75)
+                tone.append(vec(1.0, 0.56 + 0.38 * min(1, bright), 0.20 + 0.55 * min(1, bright)) * bright * 1.25)
             m.brush = vec(1, 1, 1)
             mid = sum(q) / 4
             m.face(q, mid - f.at(0, (mid - f.o)[1], 0), [(0, 0)] * 4, tones=tone)
