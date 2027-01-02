@@ -43,9 +43,9 @@ pub(in crate::city) const ROOMS: usize = 11;
 /// What was there before: the passage, the public room, and the stair with the corridor over it.
 const OLD: usize = 3;
 const ALL: usize = ROOMS + OLD;
-const IN_PASSAGE: usize = ROOMS;
-const IN_TAPROOM: usize = ROOMS + 1;
-const IN_HALL: usize = ROOMS + 2;
+pub(super) const IN_PASSAGE: usize = ROOMS;
+pub(super) const IN_TAPROOM: usize = ROOMS + 1;
+pub(super) const IN_HALL: usize = ROOMS + 2;
 
 /// The floors of those on the ground lie so far over the one that they are on.
 pub(crate) const STEP: f32 = 0.12;
@@ -128,6 +128,7 @@ pub(super) struct Way {
 /// The leaf of a door: in which room it swings, where it hangs and where it ends when it stands open.
 pub(super) struct Leaf {
     pub(super) id: &'static str,
+    room: usize,
     open: [Vec2; 2],
     /// Whether it hangs at the end of the hole that comes first.
     low: bool,
@@ -194,6 +195,7 @@ impl Plan {
                 }
                 "leaf" => plan.leaves.push(Leaf {
                     id: words[1],
+                    room: place(words[2]),
                     open: [vec2(n(3), n(4)), vec2(n(5), n(6))],
                     low: words[7] == "low",
                 }),
@@ -889,12 +891,70 @@ fn close_behind(room: usize, climbs: bool, mesh: &mut MeshData) {
     mesh.reset_brush();
 }
 
+/// The linings of a hole in the wall end a finger's breadth before its far face, or a sill does, where the leaf of another room hangs, and
+/// one would see the sky past the edge of it. Draw them out to there, in a mesh of `rooms`.
+pub(super) fn reach_the_leaves(mesh: &mut MeshData, rooms: &[usize], climbs: bool) {
+    // The new rooms have their own floor at nought, and the others that of the house.
+    let lift = |room: &usize| PLAN.rooms.get(*room).map(|room| room.lift(climbs));
+    let own_of = |way: Vec2| vec2(way.dot(ALONG), way.dot(INTO));
+    let under = rooms.first().and_then(lift).unwrap_or(0.0);
+    for leaf in &PLAN.leaves {
+        let way = PLAN.ways.iter().find(|way| way.id == leaf.id).unwrap();
+        if !way.rooms.iter().any(|room| *room != leaf.room && rooms.contains(room)) {
+            continue;
+        }
+        let (through, hole) = (way.axis, way.hole);
+        let along = 1 - through;
+        let foot = way.rooms.iter().filter_map(lift).fold(0.0, f32::max) - under;
+        // From the near face of the wall to the one where the leaf hangs.
+        let (near, far) = if leaf.open[0][through] > hole.center()[through] {
+            (hole.min[through], hole.max[through])
+        } else {
+            (hole.max[through], hole.min[through])
+        };
+        let deep = (far - near).abs();
+        // How far into the hole each corner lies, and which way its side of the hole looks.
+        let mut sides: [Vec<(usize, f32)>; 4] = Default::default();
+        for (corner, (at, looks)) in mesh.positions.iter().zip(&mesh.normals).enumerate() {
+            let plan = own_of(vec2(at[0], at[2]));
+            let into = (plan[through] - near) * (far - near).signum();
+            let within = (0.0..deep).contains(&into)
+                && (hole.min[along] - 0.03..hole.max[along] + 0.03).contains(&plan[along])
+                && (way.y[0] - 0.1..way.y[1] + 0.1).contains(&(at[1] - foot));
+            let sideways = own_of(vec2(looks[0], looks[2]))[along];
+            let side = [looks[1], -looks[1], sideways, -sideways]
+                .iter()
+                .position(|much| *much > 0.7);
+            if let (true, Some(side)) = (within, side) {
+                sides[side].push((corner, into));
+            }
+        }
+        for (side, corners) in sides.iter().enumerate() {
+            let most = corners.iter().map(|corner| corner.1).fold(0.0, f32::max);
+            // What ends well before is a post, or something that stands there.
+            let least = if side == 0 { 0.6 } else { 0.8 };
+            if most < deep * least {
+                continue;
+            }
+            for &(corner, into) in corners {
+                let by =
+                    (far - near).signum() * into * (deep / most - 1.0) * [ALONG, INTO][through];
+                let at = &mut mesh.positions[corner];
+                *at = [at[0] + by.x, at[1], at[2] + by.y];
+            }
+        }
+    }
+}
+
 /// The meshes of a room as they are in its file, and the dark behind its walls in one that has only one side.
 fn batches(room: usize, climbs: bool) -> Vec<Batch> {
     let mut batches = pack::read(made(room, climbs).bin, MAGIC, PLAN.rooms[room].name).batches;
     let solid = |batch: &&mut Batch| batch.name.starts_with(' ') && !is_thin(&batch.name[1..]);
     let first = batches.iter_mut().find(solid).expect("a mesh with one side");
     close_behind(room, climbs, &mut first.mesh);
+    for batch in &mut batches {
+        reach_the_leaves(&mut batch.mesh, &[room], climbs);
+    }
     batches
 }
 

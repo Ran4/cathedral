@@ -440,6 +440,8 @@ pub(super) fn furnish(
         for colour in &mut mesh.colors {
             *colour = lit(*colour);
         }
+        // The loft is the same in both cities.
+        rooms::reach_the_leaves(&mut mesh, &[rooms::IN_HALL], false);
         let mut letters = name.chars();
         let zone = letters.next().and_then(|c| c.to_digit(10)).unwrap() as usize;
         let layer = letters.next().unwrap();

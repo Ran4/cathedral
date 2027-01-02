@@ -608,6 +608,7 @@ pub(super) fn furnish(
             *colour = lit(*colour);
         }
         loft::open_the_stair(&mut mesh);
+        rooms::reach_the_leaves(&mut mesh, &[rooms::IN_PASSAGE, rooms::IN_TAPROOM], trial.is_some());
         let sky = name.starts_with('+');
         let (picture, title) = match name.trim_start_matches('+') {
             "oak" => (Some("textures/ox_oak.ktx2"), "oak"),

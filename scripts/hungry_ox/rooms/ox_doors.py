@@ -26,6 +26,8 @@ from paint_doors import HIGH, LONG, NAILS, PLANK, ROWS  # noqa: E402
 
 pictures.FILES["leaf"] = "ox_leaf"
 GAP, DEEP = -0.01, 0.06  # `LAPS_M` and `LEAF_M` in `dev_house.rs`.
+# How far a dark edge goes past the leaf, where the lining of the wall lies so far outside the hole.
+OVER = dict(larder=0.014)
 LATH = -0.062  # So far the laths go into the hole, where the wall begins at -0.03.
 ALONG, INTO = np.array((0.9961947, -0.08715574)), np.array((0.08715574, 0.9961947))
 LEAVES = [key for key, door in plan.DOORS.items() if door.leaf]
@@ -204,7 +206,7 @@ class Leaf:
         plain, planks = np.linspace(-h / 2, h / 2, 9)[1:-1], []
         for k in range(5):
             x0, x1 = edges[k] + 0.0012, edges[k + 1] - 0.0012
-            foot, top = -h / 2 + r.uniform(0.0, 0.009), h / 2 - r.uniform(0.0, 0.006)
+            foot, top = -h / 2 - r.uniform(0.010, 0.013), h / 2 - r.uniform(0.0, 0.002)
             tone, flip = (r.uniform(0.84, 1.12), r.uniform() < 0.5) if k < 4 else (1.0, False)
             # One side has every plank whole, and the other what is between the ledges.
             warp = r.uniform(-0.0012, 0.0012)
@@ -223,8 +225,13 @@ class Leaf:
         x, y, thick = w / 2 + GAP - 0.004, h / 2 + GAP - 0.004, 0.018
         for a, b in ((-x, -x + thick), (x - thick, x)):
             self.board(self.rows[0], (a, b), (-y, y), (other + 0.006, LATH), "y", tone=r.uniform(0.70, 0.80), chip=0.003, breaks=plain)
-        for a, b, tone in ((-y, -y + thick, 0.30), (y - thick, y, 0.85)):
+        for a, b, tone in ((-y - 0.016, -y + 0.010, 0.30), (y - thick, y, 0.85)):
             self.board(self.rows[-1], (-x + thick, x - thick), (a, b), (other + 0.006, LATH), "x", tone=tone, chip=0.003)
+        # The lining of the wall lies a little outside the hole there, and a dark edge reaches over it.
+        if more := OVER.get(self.key):
+            x, y, z = w / 2, h / 2, other - 0.002
+            for x0, x1, y0, y1 in ((-x - more, -x + 0.01, -y, y + more), (x - 0.01, x + more, -y, y + more), (-x, x, y - 0.01, y + more)):
+                self.face([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], (0, 0, -1), [self.wood(self.rows[0], 0.3, 0.4)] * 4, [0.12] * 4)
         # What one sees between two planks.
         for z, s in ((-0.013, -1), (-0.009, 1)):
             self.face([(-w / 2, -h / 2, z), (w / 2, -h / 2, z), (w / 2, h / 2, z), (-w / 2, h / 2, z)], (0, 0, s), [self.wood(self.rows[0], 0.1, 0.1)] * 4, [0.02] * 4)

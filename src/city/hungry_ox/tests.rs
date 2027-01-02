@@ -563,6 +563,7 @@ impl Drawn {
             if name.starts_with('+') || name == "flame" {
                 continue;
             }
+            rooms::reach_the_leaves(&mut mesh, &[rooms::IN_PASSAGE, rooms::IN_TAPROOM], climbs);
             let thin = name == "plain" || name == "glow";
             let glass = if thin {
                 glass_within(&mut mesh)

@@ -166,8 +166,9 @@ fn one_walks_up_to_every_room_and_nowhere_else() {
                     zone(place).is_some() || rooms::room_at(place).is_some(),
                     "climbs {climbs}: outside the loft at {at}, {feet} cm up"
                 );
+                // One steps up on what is low, and the highest such thing in the newer rooms has fifteen centimetres.
                 assert!(
-                    *feet <= high + 1,
+                    *feet <= high + 15,
                     "climbs {climbs}: on top of something at {at}, {feet} cm up"
                 );
             }
@@ -314,18 +315,21 @@ fn the_file_is_whole_and_of_a_size_for_the_house() {
 
 /// What is drawn at any hour of the public room, the passage and the old part of the loft, on level ground, and whether each mesh
 /// has two sides.
-pub(in crate::city::hungry_ox) fn of_the_older_rooms() -> Vec<(MeshData, bool)> {
-    use crate::city::hungry_ox::{LEVEL, MAGIC as OX};
+pub(in crate::city::hungry_ox) fn of_the_older_rooms(climbs: bool) -> Vec<(MeshData, bool)> {
+    use crate::city::hungry_ox::{LEVEL, MAGIC as OX, TERRACES};
     let mut meshes = Vec::new();
-    for Batch { name, mut mesh, .. } in pack::read(LEVEL, OX, "hungry_ox_level.bin").batches {
+    let bytes = if climbs { TERRACES } else { LEVEL };
+    for Batch { name, mut mesh, .. } in pack::read(bytes, OX, "hungry_ox_*.bin").batches {
         if name.starts_with('+') || name == "flame" {
             continue;
         }
         open_the_stair(&mut mesh);
+        rooms::reach_the_leaves(&mut mesh, &[rooms::IN_PASSAGE, rooms::IN_TAPROOM], climbs);
         meshes.push((mesh, name == "plain" || name == "glow"));
     }
-    for Batch { name, mesh, .. } in pack::read(LOFT, MAGIC, "hungry_ox_loft.bin").batches {
+    for Batch { name, mut mesh, .. } in pack::read(LOFT, MAGIC, "hungry_ox_loft.bin").batches {
         if name[1..].starts_with(' ') {
+            rooms::reach_the_leaves(&mut mesh, &[rooms::IN_HALL], climbs);
             let thin = !name.ends_with("oak") && !name.ends_with("lime");
             meshes.push((mesh, thin));
         }
@@ -338,7 +342,7 @@ pub(in crate::city::hungry_ox) fn of_the_older_rooms() -> Vec<(MeshData, bool)> 
 #[test]
 fn the_loft_has_no_holes() {
     use crate::city::hungry_ox::tests::Drawn;
-    let mut meshes = of_the_older_rooms();
+    let mut meshes = of_the_older_rooms(false);
     meshes.extend(rooms::drawn(false));
     let drawn = Drawn::all(&meshes);
     let eyes = [
