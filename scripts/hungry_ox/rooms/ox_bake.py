@@ -103,14 +103,14 @@ if not DRAFT:
     EYES = eyes(170)
     spots = r.dirichlet((1, 1, 1), 32)
     spots[0] = 1 / 3
-    # Of a wall, a corner may stand out from behind a post, and the rest of the piece not.
+    # Of a wall, a corner may stand out from behind a post, or of a table from behind the foot of a candlestick, and the rest of the piece not.
     rim = [np.roll((0.97 - 0.94 * s, 0.01 + 0.94 * s, 0.02), k) for k in range(3) for s in np.linspace(0, 1, 7)]
     owner = [(name, k) for name, a in parts.items() for k in range(len(a["i"]))]
 
     def seen(job):
         """Of some triangles, which an eye can come to."""
         name, lo, hi = job
-        also = rim if name in ("plaster", "river", "lime", "daub") else []
+        also = rim if name not in THIN else []
         a = parts[name]
         t = a["p"].astype(float)[a["i"][lo:hi].astype(int)]
         out = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
@@ -128,7 +128,7 @@ if not DRAFT:
                 who = who[np.argsort(far[who])][:90]
                 if not len(who):
                     continue
-                for s in [*spots[:asked[k]], *also]:
+                for s in [*spots[:asked[k]], *(also if area[k] > 0.0003 else ())]:
                     p = s @ t[k] + way * 0.002
                     d = EYES[who] - p
                     long = np.linalg.norm(d, axis=1).tolist()
@@ -366,7 +366,6 @@ world.node_tree.nodes["Background"].inputs[0].default_value = (0, 0, 0, 1)
 scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", SAMPLES, False
 scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 6
-scene.cycles.sample_clamp_indirect = 4.0
 scene.render.bake.use_pass_direct = scene.render.bake.use_pass_indirect = True
 scene.render.bake.use_pass_color = False
 scene.render.bake.target = "VERTEX_COLORS"
@@ -376,9 +375,12 @@ leaves.select_set(True)
 bpy.context.view_layer.objects.active = leaves
 
 
-def bake(these, what):
+def bake(these, what, most=1.2):
+    """The light of some of the lamps. `most` is what one bounce may bring: the day is so weak beside the lamps that a single one from the
+    frame of a window would else leave a white spot on a table."""
     if not these:
         return np.zeros((len(q), 3), np.float32)
+    scene.cycles.sample_clamp_indirect = most
     for o in always + evening + about + panes + ways:
         o.hide_render = o not in these
     bpy.ops.object.bake(type="DIFFUSE")
@@ -396,7 +398,7 @@ if kept and kept["day"].shape[0] != len(q):
     say("the shapes have changed since", PARTS)
     kept = {}
 if not kept:
-    kept = dict(always=bake(always, "what always burns"), about=bake(about, "what the walls throw about"), day=bake(panes, "the day"), way=bake(ways, "the day from the ways in"), evening=bake(evening, "the evening"))
+    kept = dict(always=bake(always, "what always burns"), about=bake(about, "what the walls throw about"), day=bake(panes, "the day", 0.03), way=bake(ways, "the day from the ways in", 0.03), evening=bake(evening, "the evening"))
     if PARTS:
         np.savez(PARTS, **{name: light.astype(np.float32) for name, light in kept.items()})
 soft = lambda light, most: light / (1 + light.max(1, keepdims=True) / most)

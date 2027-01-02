@@ -57,7 +57,7 @@ ROOMS = dict(
     orange=Spec("the orange room", (0.45, 4.80), (10.50, 15.80), "loft", 2.40, 190_000, 14),
     lilac=Spec("the lilac room", (5.00, 8.90), (10.50, 15.80), "loft", 2.40, 160_000, 14),
     dormitory=Spec("the long white room", (0.45, 8.90), (17.40, 27.55), "loft", 2.40, 275_000, 16),
-    brown=Spec("the brown room", (9.10, 14.80), (21.20, 27.55), "loft", 2.40, 170_000, 14),
+    brown=Spec("the brown room", (9.10, 14.80), (21.20, 27.55), "loft", 2.40, 182_000, 14),
     closet=Spec("the cupboard", (9.10, 11.05), (17.40, 21.00), "loft", 2.40, 100_000, 10),
 )
 # What is there already. The heights of their floors are those of `Spec.floor`.

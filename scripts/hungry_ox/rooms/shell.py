@@ -58,7 +58,9 @@ class Ox(Inn):
             n = m.n[i]
             if abs(n @ axis) > 0.9:
                 m.c[i] = m.c[i] * 0.74
-                m.uv[i] = m.shift + (m.uv[i] - m.shift) * (1.0, 0.10)
+                # The years lie in it as they did in the tree, in layers that go aslant over the end.
+                x, y = m.uv[i] - m.shift
+                m.uv[i] = m.shift + np.array([y + 0.22 * x, 0.28 * x])
             elif abs(n @ across) > 0.3 and abs(n @ over) > 0.3:
                 m.c[i] = m.c[i] * 1.22
         if hewn:
@@ -297,7 +299,8 @@ class Room:
                     # The leaf hangs at the face of the wall where it swings, and the other room has the whole of the wall.
                     deep, out = (0.04, -0.05) if plan.into(door) == self.name else (2 * deep - 0.02, 0.0)
                 base = on_oak(np.asarray(door.paint) * 0.85) if door.paint else timber
-                reveal(k, w.f, (a, b, lo, hi), deep=deep, base=on_lime(LIMED * 0.7), sill=key in plan.SILLS)
+                # Behind the timbers, which are not straight: in one plane with them the lime would show through.
+                reveal(k, w.f, (a - 0.008, b + 0.008, lo, hi + 0.008), deep=deep, base=on_lime(LIMED * 0.7), sill=key in plan.SILLS)
                 wide = min(0.14, a - 0.005, w.long - b - 0.005)
                 if wide > 0.04:
                     for x in (a - wide / 2, b + wide / 2):

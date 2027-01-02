@@ -78,14 +78,15 @@ def whitewash():
     return out
 
 
-def daub(sandy=0.30, waves=0.80, deep=1.0):
+def daub(sandy=0.30, waves=0.80, deep=1.0, hand=None, straw=90):
     """Old lime, as smooth as a hand can make it. What is dark in it is only dust in the hollows, sand, hair and chopped straw, and no spot
-    is so large that one knows it again a step further on. Its cracks are not here: those go from a post or a door, and the room has them."""
+    is so large that one knows it again a step further on. Its cracks are not here: those go from a post or a door, and the room has them.
+    `hand` is how much one sees of the strokes that smoothed it, and `straw` how many of the pieces in the clay came to the surface."""
     wave = 1.5 * (field(41, 3.2) - 0.5) + 1.5 * (field(42, 8) - 0.5)
     # It was smoothed here and left as it was there.
     coarse = np.clip(layers(45, (4, 11)) * 3.4 - 1.2, 0.12, 1)
     sand = (0.20 * (field(43, 260) - 0.5) + 0.26 * (field(44, 640) - 0.5)) * coarse
-    high = wave * deep + 0.30 * deep**0.35 * trowel()
+    high = wave * deep + (0.30 * deep**0.35 if hand is None else hand) * trowel()
     c = mix((0.826, 0.800, 0.745), (0.886, 0.868, 0.825), layers(51, (5, 14, 40)))
     c = mix(c, (0.800, 0.748, 0.655), 0.10 * np.clip(field(61, 4, stretch=(1, 0.7)) * 2.2 - 1.0, 0, 1))
     # Dust lies in what is low, and the high places are rubbed.
@@ -98,8 +99,8 @@ def daub(sandy=0.30, waves=0.80, deep=1.0):
     hole = np.maximum(np.clip(field(71, 190, 1.3) * 20 - 19.6, 0, 1), 0.7 * np.clip(field(73, 420, 1.3) * 16 - 15.5, 0, 1)) * some
     c = mix(c, (0.50, 0.44, 0.35), 0.42 * hole)
     r = np.random.default_rng(8)
-    for _ in range(90):
-        cx, cy, long, turn = r.uniform(), r.uniform(), r.uniform(0.0008, 0.0032), r.uniform(0, np.pi)
+    for k in range(straw):
+        cx, cy, long, turn = r.uniform(), r.uniform(), r.uniform(0.0008, 0.0032 if k < 90 else 0.0062), r.uniform(0, np.pi)
         dx, dy = (X - cx + 0.5) % 1 - 0.5, (Y - cy + 0.5) % 1 - 0.5
         a, b = dx * np.cos(turn) + dy * np.sin(turn), -dx * np.sin(turn) + dy * np.cos(turn)
         c = mix(c, (0.62, 0.52, 0.36), r.uniform(0.25, 0.6) * np.clip((long - np.abs(a)) * 1200, 0, 1) * np.clip(1.3 - np.abs(b) * N, 0, 1))
@@ -356,8 +357,8 @@ def mix_(a, b, t):
 
 
 def river():
-    # In the long light of a corridor one sees how the wall goes in and out, and hardly the sand in it.
-    wall = np.clip(daub(0.15, 1.15, 2.1), 0, 1)
+    # In the long light of a corridor one sees where the trowel went, and hardly the sand in it.
+    wall = np.clip(daub(0.28, 0.9, 0.5, 1.15, 250), 0, 1)
     b = water(wall.copy())
     plain = b.c.copy()
     fish(b, 0.27, 0.53, 0.21, YELLOW, 1)
