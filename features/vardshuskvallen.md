@@ -136,28 +136,37 @@ senare.
 
 ### 9. Fler rum i huset
 
-Skissen är godkänd och rummen byggs. Måtten nedan gäller, och de exakta talen med dörrar och fönster står i `scripts/hungry_ox/rooms/plan.py`. Hur ett rum görs och
-granskas står i `README.md` bredvid. Huset blir inte större: rummen ligger i det som är massivt i dag. Måtten räknas som i `src/city/hungry_ox.rs`, `u` längs
-framsidan och `v` in i huset.
+Byggt i molnet, men inte sett i spelet. Skissen godkändes av utvecklaren innan rummen byggdes. Måtten nedan gäller, och de exakta talen med dörrar och fönster
+står i `scripts/hungry_ox/rooms/plan.py`. Hur ett rum görs och granskas står i `README.md` bredvid. Huset blev inte större: rummen ligger i det som var
+massivt. Måtten räknas som i `src/city/hungry_ox.rs`, `u` längs framsidan och `v` in i huset.
 
-| Rum | Från | `u` | `v` | Ingång |
-|---|---|---|---|---|
-| Köket | utvecklaren | 11,12–19,55 | 11,10–17,80 | dörr till krogrummet bredvid luckan som finns, och till förrådet |
-| Förrådet | utvecklaren | 12,65–19,55, och 11,12–12,65 norr om trappan | 0,45–10,90 | från gången vid `v` 1,3–2,35, och från köket med fyra steg emellan |
-| Danssalen | förslag | 0,45–8,45 | 17,00–27,55 | två breda öppningar mot krogrummet |
-| Spelrummet, för Ede Rook | förslag | 0,45–8,86 | 10,00–16,80 | den stängda dörr som redan är målad i gångens vägg |
-| Brygghuset, för de fyra bryggarna | förslag | 0,45–8,86 | 0,45–9,80 | från gången |
-| Skrubben på loftet | utvecklaren | 9,10–11,05 | 17,40–21,00 | korridoren som finns |
-| Den stängda dörren på loftet | utvecklaren | 11,05–11,25 | 9,40–10,30 | går inte att öppna, inget byggs bakom den än |
-| Ny korridor på loftet | förslag | 0,45–11,25 | 16,00–17,20 | från korridoren som finns |
-| Lila och orange gästrum | förslag | 5,00–8,90 och 0,45–4,80 | 10,50–15,80 | den nya korridoren |
-| Vit, sovsalen med nio sängar | förslag | 0,45–8,90 | 17,40–27,55 | den nya korridoren |
-| Brunt gästrum | förslag | 9,10–14,80 | 21,20–27,55 | korridoren som finns |
+| Rum | Från | `u` | `v` | Ingång | Vad som finns där |
+|---|---|---|---|---|---|
+| Köket | utvecklaren | 11,12–19,55 | 11,10–17,80 | dörr till krogrummet bredvid luckan som fanns, och till förrådet | den stora eldstaden med steken, brödugnen, arbetsbordet, disken och bröden |
+| Förrådet | utvecklaren | 12,65–19,55, och 11,12–12,65 norr om trappan | 0,45–10,90 | från gången vid `v` 1,3–2,35, och från köket med fyra steg emellan | skinkor och fläsk på krokar, saltkar, torkad fisk, säckar och fat |
+| Danssalen | förslag | 0,45–8,45 | 17,00–27,55 | två breda öppningar mot krogrummet | scenen, det slitna golvet där ringen går, och båtfolkets stakar med band på väggen |
+| Spelrummet, för Ede Rook | förslag | 0,45–8,86 | 10,00–16,80 | dörren i gångens vägg | tärningsbordet, det långa bordet för mynt, kvarnspelet, och panterna på väggen |
+| Brygghuset, för de fyra bryggarna | förslag | 0,45–8,86 | 0,45–9,80 | från gången | brunnen, kitteln över elden, mäskkaret, jäskaren och faten, i den ordning som öl görs |
+| Skrubben på loftet | utvecklaren | 9,10–11,05 | 17,40–21,00 | korridoren som fanns | Nans linne, ljusen, pottorna och kvastarna |
+| Den stängda dörren på loftet | utvecklaren | 11,05–11,25 | 9,40–10,30 | går inte att öppna, inget finns bakom den än | spikade bräder över dörren |
+| Ny korridor på loftet | förslag | 0,45–11,25 | 16,00–17,20 | från korridoren som fanns | floden målad längs väggen, kläder på krokar, och en bänk i fönstret |
+| Orange gästrum | förslag | 0,45–4,80 | 10,50–15,80 | den nya korridoren | ett apelsinträd målat av någon som aldrig sett ett. Den som sov där sist gjorde falska reliker |
+| Lila gästrum | förslag | 5,00–8,90 | 10,50–15,80 | den nya korridoren | inget fönster, utan ett målat. Den som sov där sist färgade garn |
+| Vit, sovsalen med nio sängar | förslag | 0,45–8,90 | 17,40–27,55 | den nya korridoren | sängar från fyra andra rum och en båt, förhängen av segel, tvätt på lina |
+| Brunt gästrum | förslag | 9,10–14,80 | 21,20–27,55 | korridoren som fanns | husets bästa säng, som en skepparänka hyr när floden står högt |
 
-* Kockarna, diskarna och bryggarna flyttar från krogrummet till köket och brygghuset. Då blir det plats för fler gäster.
-* Sovsalen är för gäster som sitter länge och inte hinner hem före utegångsförbudet.
-* Att prova först: staden har 4 714 meshar av preliminärt 5 000, och loftet ensamt är 48. Rummen ska ritas bara när man ser dem. Gångnäten ska inte behöva
-  bakas om, för folk når rum genom `rooms.json`, men det är inte prövat för så här många.
+Gästerna i rummen är bara berättade genom sakerna som ligger där. Inga nya personer finns i staden.
+
+* Kockarna, diskarna och bryggarna har flyttat från krogrummet till köket och brygghuset, och arbetar där: de knådar, hackar, skurar och rör i mäsken.
+* Sovsalen är för gäster som sitter länge och inte hinner hem före utegångsförbudet. Ännu sover ingen där, för gästerna går hem som förut.
+* De tio dörrarna mellan rummen har blad av målade bräder med järn, i ljuset från rummen på båda sidor (`scripts/hungry_ox/rooms/ox_doors.py`).
+* Ett rum ritas bara när man kan se in i det, genom öppna dörrar och hål. COUNTED
+* Folk når rummen genom `rooms.json`. Gångvägarna i staden är inte ombakade.
+* `CATHEDRAL_NO_OX_ROOMS=1` ritar inget av dem, för att mäta vad de kostar. Platserna att titta från står i `.claude/rules/CATHEDRAL_DRIVE.md`.
+* Sparningar från innan rummen fanns går inte att ladda, för staden har fått nya vägar.
+
+Det här sa granskarna till sist, rum för rum, på bilder ritade utanför spelet. De flesta rummen stannade mellan 5 och 6,5 av 10 mot ett krav på 7: tyg som
+hänger stelt, trä som ser utsmetat ut på nära håll, och svaga lågor. Det är det första att göra om, när rummen är sedda i spelet.
 
 ## Gränser
 

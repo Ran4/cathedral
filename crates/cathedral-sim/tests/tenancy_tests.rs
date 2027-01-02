@@ -35,6 +35,8 @@ static NAV: LazyLock<Arc<NavData>> = LazyLock::new(|| {
 /// In the public room, where the two deal. Nothing here asks where the pot is.
 const BY_THE_POT: Vec3 = Vec3::new(-233.8, WALK_Y, -330.9);
 const BEFORE_IT: Vec3 = Vec3::new(-231.8, WALK_Y, -330.9);
+/// Out in the street, east of the house.
+const OUTSIDE: Vec3 = Vec3::new(-228.0, WALK_Y, -345.0);
 const OFF_DOWN_THE_CUT: Vec3 = Vec3::new(-190.0, WALK_Y, -345.0);
 
 /// Dayspring on day 3, a Fourth.
@@ -833,7 +835,7 @@ fn who_comes_in_late_is_heard_and_who_sat_downstairs_is_not() {
     };
     // In the taproom since 20:00, and up the stair at 23:30.
     ox.clock_at(3, 20.0);
-    ox.stand(BEFORE_IT);
+    ox.stand(OUTSIDE);
     neighbours::tick(&mut ox.world);
     ox.stand(node("ox_foot"));
     neighbours::tick(&mut ox.world);
@@ -844,7 +846,7 @@ fn who_comes_in_late_is_heard_and_who_sat_downstairs_is_not() {
     let mut woken = [0; 4];
     for day in 5..15 {
         ox.clock_at(day, 2.25);
-        ox.stand(BEFORE_IT);
+        ox.stand(OUTSIDE);
         neighbours::tick(&mut ox.world);
         ox.walk(&up());
         // Once more down to the taproom and up: that is no homecoming.
@@ -867,7 +869,7 @@ fn who_comes_in_late_is_heard_and_who_sat_downstairs_is_not() {
     assert_eq!(nights(&ox).len(), neighbours::REMEMBERED);
     // By day nobody thinks twice about it.
     ox.clock_at(15, 12.0);
-    ox.stand(BEFORE_IT);
+    ox.stand(OUTSIDE);
     neighbours::tick(&mut ox.world);
     let before = nights(&ox);
     ox.walk(&up());
