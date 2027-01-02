@@ -202,10 +202,10 @@ def onion():
 def root():
     """Scars that go half round, and earth in them. It takes its colour from the brush."""
     u, v = grid("root")
-    w = u * 120 + 1.6 * part(field(400, 40), "root")
+    w = u * 210 + 1.6 * part(field(400, 40), "root")
     line = np.clip(1 - np.abs(w % 1 - 0.5) * 9, 0, 1) * (part(field(401, 60, 1.0, (1, 0.5)), "root") > 0.52)
     c = mix((0.72, 0.66, 0.56), (0.97, 0.94, 0.87), part(layers(402, (20, 80, 220)), "root"))
-    c = mix(c, (0.38, 0.30, 0.21), line * 0.55)
+    c = mix(c, (0.46, 0.37, 0.26), line * 0.30)
     return mix(c, (0.36, 0.28, 0.19), part(torn(403, 14, 0.5, 1.0), "root") * 0.7)
 
 
@@ -325,8 +325,8 @@ def cells():
         elif name == "bacon":
             continue  # It is painted below, over two of them.
         elif name == "cheese":
-            c = mix((0.77, 0.68, 0.47), (0.88, 0.80, 0.60), f(470, 26))
-            c = mix(c, (0.52, 0.36, 0.17), np.clip(f(471, 50) * 9 - 8.1, 0, 0.7))
+            c = mix((0.72, 0.655, 0.505), (0.83, 0.775, 0.64), 0.5 * f(470, 26) + 0.5 * f(472, 90))
+            c = mix(c, (0.44, 0.35, 0.22), np.clip(f(471, 110) * 9 - 7.9, 0, 0.4))
             c = mix(c, (0.50, 0.35, 0.19), np.clip(np.maximum(np.abs(x), np.abs(y)) * 7 - 5.9, 0, 0.8))
         elif name == "slate":
             c = mix((0.085, 0.09, 0.095), (0.17, 0.175, 0.18), f(480, 24))
@@ -335,14 +335,15 @@ def cells():
             for row in range(5):
                 at = -0.80
                 while at < 0.72:
-                    for s in range(int(r.integers(2, 6))):
-                        lean, high = r.uniform(-0.05, 0.05), r.uniform(0.10, 0.14)
+                    many = int(r.choice([4, 4, 2, 3]))
+                    for s in range(many):
+                        lean, high = 0.015 + r.uniform(-0.012, 0.012), r.uniform(0.11, 0.13)
                         far = np.abs(x - at - lean * (y + 0.74 - row * 0.36) / 0.13) + 9 * np.clip(np.abs(y + 0.74 - row * 0.36) - high, 0, 1)
                         c = mix(c, (0.80, 0.79, 0.74), np.clip((0.028 - far) * 60, 0, 1) * (0.55 + 0.45 * f(483, 120)))
-                        at += r.uniform(0.07, 0.10)
-                    if r.random() < 0.6:
+                        at += r.uniform(0.060, 0.072)
+                    if many == 4:
                         # Five are crossed off.
-                        far = np.abs((y + 0.74 - row * 0.36) - (x - at + 0.2) * 0.45) + 9 * np.clip(np.abs(x - at + 0.20) - 0.22, 0, 1)
+                        far = np.abs((y + 0.74 - row * 0.36) - (x - at + 0.165) * 0.22) + 9 * np.clip(np.abs(x - at + 0.165) - 0.15, 0, 1)
                         c = mix(c, (0.80, 0.79, 0.74), np.clip((0.026 - far) * 60, 0, 1) * 0.8)
                     at += r.uniform(0.10, 0.22)
         elif name == "cabbage":
@@ -440,7 +441,7 @@ def deal():
     late = np.clip((ring - 0.45) * 2.2, 0, 1) * np.clip((1 - ring) * 9, 0, 1)
     fibre = f(552, 30, 1.0, (1, 0.05))
     c = mix((0.63, 0.53, 0.40), (0.76, 0.665, 0.52), 0.6 * fibre + 0.4 * f(553, 5))
-    c = mix(c, (0.46, 0.35, 0.235), late * 0.62)
+    c = mix(c, (0.46, 0.35, 0.235), late * 0.56 * smooth(0.30, 0.72, f(560, 7, 1.0, (1, 0.25))))  # Here the rings are plain, and there worn away.
     c = c * (0.86 + 0.14 * np.clip(f(554, 60, 1.0, (1, 0.05)) * 2.2, 0, 1))[..., None]
     c = mix(c, (0.35, 0.29, 0.22), part(torn(555, 5, 0.55, 1.05, (1, 0.35)), "deal") * 0.55)  # What has been spilt.
     c = mix(c, (0.60, 0.585, 0.55), part(torn(556, 6, 0.45, 1.0, (1, 0.2)), "deal") * 0.5)  # Grey where it has been wet.
@@ -545,8 +546,9 @@ def more():
             c = mix((0.55, 0.47, 0.36), (0.74, 0.67, 0.54), 0.6 * f(620, 8) + 0.4 * f(621, 40)) * (0.90 + 0.10 * weave)[..., None]
             c = mix(c, (0.40, 0.31, 0.21), rag(622, 6, 0.45, 1.0) * 0.6)
             fold = np.abs(((x * 2.1 + 0.3 * f(623, 6)) % 1) - 0.5)
-            c = c * (1 - 0.20 * np.clip(1 - fold * 16, 0, 1))[..., None]
-            c = mix(c, (0.50, 0.52, 0.49), rag(624, 14, 0.60, 0.95) * 0.6)
+            c = c * (1 - 0.05 * np.clip(1 - fold * 16, 0, 1))[..., None]
+            c = mix(c, (0.50, 0.52, 0.49), rag(624, 14, 0.50, 0.95) * 0.7)
+            c = mix(c, (0.72, 0.72, 0.68), rag(625, 40, 0.62, 0.95) * 0.5)
         elif name == "horn":
             # Scraped thin: cloudy as milk, with the flame as a blot in it, and brown above from the smoke.
             c = mix((0.34, 0.26, 0.15), (0.47, 0.38, 0.24), 0.6 * f(630, 5) + 0.4 * f(633, 30))
@@ -561,8 +563,7 @@ def more():
             crust = mix(crust, (0.66, 0.595, 0.48), rag(642, 9, 0.40, 0.90) * 0.75)
             crust = mix(crust, (0.14, 0.080, 0.045), rag(643, 22, 0.80, 0.92) * 0.7)
             crumb = mix((0.43, 0.325, 0.205), (0.58, 0.465, 0.315), 0.5 * f(644, 14) + 0.5 * f(645, 60))
-            crumb = mix(crumb, (0.24, 0.165, 0.095), rag(646, 34, 0.70, 0.84) * 0.8)
-            crumb = mix(crumb, (0.27, 0.185, 0.105), rag(647, 15, 0.84, 0.93) * 0.75)
+            crumb = mix(crumb, (0.30, 0.215, 0.130), np.clip(f(646, 120) * 7 - 5.3, 0, 0.5))
             crumb = mix(crumb, (0.68, 0.57, 0.41), rag(648, 48, 0.80, 0.95) * 0.5)
             c = np.where((y < -0.02)[..., None], crust, crumb)
         elif name == "leaf":

@@ -23,7 +23,7 @@ pictures.add("store", 1.0)
 pictures.KINDS.update(rubble=("store", None), struck=("store", None), pointing=("store", None), flag=pictures.KINDS["stone"])
 pictures.TILES.update(rubble=1.0, struck=1.0, pointing=1.0, flag=1.6)
 # Two small windows by day and two lanterns in the evening for so large a room: the eye gets used to it, and the corners stay dark.
-TONE = dict(always=8.6, day=410.0, evening=9.6, even=0.0, glare=2.0)
+TONE = dict(always=9.4, day=410.0, evening=9.6, even=0.0, glare=2.0)
 # No light but what comes from somewhere.
 FILL = []
 # A flag has to take the shadow of what stands on it.
@@ -378,7 +378,7 @@ def meshed(ring, size):
     return p, [tuple(f) if left(f) else tuple(f[::-1]) for f in faces]
 
 
-def bedded(k_, r, f, ring, rise, joint, tones, bed=0.0, tilt=(0, 0), chips=(0.010, 0.050), often=0.6, kind="rubble"):
+def bedded(k_, r, f, ring, rise, joint, tones, bed=0.0, tilt=(0, 0), chips=(0.010, 0.050), often=0.6, kind="rubble", within=(-9, 9)):
     """A stone of a wall in its mortar, which is lowest in the middle of a joint and comes up to the edge of the stone. Both have their
     places in the picture: 1.6 by 0.7 m of stone and 1.6 by 0.15 of mortar, which runs along the joint. `tones(xy, mortar)` gives the colours."""
     m, inner, owner = getattr(k_, kind), *cut_off(r, ring, joint, chips, often)
@@ -418,8 +418,9 @@ def bedded(k_, r, f, ring, rise, joint, tones, bed=0.0, tilt=(0, 0), chips=(0.01
     ways = [(ring[(k + 1) % 4] - ring[k]) / max(np.linalg.norm(ring[(k + 1) % 4] - ring[k]), 1e-6) for k in range(4)]
     into = [vec(-u[1], u[0]) for u in ways]
     # It goes a little way in under that of the next stone, so that no crack is left between them.
-    lap = 0.006 if often < 0.5 else 0.022
-    outer, low_ = [ring[k] - (into[k] + into[k - 1]) * lap for k in range(4)], bed - lap * 0.12
+    lap = np.array([0.006, 0.006] if often < 0.5 else [0.034, 0.064])
+    outer, low_ = [ring[k] - (into[k] + into[k - 1]) * lap for k in range(4)], bed - lap[1] * 0.08
+    outer = [vec(e[0], min(max(e[1], within[0]), within[1])) for e in outer]
     for k in range(4):
         mine, next_ = [j for j in range(n) if owner[j] == k], [j for j in range(n) if owner[j] == (k + 1) % 4]
         spots = [(outer[k], low_), (outer[(k + 1) % 4], low_), *((inner[j], lift[j] - 0.0005) for j in (next_[0], *mine[::-1]))]
@@ -546,7 +547,7 @@ def masonry(room, side, seed, taken=()):
         if struck:
             # The light goes along these, and every edge that stands out would throw a shadow as long as itself.
             rise *= 0.5
-        bedded(k, r, w.f, ring, rise, (0.009, 0.030), chosen(TONES[int(r.integers(len(TONES)))] * r.uniform(0.75, 1.2)), 0.001, r.uniform(-0.016, 0.016, 2), (0.010, 0.050), 0.62, "struck" if struck else "rubble")
+        bedded(k, r, w.f, ring, rise, (0.009, 0.030), chosen(TONES[int(r.integers(len(TONES)))] * r.uniform(0.75, 1.2)), 0.001, r.uniform(-0.016, 0.016, 2), (0.010, 0.050), 0.62, "struck" if struck else "rubble", (-0.02, high + 0.02))
         if r.random() < 0.34:
             # A small one that was knocked into the joint to hold the others.
             q, e, t0 = ring[1] + r.uniform(-0.012, 0.012, 2), r.uniform(0.016, 0.036), r.uniform(0, 6)
@@ -631,7 +632,7 @@ def panes(room):
             for x in np.linspace(a, b, 5)[1:-1]:
                 bar(k, k.store, [w.f.at(x + r.uniform(-0.006, 0.006), y, -0.24) for y in np.linspace(lo - 0.04, hi + 0.06, 4)], 0.021, 0.021, ink("iron", vec(0.085, 0.062, 0.050)), lambda run, s: strip("iron", run * 0.5, s * 2), up=w.f.z + w.f.x, chip=0.0, ends=False, rough=0.003)
             for y in (lo + (hi - lo) * 0.36, lo + (hi - lo) * 0.70):
-                bar(k, k.store, [w.f.at(x, y, -0.262) for x in (a - 0.07, (a + b) / 2, b + 0.07)], 0.026, 0.010, ink("iron", vec(0.085, 0.062, 0.050)), lambda run, s: strip("iron", run * 0.5, s * 2), up=w.f.z, chip=0.0, ends=False)
+                bar(k, k.store, [w.f.at(x, y, -0.262) for x in (a - 0.17, (a + b) / 2, b + 0.17)], 0.026, 0.010, ink("iron", vec(0.085, 0.062, 0.050)), lambda run, s: strip("iron", run * 0.5, s * 2), up=w.f.z, chip=0.0, ends=False)
             # The shutter, on strap hinges, flat against the wall.
             side = -1 if key and a > w.long - b else 1
             edge, wide, tone = (a - 0.09 if side < 0 else b + 0.09), b - a + 0.02, vec(0.215, 0.160, 0.110)
@@ -726,7 +727,7 @@ def ground(room, seed):
             def laid(xy, lies, base=base, earth=earth):
                 return ink("mortar", vec(1, 1, 1)) * tones(xy, 0 * xy[:, :1] + earth * 1.5) if lies is True else ink("stone", vec(1, 1, 1)) * tones(xy, 0 * xy[:, :1] + (earth * 1.9 if lies else base))
 
-            bedded(k, r, g, ring, -r.uniform(0.0, 0.007) - 0.011 * trod, (0.006, 0.024), laid, -0.021, r.uniform(-0.009, 0.009, 2), (0.012, 0.070), 0.66, "struck" if near else "rubble")
+            bedded(k, r, g, ring, -r.uniform(0.0, 0.007) - 0.011 * trod, (0.006, 0.024), laid, -0.021, r.uniform(-0.009, 0.009, 2), (0.012, 0.070), 0.66, "struck" if near else "rubble", (-0.02, deep + 0.02))
         # Earth and old malt in the joints.
         k.clay.brush = vec(0.050, 0.040, 0.029)
         k.clay.face([g.at(x, y, -0.0245) for x, y in ((0, 0), (long, 0), (long, deep), (0, deep))], UP, [(0, 0)] * 4)
@@ -840,8 +841,8 @@ def chalk(k, f, p, q, half, z, colour):
 
 
 def mark(k, f, x, y, r, kind, z=0.0015, colour=vec(0.50, 0.48, 0.42)):
-    """What a cooper or a carter draws on a head: a ring, a cross, or a fork. It is no letter."""
-    lines = dict(ring=[[(r * cos(t), r * sin(t)) for t in np.linspace(0.2, 2 * pi + 0.1, 13)]], cross=[[(-r, -r * 0.9), (r, r)], [(-r * 0.9, r), (r, -r)]], fork=[[(0, -r), (0, r)], [(-r * 0.8, r * 0.9), (0, -r * 0.1), (r * 0.8, r)]])[kind]
+    """What a cooper or a carter draws on a head: a ring, a cross, or the foot of a crow. It is no letter."""
+    lines = dict(ring=[[(r * cos(t), r * sin(t)) for t in np.linspace(0.2, 2 * pi + 0.1, 13)]], cross=[[(-r, -r * 0.9), (r, r)], [(-r * 0.9, r), (r, -r)]], foot=[[(0, -r), (0.1 * r, r)], [(0, -r), (-r * 0.75, r * 0.6)], [(0, -r), (r * 0.8, r * 0.7)]])[kind]
     for them in lines:
         for (a, b), (c, d) in zip(them, them[1:]):
             chalk(k, f, (x + a, y + b), (x + c, y + d), 0.0035, z, colour)
@@ -1002,7 +1003,7 @@ def lying(k, f, long=0.82, wide=0.48, high=0.22, tone=JUTE, tied=True, dust=None
 
 
 # ------------------------------------------------------------------------------------------------- what is eaten
-def cheese(k, f, r, high, kind, cut=None, n=17):
+def cheese(k, f, r, high, kind, cut=None, n=20):
     """A round that ripens: `young` from yesterday, bound in `cloth`, or with `mould` on it. It has sunk a little to one side. `cut` is from
     where to where a piece has been taken out of it, in radians."""
     brush, spot = cell(kind)
@@ -1021,7 +1022,7 @@ def cheese(k, f, r, high, kind, cut=None, n=17):
         brush, spot = cell("cheese")
         for e, s in ((a[0], -1), (a[1], 1)):
             q_ = [(0.0, 0.0), (r * 0.97, 0.0), (r * 1.045, high * 0.24), (r * 0.965, high * 0.92), (r * 0.90, high), (0.0, high - sunk)]
-            k.store.brush = brush * vec(0.80, 0.74, 0.62)
+            k.store.brush = brush * vec(0.84, 0.80, 0.72)
             k.store.face([f.at(x * cos(e), y, x * sin(e)) for x, y in q_], f.way(-sin(e) * s, 0, cos(e) * s), [spot(x / r * 1.9 - 0.95, y / high * 1.7 - 0.85) for x, y in q_])
 
 
@@ -1123,7 +1124,7 @@ def cod(k, f, long=0.62, wide=0.11, curl=0.06):
     q = f.o + x[..., None] * f.x + y[..., None] * f.y + z[..., None] * f.z
     q[:, -1] = q[:, 0]
     m.shift = np.zeros(2)
-    tone = ink("fish") * r.uniform(0.55, 1.15) * vec(1, r.uniform(0.91, 1.0), r.uniform(0.74, 1.0))
+    tone = ink("fish") * r.uniform(0.80, 1.35) * vec(1, r.uniform(0.91, 1.0), r.uniform(0.74, 1.0))
     shade = (1 - 0.72 * near * gape) * np.array([0.12, 0.62, 0.95, 1, 1, 1, 0.95, 0.9, 0.8, 0.7])[:, None] * (1 - 0.18 * np.clip(-noise(q.reshape(-1, 3) * 14, 5).reshape(s.shape), 0, 1))
     u = 0.506 + np.interp(t, [0, 0.93, 1.0], [0.0, 0.44, 0.488])
     sheet(m, q, strip("fish", u[:, None] + 0 * a, 0.02 + 0.96 * a[None] / (2 * pi) + 0 * u[:, None]), tone * shade[..., None], loop=True)
@@ -1140,7 +1141,7 @@ def cod(k, f, long=0.62, wide=0.11, curl=0.06):
 
 def onion(k, g, s, tone, tip=1.16):
     k.store.shift = vec(k.r.uniform(), 0)
-    turned(k, k.store, g, [(0.004, -0.92 * s), (0.72 * s, -0.58 * s), (0.99 * s, 0.0), (0.72 * s, 0.58 * s), (0.10 * s, tip * s)], 8, ink("onion", tone), lambda u, t, run: strip("onion", 0.28 * u, 0.98 - 0.96 * t))
+    turned(k, k.store, g, [(0.004, -0.92 * s), (0.72 * s, -0.58 * s), (0.99 * s, 0.0), (0.72 * s, 0.58 * s), (0.10 * s, tip * s)], 7, ink("onion", tone), lambda u, t, run: strip("onion", 0.28 * u, 0.98 - 0.96 * t))
 
 
 def onions(k, p, count=15, tone=vec(0.50, 0.22, 0.07), size=0.040):
@@ -1192,14 +1193,15 @@ def rootlet(k, f, kind, size=1.0):
     """A root whose Y runs from its tip to its crown."""
     r = k.r
     form, tones = ROOTS[kind]
-    c = np.broadcast_to(ink("root", tones[int(r.integers(len(tones)))] * r.uniform(0.75, 1.1)), (len(form), 3)).copy()
-    if kind == "turnip":
-        c = c / ink("root", vec(1, 1, 1)) * ink("onion", vec(1, 1, 1))
-        c[4:] = ink("onion", vec(0.235, 0.155, 0.135)) * r.uniform(0.8, 1.2)
-        c[3] = (c[2] * 2 + c[4]) / 3
-    k.store.shift = vec(r.uniform(), 0)
+    c = np.broadcast_to(tones[int(r.integers(len(tones)))] * r.uniform(0.75, 1.1), (len(form), 3)).copy()
     s = size * r.uniform(0.66, 1.22)
-    turned(k, k.store, f, [(a * s, b * s) for a, b in form], 12 if kind in ("turnip", "beet") else 6, c * (0.72 + 0.28 * np.linspace(0, 1, len(form)))[:, None], lambda u, t, run: strip("onion", 0.28 * u, 0.98 - 0.96 * t) if kind == "turnip" else strip("root", run * 1.6, 0.1 + 0.8 * u), rough=0.07)
+    line_ = [(a * s, b * s) for a, b in form]
+    k.store.shift = vec(r.uniform(), 0)
+    if kind == "turnip":
+        c[4], c[5:] = c[2] * 0.75 + vec(0.24, 0.155, 0.145) * 0.25, vec(0.24, 0.155, 0.140) * r.uniform(0.8, 1.3)
+        turned(k, k.clay, f, line_, 13, c * np.array([0.35, 0.5, 0.8, 1, 1, 0.9, 0.5])[:, None] * 0.8, rough=0.05)
+    else:
+        turned(k, k.store, f, line_, 6, c * ink("root", vec(1, 1, 1)) * (0.72 + 0.28 * np.linspace(0, 1, len(form)))[:, None], lambda u, t, run: strip("root", run * 1.6, 0.1 + 0.8 * u), rough=0.07)
     top = form[-1][1] * s
     for j in range(3):
         # What is left of its green.
@@ -1484,7 +1486,7 @@ def overhead(room):
     k.solid(HOUSE, (MID - 0.14, MID + 0.14), (room.v0, room.v1), (low - 0.28, high))
     for j, v in enumerate(PROPS):
         f = place(MID, 0, v)
-        k.block(f, (-0.21, 0.21), (-0.03, 0.15), (-0.20, 0.20), on_stone(vec(0.30, 0.27, 0.22)), 0.03)
+        k.block(f, (-0.21, 0.21), (-0.045, 0.15), (-0.20, 0.20), on_stone(vec(0.205, 0.180, 0.145)), 0.016)
         tree(k, [f.at(0.015 * t, 0.14 + (low - 0.41) * t, 0.01 * sin(t * 3)) for t in np.linspace(0, 1, 6)], 0.22, 0.21, TIMBER * (1.15 if j else 1.0), up=f.z, chip=0.030, rough=0.008)
         tree(k, [f.at(0, low - 0.335, z) for z in (-0.48, -0.2, 0.2, 0.48)], 0.22, 0.12, TIMBER * 0.95, chip=0.03, ends=True)
         for s in (-1, 1):
@@ -1542,7 +1544,7 @@ def cellar(room):
             for e, wide, long in ((0.0, 0.020, 0.14), (-0.017, 0.007, 0.09), (0.021, 0.009, 0.11)):
                 k.clay.face([face.at(e + s * wide * q, -rr * 0.60 - d, 0.0012) for s, q, d in ((-1, 0.6, 0.0), (1, 0.6, 0.0), (0.7, 1.0, long * 0.7), (0.2, 0.6, long), (-0.5, 0.8, long * 0.9))], face.z, [(0, 0)] * 5)
         strokes(k, face, -0.16, rr * 0.33, (11, 4, 7)[j])
-        mark(k, face, 0.14, rr * 0.05, 0.05, ("ring", "fork", "cross")[j])
+        mark(k, face, 0.14, rr * 0.05, 0.05, ("ring", "foot", "cross")[j])
         for s in (-1, 1):
             for z in (0.20, 0.78):
                 wedge(k, f.on(x + s * rr * 0.36, 0.27, z), s)
@@ -1571,7 +1573,7 @@ def cellar(room):
         face.o = g.at(0, 0.0345, 0)
         strokes(k, face, -0.10, rr * 0.30, (6, 5, 13, 2)[j])
         if j % 2 == 0:
-            mark(k, face, 0.11, -rr * 0.2, 0.045, ("cross", "", "fork")[j])
+            mark(k, face, 0.11, -rr * 0.2, 0.045, ("cross", "", "foot")[j])
         bung(k, face.on(0, -rr * 0.58, 0))
         for s in (-1, 1):
             wedge(k, f.on(x + s * rr * 0.36, 0.24, 0.16), s, 0.09)
@@ -1677,6 +1679,8 @@ def rack(room):
     lay(0.25, ys[1] + 0.130, 0.17, 0.10, old)
     lay(0.76, ys[1], 0.195, 0.14, old, cut=(0.55, 1.75), z=0.01)
     lay(1.30, ys[1], 0.165, 0.11, grey)
+    lay(1.33, ys[0] + 0.142, 0.17, 0.11, old, z=-0.02)
+    lay(1.76, ys[1] + 0.131, 0.155, 0.10, grey, z=0.02)
     lay(1.77, ys[1], 0.20, 0.13, old)
     for x, rr, h, c in ((0.19, 0.14, 0.09, old), (0.50, 0.125, 0.085, young), (0.80, 0.14, 0.095, grey), (1.62, 0.145, 0.10, old), (1.92, 0.115, 0.08, young)):
         lay(x, ys[2], rr, h, c)
@@ -1697,6 +1701,8 @@ def rack(room):
     basket(k, f.on(0.75, ys[4], deep / 2), 0.19, 0.17)
     folded(k, f.on(1.45, ys[4], deep / 2), 0.5, 0.36)
     k.solid(f, (-0.06, long + 0.06), (0, deep + 0.02), (0, 2.1))
+    # Under it stands what the whey runs into.
+    tub(k, f.on(1.33, 0, 0.24), 0.165, 0.185, 0.135, "wood", vec(0.16, 0.125, 0.09), 12)
     # Whoever was turning them left the cloth there.
     thrown(k, f.on(1.02, ys[3] + 0.002, deep + 0.004), 0.36, 0.40, MEALY * vec(1.15, 1.22, 1.32), 23)
 
@@ -1887,7 +1893,7 @@ def weight(k, f, r):
     p[:, -1] = p[:, 0]
     worn = (0.72 + 0.34 * np.clip(line_[:, 1:], 0, 1) + 0 * a)[..., None]
     k.store.shift = np.zeros(2)
-    sheet(k.store, p, strip("stone", (rr * np.cos(a) * 0.8 + rr * np.sin(a) * 0.6) / 1.6 + seed % 97 / 97, 0.4 + (line_[:, 1:] * r + 0.5 * rr * (0.6 * np.cos(a) - 0.8 * np.sin(a))) / 0.7), ink("stone", tone) * worn, loop=True, known=True)
+    sheet(k.store, p, strip("stone", (rr * np.cos(a) * 0.8 + rr * np.sin(a) * 0.6) / 0.75 + seed % 97 / 97, 0.4 + (line_[:, 1:] * r + 0.5 * rr * (0.6 * np.cos(a) - 0.8 * np.sin(a))) / 0.33), ink("stone", tone) * worn, loop=True, known=True)
     top = f.on(0, r * 1.12, 0, turn=q.uniform(0, 180))
     turned(k, k.clay, top, [(r * 0.16, -0.002), (r * 0.12, 0.004), (0, 0.005)], 8, vec(0.11, 0.11, 0.115))
     iron(k, [top.at(-0.012, 0, 0), top.at(-0.010, 0.020, 0), top.at(0.010, 0.020, 0), top.at(0.012, 0, 0)], 0.0055, 4)
@@ -1956,13 +1962,13 @@ def herring(k, f, long=0.22):
     p = f.o + (w * np.cos(a) * 0.012 * np.where(t > 0.45, 0.2, 1))[..., None] * f.x + (h * np.sin(a) * 0.021)[..., None] * f.y + (t * long + 0 * a)[..., None] * f.z
     p[:, -1] = p[:, 0]
     k.store.shift = vec(k.r.integers(9) / 9, 0)
-    sheet(k.store, p, strip("herring", (t + 0.5) * 0.998 / 9 + 0 * a, 0.5 - 0.48 * np.sin(a)), ink("herring", vec(0.33, 0.325, 0.29)) * k.r.uniform(0.75, 1.1), loop=True)
+    sheet(k.store, p, strip("herring", (t + 0.5) * 0.998 / 9 + 0 * a, 0.5 - 0.48 * np.sin(a)), ink("herring", vec(0.27, 0.262, 0.225)) * k.r.uniform(0.70, 1.1), loop=True)
 
 
 def packed(k, f, r):
     """Herring in a cask, one layer across the next, with brine between."""
     q = k.r
-    turned(k, k.clay, f, [(r, -0.012), (0.0, -0.012)], 16, vec(0.045, 0.036, 0.026))
+    mound(k, f.on(0, 0.008, 0), r, 0.003, "sand", vec(0.215, 0.205, 0.175), 0.012, 16, 4)
     for layer, count in ((0, 13), (1, 9)):
         g = f.on(0, 0.012 + 0.022 * layer, 0, turn=35 + layer * 62)
         for j in range(count):
@@ -1983,10 +1989,10 @@ def salt(k, f, a, b):
         y = y + h * np.exp(-((x - u) ** 2 + (z - v) ** 2) / r**2)
     # The brine has run to the boards, and there the salt is wet and pink.
     wet = np.clip(1 - np.minimum(a - np.abs(x), b - np.abs(z)) / 0.045, 0, 1)[..., None]
-    c = (0.88 + 2.0 * np.clip(y, -0.02, 0.06) + 0.10 * q(17, 2))[..., None] * ink("sand", vec(0.74, 0.725, 0.68))
+    c = (0.88 + 2.0 * np.clip(y, -0.02, 0.06) + 0.10 * q(17, 2))[..., None] * ink("sand", vec(0.80, 0.81, 0.82))
     c = c * (1 - 0.55 * wet) + c * vec(0.62, 0.43, 0.38) * 0.55 * wet
     k.store.shift = np.zeros(2)
-    sheet(k.store, f.o + (x + 0 * z)[..., None] * f.x + y[..., None] * f.y + (z + 0 * x)[..., None] * f.z, strip("sand", x * 1.0 + 0 * z, 0.5 + 0.48 * np.sin(z * 19) + 0 * x), c, out=f.y)
+    sheet(k.store, f.o + (x + 0 * z)[..., None] * f.x + y[..., None] * f.y + (z + 0 * x)[..., None] * f.z, strip("sand", x * 1.6 + 0 * z, 1.0 * np.arange(len(z))[:, None] + 0 * x), c, out=f.y)
 
 
 def salted(k, f, long, r):
@@ -2002,7 +2008,7 @@ def salted(k, f, long, r):
     col = vec(0.33, 0.215, 0.135) * (1 - face[..., None]) + vec(0.185, 0.090, 0.065) * face[..., None]
     col = col * (1 - 0.8 * rim) + vec(0.52, 0.40, 0.255) * rim * 0.8
     white = np.clip(noise((p * 11).reshape(-1, 3), 9).reshape(p.shape[:2]) * 1.9 - 0.02, 0, 0.85)[..., None]
-    col = col * (1 - white) + vec(0.70, 0.67, 0.60) * white
+    col = col * (1 - white) + vec(0.78, 0.78, 0.77) * white
     col[:, -1] = col[:, 0]
     meat(k, p, a, t, col)
 
@@ -2132,8 +2138,11 @@ def stick(k, f, long):
     z = -long / 2 + 0.03
     k.clay.brush = SOOTY
     while z < long / 2 - 0.03:
-        k.clay.face([f.at(-0.0092, 0.0054, z), f.at(0.004, 0.0054, z + 0.002), f.at(0.004, 0.0054, z - 0.001), f.at(-0.0092, 0.0054, z - 0.003)], f.y, [(0, 0)] * 4)
-        z += k.r.choice([0.007, 0.010, 0.013, 0.028])
+        for _ in range(5):
+            if z < long / 2 - 0.02:
+                k.clay.face([f.at(-0.0092, 0.0054, z - 0.0012), f.at(0.0091, 0.0054, z - 0.0008), f.at(0.0091, 0.0054, z + 0.0008), f.at(-0.0092, 0.0054, z + 0.0012)], f.y, [(0, 0)] * 4)
+            z += 0.0075
+        z += 0.014
 
 
 def balance(k, f):
@@ -2312,7 +2321,7 @@ def sand_boxes(room):
         xs, zs = np.linspace(0.02, long - 0.02, 27)[None], np.linspace(0.03, deep - 0.015, 10)[:, None]
         y = top(xs, zs)
         k.store.shift = vec(r.uniform(), 0)
-        sheet(k.store, g.o + (xs + 0 * zs)[..., None] * g.x + y[..., None] * g.y + (zs + 0 * xs)[..., None] * g.z, strip("sand", xs * 1.1 + 0 * zs, 0.5 + 0.48 * np.sin(zs * 19) + 0 * xs), ink("sand", vec(0.255, 0.212, 0.155)) * (0.92 + 2.6 * (y - 0.40))[..., None], out=UP)
+        sheet(k.store, g.o + (xs + 0 * zs)[..., None] * g.x + y[..., None] * g.y + (zs + 0 * xs)[..., None] * g.z, strip("sand", xs * 1.1 + 0.13 * n + 0 * zs, 1.0 * np.arange(len(zs))[:, None] + 0 * xs), ink("sand", vec(0.255, 0.212, 0.155)) * (0.92 + 2.6 * (y - 0.40))[..., None], out=UP)
         # They lie in the sand in layers. Of the uppermost one sees a shoulder here and there, and where somebody has dug they lie bare.
         for j in range(count):
             # Row by row, a hand between them, as they came from the field.
@@ -2328,7 +2337,7 @@ def sand_boxes(room):
                 q = g.on(a, h + 0.016 * bare - 0.004, b, turn=180 + r.normal() * (7 + 30 * bare), pitch=84 + r.normal() * 4)
                 q = q.on(0, -0.10, 0)
             else:
-                q = g.on(a, h - 0.040 + 0.035 * bare, b, turn=r.uniform(0, 360), pitch=r.uniform(-60, 60))
+                q = g.on(a, h - 0.046 + 0.034 * bare, b, turn=r.uniform(0, 360), pitch=r.uniform(-16, 16) * (1 + 3 * bare))
             rootlet(k, q, kind)
         k.solid(g, (-0.02, long + 0.02), (0, deep), (0, high + 0.05))
     # Some that were dug for today's pot, in a basket before them.
@@ -2408,7 +2417,7 @@ def boots(k, f):
         line(k, [f.at(0, 0.022, 0.0), f.at(e * 0.022, -0.02, 0.012), g.at(0, 0.012, -0.045), g.at(0, -0.02, -0.056)], 0.0032, 3, vec(0.12, 0.075, 0.045))
         pts = [g.at(0, 0, 0), g.at(0.002, -0.035, 0.002), g.at(0, -0.075, 0), g.at(-0.003, -0.115, 0.002), g.at(0, -0.150, -0.002), g.at(0.002, -0.185, 0.002), g.at(0, -0.215, 0.0), g.at(0, -0.245, 0.006), g.at(0, -0.285, 0.026), g.at(0, -0.318, 0.062), g.at(0, -0.345, 0.105), g.at(0, -0.365, 0.145), g.at(0, -0.374, 0.166)]
         tone = vec(0.115, 0.070, 0.042)
-        tube(k, k.store, pts, [0.059, 0.056, 0.060, 0.051, 0.056, 0.046, 0.050, 0.046, 0.047, 0.044, 0.041, 0.034, 0.012], ink("hide", tone) * np.array([1.1, 1, 1.05, 0.8, 1.05, 0.75, 1.0, 0.8, 0.95, 1, 1, 0.9, 0.8])[:, None, None], 12, lambda u, run: strip("hide", run * 0.5, u * 1.0), up=g.x, flat=0.82, ends=False)
+        tube(k, k.store, pts, [0.059, 0.056, 0.060, 0.051, 0.056, 0.046, 0.050, 0.046, 0.047, 0.044, 0.041, 0.034, 0.012], ink("hide", tone) * np.array([1.1, 1, 1.05, 0.8, 1.05, 0.75, 1.0, 0.8, 0.95, 1, 1, 0.9, 0.8])[:, None, None], 12, lambda u, run: strip("hide", u * 0.20, run * 8), up=g.x, flat=0.82, ends=False)
         # The sole, and the dark that one looks into.
         tube(k, k.store, [g.at(0, -0.300, -0.030), g.at(0, -0.338, 0.012), g.at(0, -0.372, 0.066), g.at(0, -0.396, 0.120), g.at(0, -0.402, 0.158)], [0.020, 0.034, 0.033, 0.036, 0.018], ink("hide", tone * 0.55), 8, lambda u, run: strip("hide", run, u), up=g.y, flat=0.25)
         turned(k, k.clay, g, [(0.0, -0.07), (0.046, -0.05), (0.056, 0.0)], 12, SOOTY * 0.35, oval=0.82)
@@ -2750,9 +2759,9 @@ def for_the_cat(room):
     k, r = room.k, room.k.r
     f = place(16.74, 0, 7.08, 20)
     basket(k, f, 0.25, 0.115, handles=False, n=20, flare=0.84)
-    a, t = np.linspace(0, 2 * pi, 25)[None], np.array([0.0, 0.30, 0.56, 0.78, 0.93, 1.06, 1.12])[:, None]
+    a, t = np.linspace(0, 2 * pi, 25)[None], np.array([0.0, 0.30, 0.56, 0.76, 0.90, 1.07, 1.20])[:, None]
     seed = 9
-    hollow = np.array([0.058, 0.060, 0.072, 0.098, 0.118, 0.126, 0.100])[:, None]
+    hollow = np.array([0.058, 0.060, 0.072, 0.098, 0.124, 0.140, 0.104])[:, None]
     fold = 0.017 * np.sin(a * 3 + 1 + 2.5 * t) * (t > 0.2) + 0.013 * np.sin(a * 6 + 5 * t) * (t > 0.4) + 0.045 * np.clip(np.cos(a - 1.0), 0, 1) ** 3 * (t > 1.0) * -1
     out_ = 1 + 0.16 * np.clip(np.cos(a - 1.0), 0, 1) ** 3 * (t > 1.0)
     x, z = 0.225 * t * out_ * np.cos(a), 0.225 * t * out_ * np.sin(a)
@@ -2787,11 +2796,11 @@ def cobweb(k, corner, a, b, c, tone=vec(0.30, 0.285, 0.26)):
 
 def grime(k, u, v, r, seed, oval=1.0):
     """What gathers about the foot of a thing that is never moved: black where broom and light do not come, and brown outside that."""
-    a = np.linspace(0, 2 * pi, 23)
-    rows = np.array([0.72, 0.97, 1.0, 1.0])[:, None] * r + np.array([0.0, 0.0, 0.028, 0.075])[:, None] * (1 + 0.35 * noise(np.stack([np.cos(a) * 1.2, np.sin(a) * 1.7, 0 * a + 0.37 * seed], 1), 91))
+    a = np.linspace(0, 2 * pi, 17)
+    rows = np.array([0.94, 1.0, 1.0])[:, None] * r + np.array([0.0, 0.016, 0.060])[:, None] * (1 + 0.35 * noise(np.stack([np.cos(a) * 1.2, np.sin(a) * 1.7, 0 * a + 0.37 * seed], 1), 91))
     rows[:, -1] = rows[:, 0]
-    p = np.stack([u + rows * np.cos(a), np.array([0.004, 0.004, 0.002, -0.012])[:, None] + 0 * rows, v + rows * oval * np.sin(a)], -1)
-    tones = np.array([(0.012, 0.010, 0.008), (0.020, 0.016, 0.012), (0.048, 0.038, 0.028), (0.090, 0.074, 0.055)])[:, None] * np.ones((1, 23, 1))
+    p = np.stack([u + rows * np.cos(a), np.array([0.004, 0.003, -0.012])[:, None] + 0 * rows, v + rows * oval * np.sin(a)], -1)
+    tones = np.array([(0.040, 0.032, 0.024), (0.075, 0.061, 0.045), (0.125, 0.104, 0.078)])[:, None] * np.ones((1, 17, 1))
     k.store.shift = np.zeros(2)
     sheet(k.store, np.array([[HOUSE.at(*e) for e in row] for row in p]), strip("stone", p[..., 0] / 1.6, 0.5 + 0.5 * np.sin(p[..., 2] * 1.3)), ink("stone", vec(1, 1, 1)) * tones, out=UP, loop=True)
 
