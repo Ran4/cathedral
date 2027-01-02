@@ -272,6 +272,11 @@ fn bertran_says_whom_to_sit_down_with() {
         .iter()
         .find(|prompt| prompt.contains("asked you whom to sit down with"));
     assert!(his.is_some(), "he is not asked what he says");
+    // Whoever would rather buy of the pot in the lane has him come out to it.
+    let out = |city: &mut City, _: usize| vec![city.stand_at(LANE + Vec3::new(1.2, 0.0, 0.0))];
+    city.step_until(1_200, "Bertran comes out", out, |city, _| {
+        city.position_of(BERTRAN).distance(LANE) < 2.5
+    });
 }
 
 on_level_ground![

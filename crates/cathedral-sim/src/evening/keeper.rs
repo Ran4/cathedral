@@ -5,6 +5,8 @@
 //! with, and he points somebody out who has a free seat by them. With a model he says it in words of
 //! his own as well, and can be asked anything else about the house.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -42,6 +44,8 @@ const CALM_S: f64 = 20.0;
 const COMES_M: f64 = 18.0;
 /// Whose way ends so near the pot is on the way to it.
 const AT_THE_POT_M: f64 = 1.6;
+/// And so near it the player stands before it.
+const PLAYER_AT_IT_M: f64 = 3.0;
 /// He comes in from no further off than this: not from across the city.
 const NEAR_M: f64 = 40.0;
 /// So near one asks him, and with him before one.
@@ -81,7 +85,7 @@ fn host() -> ActorId {
 /// Whether he stands by his casks.
 pub(crate) fn is_by_the_casks(world: &World) -> bool {
     let him = host();
-    world.evening.place_by(Part::Keeper, &him).is_some() && is_there(world, &him)
+    world.evening.place(&him) == Some(AT_THE_CASKS) && is_there(world, &him)
 }
 
 /// Somebody he can send the player to, and the table that they are at.
@@ -296,7 +300,7 @@ fn in_and_out(world: &mut World, round: &Round, moment: &Moment) -> Option<Strin
     let pot = stalls
         .filter(|stall| stall.vendor.as_ref() == Some(&him))
         .find(|stall| stall.site == "The Hungry Ox");
-    let wanted = pot.is_some_and(|pot| is_wanted(world, pot));
+    let wanted = pot.is_some_and(|pot| is_wanted(world, pot, &moment.player));
     let is_in = world.evening.place_by(Part::Keeper, &him).is_some();
     let calm = &mut world.evening.keeper.calm;
     if wanted {
@@ -320,9 +324,11 @@ fn in_and_out(world: &mut World, round: &Round, moment: &Moment) -> Option<Strin
     Some("Bertran comes in to his casks".into())
 }
 
-/// Whether somebody stands before the pot, or is about to.
-fn is_wanted(world: &World, pot: &FoodStall) -> bool {
+/// Whether somebody stands before the pot, or is about to. So does the player in the lane.
+fn is_wanted(world: &World, pot: &FoodStall, player: &ActorId) -> bool {
+    let at = |far: f64| how_far(world, player, pot.pitch).is_some_and(|off| off <= far);
     !pot.queue.is_empty()
+        || at(PLAYER_AT_IT_M) && !seats::is_in(world, player, Room::Taproom)
         || world.characters.values().any(|character| {
             let walk = character.state.movement.as_ref();
             let end = walk.and_then(|walk| walk.path.last());
@@ -396,6 +402,7 @@ pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
             listed(&names)
         ));
     }
+    told.extend(what_they_drink(world));
     let sits: Option<Number> = world.evening.seats.player;
     if let Some(place) = sits.and_then(place_of) {
         told.push(format!("{} sits {}.", cap_first(&you), where_it_is(place)));
@@ -415,6 +422,22 @@ fn names(world: &World, who: &[ActorId]) -> Vec<String> {
     let all = who.iter();
     all.map(|who| world.characters[who].name().to_string())
         .collect()
+}
+
+/// What the guests of tonight drink as a rule: those who drink the same together.
+fn what_they_drink(world: &World) -> Option<String> {
+    let mut pots: BTreeMap<String, Vec<ActorId>> = BTreeMap::new();
+    for (who, _) in world.evening.guests.all() {
+        let here = world.evening.place(who).is_some() && is_there(world, who);
+        if let Some(pot) = drinks::usual(world, who).filter(|_| here) {
+            pots.entry(pot).or_default().push(who.clone());
+        }
+    }
+    let pots = pots.iter();
+    let pots: Vec<String> = pots
+        .map(|(pot, who)| format!("{pot} for {}", listed(&names(world, who))))
+        .collect();
+    (!pots.is_empty()).then(|| format!("What they have as a rule: {}.", pots.join("; ")))
 }
 
 /// How it went for the player the evening before, as he saw it.

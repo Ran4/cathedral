@@ -36,6 +36,8 @@ const WORTH_KEEPING: usize = 2;
 const TALK_DAYS: i64 = 3;
 /// Whoever has not seen the player for longer than that gives no sign of it.
 const KNOWN_DAYS: i64 = 7;
+/// And so many evenings later it is out of mind altogether.
+const GONE_DAYS: i64 = 30;
 /// Who has sat together for so many hours of the game has had an evening together, and who has
 /// said so much to each other.
 const SAT_H: f64 = 0.25;
@@ -213,6 +215,13 @@ pub(crate) fn happened(world: &mut World, with: &ActorId, what: Happened) {
     }
 }
 
+/// Words that a sentence often begins with, so that the capital says nothing.
+const BEGINNINGS: &str = " a an and are as at aye bah because but can come could did do does even ever every fine for from give \
+     go good had has have he hello her here hey his how i if in is it its just last let like look maybe may more most my \
+     nah nay never no nobody nor not now of oh on once one or our perhaps please pray right say see she should so some \
+     somebody such sure take tell than thank thanks that the their them then there these they this those to too true up \
+     very was we well were what when where which who whom whose why will with would yes yet you your ";
+
 /// How much there is in a line: its longer words, and a good deal more for a name or a number,
 /// for those are what one has in mind afterwards.
 fn weight(words: &str) -> usize {
@@ -222,12 +231,15 @@ fn weight(words: &str) -> usize {
     for word in words.split_whitespace() {
         let first = std::mem::replace(&mut begins, word.ends_with(['.', '!', '?', '…']));
         let word = word.trim_matches(|c: char| !c.is_alphanumeric());
-        if !all.insert(word.to_lowercase()) {
+        let small = word.to_lowercase();
+        let long = word.chars().count();
+        // "I'm" and "That's" are no names, and neither is what a sentence is likely to begin with.
+        let common = word.contains(['\'', '’']) || BEGINNINGS.contains(&format!(" {small} "));
+        let name = long > 2 && word.starts_with(char::is_uppercase) && !(first && common);
+        let name = name && !word.starts_with("I'");
+        if !all.insert(small) {
             continue;
         }
-        let long = word.chars().count();
-        let name = !first && long > 2 && word.starts_with(char::is_uppercase);
-        let name = name && !word.starts_with("I'");
         let number = word.starts_with(|c: char| c.is_ascii_digit());
         sum += usize::from(long > 4) + 3 * usize::from(name || number);
     }
@@ -406,10 +418,15 @@ fn meets(world: &World, who: &ActorId, player: &ActorId) -> Option<f64> {
     if far > KNOWS_M || !free || !sees(them, you, world.view_cone_degrees) {
         return None;
     }
+    // Not through a floor, nor from one room into the next.
+    let space = crate::neighbours::space_of(world, who);
+    if (a.y - b.y).abs() > 1.0 || space != crate::neighbours::space_of(world, player) {
+        return None;
+    }
     // Not from the room to the lane, and not round the corner of a house. Whoever stands close to a
     // wall is off the ground that is for walking, so only what is between them counts.
     let within = ox_room::inside(a);
-    let street = !within && crate::neighbours::space_of(world, who).is_none();
+    let street = !within && space.is_none();
     let nav = world.nav.as_deref().filter(|_| street && far > CLOSE_M);
     let step = (b - a) * (AT_A_WALL_M / far);
     let open = nav.is_none_or(|nav| nav.segment_walkable(a + step, b - step));
@@ -458,9 +475,10 @@ pub(super) fn briefing(world: &World, actor: &ActorId) -> Option<String> {
     let time = world.current_time?;
     let evenings = world.evening.memory.evenings.get(actor)?;
     let player = identify_ids(world, actor, world.player_id()?);
-    let mut evenings = evenings.iter().rev().filter(|kept| kept.is_one());
-    let last = evenings.next()?;
     let today = night(time);
+    let evenings = evenings.iter().rev().filter(|kept| kept.is_one());
+    let mut evenings = evenings.filter(|kept| today - kept.night <= GONE_DAYS);
+    let last = evenings.next()?;
     let mut told = in_full(world, actor, last, &player, today - last.night, time);
     let mut past = last.night < today;
     for kept in evenings {
@@ -663,12 +681,15 @@ mod tests {
             "Is it late?",
             "It is good. This is good.",
             "I'm so, so, so.",
+            "That's good!",
+            "Aye.",
         ] {
             assert!(weight(nothing) < WORTH_KEEPING, "{nothing}");
         }
         let fire = weight("There is a pleasant warmth from that hearth.");
         assert!(fire >= WORTH_KEEPING);
         assert!(weight("My name is Aldous, from Ferrick.") > fire);
+        assert!(weight("Aldous.") >= WORTH_KEEPING);
         assert!(weight("He wants 12 sparks for it.") >= WORTH_KEEPING);
     }
 

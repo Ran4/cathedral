@@ -28,6 +28,11 @@ pub(crate) fn call_the_last_round(world: &mut World) {
     world.evening.drinks.last_round = true;
 }
 
+/// What somebody drinks of an evening when nobody asks them: "a pot of cider".
+pub(crate) fn usual(_: &World, _: &ActorId) -> Option<String> {
+    None
+}
+
 /// What a press of a key does here.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Act {}
