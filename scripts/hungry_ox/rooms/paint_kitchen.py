@@ -281,20 +281,20 @@ def stew(w, h):
 def cabbage(w, h):
     """One leaf. Its stalk is in the middle of the lower edge."""
     x, y = plane(w, h)
-    c = mix((0.45, 0.53, 0.31), (0.31, 0.41, 0.225), clouds(170, (h, w), (4, 16, 50)))
+    c = mix((0.47, 0.53, 0.40), (0.30, 0.375, 0.27), clouds(170, (h, w), (3, 12, 40)))
     u, v = x - 0.5, 1 - y
-    vein = np.clip(1.2 - np.abs(u) * w / (1.5 + 9 * (1 - v) ** 2), 0, 1)
+    vein = np.clip(1.2 - np.abs(u) * w / (3.0 + 16 * (1 - v) ** 2), 0, 1)
     for k in range(7):
         foot = 0.05 + 0.115 * k
         for s in (-1, 1):
             along = np.clip(s * u, 0, 1)
             at = foot + along * 0.95 + 0.9 * along**2 + 0.02 * np.sin(along * 25 + k)
-            vein = np.maximum(vein, np.clip(1.25 - np.abs(v - at) * h / (2.4 - 3.2 * along), 0, 1) * (s * u > 0) * (1 - step(0.34, 0.49, along)))
+            vein = np.maximum(vein, np.clip(1.25 - np.abs(v - at) * h / (4.2 - 5.6 * along), 0, 1) * (s * u > 0) * (1 - step(0.34, 0.49, along)))
     who, _, edge = cells(8, w, h, 15, 15)
     fine = np.clip(1 - edge * 6, 0, 1)
-    c = mix(c, (0.55, 0.63, 0.37), fine * 0.36)
+    c = mix(c, (0.55, 0.61, 0.45), fine * 0.28)
     c = c * (0.88 + 0.22 * np.clip(edge * 2, 0, 1))[..., None]
-    c = mix(c, (0.74, 0.77, 0.56), vein * 0.9)
+    c = mix(c, (0.76, 0.78, 0.63), vein * 0.85)
     rim = np.maximum(np.abs(u) * 2, np.abs(y - 0.5) * 2)
     return mix(c, (0.44, 0.38, 0.17), step(0.80, 1.0, rim + 0.25 * (cloud(173, (h, w), 12) - 0.5)) * 0.5)
 
@@ -354,16 +354,15 @@ def dough(w, h):
     return mix(c, (0.93, 0.905, 0.85), dust * 0.38)
 
 
-def bark(w, h, seed=240, a=(0.33, 0.27, 0.205), b=(0.145, 0.115, 0.09)):
-    """Oak: ridges along the log, which goes up, with lichen here and there."""
+def bark(w, h, seed=240, a=(0.315, 0.275, 0.225), b=(0.075, 0.062, 0.050)):
+    """Oak: ridges along the log, which goes up. They part and meet again, with deep furrows between, and lichen here and there."""
     x, y = plane(w, h)
-    wave = 0.35 * (cloud(seed, (h, w), 5) - 0.5)
-    ridge = np.abs(((x + wave * 0.3) * 9 + 0.9 * cloud(seed + 1, (h, w), 8, 1, (1, 0.4))) % 1 - 0.5) * 2
-    ridge = np.clip(ridge * 1.4 - 0.15 + 0.5 * (cloud(seed + 2, (h, w), 30, 1, (1, 0.5)) - 0.5), 0, 1)
-    crack = np.exp(-((((y * 7 + 2 * cloud(seed + 3, (h, w), 6)) % 1 - 0.5) * 9) ** 2)) * 0.5
-    high = ridge * (1 - crack)
-    c = mix(b, a, high) * (0.75 + 0.5 * clouds(seed + 4, (h, w), (20, 70)))[..., None] * lit(high, 1.1)
-    return mix(c, (0.42, 0.45, 0.33), step(0.66, 0.82, clouds(seed + 6, (h, w), (5, 25, 80))) * 0.6)
+    furrow = lambda k, size, wide, long=0.13: np.exp(-(((cloud(seed + k, (h, w), size, 1.0, (1, long)) - 0.5) / wide) ** 2))
+    deep = np.maximum(furrow(0, 11, 0.085), 0.75 * furrow(1, 21, 0.075))
+    deep = np.maximum(deep, 0.40 * furrow(2, 26, 0.060, 1.4))
+    high = np.clip(1 - deep, 0, 1) * (0.80 + 0.35 * clouds(seed + 3, (h, w), (40, 110), stretch=(1, 0.4)))
+    c = mix(b, a, high) * (0.72 + 0.55 * clouds(seed + 4, (h, w), (6, 30, 90)))[..., None] * lit(high, 0.9)
+    return mix(c, (0.36, 0.38, 0.30), step(0.62, 0.84, clouds(seed + 6, (h, w), (4, 25, 80))) * 0.35 * high)
 
 
 def birch(w, h):
@@ -423,22 +422,24 @@ def herb(w, h):
 
 
 def block(w, h):
-    """A butcher's block from above: end grain, cuts in every way, and what never comes out again."""
+    """A butcher's block from above: end grain that forty years of cleavers have beaten grey and hollow, with scraped fat in the cuts and old blood in the cracks."""
     x, y = plane(w, h)
     d = np.hypot(x - 0.42, y - 0.56) * 2
-    ring = 0.5 + 0.5 * np.sin(d * 2 * pi * 13 + 2 * cloud(300, (h, w), 4))
-    c = mix((0.62, 0.46, 0.29), (0.45, 0.30, 0.175), ring * 0.6 + 0.4 * clouds(301, (h, w), (14, 60)))
-    c = mix(c, (0.28, 0.095, 0.06), step(0.50, 0.78, clouds(303, (h, w), (4, 12, 40))) * 0.55)
+    ring = 0.5 + 0.5 * np.sin(d * 2 * pi * 17 + 3 * cloud(300, (h, w), 5))
+    c = mix((0.53, 0.445, 0.335), (0.41, 0.335, 0.245), ring * 0.25 + 0.75 * clouds(301, (h, w), (6, 25, 90)))
+    c = mix(c, (0.62, 0.555, 0.45), step(0.45, 0.90, clouds(306, (h, w), (4, 15, 60))) * 0.5)
+    c = mix(c, (0.235, 0.135, 0.100), step(0.56, 0.84, clouds(303, (h, w), (5, 14, 50))) * 0.45)
     r = np.random.default_rng(9)
-    for k in range(150):
-        a, b, turn, long = r.uniform(0.05, 0.95), r.uniform(0.05, 0.95), r.normal(0.5, 0.55), r.uniform(0.05, 0.24)
+    for k in range(430):
+        # The cleaver falls the way he stands, now from the one side and now from the other.
+        a, b, turn, long = *np.clip(r.normal(0.5, 0.20, 2), 0.04, 0.96), r.normal(0.5, 0.30) + (pi / 2 if k % 3 == 0 else 0), r.uniform(0.04, 0.17)
         q = (a + long * cos(turn), b + long * sin(turn))
-        s = line(x * w, y * h, (a * w, b * h), (q[0] * w, q[1] * h), 0.75)
-        c = c * (1 - 0.55 * s * r.uniform(0.4, 1))[..., None]
+        s = line(x * w, y * h, (a * w, b * h), (q[0] * w, q[1] * h), r.uniform(0.7, 1.5))
+        c = c * (1 - 0.60 * s * r.uniform(0.3, 1))[..., None] + (0.05 * np.roll(s, 2, 0))[..., None]
     for turn, off in ((0.9, 0.1), (2.6, -0.14)):
-        v = -(x - 0.5) * sin(turn) + (y - 0.5) * cos(turn) - off + 0.02 * np.sin(x * 20)
-        c = c * (1 - 0.75 * np.clip(1.4 - np.abs(v) * w / 1.3, 0, 1))[..., None]
-    return c
+        v = -(x - 0.5) * sin(turn) + (y - 0.5) * cos(turn) - off + 0.02 * np.sin(x * 20) + 0.03 * (cloud(307, (h, w), 9) - 0.5)
+        c = c * (1 - 0.80 * np.clip(1.5 - np.abs(v) * w / 1.8, 0, 1))[..., None]
+    return c * (1 - 0.30 * step(0.72, 1.0, np.hypot(x - 0.5, y - 0.5) * 2))[..., None]
 
 
 def stock(w, h):
@@ -484,13 +485,13 @@ def rings(w, h, count, seed):
 def glazed(w, h, seed, clay, glaze, deep, runs):
     """A jug, round it and from its lip down. Lead glaze over the shoulder has run as it liked."""
     x, y = plane(w, h)
-    body = mix(clay, np.asarray(clay) * 0.66, 0.28 * rings(w, h, 22, seed) + 0.6 * clouds(seed + 1, (h, w), (8, 40), stretch=(2.6, 1)))
+    body = mix(clay, np.asarray(clay) * 0.66, 0.16 * rings(w, h, 9, seed) + 0.7 * clouds(seed + 1, (h, w), (4, 14, 60), stretch=(1.4, 1)))
     edge = runs + 0.10 * np.sin(x * 2 * pi + seed) + 0.16 * (cloud(seed + 3, (h, w), 5, 1.0, (1, 0.3)) - 0.5) + 0.06 * step(0.50, 0.95, cloud(seed + 4, (h, w), 16, 1.2, (1, 0.02)))
     on = step(-0.05, 0.03, edge - y) * (1 - 0.6 * step(0.60, 0.95, clouds(seed + 6, (h, w), (4, 9))))
     thick = np.exp(-(((edge - y) * 30) ** 2)) * on * 0.6
-    c = mix(glaze, deep, clouds(seed + 5, (h, w), (5, 20, 70), stretch=(2.6, 1)) * 1.2 - 0.1 + 0.55 * thick)
+    c = mix(glaze, deep, clouds(seed + 5, (h, w), (4, 13, 45), stretch=(1.0, 0.7)) * 1.3 - 0.15 + 0.55 * thick)
     c = mix(c, np.asarray(deep) * 0.35, step(0.80, 0.95, cloud(seed + 8, (h, w), 50)) * 0.35)
-    c = c * (0.92 + 0.11 * rings(w, h, 22, seed))[..., None]
+    c = c * (0.94 + 0.09 * rings(w, h, 9, seed))[..., None]
     shine = np.exp(-(((x - 0.28 - 0.01 * np.sin(y * 30)) * 30) ** 2)) + 0.6 * np.exp(-(((x - 0.74) * 40) ** 2))
     c = mix(c, (0.95, 0.90, 0.78), shine * 0.34 * (0.5 + 0.5 * cloud(seed + 9, (h, w), 20)))
     out = mix(body, c, on)
@@ -498,17 +499,17 @@ def glazed(w, h, seed, clay, glaze, deep, runs):
 
 
 def glaze(w, h):
-    return glazed(w, h, 400, (0.66, 0.42, 0.26), (0.43, 0.235, 0.075), (0.20, 0.095, 0.035), 0.46)
+    return glazed(w, h, 400, (0.58, 0.415, 0.30), (0.34, 0.215, 0.095), (0.155, 0.090, 0.045), 0.46)
 
 
 def green(w, h):
-    return glazed(w, h, 420, (0.72, 0.58, 0.42), (0.34, 0.42, 0.15), (0.13, 0.20, 0.08), 0.40)
+    return glazed(w, h, 420, (0.66, 0.56, 0.43), (0.33, 0.37, 0.17), (0.14, 0.17, 0.085), 0.40)
 
 
 def soot(w, h):
     """A pot that has stood in the embers: black at its foot and up one side, red clay at its neck."""
     x, y = plane(w, h)
-    c = mix((0.56, 0.285, 0.165), (0.38, 0.18, 0.105), 0.2 * rings(w, h, 29, 440) + 0.6 * clouds(441, (h, w), (7, 30), stretch=(2.6, 1)))
+    c = mix((0.47, 0.295, 0.205), (0.31, 0.185, 0.125), 0.12 * rings(w, h, 9, 440) + 0.6 * clouds(441, (h, w), (7, 30), stretch=(2.6, 1)))
     lick = y + 0.18 * np.sin(x * 2 * pi + 0.6) + 0.30 * (clouds(443, (h, w), (6, 20), stretch=(1, 0.35)) - 0.5)
     c = mix(c, (0.060, 0.050, 0.045), step(0.30, 0.72, lick) * 0.96)
     c = mix(c, (0.30, 0.255, 0.215), step(0.66, 0.84, clouds(446, (h, w), (12, 50))) * 0.35)
@@ -518,7 +519,7 @@ def soot(w, h):
 def buff(w, h):
     """Grey ware, unglazed, with salt and ash on it."""
     x, y = plane(w, h)
-    c = mix((0.60, 0.555, 0.475), (0.47, 0.425, 0.355), 0.17 * rings(w, h, 27, 460) + 0.45 * clouds(461, (h, w), (6, 30), stretch=(2.6, 1)))
+    c = mix((0.60, 0.555, 0.475), (0.47, 0.425, 0.355), 0.13 * rings(w, h, 9, 460) + 0.45 * clouds(461, (h, w), (6, 30), stretch=(2.6, 1)))
     c = mix(c, (0.52, 0.37, 0.25), step(0.55, 0.9, cloud(463, (h, w), 3, stretch=(2.6, 1))) * 0.30)
     return mix(c, (0.25, 0.20, 0.16), step(0.80, 0.95, cloud(464, (h, w), 60)) * 0.30 + step(0.55, 1.0, clouds(465, (h, w), (3, 7))) * 0.25)
 
@@ -527,7 +528,7 @@ def slip(w, h):
     """A dish from above: red clay with a glaze of lead that went brown and honey in the kiln, rings where the potter's fingers went, and worn by many spoons."""
     x, y = plane(w, h)
     d = np.hypot(x - 0.5, y - 0.5) * 2
-    c = mix((0.45, 0.255, 0.115), (0.37, 0.195, 0.090), clouds(480, (h, w), (4, 16, 50)))
+    c = mix((0.40, 0.265, 0.155), (0.30, 0.190, 0.105), clouds(480, (h, w), (4, 16, 50)))
     ring = 0.5 + 0.5 * np.sin(d * 46 + 2.0 * cloud(481, (h, w), 3))
     c = c * (0.90 + 0.16 * ring)[..., None]
     c = mix(c, (0.38, 0.34, 0.13), step(0.50, 0.85, cloud(483, (h, w), 4)) * 0.22)
@@ -748,7 +749,7 @@ def raw(w, h):
 def copper(w, h):
     """Beaten, dented and scoured with sand: the marks of the hammer, brown where nobody reached and red where somebody did."""
     x, y = plane(w, h)
-    c = mix((0.78, 0.66, 0.60), (0.56, 0.45, 0.40), clouds(900, (h, w), (4, 15, 50)))
+    c = mix((0.70, 0.68, 0.66), (0.48, 0.45, 0.43), clouds(900, (h, w), (4, 15, 50)))
     who, d, edge = cells(901, w, h, 24, 12, 0.35)
     c = c * (0.90 + 0.18 * np.random.default_rng(902).random(24 * 12)[who] + 0.05 * np.clip(1 - d * 1.4, 0, 1))[..., None]
     c = mix(c, (0.26, 0.19, 0.15), step(0.50, 0.90, clouds(903, (h, w), (5, 18, 60))) * 0.65)
