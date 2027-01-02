@@ -2,9 +2,8 @@
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_brown.py [--only NAME] [--png DIRECTORY]
 
-writes four pictures to assets/textures, 1024 by 1024 and the wood twice that: `ox_brwood` is oak that has always been indoors, `ox_brlime` limewash that
-somebody lays on with a broad brush every other spring, and `ox_brcloth` and `ox_brthing` have many small pictures each, on a
-chequer of sixteen squares. `CELLS` says which square has what. Every small one goes on a little past its own edge, so that the
+writes three pictures to assets/textures, 1024 by 1024: `ox_brlime` is limewash that somebody lays on with a broad brush every other
+spring, and `ox_brcloth` and `ox_brthing` have many small pictures each, on a chequer of sixteen squares. `CELLS` says which square has what. Every small one goes on a little past its own edge, so that the
 smaller levels do not mix it with its neighbour. Those that take their colour from the brush are grey, and give back about a half.
 """
 import argparse
@@ -28,7 +27,7 @@ CELLS = dict(
     wool=("brcloth", 0, 0, Q, Q, 0.42, 0.42), linen=("brcloth", Q, 0, Q, Q, 0.40, 0.40), brocade=("brcloth", 2 * Q, 0, Q, Q, 0.44, 0.44), cover=("brcloth", 3 * Q, 0, Q, Q, 0.52, 0.52),
     fleece=("brcloth", 0, Q, Q, Q, 0.42, 0.42), towel=("brcloth", Q, Q, Q, Q, 0.50, 0.50), hide=("brcloth", 2 * Q, Q, Q, Q, 0.40, 0.40), cushion=("brcloth", 3 * Q, Q, Q, Q, 1, 1),
     hanging=("brcloth", 0, 2 * Q, 3 * Q, 2 * Q, 1, 1), runner=("brcloth", 3 * Q, 2 * Q, Q, Q, 1, 1), tick=("brcloth", 3 * Q, 3 * Q, Q, Q, 0.30, 0.30),
-    clay=("brthing", 0, 0, Q, Q, 0.5, 0.5), iron=("brthing", Q, 0, Q, Q, 0.4, 0.4), brass=("brthing", 2 * Q, 0, Q, Q, 0.3, 0.3), pewter=("brthing", 3 * Q, 0, Q, Q, 0.3, 0.3),
+    clay=("brthing", 0, 0, Q, Q, 0.5, 0.5), iron=("brthing", Q, 0, Q, Q, 0.4, 0.4), coal=("brthing", 2 * Q, 0, Q, Q, 1, 1), room=("brthing", 3 * Q, 0, Q, Q, 1, 1),
     withy=("brthing", 0, Q, Q, Q, 0.30, 0.30), cord=("brthing", Q, Q, Q, Q, 0.10, 0.10), mat=("brthing", 2 * Q, Q, Q, Q, 0.46, 0.46), glaze=("brthing", 3 * Q, Q, Q, Q, 0.28, 0.28),
     ash=("brthing", 0, 2 * Q, Q, Q, 0.4, 0.4), crust=("brthing", Q, 2 * Q, Q, Q, 0.25, 0.25), leaf=("brthing", 2 * Q, 2 * Q, Q, Q, 0.25, 0.25), saint=("brthing", 3 * Q, 2 * Q, Q, Q, 1, 1),
     straw=("brthing", 0, 3 * Q, Q, Q, 0.35, 0.35), rind=("brthing", Q, 3 * Q, Q, Q, 0.3, 0.3),
@@ -46,94 +45,11 @@ def grey(level, much=1.0):
     return np.repeat(np.clip(level, 0, 1)[..., None], 3, 2) * much
 
 
-# ------------------------------------------------------------------------------------------------- wood and lime
-def along(f, x):
-    """A picture looked up at other places across: whatever runs up and down in it follows the bend of `x`."""
-    n = f.shape[1]
-    a = (x % 1) * n
-    k = np.floor(a).astype(int)
-    rows = np.arange(n)[:, None]
-    return f[rows, k % n] * (1 - a + k) + f[rows, (k + 1) % n] * (a - k)
-
-
-def brwood():
-    """Two woods side by side: to the left the boards and beams of the house, and to the right what a joiner has made, which is finer, and
-    smooth from many hands. Each goes on from itself up and down, and not across."""
-    return np.concatenate([old_oak()[:, :1024], joined()[:, :1024]], 1)
-
-
+# ------------------------------------------------------------------------------------------------- lime
 def rare(f, share):
     """1 in the so-many highest places of a noise, and soft round them."""
     top, low = np.quantile(f, (1 - share * 0.4, 1 - share * 1.6))
     return np.clip((f - low) / max(top - low, 1e-6), 0, 1)
-
-
-def joined():
-    """Close oak and walnut, planed and waxed: straight lines, hardly any pores, and lighter where hands have been."""
-    x, y = size(2048)
-    r = np.random.default_rng(350)
-    bend = (field(351, 1.5, 1, (1, 2)) - 0.5) * 0.045 + (field(352, 5, 1, (1, 4)) - 0.5) * 0.008
-    years = (x + bend) * 240
-    for c, at, wide, high in ((0.24, 0.55, 0.026, 26.0),):
-        years = years + high * np.exp(-(((x + bend - c + 0.5) % 1 - 0.5) / wide) ** 2) * (0.5 - 0.5 * np.cos(TAU * (y - at)))
-    t = years % 1
-    late = np.clip((t - 0.35) / 0.55, 0, 1) ** 1.5 * np.clip((1 - t) / 0.10, 0, 1)
-    fine = along(np.repeat((gauss_line(r, 0.8, 2048) * 0.55 + gauss_line(r, 3.0, 2048) * 0.45)[None], 2048, 0), x + bend)
-    fine = 0.5 + (fine - 0.5) * (0.30 + 0.70 * along(field(353, 90, 1, (1, 14)), x + bend))
-    fleck = np.clip(along(field(354, 480, 1.7, (1, 14)), x + bend) * 4 - 2.7, 0, 1)
-    c = mix((0.60, 0.455, 0.315), (0.66, 0.525, 0.375), layers(355, (2, 5)))
-    c = c * (1 - 0.13 * late * (0.4 + 0.6 * field(356, 5)) - 0.11 * fleck)[..., None] * (0.90 + 0.20 * fine)[..., None]
-    for a, b, s in ((0.11, 0.80, 0.006),):
-        dx, dy = (x + bend * 0.5 - a + 0.5) % 1 - 0.5, ((y - b + 0.5) % 1 - 0.5) * 0.55
-        d = np.hypot(dx, dy) / s
-        c = mix(c, (0.30, 0.19, 0.115), np.clip(1.25 - d, 0, 1) ** 0.7 * 0.8)
-        c *= (1 - 0.14 * np.exp(-((d - 1.5) ** 2) * 1.6))[..., None]
-    # Small knocks and rubbed places.
-    c *= (1 - 0.20 * rare(field(357, 38), 0.0006))[..., None]
-    return c * (0.90 + 0.20 * layers(358, (3, 8, 20)))[..., None]
-
-
-def old_oak():
-    """Oak from within a house. Everything in it follows one grain, which runs up and down and bends a little: the fine lines, the years,
-    the pores, and the few cracks."""
-    x, y = size(2048)
-    r = np.random.default_rng(310)
-    bend = (field(301, 2.0, 1, (1, 2.2)) - 0.5) * 0.034 + (field(302, 7, 1, (1, 5)) - 0.5) * 0.005
-    # Most of it was split, and its years run straight. In one place the saw went through them flat, and they close in long arches.
-    years = (x + bend) * 190
-    for c, at, wide, high in ((0.31, 0.30, 0.030, 26.0),):
-        years = years + high * np.exp(-(((x + bend - c + 0.5) % 1 - 0.5) / wide) ** 2) * (0.5 - 0.5 * np.cos(TAU * (y - at)))
-    t = years % 1
-    late = np.clip((t - 0.25) / 0.65, 0, 1) ** 2 * np.clip((1 - t) / 0.10, 0, 1)
-    strong = along(0.25 + 0.75 * field(304, 6, 1, (1, 4)), x + bend)
-    # Lines as long as the board, some of them fainter on the way.
-    line = gauss_line(r, 0.8, 2048) * 0.55 + gauss_line(r, 3.4, 2048) * 0.45
-    line = along(np.repeat(line[None], 2048, 0), x + bend)
-    line = 0.5 + (line - 0.5) * (0.35 + 0.65 * along(field(305, 60, 1, (1, 18)), x + bend))
-    pore = along(np.clip(field(307, 620, 1.9, (1, 18)) * 3.6 - 2.5, 0, 1), x + bend)
-    warm = field(309, 2.5, 1, (1, 2))
-    c = mix((0.645, 0.515, 0.375), (0.595, 0.445, 0.305), warm)
-    c = c * (1 - 0.20 * late * strong - 0.15 * pore)[..., None] * (0.87 + 0.26 * line)[..., None]
-    # A knot, with the grain round it in the shade.
-    for _ in range(1):
-        a, b, s = 0.13, 0.62, 0.0085
-        dx, dy = (x + bend * 0.5 - a + 0.5) % 1 - 0.5, ((y - b + 0.5) % 1 - 0.5) * 0.6
-        d = np.hypot(dx, dy) / s + (field(311, 30) - 0.5) * 0.4
-        c = mix(c, np.array((0.33, 0.21, 0.13)) * (0.85 + 0.3 * (np.sin(d * 8) * 0.5 + 0.5))[..., None], np.clip(1.2 - d, 0, 1) ** 0.7 * 0.85)
-        c *= (1 - 0.16 * np.exp(-((d - 1.4) ** 2) * 2.0))[..., None]
-    # A crack or two that never went through. They go where the grain goes.
-    for _ in range(11):
-        a, b, long = r.uniform(0, 0.5), r.uniform(0, 1), r.uniform(0.05, 0.22)
-        dy = (y - b + 0.5) % 1 - 0.5
-        dx = (x + bend - a + 0.5) % 1 - 0.5
-        wide = r.uniform(0.0007, 0.0014) * np.clip(1 - (dy / long) ** 2, 0, 1)
-        c *= (1 - 0.62 * np.clip((wide - np.abs(dx)) / 0.0007, 0, 1))[..., None]
-    # The silver of split oak: short pale flecks across the years, in some bands and not in others. And what the adze left: shallow bites.
-    silver = np.clip(field(313, 150, 1.6, (1, 2.4)) * 3.4 - 2.2, 0, 1) * np.clip(field(314, 7, 1, (1, 3)) * 2.4 - 0.9, 0, 1)
-    c = mix(c, (0.74, 0.60, 0.44), 0.34 * silver)
-    bite = field(315, 9, 1, (1, 1.6))
-    c *= np.clip(1 + 1.6 * (bite - np.roll(bite, 9, 0)), 0.96, 1.03)[..., None]
-    return c * (0.90 + 0.20 * layers(312, (3, 9, 30)))[..., None]
 
 
 def gauss_line(r, soft, n=1024):
@@ -553,17 +469,81 @@ def iron():
     return mix(c, (0.95, 0.60, 0.37), np.clip(layers(515, (7, 26, 80)) * 2.6 - 1.65, 0, 0.45))
 
 
-def brass():
-    """Latten, scoured with sand on the days when somebody comes. In the hollows it stays brown."""
-    c = mix((0.66, 0.46, 0.21), (0.84, 0.655, 0.345), 0.30 + 0.7 * layers(521, (3, 12)))
-    scratch = field(524, 100, 1.5, (1, 12)) - 0.5
-    return mix(c * (1 + 0.035 * scratch)[..., None], (0.42, 0.28, 0.14), np.clip(layers(525, (2, 5)) * 1.2 - 0.45, 0, 0.16))
+# The room as it is seen in a thing of metal: its corners, where one looks from, and the window. U, height and V, as on the plan.
+WITHIN, MIDDLE = ((9.0, 0.0, 21.1), (14.85, 2.55, 27.85)), (12.2, 1.35, 24.6)
+PANE = ((11.62, 0.98), (12.62, 1.98))
 
 
-def pewter():
-    """Smooth, and dull where it has stood."""
-    scratch = np.clip(field(531, 110, 1.5, (1, 14)) * 5 - 3.9, 0, 1)
-    return grey((0.68 + 0.10 * (layers(533, (2, 4)) - 0.5)) * (1 + 0.07 * scratch) * (1 - 0.10 * np.clip(layers(536, (4, 11)) * 3 - 1.9, 0, 1)))
+def seen_from_the_middle(way):
+    """Where in the picture of the room each way lies. The window wall is in its middle, where there is most room, and its edge is the wall
+    behind one."""
+    way = np.asarray(way, float)
+    way = way / np.linalg.norm(way, axis=-1, keepdims=True)
+    far = (np.arccos(np.clip(way[..., 2], -1, 1)) / pi) ** 0.62
+    flat = np.maximum(np.hypot(way[..., 0], way[..., 1]), 1e-9)
+    return np.stack([0.5 + 0.5 * far * way[..., 0] / flat, 0.5 - 0.5 * far * way[..., 1] / flat], -1)
+
+
+def reflected(p, n, eye):
+    """Where in that picture one who stands at `eye` sees what is mirrored at `p`, when the surface there faces `n`. All three as U, height, V."""
+    p, n = np.asarray(p, float), np.asarray(n, float)
+    v = p - eye
+    v = v / np.linalg.norm(v, axis=-1, keepdims=True)
+    r = v - 2 * (v * n).sum(-1, keepdims=True) * n
+    with np.errstate(divide="ignore"):
+        wall = np.where(r > 0, (np.array(WITHIN[1]) - p) / r, (np.array(WITHIN[0]) - p) / r)
+    wall = np.where(np.abs(r) < 1e-9, 1e9, wall)
+    return seen_from_the_middle(p + r * np.maximum(wall.min(-1, keepdims=True), 0.05) - np.array(MIDDLE))
+
+
+def room():
+    """All that is round about, as a thing of pewter or latten shows it: the window, the pale lime over dark boards, the beams and the red bed."""
+    x, y = 2 * paint.X - 1, 1 - 2 * paint.Y
+    far = np.minimum(np.hypot(x, y), 1) ** (1 / 0.62)
+    flat = np.maximum(np.hypot(x, y), 1e-9)
+    d = np.stack([np.sin(pi * far) * x / flat, np.sin(pi * far) * y / flat, np.cos(pi * far)], -1)
+    lo, hi, c = (np.array(e) for e in (*WITHIN, MIDDLE))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = np.where(d > 0, (hi - c) / d, (lo - c) / d)
+    t = np.where(np.abs(d) < 1e-9, 1e9, t)
+    which, h = t.argmin(-1), c + d * t.min(-1)[..., None]
+    u, high, v = h[..., 0], h[..., 1], h[..., 2]
+    near = np.exp(-np.hypot(u - 12.1, v - 27.0) / 1.9)
+    out = np.where((high > 1.16)[..., None], (0.40, 0.355, 0.265), (0.060, 0.042, 0.026))
+    out = np.where(((high > 1.30) & (high < 1.34))[..., None], (0.13, 0.045, 0.025), out)
+    side = np.where(which == 0, v, u)
+    out = np.where((np.abs((side + 0.6) % 1.9 - 0.95) < 0.08)[..., None], (0.030, 0.021, 0.014), out)
+    out = np.where(((which == 0) & (u < 10) & (v > 22.4) & (v < 24.4) & (high < 2.05))[..., None], (0.105, 0.022, 0.012), out)
+    out = out * (0.45 + 1.0 * near)[..., None]
+    floor = np.array((0.155, 0.115, 0.075)) * (0.40 + 2.4 * near)[..., None] * np.where(np.abs(u % 0.28 - 0.14) > 0.13, 0.5, 1.0)[..., None]
+    roof = np.where((v % 0.62 < 0.17)[..., None], (0.011, 0.008, 0.006), (0.030, 0.022, 0.016)) * (0.6 + 1.2 * near)[..., None]
+    out = np.where((which == 1)[..., None], np.where((d[..., 1] > 0)[..., None], roof, floor), out)
+    (a, e), (b, f) = PANE
+    there = (which == 2) & (d[..., 2] > 0) & (u > a) & (u < b) & (high > e) & (high < f)
+    out = np.where(there[..., None], (1.0, 1.0, 0.97), out)
+    # It is beaten and scoured, and no mirror.
+    for axis in (0, 1, 0, 1, 0, 1):
+        out = sum(np.roll(out, k, axis) * w for k, w in ((-2, 0.08), (-1, 0.24), (0, 0.36), (1, 0.24), (2, 0.08)))
+    return np.clip(out, 0, 1) ** (1 / 2.2)
+
+
+def coal():
+    """Wood that has burnt to charcoal. To the left it is black and cracked across and along. To the right it has lain in the fire, and there
+    it goes from red in its cracks, below, to white with ash, above."""
+    x, y = paint.X, paint.Y
+    bend = 0.035 * (field(741, 7) - 0.5)
+    along = (x * 16 + bend * 30) % 1
+    row = np.floor(x * 16 + bend * 30)
+    step = (y * 13 + 0.37 * row * row % 1 + 0.25 * (field(742, 20) - 0.5) * 2) % 1
+    crack = np.maximum(np.exp(-((np.minimum(along, 1 - along) / 0.10) ** 2)) * (0.35 + 0.65 * field(743, 9)), np.exp(-((np.minimum(step, 1 - step) / 0.06) ** 2)) * np.clip(field(744, 12) * 2.2 - 0.6, 0, 1))
+    shine = layers(745, (9, 40))
+    black = np.array((0.050, 0.047, 0.046)) * (0.55 + 1.15 * shine)[..., None] * (1 - 0.85 * crack)[..., None]
+    t = np.clip((x - 0.5) * 2, 0, 1)
+    ash = np.clip((t - 0.30) * 1.9 + 1.5 * (layers(746, (6, 17)) - 0.5) - 0.55 * crack, 0, 1)
+    hot = np.clip(1.25 - 2.1 * t + 0.9 * (field(747, 11) - 0.5), 0, 1)
+    burnt = mix(np.broadcast_to(np.array((0.030, 0.026, 0.025)), black.shape), np.array((0.50, 0.475, 0.44)) * (0.80 + 0.35 * shine)[..., None], ash)
+    burnt = burnt + np.array((0.95, 0.20, 0.022)) * (hot * (0.25 + 0.75 * crack))[..., None] + np.array((0.0, 0.16, 0.03)) * (np.clip(hot - 0.6, 0, 1) * crack)[..., None]
+    return np.clip(np.where((x < 0.5)[..., None], black, burnt), 0, 1) ** (1 / 2.2)
 
 
 def withy():
@@ -713,14 +693,14 @@ def cells(sheet):
         else:
             c = globals()[name](a, b)
         c = np.clip(c, 0, 1)
-        mode = "edge" if name in ("hanging", "cushion", "saint", "towel", "runner") else "wrap"
+        mode = "edge" if name in ("hanging", "cushion", "saint", "towel", "runner", "room", "coal") else "wrap"
         out[y:y + h, x:x + w] = np.pad(c, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode)
         print(f"  {name:8} {(c**2.2).mean((0, 1)).round(3)}")
     return out
 
 
 brcloth, brthing = lambda: cells("brcloth"), lambda: cells("brthing")
-ALL = dict(brwood=brwood, brlime=brlime, brcloth=brcloth, brthing=brthing)
+ALL = dict(brlime=brlime, brcloth=brcloth, brthing=brthing)
 
 
 def small(level):
