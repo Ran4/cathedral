@@ -115,7 +115,7 @@ def fish(w, h, seed=1, back=(0.165, 0.195, 0.180), side=(0.43, 0.44, 0.395), bel
     # Head: bare skin and bone, darker than the rest, with the edge of the gill and the red under it.
     head = 1 - body
     c = mix(c, c * (0.92, 0.87, 0.77) * (0.80 + 0.42 * clouds(seed + 4, at, (7, 22, 60)))[..., None], head)
-    c = mix(c, (0.10, 0.075, 0.06), np.exp(-(((x - gill) * w / 3.2) ** 2)) * 0.34 * step(0.10, 0.25, y) * step(0.97, 0.85, y))
+    c = mix(c, (0.10, 0.075, 0.06), np.exp(-(((x - gill) * w / 3.2) ** 2)) * 0.17 * step(0.10, 0.25, y) * step(0.97, 0.85, y))
     c = mix(c, (0.34, 0.09, 0.06), np.exp(-(((x - gill - 0.007) * w / 3.5) ** 2)) * 0.16 * step(0.45, 0.6, y))
     c = mix(c, (0.14, 0.12, 0.09), np.exp(-(((x - gill + 0.055 - 0.02 * y) * w / 2.0) ** 2)) * 0.22 * step(0.3, 0.45, y))
     d = np.hypot((x - 0.100) * w, (y - 0.38) * h)
@@ -455,10 +455,10 @@ def stock(w, h):
 def ash(w, h):
     """White and grey and as light as flour, with what went out in it."""
     x, y = plane(w, h)
-    c = mix((0.70, 0.68, 0.65), (0.50, 0.48, 0.455), clouds(320, (h, w), (3, 9, 30), stretch=(1, 0.5)))
-    c = c * lit(clouds(323, (h, w), (20, 60), stretch=(1, 0.5)), 0.28)
-    grit = step(0.80, 0.90, cloud(325, (h, w), 90, 1.2, (1, 0.5)))
-    return mix(c, (0.20, 0.185, 0.17), grit * 0.18)
+    c = mix((0.70, 0.68, 0.65), (0.50, 0.48, 0.455), clouds(320, (h, w), (4, 12, 40), stretch=(0.5, 1)))
+    c = c * lit(clouds(323, (h, w), (26, 70), stretch=(0.5, 1)), 0.34)
+    grit = step(0.70, 0.84, cloud(325, (h, w), 60, 1.2, (0.5, 1)))
+    return mix(c, (0.20, 0.185, 0.17), grit * 0.62)
 
 
 def straw(w, h):
