@@ -26,6 +26,13 @@ pub(super) fn visit(leg: &RoundLeg) -> bool {
         && REGULARS.iter().any(|&(_, at)| at == leg.at)
 }
 
+impl FoodStall {
+    /// Nobody cries their wares in a room with a fire, where the guests sit a few paces off.
+    pub(super) fn cries_its_wares(&self) -> bool {
+        self.site != "The Hungry Ox"
+    }
+}
+
 impl Townsperson {
     /// Only this particular stop can last through the Snuffing. The Watch
     /// still sends them home and neither gets a night trade's exemption

@@ -109,7 +109,7 @@ sound_id = "coin_clink"
 sound_class = "impact"
 audible_distance = 15.0
 actor_emittable = false
-heard = "[You heard coins counted onto a market board.]"
+heard = "[You heard coins counted out onto a board.]"
 sfx_prompt = "A few small copper coins counted out one by one onto a wooden market stall board, a soft clink and settle, close and dry, a faint market murmur behind, no music, no voices"
 duration_seconds = 2.0
 

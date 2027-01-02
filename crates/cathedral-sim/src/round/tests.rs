@@ -5402,6 +5402,34 @@ fn bread_stall_world() -> (World, Round, ActorId, ActorId, ItemId) {
     (world, round, vendor, buyer, stock_id)
 }
 
+/// A stall on a square cries its wares, and Bertran at his bar does not. A coin sounds at both.
+#[test]
+fn nobody_cries_their_wares_in_the_room_of_the_hungry_ox() {
+    for (site, cries) in [("The Wickmarket", true), ("The Hungry Ox", false)] {
+        let (mut world, mut round, _, buyer, _) = bread_stall_world();
+        round.stalls[0].site = site.into();
+        round
+            .people
+            .insert(buyer.clone(), weather_person(Vec3::ZERO));
+        round.people.get_mut(&buyer).unwrap().food = Some(FoodErrand {
+            stall: 0,
+            phase: FoodPhase::Queued,
+        });
+        let clock = clock_at(Office::HighWick);
+        for now in 0..200 {
+            service_stalls(&mut round, &mut world, &clock, f64::from(now), &player());
+        }
+        let events = world.drain_events();
+        let heard = |sound: &str| {
+            events
+                .iter()
+                .any(|event| event.sound_id.as_deref() == Some(sound))
+        };
+        assert_eq!(heard("market_cry"), cries, "{site}");
+        assert!(heard("coin_clink"), "{site}");
+    }
+}
+
 /// The silent purchase is an atomic swap that conserves sparks and takes exactly
 /// one unit off the board (`04` §5). The stock-left figure the trace prints is
 /// the real remaining count — the invariant behind the `[food]` sale line.

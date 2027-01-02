@@ -7312,7 +7312,7 @@ fn service_stalls(
         }
         // Cry the wares on the slow rhythm — a square sounds like a market before
         // it looks like one (the flourish, `04` §5).
-        if now >= round.stalls[s].cry_next {
+        if now >= round.stalls[s].cry_next && round.stalls[s].cries_its_wares() {
             round.stalls[s].cry_next = now + crate::MARKET_CRY_INTERVAL_SECONDS;
             sounds.push(("market_cry", round.stalls[s].pitch));
         }
