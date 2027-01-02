@@ -308,6 +308,9 @@ enum Action {
         yaw_degrees: f32,
         pitch_degrees: f32,
     },
+    /// Hang over the game scratched in the stone of the Cut, with the crosshair on a point of it or
+    /// on its middle (`features/implemented/kvarnspelet.md`).
+    Stone(String),
     /// Frame a named actor for a portrait shot: stand off their *front* by
     /// `distance` metres at eye height and look back at them. The handle is a
     /// case-insensitive substring of the display name or the actor id; the
@@ -456,6 +459,7 @@ impl Action {
                 "tp {} {} {} {yaw_degrees} {pitch_degrees}",
                 position.x, position.y, position.z
             ),
+            Self::Stone(what) => format!("stone {what}"),
             Self::Frame {
                 handle,
                 distance,
@@ -638,15 +642,13 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
             }
         }
         "stone" => {
-            let (position, yaw_degrees, pitch_degrees) = crate::city::over_the_stone(argument)
+            // Any flag has the same points on it. Where it lies, the city says when it is built.
+            crate::city::Flag::default()
+                .from_over(argument)
                 .ok_or_else(|| {
                     format!("`stone` needs a point like `D2`, or `middle`, got `{statement}`")
                 })?;
-            Ok(Action::Tp {
-                position,
-                yaw_degrees,
-                pitch_degrees,
-            })
+            Ok(Action::Stone(argument.to_string()))
         }
         "frame" => parse_frame(argument, statement),
         "dream" => parse_dream(argument, statement).map(Action::Dream),
@@ -993,6 +995,7 @@ enum Directive {
         yaw_degrees: f32,
         pitch_degrees: f32,
     },
+    Stone(String),
     Frame {
         handle: String,
         distance: f32,
@@ -1164,6 +1167,7 @@ impl Scheduler {
                 yaw_degrees,
                 pitch_degrees,
             }),
+            Action::Stone(what) => Some(Directive::Stone(what)),
             Action::Frame {
                 handle,
                 distance,
@@ -1334,6 +1338,7 @@ fn run_drive_script(
         Option<Res<WorldClockState>>,
         Land,
         Option<Res<Opening>>,
+        Option<Res<crate::city::Flag>>,
     ),
     engine: Option<NonSend<LocalEngine>>,
     bridge: Option<Res<BridgeHandle>>,
@@ -1704,6 +1709,17 @@ fn run_drive_script(
                 // The drive `tp` holds an elevated vantage for screenshots.
                 fly: true,
             });
+        }
+        Some(Directive::Stone(what)) => {
+            let over = runtime.4.as_ref().and_then(|flag| flag.from_over(&what));
+            if let Some((position, yaw_degrees, pitch_degrees)) = over {
+                teleports.write(TeleportPlayer {
+                    position,
+                    yaw_degrees,
+                    pitch_degrees,
+                    fly: true,
+                });
+            }
         }
         Some(Directive::Frame {
             handle,

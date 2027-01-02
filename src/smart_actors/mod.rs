@@ -5799,7 +5799,8 @@ mod tests {
                 .clone()
         };
         let look = |app: &mut App, what: &str| {
-            let (body, yaw, pitch) = crate::city::over_the_stone(what).unwrap();
+            let flag = *app.world().resource::<crate::city::Flag>();
+            let (body, yaw, pitch) = flag.from_over(what).unwrap();
             stand_player_at(app, body, 0.0);
             let world = app.world_mut();
             let mut cameras =

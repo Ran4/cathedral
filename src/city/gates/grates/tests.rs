@@ -668,7 +668,7 @@ fn nobody_has_a_way_beyond_a_grate() {
 }
 
 /// The real body, city, keys and ground.
-pub(in crate::city::gates) fn walk(city: City) -> App {
+pub(in crate::city) fn walk(city: City) -> App {
     let mut app = App::new();
     // The gates read where the player is in the picture, as the rest of the game does.
     app.add_plugins((MinimalPlugins, TransformPlugin, AssetPlugin::default(), ControllerPlugin))

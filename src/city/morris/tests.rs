@@ -1,7 +1,11 @@
-use super::{hand::MerelsHand, *};
+use super::{
+    hand::{Aim, MerelsHand, aim},
+    *,
+};
 use crate::{
     city::{self, CUT_FURNITURE, CUT_KERB_WIDTH_M, CutProp, plan},
-    controller::{EYE_OFFSET, PlayerCamera, PlayerController},
+    controller::{EYE_OFFSET, PlayerCamera, PlayerController, TeleportPlayer},
+    ground::City,
     smart_actors::SmartActorRuntime,
 };
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
@@ -383,40 +387,110 @@ fn nobody_plays_with_the_map_in_their_hands() {
     assert_eq!(street.press(), Some(Hand::Lay(Point::A1)));
 }
 
-/// The drive action `stone`. The flag is 28 cm over the street of the level
-/// city and 3 cm over that of the one that climbs.
+/// The drive action `stone`, with the body and the stones of the city as they are: the kerb pushes
+/// whoever hangs too near it, and the crosshair with them.
 #[test]
 fn a_script_can_lay_its_eye_on_every_point_in_both_cities() {
-    for lift in [0.28, 0.03] {
-        let mut street = Street::new(Some(afternoon()));
-        let mut see = |what: &str| {
-            let (body, yaw, pitch) = over_the_stone(what).unwrap();
-            let eye = Vec3::new(body.x, centre().y - lift + body.y + EYE_OFFSET, body.z);
-            let world = street.app.world_mut();
-            *world
-                .entity_mut(street.camera)
-                .get_mut::<Transform>()
-                .unwrap() = Transform::from_translation(eye).with_rotation(Quat::from_euler(
-                EulerRot::YXZ,
-                yaw.to_radians(),
-                pitch.to_radians(),
-                0.0,
-            ));
-            let mut players = world.query_filtered::<&mut Transform, With<PlayerController>>();
-            players.single_mut(world).unwrap().translation = eye - Vec3::Y * EYE_OFFSET;
-            street.frames(2);
-            (street.ringed(), street.line())
-        };
-        for point in Point::ALL {
-            let ring = see(&format!("{point:?}").to_lowercase()).0.unwrap();
-            assert!(
-                ring.distance(on_the_stone(point)) < 1e-4,
-                "{point:?} {lift}"
+    for (city, flag) in both_cities() {
+        let mut app = city::gates::grates::tests::walk(city);
+        let points =
+            Point::ALL.map(|point| (format!("{point:?}").to_lowercase(), Aim::Point(point)));
+        for (what, wanted) in points.into_iter().chain([(" Middle".into(), Aim::Middle)]) {
+            let (position, yaw_degrees, pitch_degrees) = flag.from_over(&what).unwrap();
+            app.world_mut().write_message(TeleportPlayer {
+                position,
+                yaw_degrees,
+                pitch_degrees,
+                fly: true,
+            });
+            for _ in 0..12 {
+                app.update();
+            }
+            let world = app.world_mut();
+            let mut cameras = world.query_filtered::<&GlobalTransform, With<PlayerCamera>>();
+            let eye = cameras.single(world).unwrap();
+            let (aim, at) = aim(eye.translation(), eye.forward().into(), &flag).unwrap();
+            let on = match wanted {
+                Aim::Point(point) => on_the_stone(point),
+                _ => Vec3::ZERO,
+            };
+            assert_eq!(aim, wanted, "{city:?} {what}");
+            assert!(at.distance(on) < 0.004, "{city:?} {what}: {at}");
+        }
+        assert!(flag.from_over("D4").is_none() && flag.from_over("").is_none());
+    }
+}
+
+fn both_cities() -> [(City, Flag); 2] {
+    let terraces = city::terrain_trial::View::terraces();
+    [
+        (City::Level, Flag::default()),
+        (City::Terraces, Flag::of(Some(&terraces))),
+    ]
+}
+
+/// All that lies on the stone lies on it in the street as it is drawn, and nothing under it. In the
+/// city that climbs the half of the board towards the hill was under the street.
+#[test]
+fn the_board_lies_on_the_stone_as_it_is_drawn() {
+    for (city, flag) in both_cities() {
+        let mut app = city::gates::grates::tests::walk(city);
+        let world = app.world_mut();
+        let mut drawn = world.query::<(&Mesh3d, &GlobalTransform)>();
+        let meshes = world.resource::<Assets<Mesh>>();
+        let middle = flag.0.translation;
+        let mut near: Vec<[Vec3; 3]> = Vec::new();
+        for (mesh, place) in drawn.iter(world) {
+            let Some(mesh) = meshes.get(&mesh.0) else {
+                continue;
+            };
+            let Ok(faces) = mesh.triangles() else {
+                continue;
+            };
+            near.extend(
+                faces
+                    .map(|face| face.vertices.map(|v| place.transform_point(v)))
+                    .filter(|face| {
+                        let lo = face[0].min(face[1]).min(face[2]);
+                        let hi = face[0].max(face[1]).max(face[2]);
+                        let aside = Vec3::new(0.3, 0.6, 0.45);
+                        lo.cmple(middle + aside).all() && hi.cmpge(middle - aside).all()
+                    }),
             );
         }
-        assert!(see(" Middle").1.ends_with("Hold E to sweep the stone"));
+        // The highest face under a place on the board, from half a metre over it.
+        let stone = |at: Vec2| {
+            let over = |face: &[Vec3; 3]| {
+                let [a, b, c] = face.map(|v| v.xz());
+                let whole = (b - a).perp_dot(c - a);
+                if whole.abs() < 1e-9 {
+                    return None;
+                }
+                let (v, w) = (
+                    (at - a).perp_dot(c - a) / whole,
+                    (b - a).perp_dot(at - a) / whole,
+                );
+                (v >= -1e-4 && w >= -1e-4 && v + w <= 1.0002)
+                    .then(|| face[0].y + v * (face[1].y - face[0].y) + w * (face[2].y - face[0].y))
+            };
+            near.iter()
+                .filter_map(over)
+                .filter(|y| *y < middle.y + 0.5)
+                .fold(f32::MIN, f32::max)
+        };
+        let men = (0..18).flat_map(|man| [Place::Hand, Place::Taken].map(|lies| place(man, lies)));
+        let mut worst = [f32::MAX, f32::MIN];
+        for on in Point::ALL.into_iter().map(on_the_stone).chain(men) {
+            let at = flag.0.transform_point(on);
+            let over = at.y - stone(at.xz());
+            println!("{city:?} {on}: {:.2} mm", over * 1000.0);
+            worst = [worst[0].min(over), worst[1].max(over)];
+        }
+        assert!(
+            worst[0] > -0.0005 && worst[1] < 0.002,
+            "{city:?}: {worst:?}"
+        );
     }
-    assert!(over_the_stone("D4").is_none() && over_the_stone("").is_none());
 }
 
 /// The user wants people to explain the game. Nothing that the HUD says may.

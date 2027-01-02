@@ -226,8 +226,8 @@ Actions (each fires ~0.5 s after the previous):
 - `stone <point>` / `stone middle` — hang right over the game scratched in the
   stone where The Cut leaves The Tallage (`features/implemented/kvarnspelet.md`), with the
   crosshair on that point of it. The points are named as on paper, `A7` to `G1`:
-  A is towards The Cut, and 7 towards the bollard. It is a `tp` under another
-  name, and the evidence line says which. The player has the pebbles: `key KeyE`
+  A is towards The Cut, and 7 towards the bollard. It hangs the body as near as
+  the kerb and the bollard let it, in either city, so a height is not asked for. The player has the pebbles: `key KeyE`
   lays one, lifts one, puts it down or takes a tile, and `hold KeyE 2` over the
   middle sweeps the stone. The line under the crosshair says what the hand does,
   and a toast says so when it was no move. Nobody answers within 15 m, so a

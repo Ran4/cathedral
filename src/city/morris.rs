@@ -9,8 +9,8 @@ mod tests;
 
 pub use hand::MerelsHand;
 
-use super::{CUT_MARGIN_Y, CUT_STEP_M, CutBank};
-use crate::smart_actors::WorldClockState;
+use super::{CUT_MARGIN_Y, CUT_STEP_M, CutBank, terrain_trial::View};
+use crate::{controller::EYE_OFFSET, smart_actors::WorldClockState};
 use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, prelude::*};
 use cathedral_sim::{
     WALK_Y,
@@ -36,9 +36,61 @@ fn centre() -> Vec3 {
 #[derive(Resource, Debug, Default, Clone, PartialEq)]
 pub struct MerelsBoard(pub Option<MerelsView>);
 
-/// The middle of the board in the street as it is drawn.
-#[derive(Resource)]
-struct Flag(Vec3);
+/// The board in the street as it is drawn: its middle, and how the stone slopes there. What lies on
+/// it is told from that middle, with Y straight up from the stone.
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct Flag(Transform);
+
+/// That of the level city.
+impl Default for Flag {
+    fn default() -> Self {
+        Self(Transform::from_translation(centre()))
+    }
+}
+
+impl Flag {
+    /// The stone of the city that climbs goes up with the Cut, by 4 cm from one side of the board to
+    /// the other.
+    fn of(trial: Option<&View>) -> Self {
+        let Some(view) = trial else {
+            return Self::default();
+        };
+        let middle = centre();
+        let lift = |aside: Vec2| view.flags(middle.xz() + aside);
+        let rise = |way: Vec2| (lift(way) - lift(-way)) / (2.0 * way.length());
+        let up = Vec3::new(-rise(Vec2::X * 0.24), 1.0, -rise(Vec2::Y * 0.36));
+        Self(
+            Transform::from_translation(middle + Vec3::Y * lift(Vec2::ZERO))
+                .with_rotation(Quat::from_rotation_arc(Vec3::Y, up.normalize())),
+        )
+    }
+
+    /// Where to hang over the stone with the crosshair on a point of the board or on its middle: the
+    /// place of the body in the city as it is drawn, a yaw and a pitch. The Cut is ahead, as for
+    /// whoever answers.
+    pub fn from_over(&self, what: &str) -> Option<(Vec3, f32, f32)> {
+        /// A little further from the kerb than a body comes. Nearer than that one is pushed away from
+        /// it, and the crosshair goes along.
+        const OFF_THE_KERB_M: f32 = 0.56;
+        /// Nobody looks quite straight down.
+        const BACK_M: f32 = 0.10;
+        let what = what.trim();
+        let on = if what.eq_ignore_ascii_case("middle") {
+            Vec3::ZERO
+        } else {
+            on_the_stone(
+                Point::ALL
+                    .into_iter()
+                    .find(|point| format!("{point:?}").eq_ignore_ascii_case(what))?,
+            )
+        };
+        let at = self.0.transform_point(on);
+        let x = (at.x + BACK_M).max(CutBank::East.kerb_x() + OFF_THE_KERB_M);
+        let body = Vec3::new(x, self.0.translation.y + WALK_Y as f32, at.z);
+        let down = body.y + EYE_OFFSET - at.y;
+        Some((body, 90.0, -down.atan2(x - at.x).to_degrees()))
+    }
+}
 
 /// One of the eighteen. Even ones are pebbles and odd ones chips of tile, as
 /// in [`MerelsView::men`].
@@ -51,7 +103,7 @@ struct Ring;
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<MerelsBoard>()
         .init_resource::<MerelsHand>()
-        .insert_resource(Flag(centre()))
+        .init_resource::<Flag>()
         .add_systems(Startup, spawn)
         .add_systems(Update, (hand::reach, lay, ring).chain());
 }
@@ -63,15 +115,14 @@ fn spawn(
     mut board: ResMut<MerelsBoard>,
     mut flag: ResMut<Flag>,
     clock: Option<Res<WorldClockState>>,
-    trial: Option<Res<super::terrain_trial::View>>,
+    trial: Option<Res<View>>,
 ) {
     // The engine-free city has a fixed afternoon sun, and nobody to say what
     // lies here.
     if clock.is_none() {
         board.0 = Some(MerelsView::without_a_clock());
     }
-    let middle = centre();
-    flag.0 = middle + Vec3::Y * trial.map_or(0., |view| view.flags(middle.xz()));
+    *flag = Flag::of(trial.as_deref());
     let matte = materials.add(StandardMaterial {
         perceptual_roughness: 0.91,
         reflectance: 0.18,
@@ -86,7 +137,7 @@ fn spawn(
         Name::new("The Cut · nine men's morris"),
         Mesh3d(meshes.add(model::scratches())),
         MeshMaterial3d(matte.clone()),
-        Transform::from_translation(flag.0),
+        flag.0,
         NotShadowCaster,
         range.clone(),
     ));
@@ -99,11 +150,8 @@ fn spawn(
             Man(i),
             Mesh3d(shapes[i % 2].clone()),
             MeshMaterial3d(matte.clone()),
-            Transform::from_rotation(Quat::from_rotation_y(angle)).with_scale(Vec3::new(
-                size,
-                1.0 + 0.13 * angle.sin(),
-                1.0,
-            )),
+            Transform::from_rotation(flag.0.rotation * Quat::from_rotation_y(angle))
+                .with_scale(Vec3::new(size, 1.0 + 0.13 * angle.sin(), 1.0)),
             Visibility::Hidden,
             range.clone(),
         ));
@@ -118,7 +166,7 @@ fn spawn(
             unlit: true,
             ..default()
         })),
-        Transform::from_translation(flag.0),
+        flag.0,
         NotShadowCaster,
         Visibility::Hidden,
     ));
@@ -135,30 +183,6 @@ pub(crate) fn is_on_the_stone(at: Vec3) -> bool {
 fn on_the_stone(point: Point) -> Vec3 {
     let [x, z] = point.offset_m();
     Vec3::new(x as f32, 0.0, z as f32)
-}
-
-/// Where to hang over the stone with the crosshair on a point of the board or
-/// on its middle, as the drive action `tp` takes it: a place over the street,
-/// a yaw and a pitch. It is so steep that the crosshair finds the point in
-/// both cities, where the same height is not as far above the stone.
-pub fn over_the_stone(what: &str) -> Option<(Vec3, f32, f32)> {
-    const PITCH: f32 = -86.0;
-    /// From the eye down to the stone, about.
-    const DOWN_M: f32 = 1.4;
-    let what = what.trim();
-    let over = if what.eq_ignore_ascii_case("middle") {
-        Vec3::ZERO
-    } else {
-        on_the_stone(
-            Point::ALL
-                .into_iter()
-                .find(|point| format!("{point:?}").eq_ignore_ascii_case(what))?,
-        )
-    };
-    let back = DOWN_M / PITCH.to_radians().tan().abs();
-    let over = centre() + over + Vec3::X * back;
-    // With the Cut ahead, as from where whoever answers stands.
-    Some((over.with_y(WALK_Y as f32), 90.0, PITCH))
 }
 
 /// Where a man lies, from the middle of the stone. Those still to be laid are
@@ -203,9 +227,10 @@ fn lay(
         };
         let lies = view.men[man.0];
         let to = match lies {
-            Place::On(point) if hand.has_lifted() == Some(point) => flag.0 + hand.over(),
-            _ => flag.0 + place(man.0, lies),
+            Place::On(point) if hand.has_lifted() == Some(point) => hand.over(),
+            _ => place(man.0, lies),
         };
+        let to = flag.0.transform_point(to);
         if *visibility == Visibility::Hidden {
             *visibility = Visibility::Inherited;
             transform.translation = to;
@@ -238,7 +263,7 @@ fn ring(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let to = flag.0 + on_the_stone(point);
+        let to = flag.0.transform_point(on_the_stone(point));
         if transform.translation != to {
             transform.translation = to;
         }

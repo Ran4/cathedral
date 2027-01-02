@@ -47,7 +47,7 @@ pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
 #[cfg(test)]
 pub(crate) use morris::install as lay_the_scratched_board;
 pub(crate) use morris::is_on_the_stone;
-pub use morris::{MerelsBoard, MerelsHand, over_the_stone};
+pub use morris::{Flag, MerelsBoard, MerelsHand};
 mod missing_hen;
 mod monuments;
 mod morris;

@@ -34,7 +34,7 @@ const WAIT_S: f32 = 0.35;
 
 /// What the eye rests on.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Aim {
+pub(super) enum Aim {
     Point(Point),
     Middle,
     /// Somewhere else on the stone.
@@ -230,8 +230,9 @@ fn heap(view: &MerelsView) -> bool {
 }
 
 /// Where the eye meets the stone, from the middle of it, and what lies there.
-fn aim(eye: Vec3, forward: Vec3, flag: Vec3) -> Option<(Aim, Vec3)> {
-    let eye = eye - flag;
+pub(super) fn aim(eye: Vec3, forward: Vec3, flag: &Flag) -> Option<(Aim, Vec3)> {
+    let level = flag.0.rotation.inverse();
+    let (eye, forward) = (level * (eye - flag.0.translation), level * forward);
     if !(0.0..EYE_M).contains(&eye.y) || forward.y > -0.05 {
         return None;
     }
@@ -272,13 +273,13 @@ pub(super) fn reach(
             .single()
             .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
     let near = players.single().is_ok_and(|player| {
-        let off = player.translation().xz().distance(flag.0.xz());
+        let off = player.translation().xz().distance(flag.0.translation.xz());
         f64::from(off) <= HAND_M
     });
     let seen = (free && near)
         .then(|| cameras.single().ok())
         .flatten()
-        .and_then(|camera| aim(camera.translation(), camera.forward().into(), flag.0));
+        .and_then(|camera| aim(camera.translation(), camera.forward().into(), &flag));
     let Some((view, (aim, at))) = board.0.as_ref().zip(seen) else {
         if *hand != MerelsHand::default() {
             *hand = MerelsHand::default();
