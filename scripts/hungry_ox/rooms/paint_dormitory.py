@@ -72,15 +72,15 @@ def twill(ribs, much, seed):
 
 
 def linen():
-    return weave(64, 0.30, 0.026, 10) * (1 + 0.012 * spots(18, 5)) * creases(11, 17, 0.115, (0.012, 0.045))
+    return weave(104, 0.13, 0.030, 10) * (1 + 0.012 * spots(18, 5)) * creases(11, 17, 0.115, (0.012, 0.045))
 
 
 def hemp():
-    return weave(44, 0.45, 0.045, 20) * (1 + 0.025 * spots(28, 6)) * creases(21, 9, 0.09, (0.02, 0.05))
+    return weave(72, 0.30, 0.045, 20) * (1 + 0.025 * spots(28, 6)) * creases(21, 9, 0.09, (0.02, 0.05))
 
 
 def blanket():
-    return twill(30, 0.34, 30) * creases(31, 9, 0.12, (0.03, 0.08))
+    return twill(46, 0.24, 30) * creases(31, 9, 0.12, (0.03, 0.08))
 
 
 def felt():
@@ -120,7 +120,7 @@ def quilt():
 
 def sail():
     """Canvas that has been on the river, with a seam down the cloth and mildew in it."""
-    w = weave(50, 0.34, 0.036, 80)
+    w = weave(92, 0.17, 0.036, 80)
     seam = np.abs(X - 0.5)
     line = np.where(seam < 0.030, 1.12, 1.0) * np.where(np.abs(seam - 0.032) < 0.005, 0.55, 1.0)
     mould = np.clip(deep(85, (2, 4)) - 0.9, 0, 1) * 0.10
@@ -254,10 +254,10 @@ def lime():
     pit = np.clip(f(316, 120, 1.2) - 0.80, 0, 1) / 0.2
     coat = f(321, 24, 1.3) * 0.6 + f(322, 70) * 0.4
     off = np.clip((coat - 0.80) / 0.05, 0, 1)  # Where the last coat has come off, no larger than a nail.
-    shade = 1 + 0.040 * brush + 0.15 * (f(312, 4) - 0.5) + 0.10 * (f(313, 13) - 0.5) + 0.07 * grit - 0.10 * pit + 0.04 * bend
+    shade = 1 + 0.080 * brush + 0.11 * (f(312, 4) - 0.5) + 0.05 * (f(313, 13) - 0.5) + 0.07 * grit - 0.10 * pit + 0.04 * bend
     c = np.array((0.80, 0.775, 0.715))[None, None] * shade[..., None]
     c = paint.mix(c, np.array((0.74, 0.70, 0.61)) * shade[..., None], off * 0.8)
-    high = daub + 0.028 * brush - 0.05 * off
+    high = daub + 0.042 * brush - 0.05 * off
     dx, dy = np.roll(high, -2, 1) - np.roll(high, 2, 1), np.roll(high, -2, 0) - np.roll(high, 2, 0)
     c = c * np.clip(1 - 1.10 * (0.5 * dx + dy), 0.82, 1.16)[..., None]
     return np.clip(c, 0.02, 1) ** (1 / 2.2)
