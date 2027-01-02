@@ -31,6 +31,12 @@ if __name__ == "__main__":
     from paint import field, layers, lit, mix  # noqa: E402
 
 
+def smooth(lo, hi, x):
+    """From nothing at `lo` to one at `hi`, gently at both ends."""
+    t = np.clip((x - lo) / (hi - lo), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
 def part(f, name):
     a, b = BANDS[name]
     return f[np.arange(a, b) % N]
@@ -207,15 +213,18 @@ def herring():
     """Nine of them nose to tail, from the dark back at the top to the belly at the foot. The head is at the left of each."""
     u, v = grid("herring")
     x = (u * 9) % 1
-    c = mix((0.17, 0.215, 0.235), (0.50, 0.53, 0.52), np.clip((v - 0.16) * 3.6, 0, 1))
-    c = mix(c, (0.86, 0.85, 0.80), np.clip((v - 0.46) * 2.6, 0, 1))
+    c = mix((0.17, 0.215, 0.235), (0.50, 0.53, 0.52), smooth(0.10, 0.50, v + 0.04 * np.sin(u * 131)))
+    c = mix(c, (0.80, 0.78, 0.70), smooth(0.40, 0.95, v))
     row = np.floor(v * 11)
     scale = round_(u * 190 + 0.5 * (row % 2)) * round_(v * 11)
     c = c * np.where(x > 0.20, 0.80 + 0.24 * scale, 1.0)[..., None]
     c = mix(c, (0.95, 0.95, 0.92), part(torn(411, 60, 0.6, 1.0), "herring") * 0.35 * (v > 0.25))
     c = mix(c, (0.62, 0.52, 0.40), part(torn(410, 14, 0.55, 1.0), "herring") * 0.35)
-    gill = np.abs(x - 0.175 - 0.05 * np.sin(np.pi * v)) * 30
-    c = mix(c, (0.20, 0.10, 0.085), np.clip(1.1 - gill, 0, 0.85) * (v > 0.15))
+    # The brine has turned it: brown at the back, rust at the gills and along the belly where it was gutted.
+    c = mix(c, (0.42, 0.33, 0.21), 0.42 * smooth(0.3, 0.8, part(torn(412, 9, 0.5, 1.0), "herring")))
+    gill = np.abs(x - 0.170 - 0.035 * np.sin(np.pi * v)) * 60
+    c = mix(c, (0.26, 0.15, 0.11), np.clip(1.1 - gill, 0, 0.55) * smooth(0.25, 0.45, v) * smooth(0.95, 0.7, v))
+    c = mix(c, (0.33, 0.27, 0.22), 0.5 * smooth(0.17, 0.02, x))
     for at in (0.30, 0.34):
         d = np.hypot((x - 0.075) * 113, (v - at) * 56) if at == 0.30 else 9
         c = mix(c, (0.82, 0.78, 0.66), np.clip(4.6 - d, 0, 1) * np.ones_like(u))
@@ -240,13 +249,13 @@ def fish():
     flesh = mix(flesh, (0.45, 0.30, 0.17), part(torn(428, 8, 0.62, 1.05), "fish") * 0.5)
     flesh = mix(flesh, (0.92, 0.90, 0.83), part(torn(422, 24, 0.66, 1.0), "fish") * 0.4)
     # Dried whole: leather drawn over the bones, in long folds, yellow at the belly and grey-brown over the back, with a bloom of salt air.
-    skin = mix((0.53, 0.445, 0.305), (0.315, 0.265, 0.190), np.clip(1.15 - y * 1.35 + 0.6 * (f(429, 9) - 0.5), 0, 1) * 0.9)
+    skin = mix((0.64, 0.535, 0.415), (0.40, 0.325, 0.265), np.clip(1.15 - y * 1.35 + 0.6 * (f(429, 9) - 0.5), 0, 1) * 0.9)
     skin = skin * (0.86 + 0.28 * part(layers(430, (20, 80, 200)), "fish"))[..., None]
     for seed_, many in ((424, 5.0), (431, 9.0), (432, 15.0)):
         fold = np.abs(((v * many + 1.3 * f(seed_, 4, 1.0, (0.5, 1.4)) + 0.35 * f(seed_ + 9, 20)) % 1) - 0.5) * 2
         skin = skin * (1 - (0.36 - many * 0.014) * np.clip(1 - fold * 4.5, 0, 1) * part(torn(seed_ + 20, 7, 0.25, 0.7), "fish"))[..., None]
         skin = mix(skin, (0.62, 0.55, 0.41), np.clip(1 - np.abs(fold - 0.45) * 7, 0, 0.16))
-    skin = mix(skin, (0.66, 0.62, 0.53), part(torn(436, 13, 0.55, 1.0), "fish") * 0.35)
+    skin = mix(skin, (0.74, 0.69, 0.62), part(torn(436, 13, 0.55, 1.0), "fish") * 0.45)
     skin = mix(skin, (0.20, 0.145, 0.095), part(torn(437, 16, 0.80, 1.02), "fish") * 0.6)
     fan = np.clip((x - 0.91) * 14, 0, 1)
     ray = 0.75 + 0.25 * np.sin(2 * np.pi * s * 11 / (0.5 + x))
@@ -261,20 +270,20 @@ def side_of_bacon(n):
     y, x = y * 2 - 1, x - 1
     f = lambda seed, size, *other: field(seed, size, *other)[:n, :2 * n]
     rag = lambda *them: torn(*them)[:n, :2 * n]
-    fat = mix((0.52, 0.40, 0.245), (0.74, 0.62, 0.43), 0.55 * f(780, 7) + 0.45 * f(781, 50))
+    fat = mix((0.66, 0.54, 0.38), (0.84, 0.75, 0.59), 0.45 * f(780, 7) + 0.55 * f(781, 70))
     c = fat
-    for k, (at, wide, much) in enumerate(((-0.45, 0.24, 1.0), (0.22, 0.19, 0.9))):
-        mid = at + 0.45 * (f(782 + k, 3) - 0.5) + 0.12 * (f(786 + k, 12) - 0.5)
+    for k, (at, wide, much) in enumerate(((-0.58, 0.20, 1.0), (-0.10, 0.17, 0.95), (0.42, 0.24, 1.0))):
+        mid = at + 0.30 * (f(782 + 31 * k, 3) - 0.5) + 0.12 * (f(786 + k, 12) - 0.5)
         thick = wide * (0.45 + 1.0 * rag(790 + k, 5, 0.25, 0.85))
-        lean = mix((0.185, 0.080, 0.050), (0.330, 0.160, 0.098), 0.5 * f(794 + k, 50, 1.0, (0.3, 1)) + 0.5 * f(797 + k, 10))
-        c = mix(c, lean, np.clip((thick - np.abs(y - mid)) * 9, 0, 1) * much * (0.65 + 0.35 * rag(803 + k, 14, 0.3, 0.7)))
+        lean = mix((0.215, 0.090, 0.058), (0.370, 0.180, 0.118), 0.5 * f(794 + k, 50, 1.0, (0.3, 1)) + 0.5 * f(797 + k, 10))
+        c = mix(c, lean, np.clip((thick - np.abs(y - mid)) * 16, 0, 1) * much * (0.80 + 0.20 * rag(803 + k, 14, 0.3, 0.7)))
     rib = np.abs((x * 3.8 + 0.7 * y + 0.35 * f(806, 5)) % 1 - 0.5)
     on = np.clip((0.15 - y + 0.4 * (f(811, 5) - 0.5)) * 4, 0, 1) * np.clip((0.8 - np.abs(x)) * 6, 0, 1)
     c = c * (1 - 0.34 * np.clip(1 - rib * 6, 0, 1) * on)[..., None]
     c = mix(c, (0.72, 0.68, 0.58), rag(807, 22, 0.62, 0.95) * 0.40)
-    c = mix(c, (0.23, 0.135, 0.070), rag(808, 5, 0.50, 1.05) * 0.50)
+    c = mix(c, (0.23, 0.135, 0.070), rag(808, 9, 0.55, 1.05) * 0.34)
     c = mix(c, (0.46, 0.47, 0.40), rag(810, 9, 0.68, 1.0) * 0.45)
-    rim = np.clip(np.maximum(np.abs(x), np.abs(y)) * 9 - 7.4 + 1.6 * (f(809, 9) - 0.5), 0, 1)
+    rim = np.clip(np.maximum(np.abs(x), np.abs(y)) * 14 - 13.0 + 1.2 * (f(809, 9) - 0.5), 0, 1)
     c = mix(c, (0.84, 0.76, 0.60), np.clip(rim * 1.5, 0, 0.9))
     return mix(c, (0.27, 0.165, 0.10), np.clip(np.maximum(np.abs(x), np.abs(y)) * 26 - 25, 0, 0.9))
 
@@ -379,8 +388,8 @@ def stone():
     f = lambda seed, size, *more: part(field(seed, size, *more), "stone")
     s = lambda *them, **more: part(torn(*them, **more), "stone")
     c = mix((0.675, 0.635, 0.570), (0.790, 0.755, 0.690), part(layers(530, (5, 14, 40)), "stone"))
-    c = mix(c, (0.57, 0.56, 0.54), s(533, 4, 0.35, 1.05) * 0.5)
-    c = mix(c, (0.74, 0.655, 0.53), s(534, 3, 0.45, 1.1) * 0.4)
+    c = mix(c, (0.57, 0.56, 0.54), s(533, 4, 0.35, 1.05) * 0.26)
+    c = mix(c, (0.74, 0.655, 0.53), s(534, 3, 0.45, 1.1) * 0.30)
     large, edge = broken("stone", 760, 13)
     small, rim = broken("stone", 770, 46, 0.45)
     c = c * (1 + 0.115 * large + 0.065 * small * (0.4 + 0.6 * s(542, 6, 0.3, 0.9)))[..., None]
@@ -388,11 +397,11 @@ def stone():
     high = 0.7 * part(layers(535, (34, 90, 240, 420)), "stone") + 0.3 * f(536, 20, 0.7, (1, 0.5))
     c = c * lit_(high, 0.30)[..., None]
     grain = f(537, 420)
-    c = c * (0.965 + 0.07 * grain)[..., None]
+    c = c * (0.90 + 0.20 * grain)[..., None] * (0.90 + 0.20 * f(5371, 150))[..., None]
     c = c * (1 - 0.30 * np.clip(f(538, 70, 1.3) * 7 - 6.45, 0, 1))[..., None]  # Pits.
     seam = np.abs(f(539, 7) - 0.5)
     c = c * (1 - 0.34 * np.clip(1 - seam * 190, 0, 1) * s(540, 4, 0.45, 0.8))[..., None]
-    return mix(c, (0.86, 0.84, 0.78), s(541, 26, 0.80, 1.05) * 0.4)
+    return mix(c, (0.86, 0.84, 0.78), s(541, 26, 0.80, 1.05) * 0.14)
 
 
 def lit_(high, deep):
