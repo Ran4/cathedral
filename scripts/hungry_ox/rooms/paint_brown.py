@@ -24,7 +24,7 @@ TAU = 2 * pi
 SIDE, GUTTER = 1024, 8
 Q = 256
 CELLS = dict(
-    wool=("brcloth", 0, 0, Q, Q, 0.42, 0.42), linen=("brcloth", Q, 0, Q, Q, 0.40, 0.40), brocade=("brcloth", 2 * Q, 0, Q, Q, 0.44, 0.44), cover=("brcloth", 3 * Q, 0, Q, Q, 0.52, 0.52),
+    wool=("brcloth", 0, 0, Q, Q, 0.30, 0.30), linen=("brcloth", Q, 0, Q, Q, 0.27, 0.27), brocade=("brcloth", 2 * Q, 0, Q, Q, 0.44, 0.44), cover=("brcloth", 3 * Q, 0, Q, Q, 0.52, 0.52),
     fleece=("brcloth", 0, Q, Q, Q, 0.42, 0.42), towel=("brcloth", Q, Q, Q, Q, 0.50, 0.50), hide=("brcloth", 2 * Q, Q, Q, Q, 0.40, 0.40), cushion=("brcloth", 3 * Q, Q, Q, Q, 1, 1),
     hanging=("brcloth", 0, 2 * Q, 3 * Q, 2 * Q, 1, 1), runner=("brcloth", 3 * Q, 2 * Q, Q, Q, 1, 1), tick=("brcloth", 3 * Q, 3 * Q, Q, Q, 0.30, 0.30),
     clay=("brthing", 0, 0, Q, Q, 0.5, 0.5), iron=("brthing", Q, 0, Q, Q, 0.4, 0.4), coal=("brthing", 2 * Q, 0, Q, Q, 1, 1), room=("brthing", 3 * Q, 0, Q // 2, Q // 2, 1, 1), mirror=("brthing", 3 * Q, Q // 2, Q // 2, Q // 2, 1, 1),
@@ -551,7 +551,7 @@ def mirror():
     c = round_about(np.stack([np.sin(far) * x / flat, np.sin(far) * y / flat, np.cos(far)], -1))
     spots = np.clip(layers(751, (5, 13)) * 6 - 4.2, 0, 1)
     # By night the window is dark and the mirror the same, so it is no lighter in it than the wall.
-    c = blurred(np.minimum(c, 0.42), 2) * (0.80 - 0.30 * np.clip(np.hypot(x, y - 0.10) - 0.55, 0, 1))[..., None]
+    c = blurred(np.minimum(c, 0.24), 7) * (0.95 - 0.30 * np.clip(np.hypot(x, y - 0.10) - 0.55, 0, 1))[..., None]
     return np.clip(mix(c, (0.07, 0.06, 0.05), 0.12 + 0.5 * spots), 0, 1) ** (1 / 2.2)
 
 
@@ -781,7 +781,7 @@ def wood(high=2048):
     usual, mild = was.KINDS, []
     for kind in usual:
         years = dict(pine=46).get(kind["name"], max(kind["years"] * 1.35, 84))
-        mild.append(dict(kind, years=years, much=kind["much"] * 0.40, pores=kind["pores"] * 0.55, arch=kind["arch"] * 1.1, cracks=(kind["cracks"] + 1) // 2, knots=min(kind["knots"], 2)))
+        mild.append(dict(kind, years=years, much=kind["much"] * {"pine": 0.58, "ash": 0.55, "elm": 0.50}.get(kind["name"], 0.38), pores=kind["pores"] * 0.55, arch=kind["arch"] * 1.1, cracks=(kind["cracks"] + 1) // 2, knots=min(kind["knots"], 2)))
     was.KINDS = tuple(mild)
     c = was.board(high)
     was.KINDS = usual
@@ -806,7 +806,9 @@ def wood(high=2048):
     rows = np.arange(high)[:, None]
     fibre, broad = fibre[rows, X], broad[rows, X]
     strong = np.clip(1 + 0.45 * spots(34, 0.10, 0.30), 0.2, 2.0)
-    by = 1 + 0.085 * strong * np.tanh(fibre * 0.8) + 0.075 * np.tanh(broad * 0.8) 
+    # Each tree in its own way: oak in many fine streaks, pine and ash smooth between their years, elm broad and uneven.
+    fine_, wide_ = (np.repeat(np.array(e), wide // 8)[None] for e in ((0.060, 0.064, 0.085, 0.030, 0.050, 0.055, 0.036, 0.045), (0.060, 0.055, 0.080, 0.040, 0.050, 0.055, 0.045, 0.080)))
+    by = 1 + fine_ * strong * np.tanh(fibre * 0.8) + wide_ * np.tanh(broad * 0.8)
     # Of the clouds that lie on it half are enough.
     f = np.fft.rfft2(c.mean(2))
     cloud = np.fft.irfft2(f * np.exp(-((fx * 0.16) ** 2 + (fy * 0.16) ** 2) / 2), s=(high, wide))
