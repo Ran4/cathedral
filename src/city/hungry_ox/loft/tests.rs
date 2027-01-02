@@ -412,6 +412,27 @@ fn the_loft_has_no_holes() {
     );
 }
 
+/// Whoever lies in the bed of the chamber sees the inside of it, and not the floor through the board with the oxen or the beams
+/// through the one with the vine. Oak is only drawn from before.
+#[test]
+fn nobody_sees_through_the_bed_that_they_lie_in() {
+    use crate::city::hungry_ox::tests::Drawn;
+    let drawn = Drawn::all(&of_the_older_rooms(false));
+    let eye = pillow().eye;
+    let plan = own(eye.xz());
+    let eye = vec3(plan.x, eye.y, plan.y);
+    // The far side of the two boards, as `box_bed` in `loft.py` has them.
+    let far = [(16.055, [0.06, 0.50]), (16.092, [1.80, 1.98])];
+    for (u, [low, high]) in far {
+        for (i, j) in (0..=12).flat_map(|i| (0..=40).map(move |j| (i, j))) {
+            let y = FLOOR + low + (high - low) * i as f32 / 12.0;
+            let to = vec3(u, y, 24.80 + 1.90 * j as f32 / 40.0);
+            let way = to - eye;
+            assert!(drawn.stops(eye, way.normalize(), way.length()), "through the bed at {to}");
+        }
+    }
+}
+
 /// The door is cut out of the wall of the passage, and nothing else of the room is gone.
 #[test]
 fn the_stair_door_is_open_in_the_wall_of_the_passage() {

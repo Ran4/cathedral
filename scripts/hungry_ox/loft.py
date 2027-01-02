@@ -552,7 +552,8 @@ def corridor(zone):
     sides = four(arm)
     wall(k, sides["front"], posts=(0.12, 2.4))
     hole = doorway(k, sides["end"], DOORS["chamber"][1:], RED)
-    wall(k, sides["end"], [hole, onward(k, sides["end"], "brown")], posts=(1.95, 2.9))
+    # No post between the red door and the other one: the board of the chamber and the licence hang there.
+    wall(k, sides["end"], [hole, onward(k, sides["end"], "brown")], posts=(2.9,))
     # At the end of it all stands the ox itself, and looks at whoever comes round the corner.
     w, long, _ = sides["east"]
     k.panel(w, long, HIGH + LAP, (), on_lime(vec(0.62, 0.40, 0.14)), z=0.0, step=0.5, grime=0.9)
@@ -889,13 +890,14 @@ def box_bed(k):
     for x in (0.05, long - 0.05):
         k.beam(f.at(x, 0, -0.03), f.at(x, high, -0.03), 0.10, 0.10, frame_, up=f.z, chip=0.010, cut=0.8)
     low = 0.56
-    k.plain(k.oak, f, (0.1, long - 0.1), (0.04, low - 0.04), (-0.055, -0.025), panel, skip="bud", grain=0)
+    # Whoever lies there sees them from behind as well, and oak is only drawn from before.
+    k.plain(k.oak, f, (0.1, long - 0.1), (0.04, low - 0.04), (-0.055, -0.025), panel, skip="ud", grain=0)
     k.beam(f.at(0.1, low - 0.02, -0.03), f.at(long - 0.1, low - 0.02, -0.03), 0.09, 0.06, frame_, chip=0.008, cut=0.7)
     k.beam(f.at(0.1, 0.05, -0.03), f.at(long - 0.1, 0.05, -0.03), 0.08, 0.10, frame_ * 0.9, chip=0.006, cut=0.7)
     for x, side in ((long * 0.28, 1), (long * 0.72, -1)):
         ox(k, f, x, 0.315, 0.20, WINE, z=-0.021, side=side)
     sun(k, f, long / 2, 0.32, 0.11, GOLD * 1.1, 10, -0.021)
-    k.plain(k.oak, f, (-0.04, long + 0.04), (high - 0.24, high - 0.02), (-0.045, 0.012), on_oak(WINE * 1.5), skip="b", grain=0)
+    k.plain(k.oak, f, (-0.04, long + 0.04), (high - 0.24, high - 0.02), (-0.045, 0.012), on_oak(WINE * 1.5), grain=0)
     k.beam(f.at(-0.06, high + 0.005, -0.02), f.at(long + 0.06, high + 0.005, -0.02), 0.13, 0.05, frame_, chip=0.010, cut=0.8)
     vine(k, f.on(0, 0, 0.010), (0.1, long - 0.1), high - 0.13, GREEN * 1.5, GOLD, high=0.035, step=0.23)
     bedding(k, f.on(0.05, 0, -deep + 0.05), (0.0, long - 0.1), (0.0, deep - 0.12), 0.44, RED * 0.85, (GOLD * 0.9, BLUE * 1.3))

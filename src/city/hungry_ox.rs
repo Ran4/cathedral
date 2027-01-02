@@ -17,6 +17,7 @@
 //! Over it is a loft with rooms of its own, up a stair from the passage (`loft`). Round the room and
 //! over them are the kitchen, the dancing floor and the other rooms of `rooms`.
 
+pub(crate) mod all_round;
 pub(super) mod fire;
 pub(crate) mod loft;
 pub(crate) mod rooms;
@@ -556,6 +557,7 @@ pub(super) fn install(app: &mut App) {
     );
     rooms::install(app);
     loft::install(app);
+    all_round::install(app);
 }
 
 /// The corners of what is within have their light, and it goes down to nearly nothing. In the
@@ -833,9 +835,11 @@ fn leave_out_the_room(
     }
 }
 
+/// So many cd/m² are just white to the camera.
+const WHITE: f32 = 8_558.0;
 /// What the camera makes of a white wall in the shade, for each cd/m² of the shade. Measured in
 /// pictures of the game, a little under what the light of the surroundings gives on a flat wall.
-const SHADE: f32 = 0.40 / 8_558.0;
+const SHADE: f32 = 0.40 / WHITE;
 /// The same for what the street throws in while the sun is on it.
 const THROWN_IN: LinearRgba = LinearRgba::rgb(1.25, 1.15, 0.98);
 
@@ -852,6 +856,7 @@ fn follow_the_sky(
     skylit: Option<Res<Skylit>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
     room: Query<&Visibility, Or<(With<Within>, With<loft::Upstairs>, With<rooms::Beyond>)>>,
+    mut outside: ResMut<all_round::Outside>,
     mut last: Local<Option<LinearRgba>>,
 ) {
     let (Some(ambient), Some(skylit), Some(mut materials)) = (ambient, skylit, materials) else {
@@ -879,4 +884,5 @@ fn follow_the_sky(
         }
     }
     *last = Some(now);
+    outside.0 = now.to_vec3();
 }

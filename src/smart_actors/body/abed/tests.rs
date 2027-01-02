@@ -47,6 +47,7 @@ fn each_has_a_bed_of_their_own_length() {
                 assert_eq!(Some(space), here, "{} by {}", one.id, door.name);
             }
         }
+        assert_eq!(Some(bed.part()), Part::of(node(who) + Vec3::Y), "the light of {}", one.id);
         // A step from the bed at most, and not in it.
         let beside = frame.compute_affine().inverse().transform_point3(node(who));
         let out = beside.z.abs() - bed.wide * 0.5;
@@ -87,6 +88,7 @@ fn one_lies_down_and_gets_up_again() {
         .init_asset::<Image>()
         .init_asset::<StandardMaterial>()
         .init_resource::<Abed>()
+        .init_resource::<Loose>()
         .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
             std::time::Duration::from_millis(100),
         ))

@@ -214,3 +214,38 @@ fn a_load_brings_the_picture_back_in_the_same_frame() {
     assert_eq!(opening(&app), Opening::Gone);
     assert_eq!(painted(&mut app), [0.0; 4]);
 }
+
+/// A night's sleep puts a later city in place of this one, and takes the picture away itself while
+/// the lids are still shut.
+#[test]
+fn nothing_of_the_picture_is_left_after_a_night_in_bed() {
+    use crate::{
+        sleep::{Sleep, SleepPlugin},
+        smart_actors::saving::SaveRequest,
+    };
+    use bevy::input::mouse::AccumulatedMouseScroll;
+    use cathedral_sim::{clock::Office, sleep::Waking};
+    let mut app = game();
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AccumulatedMouseScroll>()
+        .add_message::<SaveRequest>()
+        .add_plugins(SleepPlugin);
+    cast(&mut app, ConnectionUiState::Online);
+    frames(&mut app, 60);
+    assert_eq!(painted(&mut app), [0.0; 4]);
+
+    app.insert_resource(Sleep::in_the_dark());
+    frames(&mut app, 2);
+    app.world_mut().resource_mut::<Sleep>().fell_asleep();
+    frames(&mut app, 2);
+    let mut sleep = app.world_mut().resource_mut::<Sleep>();
+    sleep.woke(Waking::Bell(Office::Dayspring), 0.5);
+    app.world_mut().write_message(WorldLoaded);
+    frames(&mut app, 1);
+    assert_eq!(painted(&mut app), [1.0; 4], "the city is another one");
+    // The eyes open.
+    frames(&mut app, 120);
+    assert_eq!(opening(&app), Opening::Gone);
+    assert_eq!(painted(&mut app), [0.0; 4]);
+}

@@ -353,7 +353,7 @@ impl ItemPropAssets {
         self.models[key].clone()
     }
 
-    /// What light a model throws back, from all over it.
+    /// What light a model throws back from all over it, as [`super::body::firelight::colour`] has it.
     pub(super) fn colour(&self, key: &str) -> Vec3 {
         self.colours[key]
     }
@@ -372,7 +372,7 @@ pub(crate) fn setup_item_prop_assets(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let models = models::build(&mut meshes);
-    let colour = |model: &Handle<Mesh>| models::colour_of(meshes.get(model).expect("just made"));
+    let colour = |model: &Handle<Mesh>| super::body::firelight::colour(meshes.get(model).expect("just made"));
     commands.insert_resource(ItemPropAssets {
         colours: models
             .iter()
@@ -515,32 +515,6 @@ pub(super) mod models {
     fn over_the_grey([r, g, b, a]: [f32; 4]) -> [f32; 4] {
         let neutral = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
         [r / neutral, g / neutral, b / neutral, a]
-    }
-
-    /// The colour of a model over the grey of the picture, each part of it by how much there is to see
-    /// of that.
-    pub(super) fn colour_of(model: &Mesh) -> Vec3 {
-        let (Some(at), Some(VertexAttributeValues::Float32x4(colours)), Some(faces)) = (
-            model
-                .attribute(Mesh::ATTRIBUTE_POSITION)
-                .and_then(VertexAttributeValues::as_float3),
-            model.attribute(Mesh::ATTRIBUTE_COLOR),
-            model.indices(),
-        ) else {
-            return Vec3::ZERO;
-        };
-        let corners: Vec<usize> = faces.iter().collect();
-        let all = corners.chunks_exact(3).map(|face| {
-            let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(at[face[k]]));
-            let colour: Vec3 = face
-                .iter()
-                .map(|&k| Vec4::from(colours[k]).truncate())
-                .sum();
-            let size = (b - a).cross(c - a).length();
-            (colour * size / 3.0, size)
-        });
-        let (colour, size) = all.fold((Vec3::ZERO, 0.0), |sum, one| (sum.0 + one.0, sum.1 + one.1));
-        colour / size.max(f32::EPSILON) * Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red
     }
 
     fn for_each_uv(mesh: &mut Mesh, change: impl Fn([f32; 2]) -> [f32; 2]) {

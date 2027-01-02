@@ -14,7 +14,7 @@ pub(crate) mod chamber;
 pub(super) mod tests;
 
 use super::{
-    ALONG, CORNER, HOUSE, INTO, LEAST, SIZE, Solid, TO_THE_CUT, lit, own,
+    ALONG, CORNER, HOUSE, INTO, LEAST, SIZE, Solid, TO_THE_CUT, all_round, lit, own,
     rooms::{self, InSight},
 };
 use crate::{
@@ -86,6 +86,8 @@ pub(super) const WINDOWS: [(usize, [f32; 2]); 3] = [
 ];
 const SILL: f32 = FLOOR + 0.62;
 const HEAD: f32 = FLOOR + 1.97;
+/// How much of the sky is over the eaves on the other side, as `loft_bake.py` has it.
+const OVER_THE_WAY: f32 = 0.85;
 /// The middle of the sill of the last of them, along that wall and up.
 pub(super) const LODGERS_SILL: [f32; 2] = [(WINDOWS[2].1[0] + WINDOWS[2].1[1]) * 0.5, SILL];
 /// The lodger's window has two casements, and the one towards the lane stands open.
@@ -112,7 +114,7 @@ const MAGIC: &[u8] = b"OXLOFT01";
 const TOLD: &str = include_str!("../../../assets/places/hungry_ox_loft.tsv");
 
 /// The numbers after a word, of every line that begins with it.
-fn told(what: &str) -> impl Iterator<Item = Vec<f32>> + '_ {
+pub(super) fn told(what: &str) -> impl Iterator<Item = Vec<f32>> + '_ {
     let lines = TOLD.lines().map(|line| line.split('\t'));
     let lines = lines.filter_map(move |mut line| (line.next() == Some(what)).then_some(line));
     lines.map(|line| line.map(|n| n.parse().unwrap()).collect())
@@ -148,6 +150,12 @@ pub(super) fn holds(at: Vec2, up: bool) -> bool {
     STAIR.contains(at) || (up && ROOMS.iter().any(near))
 }
 
+/// Does something that stands here in the plan of the house, from this height to that, come into one of these rooms?
+pub(super) fn is_cut_by(what: Rect, [low, high]: [f32; 2]) -> bool {
+    let meets = |(_, room): &(usize, Rect)| !room.intersect(what).is_empty();
+    low < HIGH && high > FLOOR && ROOMS.iter().any(meets)
+}
+
 /// How much of the sky somebody has before them who stands up here. Only the windows let any in.
 pub(super) fn sky_within(zone: usize, plan: Vec2) -> f32 {
     let at = own(plan);
@@ -158,6 +166,16 @@ pub(super) fn sky_within(zone: usize, plan: Vec2) -> f32 {
     let wide = (to - at.y).atan2(far) - (from - at.y).atan2(far);
     let half = (HEAD - SILL) * 0.5;
     wide * half / half.hypot(far) / std::f32::consts::PI
+}
+
+/// How many lumens all lamps of a zone have together, or all its candles, and how many square metres its floor has.
+pub(super) fn lumens(what: &'static str, zone: usize) -> f32 {
+    told(what).filter(|lamp| lamp[0] as usize == zone).map(|lamp| lamp[4]).sum()
+}
+
+pub(super) fn floor(zone: usize) -> f32 {
+    let rooms = ROOMS.iter().filter(|(of, _)| *of == zone);
+    rooms.map(|(_, room)| room.size().element_product()).sum()
 }
 
 /// Where somebody up here hears the company in the room from, over the floor of the house. It comes
@@ -549,6 +567,10 @@ pub(super) fn furnish(
             Transform::from_translation(place.translation + vec3(lamp[1], lamp[2], lamp[3])),
             Visibility::Hidden,
         ));
+    }
+    for (zone, [from, to]) in WINDOWS {
+        let day = all_round::day_in(place, TO_THE_CUT, [from, to], [SILL, HEAD], OVER_THE_WAY);
+        commands.spawn((Upstairs { zone, evening: false }, day));
     }
     commands.insert_resource(chamber);
     commands.insert_resource(Candles {

@@ -294,6 +294,7 @@ Nan hinner inte ner i tid: Pike säger att de har träffats i The Cut.
 * Håller man lyktan när man lägger sig ställs den ner bredvid sängen och brinner där. Kliver man upp igen är den i handen. Efter en natt står den kvar vid sängen.
 * På kudden gör M, Q och E ingenting: händerna är under täcket.
 * Väggarna i kammaren har sitt ljus inräknat, så lyktans sken läggs på dem särskilt, både när den hålls och när den står. I korridoren och i grannarnas rum gör den det inte.
+* Folk, täcken och det man ställer ut har det ljus som rummet har just då: det som brinner där, och dagen genom fönstret. I ett släckt rum på natten lyser ingen av sig själv. (Nattens bilder av bygge 60 visade motsatsen: orange ansikten, svarta täcken och svart linne mitt på dagen.)
 
 ## Vad det kostar
 

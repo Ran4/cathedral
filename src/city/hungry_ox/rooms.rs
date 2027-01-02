@@ -16,7 +16,7 @@ mod tests;
 
 use super::{
     ALONG, CLEAR_M, CORNER, HOLES, HOUSE, Hole, INTO, LEAST, RISE, ROOM, SIZE, Solid, WALL,
-    down_the_passage, fire, lit, loft, own,
+    all_round, down_the_passage, fire, lit, loft, own,
 };
 use crate::{
     city::{
@@ -142,6 +142,8 @@ pub(super) struct Window {
     along: [f32; 2],
     /// Over the floor of the room.
     y: [f32; 2],
+    /// How much of the sky is over the way.
+    sky: f32,
 }
 
 pub(super) struct Plan {
@@ -211,6 +213,7 @@ impl Plan {
                             _ => [SIZE.y - along[1], SIZE.y - along[0]],
                         },
                         y: [n(5), n(6)],
+                        sky: n(7),
                     });
                 }
                 other => panic!("{other} in ox_rooms.tsv"),
@@ -379,6 +382,19 @@ pub(super) fn sky_within(room: usize, at: Vec2) -> f32 {
     windows.map(share).sum()
 }
 
+/// How many lumens all lamps of a room have together, or all its candles, and how many square metres its floor has.
+pub(super) fn lumens(what: &'static str, room: usize) -> f32 {
+    MADE[room].told(what).map(|lamp| lamp[3]).sum()
+}
+
+pub(super) fn floor(room: usize) -> f32 {
+    PLAN.rooms[room].boxes.iter().map(|part| part.size().element_product()).sum()
+}
+
+pub(super) fn has_window(room: usize) -> bool {
+    PLAN.windows.iter().any(|window| window.room == room)
+}
+
 /// The name of each room on the loft with the places in it that somebody must get to: its doors, and where its beds and its
 /// work are.
 #[cfg(test)]
@@ -442,8 +458,13 @@ fn against(edge: usize, at: Vec2) -> [f32; 2] {
     }
 }
 
+/// Which way is in from an edge of the plan: along the front, and into the house.
+pub(super) fn way_in(edge: usize) -> Vec2 {
+    [Vec2::Y, -Vec2::X, -Vec2::Y, Vec2::X][edge]
+}
+
 /// A place on an edge of the plan, so far along it.
-fn on_the_edge(edge: usize, along: f32) -> Vec2 {
+pub(super) fn on_the_edge(edge: usize, along: f32) -> Vec2 {
     match edge {
         0 => vec2(along, 0.0),
         1 => vec2(SIZE.x, along),
@@ -472,20 +493,21 @@ pub(super) fn wall_up(openings: &mut [Vec<FacadeOpening>]) {
     }
 }
 
-/// Whether the room that is painted behind a window of the plan would stand in one of the new ones.
+/// Whether the room that is painted behind a window of the plan would stand in one of the new ones, or in one of the loft.
 /// `super::super::add_window_room` has how large it is.
 pub(super) fn paints_over_a_room(edge: usize, opening: &FacadeOpening) -> bool {
     let half = opening.width * 0.5 + 0.45;
     let ends = [(-half, 0.0), (half, 1.5)].map(|(aside, deep)| {
-        let into = [Vec2::Y, -Vec2::X, -Vec2::Y, Vec2::X][edge];
-        on_the_edge(edge, opening.along + aside) + into * deep
+        on_the_edge(edge, opening.along + aside) + way_in(edge) * deep
     });
     let painted = Rect::from_corners(ends[0], ends[1]);
-    PLAN.rooms.iter().any(|room| {
+    let [floor, ceiling] = [opening.min_y() - 0.75, opening.max_y() + 0.45];
+    let new = PLAN.rooms.iter().any(|room| {
         let meets = room.boxes.iter().any(|part| !part.intersect(painted).is_empty());
         let (low, high) = (room.lift(false), room.lift(true) + room.high);
-        meets && opening.min_y() - 0.75 < high && opening.max_y() > low
-    })
+        meets && floor < high && ceiling > low
+    });
+    new || loft::is_cut_by(painted, [floor, ceiling])
 }
 
 /// The windows on the ground, as holes in the walls of the house. Through their glass one sees out from near by.
@@ -1131,6 +1153,10 @@ pub(super) fn furnish(
                 Transform::from_translation(here.translation + vec3(lamp[0], lamp[1], lamp[2])),
                 Visibility::Hidden,
             ));
+        }
+        for window in PLAN.windows.iter().filter(|window| window.room == room) {
+            let day = all_round::day_in(here, window.edge, window.along, window.y, window.sky);
+            commands.spawn((Beyond { room, evening: false }, day));
         }
         let fires = made.told("fire").map(|n| (here.translation + vec3(n[0], n[1], n[2]), [n[3], n[4]]));
         fronts::light_up(commands, meshes, &flames, of.name, std::iter::empty(), fires);
