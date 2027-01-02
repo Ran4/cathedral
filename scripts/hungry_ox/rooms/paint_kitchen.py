@@ -1,10 +1,10 @@
-"""Paint what lies, hangs and stands about in the kitchen of the Hungry Ox: two sheets of 1024 by 1024, each with many small
+"""Paint what lies, hangs and stands about in the kitchen of the Hungry Ox: two sheets of 2048 by 2048, each with many small
 pictures on it, so that a fish, a loaf and an onion need one mesh between them, and the lime of its walls
 and the boards of its tables and shelves.
 
     uv run --no-project --with numpy --with pillow --with zstandard python scripts/hungry_ox/rooms/paint_kitchen.py [--png DIRECTORY]
 
-writes assets/textures/ox_kitfood.ktx2, ox_kitware.ktx2, ox_kitlime.ktx2 and ox_kitwood.ktx2. `FOOD` and `WARE` in `the_kitchen.py` say where each picture lies.
+writes assets/textures/ox_kitfood.ktx2, ox_kitware.ktx2 and ox_kitlime.ktx2. `FOOD` and `WARE` in `the_kitchen.py` say where each picture lies.
 """
 import argparse
 import sys
@@ -17,7 +17,8 @@ sys.dont_write_bytecode = True
 import paint  # noqa: E402
 from the_kitchen import FOOD, WARE  # noqa: E402
 
-SIDE = 1024
+# The places on a sheet are counted in parts of 1024, and each part is painted with so many points.
+SIDE, FINE = 1024, 2
 
 
 def cloud(seed, shape, size, sharp=1.0, stretch=(1, 1)):
@@ -49,6 +50,7 @@ def step(a, b, x):
 
 def lit(high, deep):
     gy, gx = np.gradient(high)
+    deep = deep * FINE
     return np.clip(1 + deep * (gx + 1.4 * gy), 0.35, 1.8)[..., None]
 
 
@@ -96,20 +98,20 @@ def scales(x, y, nx, ny):
     return np.clip(out, 0.3, 1.2)
 
 
-def fish(w, h, seed=1, back=(0.20, 0.235, 0.215), side=(0.62, 0.62, 0.55), belly=(0.84, 0.82, 0.76), nx=44, ny=15, bars=0.0, fin=(0.42, 0.40, 0.34)):
+def fish(w, h, seed=1, back=(0.20, 0.235, 0.215), side=(0.62, 0.62, 0.55), belly=(0.84, 0.82, 0.76), nx=74, ny=25, bars=0.0, fin=(0.42, 0.40, 0.34)):
     """Its left side: the head is at the left edge, the back at the top."""
     x, y = plane(w, h)
     c = mix(mix(back, side, step(0.10, 0.50, y + 0.05 * (cloud(seed, (h, w), 6) - 0.5))), belly, step(0.58, 0.92, y))
     shade = scales(x, y, nx, ny)
     body = step(0.235, 0.27, x + 0.06 * np.abs(y - 0.5))
-    c = c * np.where(body > 0.5, 0.87 + 0.13 * shade, 1.0)[..., None]
+    c = c * (1 - 0.085 * (1 - shade) * body * step(0.95, 0.6, y))[..., None] * (0.93 + 0.14 * clouds(seed + 11, (h, w), (5, 22, 70), stretch=(0.5, 1)))[..., None]
     c = mix(c, np.asarray(back) * 0.8, bars * body * step(0.55, 0.8, cloud(seed + 1, (h, w), 7, 2.0, (1, 0.2))) * (1 - step(0.3, 0.75, y)))
     c = mix(c, np.asarray(back) * 0.6, 0.6 * np.clip(1 - np.abs(y - 0.45 - 0.05 * np.sin(x * 4)) * h / 2.0, 0, 1) * body)
     # Head: the cheek, its edge with the red of the gill, the eye and the mouth.
     head = 1 - body
     c = mix(c, mix(np.asarray(back) * 1.1, np.asarray(side) * (1.02, 1.0, 0.94), step(0.12, 0.60, y)) * (0.86 + 0.28 * clouds(seed + 4, (h, w), (6, 20)))[..., None], head)
     edge = x + 0.06 * np.abs(y - 0.5) - 0.243
-    c = mix(c, (0.30, 0.10, 0.07), np.exp(-((edge * w / 3.0) ** 2)) * 0.10)
+    c = mix(c, (0.30, 0.10, 0.07), np.exp(-((edge * w / 5.0) ** 2)) * 0.28 * step(0.05, 0.3, y))
     c = mix(c, (0.13, 0.11, 0.08), np.exp(-(((edge + 0.045) * w / 2.0) ** 2)) * 0.08 * (y > 0.3))
     d = np.hypot((x - 0.105) * w, (y - 0.36) * h)
     c = mix(c, (0.78, 0.62, 0.25), np.clip(h * 0.066 - d, 0, 1))
@@ -171,7 +173,15 @@ def ham(w, h):
     brim = y + 0.12 * (cloud(86, (h, w), 4) - 0.5)
     c = mix(c, mix((0.70, 0.58, 0.39), (0.58, 0.44, 0.27), clouds(87, (h, w), (4, 14))), step(0.62, 0.72, brim) * round_ * 0.9)
     c = mix(c, (0.30, 0.13, 0.08), np.exp(-(((brim - 0.66) * 24) ** 2)) * round_ * 0.5)
-    return mix(c, (0.13, 0.08, 0.05), step(0.30, 0.0, y) * 0.6 + step(0.55, 0.95, clouds(89, (h, w), (3, 9))) * 0.4)
+    c = mix(c, (0.13, 0.08, 0.05), step(0.30, 0.0, y) * 0.6 + step(0.55, 0.95, clouds(89, (h, w), (3, 9))) * 0.4)
+    # Where it came off the pig: dark lean that has dried to leather, with fat round it and the end of the bone.
+    d = np.hypot((np.abs(x - 0.27 + 0.5) % 1 - 0.5) / 0.19, (y - 0.70) / 0.23) + 0.16 * (clouds(95, (h, w), (4, 11)) - 0.5)
+    lean = mix((0.235, 0.085, 0.055), (0.34, 0.145, 0.095), clouds(96, (h, w), (5, 20, 60), stretch=(0.6, 1)))
+    lean = mix(lean, (0.60, 0.45, 0.31), step(0.74, 0.86, cloud(98, (h, w), 24, 1.2, (0.5, 1))) * 0.45) * lit(clouds(99, (h, w), (14, 50)), 0.25)
+    c = mix(c, mix((0.66, 0.54, 0.36), (0.52, 0.39, 0.23), clouds(97, (h, w), (6, 30))), step(1.12, 1.02, d))
+    c = mix(c, lean, step(0.90, 0.82, d))
+    b = np.hypot((x - 0.285) / 0.040, (y - 0.63) / 0.036)
+    return mix(mix(c, (0.62, 0.52, 0.37), step(1.15, 0.95, b)), (0.20, 0.10, 0.06), step(0.62, 0.45, b))
 
 
 def hamcut(w, h):
@@ -332,9 +342,11 @@ def apple(w, h):
 
 
 def dough(w, h):
-    c = mix((0.83, 0.77, 0.64), (0.76, 0.68, 0.53), clouds(230, (h, w), (3, 9)))
-    c = c * lit(cloud(232, (h, w), 6), 0.5)
-    return mix(c, (0.93, 0.90, 0.83), step(0.50, 0.9, clouds(233, (h, w), (6, 40))) * 0.6)
+    """Smooth as skin, a little yellower where it is thin, and dusted with flour that lies in the small wrinkles."""
+    c = mix((0.84, 0.775, 0.64), (0.81, 0.735, 0.59), clouds(230, (h, w), (2, 5)))
+    c = c * lit(cloud(232, (h, w), 9, 0.8), 0.14) * lit(clouds(234, (h, w), (40, 110)), 0.05)
+    dust = step(0.42, 0.95, clouds(233, (h, w), (4, 14, 60)))
+    return mix(c, (0.93, 0.905, 0.85), dust * 0.38)
 
 
 def bark(w, h, seed=240, a=(0.33, 0.27, 0.205), b=(0.145, 0.115, 0.09)):
@@ -746,37 +758,6 @@ def iron(w, h):
     return mix(c, (0.50, 0.37, 0.27), step(0.58, 0.92, clouds(703, (h, w), (5, 20, 70))) * 0.45)
 
 
-def grain(w, h):
-    """Boards: the grain goes up the picture, which covers a metre and repeats. The year rings come out of the face in long arches, close here and
-    far apart there, and what else there is is quiet: the marks of axes and the long black cracks are in the picture of the beams."""
-    at = (h, w)
-    x, y = plane(w, h)
-    rings = 23 * x + 15 * cloud(950, at, 3, 1.0, (1, 0.34)) + 5 * cloud(951, at, 8, 1.0, (1, 0.30)) + 0.5 * cloud(956, at, 40, 1.0, (1, 0.10))
-    ring = rings % 1
-    late = step(0.30, 0.92, ring) * (1 - step(0.93, 1.0, ring))
-    fine = clouds(952, at, (110, 240), stretch=(1, 0.05))
-    broad = clouds(954, at, (4, 12), stretch=(1, 0.3))
-    c = mix((0.755, 0.645, 0.50), (0.60, 0.475, 0.335), 0.35 * broad + 0.34 * late + 0.34 * (fine - 0.3))
-    # Pores and short cracks, as thin as a hair. So many hundredths of the picture have them, whatever the clouds are like.
-    def some(a, much, soft):
-        lo, hi = np.quantile(a, (1 - much, 1 - much * soft))
-        return step(lo, hi, a)
-    c = mix(c, (0.40, 0.29, 0.19), some(cloud(957, at, 200, 1.0, (1, 0.05)), 0.06, 0.2) * 0.30)
-    c = mix(c, (0.20, 0.14, 0.09), some(cloud(958, at, 130, 1.0, (1, 0.06)), 0.004, 0.3) * 0.6)
-    # A few knots, and the grain that goes round them.
-    r = np.random.default_rng(959)
-    for _ in range(3):
-        a, b, s = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.005, 0.010)
-        u, v = (x - a + 0.5) % 1 - 0.5, ((y - b + 0.5) % 1 - 0.5) * 0.55
-        d = np.hypot(u, v) / s
-        c = mix(c, (0.46, 0.33, 0.21), np.exp(-((d / 2.4) ** 2)) * (0.35 + 0.25 * np.sin(d * 5)))
-        c = mix(c, (0.20, 0.13, 0.08), 1 - step(0.7, 1.15, d))
-    # Grease, water and time, and what fell on it and left a mark.
-    c = mix(c, c * (0.80, 0.75, 0.68), step(0.45, 0.95, clouds(960, at, (3, 9, 30), stretch=(1, 0.7))) * 0.45)
-    c = mix(c, c * (0.80, 0.75, 0.70), some(clouds(961, at, (9, 30)), 0.05, 0.1) * 0.35)
-    return c * (0.97 + 0.06 * clouds(963, at, (200,)))[..., None]
-
-
 def brick(w, h):
     """Sixteen of them, four in a row, each burnt a little otherwise. They are soft and sandy, and have taken up smoke."""
     out = np.zeros((h, w, 3))
@@ -785,7 +766,7 @@ def brick(w, h):
         for k in range(4):
             n, size = 4 * j + k, (h // 4, w // 4)
             x, y = plane(size[1], size[0])
-            base = np.array([(0.56, 0.375, 0.27), (0.60, 0.43, 0.32), (0.49, 0.31, 0.22), (0.59, 0.455, 0.345)][r.integers(4)]) * r.uniform(0.88, 1.1)
+            base = np.array([(0.53, 0.385, 0.29), (0.57, 0.435, 0.34), (0.46, 0.32, 0.24), (0.56, 0.455, 0.36)][r.integers(4)]) * r.uniform(0.88, 1.1)
             c = mix(base, base * (0.80, 0.74, 0.72), clouds(710 + 9 * n, size, (3, 9, 30)))
             c = mix(c, base * (1.16, 1.22, 1.25), step(0.60, 0.9, clouds(712 + 9 * n, size, (5, 18))) * 0.6)
             sand = cloud(714 + 9 * n, size, 40, 1.0, (1, 0.3))
@@ -800,6 +781,13 @@ def brick(w, h):
     return out
 
 
+def cloudy(a, n):
+    """The same, a little blurred."""
+    for axis in (0, 1):
+        a = sum(np.roll(a, k, axis) for k in range(-n, n + 1)) / (2 * n + 1)
+    return a
+
+
 def limewash(w, h):
     """Lime that was brushed on forty times, one coat over the other. It has no stain that one would know again: those the walls have in
     their corners. 2.3 metres, and it repeats."""
@@ -812,9 +800,29 @@ def limewash(w, h):
     c = c * (0.992 + 0.014 * brush)[..., None]
     # The clay below was laid with a hand, and swells.
     c = c * lit(cloud(806, at, 4), 0.9) * lit(cloud(807, at, 17), 0.20) * lit(cloud(808, at, 90), 0.045)
-    # Where a coat let go one sees the one before, which was yellower.
-    gone = step(-0.10, 0.16, clouds(810, at, (5, 14, 40, 110)) - 0.60)
-    c = mix(c, c * (0.95, 0.90, 0.82), gone * 0.22)
+    # Where a coat let go one sees the one before, which was yellower, and its edge throws a thin shade.
+    left = clouds(810, at, (4, 11, 30, 90)) - 0.66
+    gone = step(-0.03, 0.02, left)
+    c = mix(c, c * (0.88, 0.80, 0.68), gone * 0.34) * lit(cloudy(gone, 3), 0.16)
+    # It is cracked as fine as old china, but not everywhere.
+    _, _, rim = cells(820, w // 2, h // 2, 15, 15)
+    _, _, fine = cells(821, w // 4, h // 4, 22, 22)
+    def wander(a, seed):
+        # No crack goes straight.
+        y, x = np.mgrid[0:h, 0:w]
+        dx, dy = ((clouds(seed + k, at, (6, 22, 70)) - 0.5) * 0.11 * w for k in (0, 5))
+        return a[(y + dy).astype(int) % h, (x + dx).astype(int) % w]
+
+    near = np.clip(1 - np.kron(rim, np.ones((2, 2))) / 0.035, 0, 1) * step(0.50, 0.72, clouds(822, at, (4, 9)))
+    near = np.maximum(near, 0.8 * np.clip(1 - np.kron(fine, np.ones((4, 4))) / 0.045, 0, 1) * step(0.55, 0.75, clouds(824, at, (5, 12))))
+    c = mix(c, c * (0.52, 0.44, 0.35), wander(near, 840) * 0.42)
+    # Flies, and what was spat and splashed there.
+    c = mix(c, c * (0.40, 0.32, 0.24), step(0.968, 0.982, cloud(826, at, 130, 1.0)) * step(0.45, 0.7, cloud(827, at, 5)) * 0.5)
+    # Brown water has run down it, more than once.
+    run = step(0.62, 0.90, cloud(828, at, 26, 1.0, (1, 0.05))) * step(0.45, 0.75, clouds(829, at, (3, 7)))
+    c = mix(c, c * (0.84, 0.75, 0.62), run * 0.26)
+    old = step(0.52, 0.82, clouds(831, at, (2, 5, 13)))
+    c = mix(c, c * (0.86, 0.78, 0.65), old * 0.6)
     return c
 
 
@@ -825,8 +833,9 @@ CALM = dict(split=0.6, dough=0.6, loaf=0.72, roast=0.85, onion=0.9, bacon=0.85, 
 
 
 def sheet(table):
-    out = np.full((SIDE, SIDE, 3), 0.25)
-    for name, (x, y, w, h) in table.items():
+    out = np.full((SIDE * FINE, SIDE * FINE, 3), 0.25)
+    for name, place in table.items():
+        x, y, w, h = (e * FINE for e in place)
         c = globals()[name](w, h)
         mean = c.mean((0, 1))
         out[y:y + h, x:x + w] = np.clip(mean + (c - mean) * CALM.get(name, 1.0), 0, 1)
@@ -837,8 +846,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    paint.N = SIDE
-    for name, draw in (("kitfood", lambda: sheet(FOOD)), ("kitware", lambda: sheet(WARE)), ("kitlime", lambda: np.clip(limewash(SIDE, SIDE), 0, 1)), ("kitwood", lambda: np.clip(grain(SIDE, SIDE), 0, 1))):
+    paint.N = SIDE * FINE
+    for name, draw in (("kitfood", lambda: sheet(FOOD)), ("kitware", lambda: sheet(WARE)), ("kitlime", lambda: np.clip(limewash(SIDE * FINE, SIDE * FINE), 0, 1))):
         rgb = draw()
         if a.png:
             from PIL import Image
