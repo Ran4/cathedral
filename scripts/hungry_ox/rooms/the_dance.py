@@ -151,11 +151,11 @@ def ribbon(k, p, long, wide, colour, turn=None, n=6, blow=0.05, m=None):
     """A strip of cloth that hangs by its end, limp, with a crease along it and its end torn."""
     r = k.r
     turn = r.uniform(0, 2 * pi) if turn is None else turn
-    a, twist, phase = vec(cos(turn), 0, sin(turn)), r.uniform(-4.2, 4.2), r.uniform(0, 6)
-    blow = blow * 0.85  # There is no wind in here.
+    a, twist, phase = vec(cos(turn), 0, sin(turn)), r.choice((-1, 1)) * r.uniform(1.8, 6.5), r.uniform(0, 6)
+    blow = blow * 1.15  # There is no wind in here.
     out = vec(-sin(turn), 0, cos(turn))
     m = m or k.linen
-    grey = r.uniform(0.15, 0.50)  # Smoke, sun and last year's rain.
+    grey = r.uniform(0.25, 0.60)  # Smoke, sun and last year's rain.
     k.tint(m, (colour * (1 - grey) + vec(0.17, 0.14, 0.10) * grey) * r.uniform(0.7, 1.05), 0.10)
     long = long * r.uniform(0.6, 1.25)
     wide = wide * r.uniform(0.55, 0.95)
@@ -287,7 +287,7 @@ def garland(k, points, dense=30, leaf=0.055, flowers=0.07, bare=0.22, twigs=0.01
         some = full(s)
         turn += 2.4 + r.uniform(-0.5, 0.5)
         out = side * cos(turn) + over * sin(turn)
-        step = 1.55 / dense
+        step = 1.60 / dense
         if r.random() < some * 1.25:
             # One sprig dried as one: its leaves have a tone together.
             old = r.random()
@@ -623,6 +623,12 @@ def overhead(r):
     for n, v in enumerate(GIRDERS):
         with hewn(k):
             girder(k, v, u0 - 0.02, u1 + 0.02, LOW, high - deep + 0.015, 0.27)
+        for s in (-1, 1):
+            k.oak.kind = 4
+            k.tint(k.oak, TIMBER * 0.55, 0.1)
+            for a, b in zip(np.linspace(u0, u1, 9), np.linspace(u0, u1, 9)[1:]):
+                k.oak.face([HOUSE.at(u, y, v + s * 0.055) for u, y in ((a, high - deep), (b, high - deep), (b, high + 0.01), (a, high + 0.01))], HOUSE.z * s, [(0, -a), (0, -b), (deep, -b), (deep, -a)], tones=[1.0, 1.0, 0.7, 0.7])
+            k.oak.kind = None
         if n == 1:
             strap(k, v, 2.72, LOW, 0.27)
             strap(k, v, 3.30, LOW, 0.27)
@@ -718,7 +724,7 @@ def lime_wall(r, side, dado=(), frieze=True):
     def tone(x, y):
         if y > high - 0.18:  # Between the joists no brush has come for thirty years.
             return here[0] * vec(0.30, 0.27, 0.23)
-        t = 1 - 0.38 * max(0, 1 - y / 0.8) - 0.34 * max(0, 1 - (high - y) / 0.75) - (0.50 if any(a - 0.1 < x < b + 0.1 for a, b in dado) else 0.14) * (1 + 0.9 * float(noise([(x * 1.7, 0.4, 0.1)], seed + 4)[0])) * np.exp(-(((y - 1.25) / 0.21) ** 2))
+        t = 1 - (0.44 + 0.24 * float(noise([(x * 2.3, 0.7, 0.2)], seed + 6)[0])) * max(0, 1 - y / 0.95) - 0.40 * max(0, 1 - (high - y) / 0.85) - (0.50 if any(a - 0.1 < x < b + 0.1 for a, b in dado) else 0.14) * (1 + 0.9 * float(noise([(x * 1.7, 0.4, 0.1)], seed + 4)[0])) * np.exp(-(((y - 1.25) / 0.21) ** 2))
         c = np.full(3, t * (1 + 0.13 * float(noise([(x * 0.9, y * 0.9, 0.3)], seed)[0]) + 0.075 * float(noise([(x * 2.9, y * 2.9, 0.7)], seed + 1)[0]))) * here[0]
         for a, b, lo, hi in w.gaps:  # About a window it is whiter: what the brush had left over from its sides.
             if lo > 1:
@@ -735,7 +741,7 @@ def lime_wall(r, side, dado=(), frieze=True):
         if y < damp:
             c *= vec(0.74, 0.73, 0.67)
         for x0, y0, s in PATCHES.get(side, ()):  # Made good with new lime, smeared out with the hand.
-            c *= 1 + (vec(1.15, 1.19, 1.27) - 1) / (1 + np.exp((hypot((x - x0) / 1.3, y - y0) - s) / 0.035))
+            c *= 1 + (vec(1.24, 1.29, 1.38) - 1) / (1 + np.exp((hypot((x - x0) / 1.3, y - y0) - s) / 0.035))
         for x0, y0, s in bare:  # The yellow has gone, and the white under it shows.
             c *= 1 + np.exp(-(((x - x0) / s) ** 2) - ((y - y0) / s) ** 2) * (vec(1.05, 1.08, 1.15) - 1)
         return c
@@ -1539,7 +1545,7 @@ def settle(r, v0, v1):
     n = 5
     for j in range(n):
         y0, y1 = (0.462 + 0.758 * (j + e) / n for e in (0, 1))
-        k.tint(k.strip, seat * k.r.uniform(0.85, 1.30) if j != 3 else PINE * 0.50, 0.10)
+        k.tint(k.strip, seat * k.r.uniform(0.75, 1.42) if j != 3 else PINE * 0.60, 0.10)
         half = (y1 - y0) / 2
         for a, b in zip(np.linspace(0, long, 9), np.linspace(0, long, 9)[1:]):
             sit = [(0.85 + 0.75 * abs(sin(pi * x / long * 4)) * (1 if 0.6 < y0 < 1.0 else 0.35)) for x in (a, b)]
@@ -1917,8 +1923,8 @@ def festoons(r):
         a = rng.uniform(0, 2 * pi)
         leaf_at(k, at(u, 0.478 if u < 0.86 else 0.005, v + d), vec(cos(a), 0.10, sin(a)), rng.uniform(0.035, 0.07), rng.uniform(0.016, 0.03), DRY[int(rng.integers(5))] * rng.uniform(0.7, 1.4), 0.4)
     before = marks(r)
-    sheaf(k, r.w["west"].f.on(r.w["west"].at(19.42), 1.86, 0.022))
-    shade_of(r, "west", before, 0.09, 0.42, 0.045, off=(0.004, -0.012))
+    sheaf(k, r.w["west"].f.on(r.w["west"].at(19.42), 1.86, 0.028))
+    shade_of(r, "west", before, 0.09, 0.45, 0.050, off=(0.030, -0.026))
 
 
 def sheaf(k, f):
@@ -2018,6 +2024,11 @@ def pegs(r):
     before = marks(r)
     mantle(k, w.f.on(0.27, y, 0.0), 1.02, vec(0.135, 0.098, 0.066), 3)
     mantle(k, w.f.on(0.63, y, 0.0), 0.74, vec(0.115, 0.130, 0.090), 8, 0.02, 0.140, hood=False)
+    for side, long in ((-1, 0.47), (1, 0.43)):  # A gown, with its sleeves hanging.
+        g = []
+        for e in np.linspace(-1, 1, 6):
+            g.append([(side * (0.050 + 0.062 * sin(pi * min(1.0, 1.25 * t) / 2)) + e * (0.052 - 0.014 * t) + 0.007 * sin(8 * t + side), -0.050 - long * t - 0.012 * e * side, 0.098 + 0.030 * (1 - abs(e) ** 2.5) - 0.018 * t + 0.007 * sin(11 * t + 2 * e)) for t in np.linspace(0, 1, 10)])
+        worn_cloth(k, w.f.on(0.63, y, 0.0), np.array(g), (0.02, 0.05), vec(0.115, 0.130, 0.090) * 1.06, w.f.z)
     # A hood with its cape, hung by the face of it, and its long tail down beside it.
     red = vec(0.150, 0.062, 0.044)
     worn_cloth(k, w.f.on(0.99, y, 0.0), hung(0.40, 0.105, 21, -0.02, 0.050, 20, 6), (0.025, 0.06), red, w.f.z)
@@ -2398,31 +2409,32 @@ def litter(r):
 
 
 def sweepings(k, u, v, turn):
-    """Somebody had begun to sweep: a bank of leaves, straw and torn ribbon across the boards, and the broom laid down in it."""
+    """Somebody swept after the dance, as far as the post: a heap of leaves, straw, dust and torn ribbon that nobody took out."""
     r, m = k.r, k.straw
     f = place(u, 0, v, turn)
-    for j in range(190):
-        x = r.normal(0, 0.27)
-        z = 0.10 * sin(x * 2.2) + r.normal(0, 0.050 + 0.03 * abs(x))
-        high = 0.034 * np.exp(-((x / 0.36) ** 2) - (((z - 0.10 * sin(x * 2.2)) / 0.060) ** 2)) * r.uniform(0.2, 1.1)
-        p, a = f.at(x, 0.003 + high, z), r.uniform(0, 2 * pi)
-        if r.random() < 0.52:
-            leaf_at(k, p, vec(cos(a), r.uniform(-0.1, 0.25), sin(a)), q_ := r.uniform(0.030, 0.062), q_ * 0.45, DRY[int(r.integers(5))] * r.uniform(0.45, 1.15), 0.5)
+    foot(f.o, 0.16)
+    rise = lambda x, z: 0.062 * np.exp(-((x / 0.17) ** 2) - ((z / 0.12) ** 2))
+    n = 11  # Dust, which is most of it, with an edge that is nowhere the same.
+    k.tint(k.clay, vec(0.098, 0.076, 0.054), 0.04)
+    wide = [r.uniform(0.8, 1.25) for _ in range(n)]
+    ring = lambda j, e: (lambda a, w: (0.21 * e * w * cos(a), 0.15 * e * w * sin(a)))(2 * pi * j / n, wide[j % n])
+    spot = lambda q: f.at(q[0], 0.0015 + max(0.0, rise(*q) - 0.008), q[1])
+    for j in range(n):
+        for a, b in ((1.0, 0.55), (0.55, 0.0)):
+            k.clay.face([spot(ring(j, a)), spot(ring(j + 1, a)), spot(ring(j + 1, b)), spot(ring(j, b))], UP, [(0, 0)] * 4, tones=[1.0, 1.0, 1.25, 1.25])
+    for j in range(165):
+        x, z = r.normal(0, 0.115), r.normal(0, 0.085)
+        if j % 6 == 0:
+            x, z = x * 2.6, z * 2.4
+        p, a = f.at(x, 0.004 + rise(x, z) * r.uniform(0.85, 1.12), z), r.uniform(0, 2 * pi)
+        if r.random() < 0.58:
+            leaf_at(k, p, vec(cos(a), r.uniform(-0.15, 0.30), sin(a)), q_ := r.uniform(0.032, 0.066), q_ * 0.45, DRY[int(r.integers(5))] * r.uniform(0.45, 1.10), 0.5)
         else:
-            long = r.uniform(0.05, 0.19)
-            m.brush, m.shift = vec(0.34, 0.255, 0.125) * r.uniform(0.35, 1.1), r.uniform(0, 1, 2)
+            long = r.uniform(0.05, 0.17)
+            m.brush, m.shift = vec(0.34, 0.255, 0.125) * r.uniform(0.35, 1.0), r.uniform(0, 1, 2)
             d, e = vec(cos(a), 0, sin(a)) * long / 2, vec(-sin(a), 0, cos(a)) * 0.0021
             m.face([p - d - e, p - d + e, p + d + UP * 0.004], UP, [(0, 0), (0, 0.01), (long, 0)])
-    n = 18  # Dust, which is most of it, with an edge that is nowhere the same.
-    k.tint(k.clay, vec(0.098, 0.076, 0.054), 0.04)
-    xs = np.linspace(-0.50, 0.50, n + 1)
-    edge = {s: [0.070 * max(0.0, 1 - (x / 0.50) ** 2) ** 0.7 * r.uniform(0.45, 1.25) for x in xs] for s in (-1, 1)}
-    lie = lambda j, t, y: f.at(xs[j], y, 0.10 * sin(xs[j] * 2.2) + t)
-    top = [0.002 + 0.020 * np.exp(-((x / 0.30) ** 2)) * r.uniform(0.6, 1.2) for x in xs]
-    for j in range(n):
-        for s in (-1, 1):
-            k.clay.face([lie(j, s * edge[s][j], 0.0015), lie(j + 1, s * edge[s][j + 1], 0.0015), lie(j + 1, 0, top[j + 1]), lie(j, 0, top[j])], UP, [(0, 0)] * 4, tones=[1.0, 1.0, *r.uniform(0.9, 1.35, 2)])
-    broom(k, f.at(0.06, 0.045, 0.16), f.at(0.62, 0.016, 1.52))
+    broom(k, HOUSE.at(7.90, 0.0, 24.66), HOUSE.at(8.285, 1.45, 24.50))
 
 
 def belt(k, u, v, turn):
@@ -2500,9 +2512,9 @@ def loft_of(m, rings, uv, tones=None):
 def hobby_ox(r):
     """The ox that runs among them at Marenstide: a head of wood and hide on a pole, and the cloth that hides whoever bears it."""
     k, rng, w = r.always, r.r, r.w["front"]
-    f = w.f.on(w.at(7.28), 1.98, 0.17, pitch=14, roll=-4)
+    f = w.f.on(w.at(7.28), 1.98, 0.17, pitch=14, roll=-9, turn=6)
     big = f.on(0, 0.02, 0)
-    big.x, big.y, big.z = f.x * 1.24, f.y * 1.20, f.z * 1.16
+    big.x, big.y, big.z = f.x * 1.10, f.y * 1.08, f.z * 1.08
     hide = vec(0.145, 0.072, 0.036)
     n = 14
     # From the poll down to the muzzle: how far along, how wide, how deep, how far forward.
@@ -2704,7 +2716,7 @@ def make(r):
     round_table(r)
     corner(r)
     litter(r)
-    sweepings(r.always, 6.75, 25.15, 205)
+    sweepings(r.always, 7.66, 24.70, 20)
     belt(r.always, 2.55, 20.35, 35)
     left_behind(r, old, log, long, strake)
     # The drum lies on the box, with its stick on it, and the strap it is carried with hangs down.

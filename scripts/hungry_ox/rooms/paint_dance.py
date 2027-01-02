@@ -197,9 +197,19 @@ def lime():
     ridge = np.asarray(ridge.filter(ImageFilter.GaussianBlur(1.1)), float) / 255
     hair = 0.6 * (paint.field(803, 330) - 0.5) + 0.4 * (paint.field(809, 140) - 0.5)
     c = np.full((M, M, 3), (0.60, 0.575, 0.53))
-    c *= (1 + 0.30 * strokes + 0.09 * hair)[..., None]
+    # The sweeps of the trowel, an arm long, each a little lower on its one side.
+    swept, bent = np.zeros((M, M)), 26 * (paint.field(812, 7) - 0.5) + 9 * (paint.field(813, 24) - 0.5)
+    uneven = np.clip(paint.field(814, 9) * 2.4 - 0.55, 0, 1)
+    for _ in range(46):
+        x, y, R, a, w = r.uniform(0, M), r.uniform(0, M), r.uniform(230, 480), r.normal(-1.57, 0.75), r.uniform(26, 62)
+        span, dark = r.uniform(0.22, 0.52), r.uniform(0.25, 1.0)
+        gx, gy = (np.arange(M)[None, :] - x + M / 2) % M - M / 2, (np.arange(M)[:, None] - y + M / 2) % M - M / 2
+        far, way = np.hypot(gx, gy) - R + bent, np.arctan2(gy, gx) - a
+        end = np.clip((1 - np.abs((way + pi) % (2 * pi) - pi) / span) * 2.2, 0, 1)
+        swept += dark * end * uneven * np.where(far > 0, -0.55 * np.exp(-far / 4.0), np.exp(np.minimum(far, 0) / w))
+    c *= (1 + 0.24 * strokes + 0.09 * hair + 0.070 * (np.clip(swept, -1, 1.5) - swept.mean()))[..., None]
     c *= (1 + 0.12 * (ridge - np.roll(ridge, (3, 1), (0, 1))))[..., None]
-    c *= paint.lit(wave, 0.27)[..., None]
+    c *= paint.lit(wave, 0.13)[..., None]
     c *= (0.97 + 0.06 * paint.layers(804, (3, 8, 22)))[..., None]
     # Where the last coat has flaked off, the one under it is greyer and lies a little lower.
     worn = paint.layers(805, (5, 17, 52, 130))
@@ -541,10 +551,10 @@ def aged(a):
     gone = np.clip(gone + 0.20 * (thread - 0.5) + 0.06, 0, 0.93)
     # The colours have gone dull together.
     grey = a.mean(2, keepdims=True)
-    a = grey + (a - grey) * 0.60
-    a = paint.mix(a, bare * 0.80, 0.30 + 0.34 * np.clip(cut(paint.layers(516, (2, 6, 17))) * 2.2 - 0.75, 0, 1))
+    a = grey + (a - grey) * 0.50
+    a = paint.mix(a, bare * 0.80, 0.40 + 0.34 * np.clip(cut(paint.layers(516, (2, 6, 17))) * 2.2 - 0.75, 0, 1))
     a = paint.mix(a, bare, gone)
-    a = a * (0.91 + 0.09 * thread * (0.5 + 1.0 * cut(paint.field(540, 120))) + 0.10 * (cut(paint.field(541, 200)) - 0.5))[..., None]
+    a = a * (0.89 + 0.14 * thread * (0.5 + 1.0 * cut(paint.field(540, 120))) + 0.10 * (cut(paint.field(541, 200)) - 0.5))[..., None]
     soot = np.clip(1.16 - 0.42 * np.exp(-rows / 110) - 0.20 * np.exp(-(h - rows) / 60), 0, 1.1)
     a = a * (soot * (0.84 + 0.30 * cut(paint.layers(550, (3, 10)))))[..., None]
     # Where the rain ran down it left a brown edge.
