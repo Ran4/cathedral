@@ -23,7 +23,7 @@ slutar ritas på 450 m.
 
 | Hus | Vem | Läst | Vad man ser (påhittat) |
 |---|---|---|---|
-| `omb_f0404` | Renn Brant, 20, murvakt | "Learn why a promised cart is late" | **Ett solur över gaveln, som går rätt.** Staven ligger längs himlens axel, och varje streck är där skuggan faller den timmen i spelets ljus. Vid High Wick är ett tänt ljus målat, vid the Waning ett som har brunnit ner till hälften. Vid tio står ett hjul, för då skulle kärran komma, och under det ett streck för varje dag sedan dess |
+| `omb_f0404` | Renn Brant, 20, murvakt | "Learn why a promised cart is late" | **Ett solur över gaveln, som går rätt.** Staven ligger längs himlens axel, och varje streck är där skuggan faller den timmen i spelets ljus. Staven är av ek sedan 2027-01-02, för det som är litet och mörkt kastar ingen skugga i spelet. Vid High Wick är ett tänt ljus målat, vid the Waning ett som har brunnit ner till hälften. Vid tio står ett hjul, för då skulle kärran komma, och under det ett streck för varje dag sedan dess |
 | `omb_f0399` | Corin Quern, 27 | "You wear mismatched woollen gloves" | **Två händer av ull, stora som barn,** på stänger från fronten: en röd vante och en blå handske med lagat finger. Huset räcker upp händerna |
 | `omb_f0402` | Gile Skep, 30, husföreståndare | "Find the owner of a missing hen", gåsfjäder i mössan | **En vit gås av trä som flyger ut över gatan** |
 | `omb_f0409` | Warin Bram, 7, hjälper till vid ett matstånd | "Carry a small bundle without dropping it" | **Ett fisknät brett som ett rum under fönstret,** med det som har ramlat hittills: tre knyten, en sko, en mössa, en boll |
@@ -100,7 +100,7 @@ Höjden är över gatan, så raderna går i båda städerna.
 
 ## Kvar
 
-1. Bilder ur spelet, dag, kväll och regn, i båda städerna. Se särskilt efter om soluret går rätt (skuggan av staven klockan nio, tolv och femton) och hur seglets färger faller på stenen.
+1. Bilder ur spelet, dag, kväll och regn, i båda städerna. Se särskilt efter om soluret går rätt (skuggan av staven klockan tio, tolv och femton; före tio och efter fyra ligger tavlan i gavelns skugga, och där finns inga streck) och hur seglets färger faller på stenen.
 2. Fartmätning med och utan spaken. Gränsen är 0,2 ms per plats.
 3. Vid hopslagningen till 59 läggs de här talen ihop med de andra grenarnas. Alla är skillnaden mot 58:
 
