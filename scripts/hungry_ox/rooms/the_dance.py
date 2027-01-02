@@ -241,46 +241,78 @@ def hang(a, b, drop, n):
     return [a + (b - a) * t - UP * drop * 4 * t * (1 - t) for t in np.linspace(0, 1, n + 1)]
 
 
+def bay(k, p, way, face, long, wide, colour):
+    """A bay leaf gone dry: long and round, folded a little along its rib, with its tip bent. It turns its `face` outwards."""
+    m, r = k.straw, k.r
+    way = unit(way)
+    side = unit(np.cross(way, face) + 1e-6)
+    face = np.cross(side, way)
+    roll = r.uniform(-0.55, 0.55)
+    side, face = side * cos(roll) + face * sin(roll), face * cos(roll) - side * sin(roll)
+    m.brush, m.shift = colour, r.uniform(0, 1, 2)
+    p, bend, fold = np.asarray(p, float), long * r.uniform(-0.05, 0.30), wide * r.uniform(0.05, 0.30)
+    tip = p + way * long - face * bend
+    for s in (-1, 1):
+        a, b = p + way * long * 0.27 + side * s * wide * 0.46 + face * fold, p + way * long * 0.66 + side * s * wide * 0.43 + face * (fold - bend * 0.4)
+        n = face - side * s * 0.45
+        for q, uv, t in (((p, a, b), ((0, 0), (0.27, 0.46 * s), (0.66, 0.43 * s)), (0.66, 0.95, 1.05)), ((p, b, tip), ((0, 0), (0.66, 0.43 * s), (1, 0)), (0.66, 1.05, 0.90))):
+            m.face(list(q), n, [(x * long, y * wide) for x, y in uv], [n] * 3, list(t))
+
+
 def garland(k, points, dense=30, leaf=0.055, flowers=0.07, bare=0.22, twigs=0.018, lobes=True):
-    """Box, bay and willow on a cord, half a year old. Here and there it has dropped its leaves."""
+    """Sprigs of bay and box, laid along a cord one over the foot of the next and bound with straw, half a year old. Here and there
+    it has dropped its leaves, and the stalks are left."""
     r = k.r
     long, phase = [0.0], r.uniform(0, 6)
     for a, b in zip(points, points[1:]):
         long.append(long[-1] + float(np.linalg.norm(b - a)))
-        k.pole(a, b, 0.006, HEMP * 0.55, k.rope_batch, 4, 1.0, ends=False)
-    bunch = lambda s: 0.10 + 0.90 * (0.5 + 0.5 * sin(s * 11 + phase) * sin(s * 4.7 + 2 * phase)) ** 2.4
-    spot = lambda s: (lambda j: points[j] + (points[j + 1] - points[j]) * ((s - long[j]) / (long[j + 1] - long[j])))(min(max(int(np.searchsorted(long, s)) - 1, 0), len(points) - 2))
-    cuts = np.linspace(0.01, long[-1] - 0.01, max(2, int(long[-1] / 0.15)))
-    for a, b in zip(cuts, cuts[1:]):  # The twigs, bound to the cord with straw.
-        ra, rb = (0.007 + twigs * (0.12 + bunch(e)) for e in (a, b))
-        if max(ra, rb) > 0.012:
-            k.pole(spot(a), spot(b), ra, DRY[4] * r.uniform(0.55, 0.9), k.straw, 4, rb / ra, ends=False, spread=0.1)
-    gap = [(c, c + r.uniform(0.08, 0.30)) for c in r.uniform(0, long[-1], int(long[-1] * bare * 4))]
-    for s in np.arange(0.02, long[-1], 1.28 / dense):
-        s += r.uniform(-0.4, 0.4) / dense
-        if any(c < s < d for c, d in gap) and r.random() < 0.8:
-            continue
+        k.pole(a, b, 0.005, HEMP * 0.55, k.rope_batch, 3, 1.0, ends=False)
+
+    def spot(s):
         j = min(max(int(np.searchsorted(long, s)) - 1, 0), len(points) - 2)
-        t = (s - long[j]) / (long[j + 1] - long[j])
-        p, along = points[j] + (points[j + 1] - points[j]) * t, unit(points[j + 1] - points[j])
+        return points[j] + (points[j + 1] - points[j]) * ((s - long[j]) / (long[j + 1] - long[j])), unit(points[j + 1] - points[j])
+
+    gap = [(c, c + r.uniform(0.07, 0.26)) for c in r.uniform(0, long[-1], int(round(long[-1] * bare * 2.6)))]
+    full = lambda s: (0.16 if any(c < s < d for c, d in gap) else 1.0) * (0.62 + 0.38 * sin(s * 9 + phase) * sin(s * 3.7 + 2 * phase))
+    cuts = np.linspace(0.01, long[-1] - 0.01, max(2, int(long[-1] / 0.16)))
+    for a, b in zip(cuts, cuts[1:]):  # The stalks of them all, in the shade under the leaves.
+        ra, rb = (0.006 + twigs * 0.85 * full(e) * r.uniform(0.8, 1.2) for e in (a, b))
+        green = min(1.0, full((a + b) / 2) * 1.4)
+        k.pole(spot(a)[0], spot(b)[0], ra, (IVY[2] * vec(1.0, 0.86, 0.80) * green + DRY[4] * (1 - green)) * r.uniform(0.30, 0.55), k.straw, 4, rb / ra, ends=False, spread=0.2)
+    s, turn = 0.015, r.uniform(0, 6)
+    while s < long[-1] - 0.03:
+        p, along = spot(s)
         side = unit(np.cross(along, UP) + 1e-6)
         over = np.cross(side, along)
-        thick = bunch(s)  # It was bound in bunches.
-        for _ in range(int(round(0.12 + 5.9 * thick * r.uniform(0.7, 1.2)))):
-            q = r.uniform(0, 2 * pi)
-            out = side * cos(q) + over * sin(q)
-            way = along * r.uniform(-0.2, 1.3) + out * r.uniform(0.20, 0.85) - UP * r.uniform(0.1, 1.6)
-            size = leaf * r.uniform(0.60, 1.60) * (0.90 + 0.40 * thick)
-            green = r.random() < 0.58
-            leaf_at(k, p + out * r.uniform(0.004, 0.018), way, size, size * (r.uniform(0.55, 0.85) if green else r.uniform(0.30, 0.55)), (IVY[int(r.integers(4))] if green else DRY[int(r.integers(5))]) * r.uniform(0.55, 1.40), r.uniform(0.3, 1.3), lobes and green)
-        if r.random() < 0.18:  # A bare twig, or a straw of what it was bound with.
-            q = r.uniform(0, 2 * pi)
-            way = along * r.uniform(-1.0, 1.0) + (side * cos(q) + over * sin(q)) * 0.7 - UP * 0.35
-            k.pole(p, p + unit(way) * r.uniform(0.05, 0.13), 0.0022, DRY[int(r.integers(5))] * r.uniform(0.5, 1.5), k.straw, 3, 0.4, ends=False)
-        if r.random() < flowers:
-            q = r.uniform(0, 2 * pi)
-            out = unit(side * cos(q) + over * sin(q) - UP * 0.4)
-            flower(k, p + out * 0.028, out, r.uniform(0.014, 0.024), PETALS[int(r.integers(4))] * r.uniform(0.6, 1.1))
+        some = full(s)
+        turn += 2.4 + r.uniform(-0.5, 0.5)
+        out = side * cos(turn) + over * sin(turn)
+        step = 1.75 / dense
+        if r.random() < some * 1.25:
+            # One sprig dried as one: its leaves have a tone together.
+            old = r.random()
+            tone = (IVY[int(r.integers(4))] * 1.12 if old < 0.70 else DRY[int(r.integers(5))] * 0.95) * r.uniform(0.70, 1.25)
+            reach = leaf * r.uniform(1.5, 2.6)
+            way = unit(along * 0.95 + out * r.uniform(0.25, 0.60) - UP * r.uniform(0.0, 0.35))
+            wing = unit(np.cross(way, out))
+            count = int(r.integers(4, 6))
+            for j in range(count):
+                t = (j + 0.6) / count
+                last = j == count - 1
+                e = 0 if last else (1 if j % 2 else -1)
+                foot_ = p + out * 0.006 + way * reach * t * 0.72 - UP * reach * 0.12 * t * t
+                size = leaf * r.uniform(1.00, 1.55) * (1.05 - 0.25 * t)
+                if r.random() < 0.10:
+                    continue
+                bay(k, foot_, way * (1.0 if last else 0.72) + wing * e * r.uniform(0.45, 0.85) + out * r.uniform(-0.10, 0.30) - UP * r.uniform(0.0, 0.35), out + UP * 0.25, size, size * r.uniform(0.36, 0.50), tone * r.uniform(0.80, 1.22))
+            if r.random() < 0.35:
+                k.pole(p, p + way * reach * 0.9, 0.0018, DRY[4] * r.uniform(0.6, 1.1), k.straw, 3, 0.5, ends=False)
+        elif r.random() < 0.5:  # A bare twig.
+            k.pole(p, p + unit(along * 0.9 + out * 0.6 - UP * 0.2) * r.uniform(0.04, 0.10), 0.0020, DRY[int(r.integers(5))] * r.uniform(0.5, 1.2), k.straw, 3, 0.4, ends=False)
+        if r.random() < flowers * 0.8 and some > 0.3:
+            out_ = unit(out - UP * 0.4)
+            flower(k, p + out_ * 0.036, out_, r.uniform(0.014, 0.024), PETALS[int(r.integers(4))] * r.uniform(0.6, 1.1))
+        s += step * r.uniform(0.75, 1.25)
 
 
 def nail(k, p, size=0.008, colour=IRON * 1.1):
@@ -567,7 +599,7 @@ def overhead(r):
         for j in range(n):
             u = u0 + (u1 - u0) * (j + 0.5) / n + rng.uniform(-0.085, 0.085)
             k.oak.kind = int(rng.choice((0, 1, 4)))
-            k.beam(HOUSE.at(u, high - deep / 2, a), HOUSE.at(u + rng.uniform(-0.03, 0.03), high - deep / 2, b), rng.uniform(0.090, 0.165), deep, TIMBER * rng.uniform(0.78, 1.18), chip=0.016, cut=1.5, ends=False, spread=0.18)
+            k.beam(HOUSE.at(u, high - deep / 2, a), HOUSE.at(u + rng.uniform(-0.03, 0.03), high - deep / 2, b), rng.uniform(0.090, 0.165), deep, TIMBER * rng.uniform(0.78, 1.18), chip=0.016, ends=False, spread=0.18)
             k.oak.kind = None
     count = 43
     for j in range(count):
@@ -901,13 +933,14 @@ def wainscot(r, w, a, b, top=1.05, wood=OLD, paint=None, posts=()):
         rub = 0.50 + 0.62 * float(np.clip(0.5 + 0.9 * float(noise([((x + wide / 2) * 1.9, 0.3, a * 3.1)], 77)[0]), 0, 1)) + each.uniform(-0.08, 0.08)
         mid, own = 0.715 + 0.07 * float(noise([((x + wide / 2) * 1.3, 4.3, a)], 78)[0]) + each.uniform(-0.025, 0.025), each.uniform(0.95, 1.05)
         tone_at = lambda y: own * (bare * (0.55 + 0.45 * min(1.0, max(0.0, (y - 0.14) / 0.30))) * (1 - 0.22 * max(0.0, (y - 0.90) / 0.15)) + (back - bare) * rub * float(np.exp(-((y - mid) / 0.135) ** 2)))
-        cuts = sorted({foot, *(mid + e + each.uniform(-0.012, 0.012) for e in (-0.33, -0.20, -0.10, 0.0, 0.10, 0.20))})
+        cuts = sorted({foot, *(mid + e + each.uniform(-0.012, 0.012) for e in (-0.30, -0.14, 0.0, 0.16))})
         rows = [(y, tone_at(y)) for y in cuts if foot <= y < top - 0.05] + [(top - each.uniform(0.0, 0.012), tone_at(top))]
         g = 0.003
+        off = lambda c, y: lean * (y - foot) / (top - foot) if c in (x + g, x + wide - g) else 0.0
         for (y0, s), (y1, t) in zip(rows, rows[1:]):
             for c, d in clear(x + g, x + wide - g):
-                e0, e1 = lean * (c == x + g), lean * (d == x + wide - g)
-                k.sawn.face([w.f.at(c, y0, z), w.f.at(d, y0, z), w.f.at(d + e1, y1, z), w.f.at(c + e0, y1, z)], w.f.z, [(q - x - wide / 2, -y) for q, y in ((c, y0), (d, y0), (d, y1), (c, y1))], tones=[s, s, t, t])
+                q = [(c, y0), (d, y0), (d, y1), (c, y1)]
+                k.sawn.face([w.f.at(e + off(e, y), y, z) for e, y in q], w.f.z, [(e - x - wide / 2, -y) for e, y in q], tones=[s, s, t, t])
         for y in (0.24, 0.96):
             for e in (0.25, 0.75):
                 k.iron.brush, k.iron.shift = IRON * rng.uniform(0.6, 1.6), rng.uniform(0, 1, 2)
@@ -1525,7 +1558,7 @@ def settle(r, v0, v1):
     edge = [(0.0, 0.0), (0.46, 0.0), (0.46, 0.64), (0.445, 0.685), (0.40, 0.70), (0.20, 0.715), (0.155, 0.75), (0.14, 0.82), (0.13, 1.27), (0.11, 1.30), (0.0, 1.30)]
     for x0, x1 in ((-0.045, 0.0), (long, long + 0.045)):
         for x, s in ((x0, -1), (x1, 1)):
-            k.tint(k.oak, base * 1.55, 0.05)
+            k.tint(k.oak, base * 2.5, 0.05)
             fan(k.oak, [f.at(x, y, z) for z, y in edge], f.x * s, [(z, -y) for z, y in edge], f.at(x, 0.35, 0.2), (0.2, -0.35))
         for (za, ya), (zb, yb) in zip(edge[1:], edge[2:]):
             k.tint(k.oak, base * 1.25, 0.03)
@@ -1901,9 +1934,11 @@ def sheaf(k, f):
         k.pole(top, neck, 0.0022, tone, k.straw, 3, 1.0, ends=False, spread=0.05)
         k.pole(neck, low, 0.0022, tone, k.straw, 3, 1.0, ends=False, spread=0.05)
         ear(k, low, low - neck + vec(0, -0.06, 0), r.uniform(0.065, 0.09))
-    k.tint(k.linen, MADDER, 0.05)
-    k.lathe(k.linen, f.on(0, -0.06, 0.014), [(0.030, -0.022), (0.033, 0.0), (0.030, 0.022)], 9)
-    bow(k, f.at(0, -0.06, 0.055), MADDER, 0.075, atan2(f.x[2], f.x[0]), (0.24, 0.33), 0.032)
+    # A strip of cloth wound twice about the neck, and a limp knot.
+    for y, lean, tone in ((-0.052, 0.10, 0.62), (-0.067, -0.07, 0.74)):
+        k.tint(k.linen, MADDER * tone + vec(0.02, 0.015, 0.01), 0.05)
+        k.lathe(k.linen, f.on(0, y, 0.014, roll=degrees(lean)), [(0.027, -0.009), (0.031, 0.0), (0.027, 0.009)], 9)
+    bow(k, f.at(0.008, -0.064, 0.050), MADDER * 0.72 + vec(0.02, 0.015, 0.01), 0.052, atan2(f.x[2], f.x[0]), (0.17, 0.26), 0.022)
 
 
 def shutter(r, w, x0, x1, y0, y1, hinge, lost=False):
@@ -2078,7 +2113,7 @@ def over_edge(seed, wide, front, back, down=13, across=24, flat=0.75, slant=0.0,
 
 def mantle(k, f, long, base, seed, lean=0.0, low=0.155, hood=True):
     """A cloak on its peg, with its hood turned out over it."""
-    worn_cloth(k, f, hung(long, low * 0.84, seed, lean, m=14), (0.025, long / 14), base, f.z)
+    worn_cloth(k, f, hung(long, low * 0.84, seed, lean, n=26, m=12), (0.025, long / 12), base, f.z)
     if hood:
         worn_cloth(k, f, hung(0.27, 0.085, seed + 1, lean * 0.3, 0.085, 16, 4), (0.025, 0.06), base * 0.92, f.z)
     for x in (-0.02, 0.02):
@@ -2662,10 +2697,10 @@ def make(r):
 
 
 # The windows are few and small, and by day the eye gets used to it.
-TONE = dict(day=330.0, even=0.045, evening=2.5, glare=3.0)
+TONE = dict(day=420.0, even=0.055, evening=2.5, glare=3.0)
 # What the walls and bodies throw about: less than elsewhere, for here it is to be dark between the flames.
 FILL = [((1.45 + 2.0 * i * 1.5, 1.4, 18.2 + 2.9 * j), 320) for i in range(3) for j in range(4)]
-FINE = dict(daboard=0.25, strip=0.30, hewn=0.40, sacking=0.25, plaster=0.20, oak=0.40)
+FINE = dict(daboard=0.26, strip=0.30, hewn=0.40, sacking=0.25, plaster=0.215, oak=0.42)
 VIEWS = dict(
     stage=((4.6, 1.6, 22.4), (3.5, 1.2, 17.2), 62), poles=((3.2, 1.6, 23.0), (8.4, 1.25, 23.0), 62), ring=((1.6, 1.6, 26.4), (4.9, 1.9, 21.0), 70), settle=((3.0, 1.55, 21.3), (0.5, 0.9, 20.2), 60),
     serving=((2.9, 1.6, 25.1), (0.9, 1.0, 27.4), 60), tables=((5.9, 1.6, 20.4), (7.6, 0.8, 17.3), 62), south=((4.4, 1.6, 22.6), (4.6, 1.3, 27.5), 66), west=((5.2, 1.6, 24.4), (0.5, 1.15, 23.2), 62),
