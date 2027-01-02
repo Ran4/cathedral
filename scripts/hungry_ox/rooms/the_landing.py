@@ -29,7 +29,7 @@ FINE["trim"] = 0.22
 STRIPS = ("orange", "lilac", "white", "sea")
 SIGNS = dict(orange=(0.01, 0.01, 0.39, 0.39), lilac=(0.41, 0.01, 0.79, 0.39), white=(0.81, 0.01, 1.19, 0.39), saint=(1.21, 0.01, 1.50, 0.39))
 # The window is small and the corridor narrow, and by day the light from it is what one goes towards. And the lanterns may dazzle.
-TONE = dict(always=3.1, day=300.0, evening=3.0, glare=1.6, even=0.034)
+TONE = dict(always=1.35, day=390.0, evening=1.9, glare=3.2, even=0.016, about=0.55, way=2.6)
 FILL = [((u, 1.3, 16.60), much) for u, much in ((1.3, 7_500), (4.0, 7_500), (7.0, 8_000), (9.9, 8_500))]
 # By day some light comes in from the head of the stair, as a share of what the sky gives.
 DAYSPILL = dict(landing=0.021)
@@ -1970,19 +1970,22 @@ def marks(r):
 def sky_over_the_boats(r):
     """Whoever painted the boats stood on a stool and gave them a sun with a face, and gulls."""
     k, rnd, w = r.k, r.r, r.w["front"]
-    gold, red, grey = vec(0.300, 0.185, 0.070), vec(0.235, 0.080, 0.050), vec(0.135, 0.140, 0.135)
-    x, y, size = w.at(10.02), 1.70, 0.074
+    gold, red, grey = vec(0.315, 0.215, 0.100), vec(0.255, 0.120, 0.080), vec(0.190, 0.190, 0.178)
+    x, y, size = w.at(10.02), 1.70, 0.078
     places = np.linspace(-0.97, 0.97, 13)
-    brushed(k, w.f, [(x + size * c, y + size * 1.02 * (1 - c * c) ** 0.5) for c in places], [(x + size * c, y - size * 0.97 * (1 - c * c) ** 0.5) for c in places], gold, 0.0040, 0.22)
-    for j in range(14):
-        q = 2 * pi * j / 14 + rnd.uniform(-0.05, 0.05)
-        a, b = size * 1.20, size * (1.95 if j % 2 else 1.62) * rnd.uniform(0.94, 1.08)
-        bend = 0.10 * (j % 2)
-        stroke(k, w.f, [(x + d * cos(q + bend * sin(pi * t * 2)), y + d * sin(q + bend * sin(pi * t * 2))) for t, d in zip(np.linspace(0, 1, 7), np.linspace(a, b, 7))], 0.0150, gold * 0.95 if j % 2 else red, 0.0042)
+    # Not quite round, for it was done in two goes from the left and the right.
+    brushed(k, w.f, [(x + size * c, y + size * (1.03 - 0.05 * c) * (1 - c * c) ** 0.5) for c in places], [(x + size * c, y - size * (0.94 + 0.07 * c) * (1 - c * c) ** 0.5) for c in places], gold, 0.0040, 0.38)
+    for j in range(16):
+        q = 2 * pi * j / 16 + rnd.uniform(-0.09, 0.09)
+        a, b = size * rnd.uniform(1.10, 1.22), size * (1.85 if j % 2 else 1.50) * rnd.uniform(0.90, 1.12)
+        bend = 0.07 * (j % 2)
+        stroke(k, w.f, [(x + d * cos(q + bend * sin(pi * t * 2)), y + d * sin(q + bend * sin(pi * t * 2))) for t, d in zip(np.linspace(0, 1, 7), np.linspace(a, b, 7))], 0.0115, gold * 0.92 if j % 2 else red, 0.0042)
+    # A long face with heavy lids, such as the sun has in the almanacs.
     at = lambda a, b: (x + size * a, y + size * b)
-    for line, wide in ((((-0.52, 0.20), (-0.36, 0.30), (-0.17, 0.20)), 0.0060), (((0.17, 0.21), (0.35, 0.31), (0.52, 0.20)), 0.0060), (((-0.42, 0.10), (-0.34, 0.07), (-0.26, 0.10)), 0.0085), (((0.26, 0.10), (0.34, 0.07), (0.42, 0.10)), 0.0085),
-                       (((0.05, 0.22), (0.02, 0.0), (-0.09, -0.16), (0.04, -0.20)), 0.0052), (((-0.36, -0.40), (-0.16, -0.51), (0.10, -0.52), (0.36, -0.37)), 0.0075)):
-        stroke(k, w.f, [at(*p) for p in line], wide, red * 0.55, 0.0052)
+    for line, wide in ((((-0.60, 0.22), (-0.42, 0.36), (-0.14, 0.27), (-0.06, 0.02), (-0.10, -0.20)), 0.0042), (((0.12, 0.27), (0.40, 0.36), (0.60, 0.21)), 0.0042), (((-0.54, 0.09), (-0.36, 0.17), (-0.18, 0.08)), 0.0034), (((0.18, 0.08), (0.37, 0.17), (0.55, 0.08)), 0.0034),
+                       (((-0.52, 0.07), (-0.36, 0.01), (-0.20, 0.07)), 0.0030), (((0.20, 0.07), (0.37, 0.01), (0.53, 0.07)), 0.0030), (((-0.36, 0.14), (-0.35, 0.05)), 0.0060), (((0.37, 0.14), (0.38, 0.05)), 0.0060),
+                       (((-0.10, -0.20), (-0.02, -0.25), (0.09, -0.21)), 0.0040), (((-0.24, -0.47), (-0.02, -0.44), (0.22, -0.47)), 0.0052), (((-0.13, -0.57), (0.0, -0.59), (0.12, -0.57)), 0.0036)):
+        stroke(k, w.f, [at(*p) for p in line], wide, red * 0.50, 0.0052)
     for u, h, s_, tip in ((9.66, 1.86, 0.062, 0.1), (9.50, 1.70, 0.050, -0.1), (9.12, 1.90, 0.045, 0.2), (8.98, 1.73, 0.038, 0.0), (10.34, 1.52, 0.055, -0.2)):
         x = w.at(u)
         for e in (-1, 1):

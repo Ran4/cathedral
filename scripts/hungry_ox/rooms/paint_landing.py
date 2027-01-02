@@ -357,7 +357,7 @@ def mix_(a, b, t):
 
 def river():
     # In the long light of a corridor one sees how the wall goes in and out, and hardly the sand in it.
-    wall = np.clip(daub(0.15, 1.25, 3.4), 0, 1)
+    wall = np.clip(daub(0.15, 1.15, 2.1), 0, 1)
     b = water(wall.copy())
     plain = b.c.copy()
     fish(b, 0.27, 0.53, 0.21, YELLOW, 1)

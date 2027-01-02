@@ -43,7 +43,8 @@ assert not (DRAFT and WRITE), "a draft is not for the game"
 EXPOSED, WARM = 1 / (1.2 * 2**12.8), (1.0, 0.66, 0.34)
 # How the eye takes it: what always burns, the day, and the lamps of the evening count for so much, and nothing in
 # the light of a flame takes more than `glare`. A room may have a TONE of its own, but it lies beside the others.
-TONE = dict(always=1.7, day=19.0, evening=2.4, glare=1.1, even=0.10)
+# `about` and `way` are for the fill and for the day from the ways in, by themselves.
+TONE = dict(always=1.7, day=19.0, evening=2.4, glare=1.1, even=0.10, about=1.0, way=1.0)
 MOST = 0.90
 NOON = np.array([1.8, 1.7, 1.5])
 began = time.time()
@@ -399,11 +400,11 @@ if not kept:
     if PARTS:
         np.savez(PARTS, **{name: light.astype(np.float32) for name, light in kept.items()})
 soft = lambda light, most: light / (1 + light.max(1, keepdims=True) / most)
-day = (kept["day"] + kept["way"]).mean(1, keepdims=True)
+day = (kept["day"] + kept["way"] * TONE["way"]).mean(1, keepdims=True)
 LIGHT = np.concatenate([
-    soft((kept["always"] + kept["about"] * bool(always)) * TONE["always"], TONE["glare"]),
+    soft((kept["always"] + kept["about"] * TONE["about"] * bool(always)) * TONE["always"], TONE["glare"]),
     MOST * (1 - np.exp(-(day * TONE["day"] + (TONE["even"] if panes or ways else 0.0)) / MOST)),
-    soft((kept["evening"] + kept["about"] * ((0.5 if always else 1.0) if evening else 0.0)) * TONE["evening"], TONE["glare"]),
+    soft((kept["evening"] + kept["about"] * TONE["about"] * ((0.5 if always else 1.0) if evening else 0.0)) * TONE["evening"], TONE["glare"]),
 ], 1).astype(float)
 
 first, corner, face = 0, [], []
