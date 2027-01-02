@@ -3,7 +3,7 @@
 //! Bevy units are metres. The west entrance is at positive Z and the high altar
 //! is at negative Z, so the controller can spawn at Z=60 looking down -Z.
 
-mod glimpse;
+pub(crate) mod glimpse;
 mod namesake;
 pub(crate) mod nave;
 mod unseen;

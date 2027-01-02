@@ -2,7 +2,8 @@
 //! arrives halfway through a flight or loads a game on a different weekday.
 
 mod model;
-pub(crate) use model::{OwnBody, in_own_bill};
+mod plumage;
+pub(crate) use model::{OwnBody, Pose, in_own_bill};
 #[cfg(test)]
 mod tests;
 
@@ -15,8 +16,10 @@ use bevy::{
     },
     math::{vec2, vec3},
     prelude::*,
+    tasks::ComputeTaskPool,
 };
 use cathedral_sim::{Office, Weekday};
+use plumage::Detail;
 
 use super::north_tower::ROOST;
 use crate::{
@@ -151,26 +154,17 @@ fn flight(line: &[(f32, Vec3); 6], t: f32) -> (Vec3, Vec3) {
     )
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Pose {
-    pub feet: Vec3,
-    pub facing: Vec2,
-    pub pitch: f32,
-    pub spread: f32,
-    pub beat: f32,
-    pub look: f32,
-    pub call: f32,
-    pub peck: f32,
-    /// How a dead bird has turned over in its fall, about its middle.
-    pub tumble: Quat,
-}
-
 /// The birds of a dream, in place of those that live on the tower.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct DreamtRavens {
     pub others: Vec<Pose>,
     /// The eyes of the one that the sleeper is, looking along their +X.
     pub own: Option<(Transform, OwnBody)>,
+}
+
+/// How far a bird leans, to the left, that turns with so many m/s².
+pub(crate) fn banked(turns: f32) -> f32 {
+    (turns / 9.8).atan().clamp(-1.0, 1.0)
 }
 
 fn smooth(t: f32) -> f32 {
@@ -280,12 +274,20 @@ fn pose(clock: &WorldClockState, index: usize, trial: Option<&super::terrain_tri
     };
     let glide = smooth(((phase * 1.22).sin() - 0.12) * 2.6) * smooth(edge - 1.0);
     let stroke = phase * TAU * (2.65 + 0.04 * index as f32);
+    let rows = (1.0 - glide) * smooth((edge - 0.24) / 0.32);
+    // Into the bends of the line.
+    let (_, before) = flight(&line, t - 0.2);
+    let (_, after) = flight(&line, t + 0.2);
+    let bends = before.xz().angle_to(after.xz()) / 0.4 * if returning { 1.0 } else { -1.0 };
+    let bends = if bends.is_finite() { bends } else { 0.0 };
     Pose {
         feet,
         facing: standing.rotate_towards(velocity.xz().normalize(), PI * spread),
         pitch: velocity.y.atan2(velocity.xz().length()).clamp(-0.48, 0.45) * spread,
+        roll: banked(bends * velocity.xz().length()),
         spread,
-        beat: 0.12 + 0.88 * stroke.sin() * (1.0 - glide) * smooth((edge - 0.24) / 0.32),
+        beat: 0.12 + 0.76 * stroke.sin() * rows,
+        drive: -stroke.cos() * rows,
         look: if near_roost {
             home.look * (1.0 - spread)
         } else {
@@ -298,6 +300,10 @@ fn pose(clock: &WorldClockState, index: usize, trial: Option<&super::terrain_tri
 #[derive(Component)]
 struct Ravens;
 
+/// What they are made of by day, and the black glass of a dream.
+#[derive(Resource)]
+struct Looks([Handle<StandardMaterial>; 2]);
+
 pub(crate) fn install(app: &mut App) {
     app.add_systems(Startup, spawn)
         .add_systems(PostUpdate, animate.after(VisibilitySystems::UpdateFrusta));
@@ -308,53 +314,72 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    let looks = [false, true].map(|dreaming| materials.add(model::looks(dreaming)));
+    commands.insert_resource(Looks(looks.clone()));
     commands.spawn((
         Ravens,
         Name::new("The Lanthorn ravens"),
         Mesh3d(meshes.add(idle_batch_mesh())),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            perceptual_roughness: 0.68,
-            reflectance: 0.22,
-            ..default()
-        })),
+        MeshMaterial3d(looks[0].clone()),
         NoFrustumCulling,
     ));
 }
 
+#[allow(clippy::too_many_arguments)]
 fn animate(
     clock: Option<Res<WorldClockState>>,
     camera: Single<(&GlobalTransform, &Frustum), With<PlayerCamera>>,
-    batch: Single<&Mesh3d, With<Ravens>>,
+    batch: Single<(&Mesh3d, &mut MeshMaterial3d<StandardMaterial>), With<Ravens>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut scratch: Local<BatchScratch>,
+    mut others: Local<Vec<BatchScratch>>,
+    looks: Res<Looks>,
     trial: Option<Res<super::terrain_trial::View>>,
     dreamt: Option<Res<DreamtRavens>>,
 ) {
     let (camera, view) = *camera;
+    let (mesh, mut material) = batch.into_inner();
+    let eye = camera.translation();
+    let glass = dreamt.is_some();
+    let looks = &looks.0[usize::from(glass)];
+    if material.0 != *looks {
+        material.0 = looks.clone();
+    }
+    let sight = model::Sight { eye, glass };
     let clock = clock.as_deref().copied().unwrap_or_default();
     let count = dreamt
         .as_deref()
         .map_or(SEATS.len(), |birds| birds.others.len());
-    for i in 0..count {
-        let bird = match dreamt.as_deref() {
-            Some(birds) => birds.others[i],
-            None => pose(&clock, i, trial.as_deref()),
-        };
-        let distance = camera.translation().distance_squared(bird.feet);
-        if distance <= DRAW_M * DRAW_M
-            && view.intersects_sphere(
-                &ViewSphere {
-                    center: bird.feet.into(),
-                    radius: 1.1,
-                },
-                true,
-            )
-        {
-            model::draw(&mut scratch, bird, distance < 35.0 * 35.0);
+    let birds = (0..count).map(|i| match dreamt.as_deref() {
+        Some(birds) => birds.others[i],
+        None => pose(&clock, i, trial.as_deref()),
+    });
+    let seen: Vec<(Pose, Detail)> = birds
+        .map(|bird| (bird, eye.distance(bird.feet)))
+        .filter(|(bird, far)| {
+            let sphere = ViewSphere {
+                center: bird.feet.into(),
+                radius: 1.1,
+            };
+            *far <= DRAW_M && view.intersects_sphere(&sphere, true)
+        })
+        .map(|(bird, far)| (bird, Detail::at(far)))
+        .collect();
+    let own = dreamt.as_deref().and_then(|birds| birds.own);
+    // A bird near by has some twenty thousand corners. Each is a task of its own.
+    let room = seen.len().max(others.len());
+    others.resize_with(room, BatchScratch::default);
+    ComputeTaskPool::get().scope(|tasks| {
+        for (&(bird, detail), out) in seen.iter().zip(others.iter_mut()) {
+            tasks.spawn(async move { model::draw(out, bird, detail, sight) });
         }
+        if let Some((eye, body)) = own {
+            let scratch = &mut *scratch;
+            tasks.spawn(async move { model::draw_own(scratch, eye, body) });
+        }
+    });
+    for other in others.iter_mut().take(seen.len()) {
+        scratch.append(other);
     }
-    if let Some((eye, body)) = dreamt.as_deref().and_then(|birds| birds.own) {
-        model::draw_own(&mut scratch, eye, body);
-    }
-    write_batch_mesh_reusing(&mut meshes, &batch.0, &mut scratch);
+    write_batch_mesh_reusing(&mut meshes, &mesh.0, &mut scratch);
 }

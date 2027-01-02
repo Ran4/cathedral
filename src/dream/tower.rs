@@ -1,7 +1,7 @@
 //! The cracked tower. In the dream the west wall of the open storey has come loose from the two
 //! beside it and leans out over the square, with the scaffold that stands before it. Five shores
-//! hold it. Each has a rope about its foot and a wedge behind it, and a raven can draw both. The
-//! wall leans a little more for each that goes. When four are gone the last one breaks, the
+//! hold it. Each has a rope about its foot and a wedge behind it, and hangs by so little that one
+//! peck anywhere near it shakes both off. The wall leans a little more for each that goes. When four are gone the last one breaks, the
 //! wall tips over its own foot, and the walls beside it follow along the crack.
 //!
 //! Everything is over the floor of the cathedral, and nothing here knows of the game.
@@ -20,9 +20,8 @@ const LEVER: f32 = 1.28;
 const GRAVITY: f32 = 9.8;
 /// It comes apart between these two, in radians.
 const PARTS: [f32; 2] = [0.20, 0.33];
-/// Seconds of pulling at a knot, and at a wedge.
-pub(super) const KNOT_S: f32 = 1.5;
-pub(super) const WEDGE_S: f32 = 1.9;
+/// Seconds from the peck, when the rope drops, until the wedge is out.
+const WEDGE_S: f32 = 0.45;
 /// Until the last shore gives way by itself.
 const LAST_S: f32 = 4.0;
 /// From one creak of the wall to the next, and a little more or less each time. The first comes
@@ -31,8 +30,8 @@ const CREAKS_S: f32 = 15.0;
 const FIRST_S: f32 = CREAKS_S - 5.0;
 /// For so long grit runs out of the crack.
 const GRIT_S: f32 = 5.0;
-/// As far as a bill reaches from the eyes that are over it, when the bird leans forward.
-const REACH_M: f32 = 1.75;
+/// So near a shore, anywhere along it, a peck is enough, also from a bird that flies by.
+const NEAR_M: f32 = 3.8;
 const LIFTS: [f32; 5] = [30.6, 36.3, 41.8, 47.4, 52.8];
 const RAIL: f32 = 53.9;
 /// How high what is left of the tower is, before and after.
@@ -92,15 +91,15 @@ struct Shore {
     perch: Vec3,
     knot: Vec3,
     wedge: Vec3,
-    /// How much is undone of the one and of the other, from 0 to 1.
-    undone: [f32; 2],
+    /// Seconds since a raven pecked at it.
+    struck: Option<f32>,
     /// The pole, the rope and the wedge.
     bodies: [usize; 3],
 }
 
 impl Shore {
     fn is_gone(&self) -> bool {
-        self.undone[1] >= 1.0
+        self.struck.is_some_and(|since| since >= WEDGE_S)
     }
 }
 
@@ -188,7 +187,7 @@ impl Tower {
                 perch: *perch,
                 knot: knot.with_z(knot.z.max(wedge.z - 0.1)),
                 wedge,
-                undone: [0.0; 2],
+                struck: None,
                 bodies: [first, first + 1, first + 2],
             }
         });
@@ -225,14 +224,8 @@ impl Tower {
     /// Where a bird can stand beside a shore that still holds, and what it looks at from there.
     pub fn perches(&self) -> impl Iterator<Item = (Vec3, Vec3)> {
         let holds = self.shores.iter().filter(|shore| !shore.is_gone());
-        holds.filter(|_| !self.has_fallen()).map(|shore| {
-            let eyes_on = if shore.undone[0] < 1.0 {
-                shore.knot
-            } else {
-                shore.wedge
-            };
-            (shore.perch, eyes_on)
-        })
+        let holds = holds.filter(|_| !self.has_fallen());
+        holds.map(|shore| (shore.perch, shore.knot))
     }
 
     /// A place on the scaffold before the west wall, as it leans now.
@@ -312,48 +305,53 @@ impl Tower {
         (count > 0.0).then(|| (sum / count, parted))
     }
 
-    /// The bill pulls at what is before it. Gives what it has hold of.
-    pub fn pull(
-        &mut self,
-        eyes: Vec3,
-        look: Vec3,
-        dt: f32,
-        mut heard: impl FnMut(Heard),
-    ) -> Option<Tug> {
+    /// The bill strikes. Gives what it has met, which is the nearest shore if one is near.
+    pub fn peck(&mut self, eyes: Vec3, look: Vec3) -> Option<Vec3> {
         if self.has_fallen() {
             return None;
         }
-        let in_reach = |shore: &(usize, &mut Shore)| {
-            let (_, shore) = shore;
-            let to = shore.wedge - eyes;
-            !shore.is_gone() && to.length() < REACH_M && to.normalize_or_zero().dot(look) > 0.55
+        let bodies = &self.bodies;
+        let near = |(n, shore): (usize, &Shore)| {
+            let pole = &bodies[shore.bodies[0]];
+            let along = pole.turn * Vec3::Y * pole.half.y;
+            let share = (eyes - pole.at).dot(along) / along.length_squared();
+            let at = pole.at + along * share.clamp(-1.0, 1.0);
+            let at = [at, shore.wedge]
+                .into_iter()
+                .min_by(|a, b| a.distance(eyes).total_cmp(&b.distance(eyes)))?;
+            let to = at - eyes;
+            // What lies behind the bird it does not peck at, unless it all but sits on it.
+            let before = to.length() < 1.2 || to.normalize().dot(look) > 0.1;
+            let meets = shore.struck.is_none() && to.length() < NEAR_M && before;
+            meets.then_some((n, at, to.length()))
         };
-        let (_, shore) = self.shores.iter_mut().enumerate().find(in_reach)?;
-        let bodies = shore.bodies;
-        let (part, at, seconds) = if shore.undone[0] < 1.0 {
-            (0, shore.knot, KNOT_S)
-        } else {
-            (1, shore.wedge, WEDGE_S)
-        };
-        shore.undone[part] += dt / seconds;
-        let done = shore.undone[part].min(1.0);
-        if done < 1.0 {
-            if part == 1 {
-                // It comes out sideways, a little for each pull.
-                let wedge = &mut self.bodies[bodies[2]];
-                wedge.at = wedge.rest.0 + Vec3::X * 0.3 * (done * 4.0).floor() / 4.0;
-                wedge.moved = true;
+        let all = self.shores.iter().enumerate().filter_map(near);
+        let (n, at, _) = all.min_by(|a, b| a.2.total_cmp(&b.2))?;
+        self.shores[n].struck = Some(0.0);
+        Some(at)
+    }
+
+    /// What has been pecked at comes off by itself: the rope at once and then the wedge.
+    fn come_off(&mut self, dt: f32, heard: &mut impl FnMut(Heard)) {
+        for n in 0..self.shores.len() {
+            let shore = &mut self.shores[n];
+            let (bodies, knot, wedge) = (shore.bodies, shore.knot, shore.wedge);
+            let Some(since) = &mut shore.struck else {
+                continue;
+            };
+            let before = *since;
+            *since += dt;
+            let now = *since;
+            if before == 0.0 {
+                heard(Heard::Loose(knot));
+                self.throw(bodies[1], vec3(0.3, 0.2, 1.4), vec3(1.0, 0.4, 0.6));
             }
-            return Some(Tug { at, done });
+            if before < WEDGE_S && now >= WEDGE_S {
+                heard(Heard::Loose(wedge));
+                self.throw(bodies[2], vec3(1.6, 1.0, 1.2), vec3(3.0, 2.0, 5.0));
+                self.lose(bodies[0], &mut *heard);
+            }
         }
-        heard(Heard::Loose(at));
-        if part == 0 {
-            self.throw(bodies[1], vec3(0.3, 0.2, 1.4), vec3(1.0, 0.4, 0.6));
-        } else {
-            self.throw(bodies[2], vec3(1.6, 1.0, 1.2), vec3(3.0, 2.0, 5.0));
-            self.lose(bodies[0], heard);
-        }
-        Some(Tug { at, done })
     }
 
     /// The foot of a shore slides out over the end of its beam.
@@ -398,12 +396,13 @@ impl Tower {
 
     /// One step on. `under` is how high the ground or the roof is here, without the tower.
     pub fn step(&mut self, dt: f32, under: impl Fn(Vec2) -> f32, mut heard: impl FnMut(Heard)) {
+        self.come_off(dt, &mut heard);
         if let Some(alone) = &mut self.alone {
             *alone += dt;
             if *alone > LAST_S
                 && let Some(last) = self.shores.iter_mut().find(|shore| !shore.is_gone())
             {
-                last.undone = [1.0; 2];
+                last.struck = Some(f32::INFINITY);
                 let [pole, rope, wedge] = last.bodies;
                 let at = self.bodies[pole].at;
                 heard(Heard::Snaps(at));
@@ -606,22 +605,43 @@ mod tests {
         if at.y < 80.6 { 30.0 } else { 0.0 }
     }
 
-    /// Stands on the beam of a shore and pulls until both are out.
+    /// Pecks at a shore from the beam beside it.
     fn undo(tower: &mut Tower, seconds: &mut f32) -> Vec<Heard> {
         let mut all = Vec::new();
-        let (perch, _) = tower.perches().next().expect("a shore that holds");
+        let (perch, looks) = tower.perches().next().expect("a shore that holds");
         let eyes = perch + Vec3::Y * 0.42;
         let left = tower.shores_left();
+        assert!(tower.peck(eyes, (looks - eyes).normalize()).is_some());
         while tower.shores_left() == left {
-            let (_, looks) = tower.perches().next().unwrap();
-            let look = (looks - eyes).normalize();
-            let tug = tower.pull(eyes, look, DT, |one| all.push(one));
-            assert!(tug.is_some(), "the bill does not reach {looks} from {eyes}");
             tower.step(DT, square, |one| all.push(one));
             *seconds += DT;
-            assert!(*seconds < 60.0);
+            assert!(*seconds < 10.0);
         }
         all
+    }
+
+    /// Straight along before all of them with the bill at work, three metres out.
+    #[test]
+    fn a_bird_that_flies_by_has_them_off_with_one_peck_each() {
+        let mut tower = built();
+        let mut eyes = vec3(26.0, 33.0, 86.5);
+        let mut met = 0;
+        for n in 0..90 {
+            eyes.x += 12.0 * DT;
+            if n % 20 == 0 {
+                met += usize::from(tower.peck(eyes, Vec3::X).is_some());
+            }
+            tower.step(DT, square, |_| ());
+        }
+        for _ in 0..40 {
+            tower.step(DT, square, |_| ());
+        }
+        assert!(met >= 3 && tower.shores_left() == 5 - met, "{met}");
+        // And not from the far side of the square, nor at what is behind it.
+        let mut tower = built();
+        assert_eq!(tower.peck(vec3(34.0, 33.0, 92.0), Vec3::NEG_Z), None);
+        assert_eq!(tower.peck(vec3(34.0, 33.0, 86.5), Vec3::Z), None);
+        assert!(tower.peck(vec3(34.0, 33.0, 86.5), Vec3::NEG_Z).is_some());
     }
 
     #[test]
@@ -650,8 +670,7 @@ mod tests {
         for _ in 0..4 {
             undo(&mut tower, &mut seconds);
         }
-        // Under a quarter of a minute of pulling for the four of them.
-        assert!(seconds < 15.0, "{seconds}");
+        assert!(seconds < 3.0, "{seconds}");
         let (mut waited, mut heard) = (0.0, Vec::new());
         while !tower.has_fallen() {
             tower.step(DT, square, |one| heard.push(one));
@@ -659,7 +678,7 @@ mod tests {
             assert!(waited < 12.0, "it never falls, at {}", tower.lean);
         }
         // Long enough to fly off and see it.
-        assert!(waited > 5.0, "{waited}");
+        assert!(waited > 4.0, "{waited}");
         let snaps = heard.iter().position(|one| matches!(one, Heard::Snaps(_)));
         let falls = heard.iter().position(|one| matches!(one, Heard::Falls(_)));
         assert!(snaps.unwrap() < falls.unwrap());

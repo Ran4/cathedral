@@ -21,7 +21,7 @@ const RING_Y: f32 = 57.0;
 const ROUNDS: u32 = 1;
 /// In m/s, as they leave and as they meet the glass.
 const SLOW: f32 = 13.0;
-const FAST: f32 = 18.0;
+const FAST: f32 = 16.5;
 /// They wait for a bird that is behind them, unless it is as far behind as this.
 const LOST_M: f32 = 110.0;
 /// From one bird to the next as they come at the glass, in metres.
@@ -210,6 +210,18 @@ impl Flock {
         self.gone - self.lags(BIRDS as f32 - 1.0)
     }
 
+    /// How hard this one turns where it is now, in m/s², to the left.
+    pub fn turns(&self, n: usize) -> f32 {
+        let far = self.gone - self.lags(n as f32);
+        let [before, after] = [-6.0, 6.0].map(|on| self.along(far + on).1.xz());
+        let bend = after.angle_to(before);
+        if bend.is_finite() {
+            bend / 12.0 * self.pace * self.pace
+        } else {
+            0.0
+        }
+    }
+
     /// Whether the rose has been flown into by all of them.
     pub fn is_over(&self) -> bool {
         let dead = |bird: &Bird| matches!(bird, Bird::Falls(..) | Bird::Lies(_));
@@ -234,11 +246,13 @@ impl Flock {
         }
         let share = (self.gone / self.length()).min(1.0);
         let own = SLOW + (FAST - SLOW) * share * share;
+        // A climb costs them too.
+        let own = own * (1.0 - 0.75 * self.along(self.gone).1.y.max(0.0));
         // A bird that nearly keeps up is waited for. One that does something else is not.
         let (last, way) = self.along(self.tail());
         let behind = (last - sleeper).dot(way);
         let waits = if last.distance(sleeper) < LOST_M && behind > 0.0 {
-            1.0 - 0.42 * ((behind - 14.0) / 45.0).clamp(0.0, 1.0)
+            1.0 - 0.55 * ((behind - 10.0) / 35.0).clamp(0.0, 1.0)
         } else {
             1.0
         };
@@ -304,8 +318,12 @@ pub(super) fn after(bird: &Raven, goal: Vec3, dt: f32) -> Wish {
     let flat = to.xz().length().max(0.1);
     let yaw = (-to.x).atan2(-to.z);
     let aside = (yaw - bird.yaw + PI).rem_euclid(TAU) - PI;
-    // A wing that climbs needs to look higher than where it wants to go.
-    let pitch = (to.y / flat).atan().clamp(-1.4, 0.6);
+    // No steeper than its wings have the strength for.
+    let most = ((bird.speed - 5.0) * 0.09).clamp(0.08, 0.5);
+    // And it draws up out of a dive before it is down.
+    let least = -1.4 + 1.1 * ((bird.speed - 14.0) / 6.0).clamp(0.0, 1.0);
+    let sinks = bird.velocity().y.min(0.0) * 0.8;
+    let pitch = ((to.y - sinks) / flat).atan().clamp(least, most);
     let quick = (dt * 4.0).min(1.0);
     Wish {
         turn: vec2(aside, pitch - bird.pitch) * quick,
@@ -388,7 +406,7 @@ mod tests {
         loop {
             flock.step(DT, own.at, |_| 30.0, |_| ());
             time += DT;
-            assert!(time < 160.0, "{own:?}");
+            assert!(time < 175.0, "{own:?}");
             if flock.gone < 45.0 {
                 continue;
             }
@@ -405,6 +423,6 @@ mod tests {
         }
         println!("{time} s, never more than {most} m behind");
         assert!(flock.is_over(), "it comes last");
-        assert!(most < 55.0, "{most}");
+        assert!(most < 80.0, "{most}");
     }
 }

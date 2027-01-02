@@ -27,9 +27,13 @@ ffmpeg -framerate 10 -start_number 0 -i /tmp/ut/falls_%04d.png -i /tmp/falls.wav
 ```
 
 Det tredje ger en bild i taget ur en scen: `SCEN:FRÅN:TILL:STEG`, räknat i den scenens bildrutor. Programmet tar 45 sekunder att starta och sedan
-omkring 6 sekunder per bild i 960 × 540. Scenerna är `sits` och `flies` (räcket, och ut över staden), `shores` (stöttorna, med korpens
+omkring 6 sekunder per bild i 960 × 540. Scenerna är `sits` och `flies` (räcket, och ut över staden), `dives` (ner mot katedralens tak och upp igen), `shores` (stöttorna, med korpens
 ögon), `falls` (samma ras från torget), `steals` (det som glimmar, och hem till boet), `home` (till det tända fönstret) och `flock` och `glass`
 (med flocken, och in i rosfönstret).
+
+Korparna för sig, på nära håll och utan staden, ritar `raven.rs` på samma sätt: lägg den i `examples/`, bygg, och ge den
+`raven UT BREDD HÖJD SCEN:STIL`, där stilen är `dream` eller `day`. Det tar en halv minut för alla bilder. Om ett program slutar med "Illegal
+instruction" när maskinen har bytts: ta bort `~/.cache/mesa_shader_cache*`.
 
 * **Samma skugga som i spelet.** Bilderna ritas med spelets egen `art_style.wgsl` och med de tal som drömmen ger den.
 * **Inte samma ytor.** Varje material i staden har sin bilds medelfärg, utan relief. Ljuset är solens och himlens, utan stadens lampor.
