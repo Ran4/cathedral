@@ -2353,7 +2353,7 @@ mod tests {
     /// one can walk off.
     #[test]
     fn whoever_has_sat_at_the_ox_can_walk_away_again() {
-        use cathedral_sim::evening::seats::{PLACES, seat};
+        use cathedral_sim::evening::seats::{PLACES, gets_up_at, seat};
         const TICK: f64 = 1.0 / FIXED_HZ;
         let mut app = walking_app(Vec3::ZERO, &[]);
         app.insert_resource(crate::city::built_collision_world());
@@ -2376,7 +2376,7 @@ mod tests {
         let mut stuck = Vec::new();
         for place in PLACES.iter().filter(|place| !place.name.is_empty()) {
             for number in place.first..place.end {
-                let at = seat(number).at.as_vec3();
+                let at = gets_up_at(&seat(number)).as_vec3();
                 put(&mut app, at, 0.0, Vec2::ZERO);
                 let rests = walks(&mut app, 0.5);
                 // Straight away from the table, or round a corner of it.

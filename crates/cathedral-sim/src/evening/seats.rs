@@ -131,6 +131,19 @@ pub fn seat(number: Number) -> Spot {
     }
 }
 
+/// Where the body of the player is while it sits there, and gets up. Between the cask and the bench
+/// behind it there are 71 cm, which a body of 70 does not get through, so whoever had the stool in
+/// that corner gets up before the bench.
+pub fn gets_up_at(spot: &Spot) -> Vec3 {
+    const IN_THE_CORNER: Number = GAMES + 6;
+    const BEFORE_THE_BENCH: Spot = stand([1.888, 10.776], 0.0);
+    if *spot == seat(IN_THE_CORNER) {
+        BEFORE_THE_BENCH.at
+    } else {
+        spot.at
+    }
+}
+
 /// The number of a seat.
 pub fn number(spot: Spot) -> Option<Number> {
     (0..COUNT).find(|&k| seat(k) == spot)

@@ -239,7 +239,7 @@ fn sit_down(
                 *from = Some((eye, [controller.yaw(), controller.pitch()]));
                 evening.last = Some(spot);
                 evening.down = 0.0;
-                let position = land.over(spot.at.as_vec3());
+                let position = land.over(seats::gets_up_at(&spot).as_vec3());
                 teleports.write(TeleportPlayer {
                     position,
                     yaw_degrees: controller.yaw().to_degrees(),
