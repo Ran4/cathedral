@@ -631,17 +631,20 @@ impl Drawn {
         up: f32,
         open: impl Fn(&Hole) -> bool,
     ) -> Option<Vec3> {
-        let low = vec3(0.0, -0.06, 0.0);
-        let high = vec3(SIZE.x, CEILING + up + 0.3, SIZE.y);
+        // Under the boards of the newer rooms and over the ceiling of the brewhouse lies what is dark behind them.
+        let low = vec3(0.0, -0.08, 0.0);
+        let high = vec3(SIZE.x, CEILING + up + 0.45, SIZE.y);
         let side = Vec3::select(way.cmpgt(Vec3::ZERO), high, low);
         let far = (side - from) / way;
         let most = far.min_element();
         let at = from + way * most;
-        // A hair at the very edge of a hole is nothing.
+        // A hair at the very edge of a hole is nothing, and the frame of the glass lies over the edges of the newer windows.
         const HAIR: f32 = 0.004;
+        const FRAME: f32 = 0.025;
         // Out of the windows of the newer rooms one sees the city.
         let holes = HOLES.iter().copied().filter(|hole| open(hole));
-        let out = holes.chain(rooms::looks_out()).any(|hole| {
+        let newer = rooms::looks_out().map(|hole| (hole, FRAME));
+        let out = holes.map(|hole| (hole, HAIR)).chain(newer).any(|(hole, by)| {
             let y = at.y - if hole.of_the_room { up } else { 0.0 };
             let (along, off) = match hole.edge {
                 0 => (at.x, at.z),
@@ -651,8 +654,8 @@ impl Drawn {
             };
             let [from, to] = hole.along;
             off < 1e-3
-                && (from - HAIR..to + HAIR).contains(&along)
-                && (hole.y[0] - HAIR..hole.y[1] + HAIR).contains(&y)
+                && (from - by..to + by).contains(&along)
+                && (hole.y[0] - by..hole.y[1] + by).contains(&y)
         });
         (!out && !self.stops(from, way, most)).then_some(at)
     }

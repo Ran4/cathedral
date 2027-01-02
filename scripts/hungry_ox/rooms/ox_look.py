@@ -174,6 +174,8 @@ if "--person" in ARGS:
 
 scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.max_bounces = "CPU", 16, False, 0
+# The game lays any number of flames and wisps of smoke over each other. Eight of them were black here.
+scene.cycles.transparent_max_bounces = 64
 scene.render.resolution_x, scene.render.resolution_y = WIDE, WIDE * 9 // 16
 scene.render.image_settings.file_format = "OPEN_EXR"
 scene.view_settings.view_transform = "Raw"

@@ -437,9 +437,9 @@ fn within_the_hungry_ox_the_town_is_drawn_as_far_as_the_doors_show_it() {
         let both = |look, sun| {
             [Drawn::Spared, Drawn::Whole].map(|drawn| sum(houses(place, look, sun, drawn)))
         };
-        // From the long table towards the kitchen one sees no door.
+        // From the long table towards the kitchen one sees no door, but there are windows behind it.
         let [spared, whole] = both((vec3(13.3, 2.2, 21.9), 5.0, -6.0), SUNS[1]);
-        assert!(whole > 300 && spared * 10 < whole, "{spared} of {whole}");
+        assert!(whole > 300 && spared * 6 < whole, "{spared} of {whole}");
         // Towards the bays the warehouse stands before the town.
         let [spared, whole] = both((vec3(13.3, 2.2, 21.9), 185.0, -3.0), SUNS[1]);
         assert!(spared * 2 < whole, "{spared} of {whole}");

@@ -149,11 +149,12 @@ fn one_walks_up_to_every_room_and_nowhere_else() {
         ] {
             assert!(there(u, v), "climbs {climbs}: nobody gets {name}");
         }
-        // Into the newer rooms, and to every bed and every place to work there.
+        // Into the newer rooms, and up to every bed and every place to work there, as far as an arm reaches. The people have
+        // less about them than the player (`BODY` in `ox_check.py`) and go in between the beds.
         let mut nobody = Vec::new();
         for (name, at) in rooms::places_upstairs() {
             let near = |by: [f32; 2]| there(at.x + by[0], at.y + by[1]);
-            let near = [[0.0, 0.0], [0.1, 0.0], [-0.1, 0.0], [0.0, 0.1], [0.0, -0.1]].into_iter().any(near);
+            let near = (0..169).any(|k| near([k % 13 - 6, k / 13 - 6].map(|by| by as f32 * STEP)));
             nobody.extend((!near).then(|| format!("{at} in {name}")));
         }
         assert!(nobody.is_empty(), "climbs {climbs}: nobody gets to {nobody:?}");

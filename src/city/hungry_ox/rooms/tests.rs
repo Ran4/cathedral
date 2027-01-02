@@ -46,7 +46,9 @@ fn every_room_has_its_own_file_and_keeps_within_its_walls() {
                 for &[x, y, z] in &mesh.positions {
                     let plan = vec2(vec2(x, z).dot(ALONG), vec2(x, z).dot(INTO));
                     assert!(room.holds(plan, 0.55), "{}: {name} at {plan}", room.name);
-                    assert!((-0.4..room.high + 0.6).contains(&y), "{}: {name}, {y} up", room.name);
+                    // The steam over the mash goes on behind the ceiling.
+                    let most = room.high + if name == " flame" { 0.8 } else { 0.6 };
+                    assert!((-0.4..most).contains(&y), "{}: {name}, {y} up", room.name);
                 }
                 if !climbs {
                     triangles += mesh.indices.len() / 3;

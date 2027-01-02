@@ -36,7 +36,7 @@ STAIN = dict(store=(0.90, 0.86, 0.80), larder=(1.05, 0.98, 0.88), brew=(1.25, 1.
 LIME = dict(kitchen=("kitlime",), store=("store",), dance=("dalime",), games=("galime",), brewhouse=("bhlime",), landing=("trim",), orange=("orwalls",), lilac=("lilwall",), dormitory=("dormlim",), brown=("brlime",), closet=("clolim",))
 GIVES = 0.60
 # Where it is painted.
-PAINTED = dict(games=0.24, lilac=0.42)
+PAINTED = dict(games=0.24, lilac=0.42, orange=0.45)
 
 
 def read(path):

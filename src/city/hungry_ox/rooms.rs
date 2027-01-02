@@ -835,6 +835,10 @@ fn close_behind(room: usize, climbs: bool, mesh: &mut MeshData) {
                         low - HAIR,
                         high + HAIR,
                     ]);
+                    // Under the boards in the doorway, as far as the step at its other side.
+                    let (a, b) = (way.hole.min[along], way.hole.max[along]);
+                    let (y, far) = (low - BEHIND, way.hole.size()[axis] - 0.05);
+                    face([at(a, y, BEHIND), at(b, y, BEHIND), at(b, y, far), at(a, y, far)], Vec3::Y);
                 }
             }
             for window in PLAN.windows.iter().filter(|window| window.room == room) {
