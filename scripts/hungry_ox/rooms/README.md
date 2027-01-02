@@ -42,6 +42,18 @@ No Rust has to be built. The game reads `assets/places/ox_rooms/ROOM.bin` and `.
 * `r.spot("work", u, v, looks)` is where somebody works; `sit` and `lie` have `seat=(u, v)` and how `high` it is. People come to all of them by foot.
 * The doors with a leaf are drawn by the game. Each swings into the room as far as `plan.py` says, and `ox_check.py` tells if something is in its way.
 * `VIEWS` are the eyes that are worth looking from, and `TONE` and `FILL` (see `ox_bake.py`) are there for a room that needs its own.
+* The light of a room is bent by a few names in its file, all read by `ox_bake.py`:
+
+  | Name | What it does |
+  |---|---|
+  | `TONE` | How strong each part is: `always`, `day` and `evening`, `glare` (where the brightest is held back), `even` (what the darkest corner has by day), `about` (what the walls throw on) and `way` (the day from the open ways). A dark room wants less `about`, not less of all. |
+  | `DAYSPILL` | The share of the sky that comes in by an open way, for each door. |
+  | `BOUNCE` | What a single bounce of the day may bring, 0.03. A large room with few windows gets white specks by day; then 0.004, and a stronger `day`. |
+  | `CALM` | How much and how often the day is smoothed from corner to corner, `(0.60, 6)`. `(0.30, 4)` leaves the faint shadow of a ladder on a wall. |
+  | `SOFT` | For a material, over how many metres its light is taken together: `dict(stone=0.06)`. It takes the beads from the edge of a shadow that goes aslant, and the steps from a brace that is bent piece by piece. |
+  | `TOUCHES` | Places where small triangles are wanted, for the shadow of what stands or hangs there: `(place, how far about it, the longest side, the material)`. |
+
+  `--parts FILE` keeps each part of the light, and with the same shapes the next bake only tones it again, in a minute and a half.
 * No readable writing anywhere, no bottles of clear glass, nothing later than about 1480 and nothing magic. People here are short of money, and everything has been mended.
 
 Count: a room has the triangles and the meshes that `plan.py` gives it, with the two layers that are drawn again for the day and the evening. `ox_bake.py` says how many there are. About a third of them
@@ -67,6 +79,7 @@ can be modelled.
 1. Build, `ox_check.py`, a draft, and look at the pictures oneself: by day, in the evening, from every door and from close by, with a person in them.
 2. Somebody who has not built it, and has not seen the verdicts before, gets the pictures, the lines on the room above and nothing else. They look for what gives it away as a computer's: bare walls, things that float, go through each other or stand in rows, the same thing twice, wrong sizes, edges that are too clean, cloth like cardboard,
    light without a source, flat or black corners, and things nobody would have put there. They give a mark from 1 to 10 against a photograph of a real house of that time, and the ten worst faults with where they are.
-3. Mend them, the worst first, and take the next round with somebody new. Now and then they get the picture from before and after without being told which is which.
+3. Mend them, the worst first, and take the next round with somebody new. Now and then they get the picture from before and after without being told which is which. Marks alone may go up from round to round while the room gets worse: the store had
+   a mark more and lost eight of ten such pairs, for its mortar had become darker than its stones.
 
 At the end: the whole light with `--write`, one look at all views, `ox_check.py` for both cities where it matters, and one commit with the `.bin` and `.tsv`. The `.bin` is in LFS and the account has little room, so it is committed once and not in every round.
