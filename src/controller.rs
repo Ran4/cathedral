@@ -2348,6 +2348,65 @@ mod tests {
         }
     }
 
+    /// Whoever sits down at the Hungry Ox has their body by the seat, where the people of the house
+    /// stand before they sit (`crate::evening`). It fits in there, nothing pushes it far, and from there
+    /// one can walk off.
+    #[test]
+    fn whoever_has_sat_at_the_ox_can_walk_away_again() {
+        use cathedral_sim::evening::seats::{PLACES, seat};
+        const TICK: f64 = 1.0 / FIXED_HZ;
+        let mut app = walking_app(Vec3::ZERO, &[]);
+        app.insert_resource(crate::city::built_collision_world());
+        let put = |app: &mut App, at: Vec3, yaw: f32, wish: Vec2| {
+            let world = app.world_mut();
+            let mut player = world.query::<(&mut PlayerController, &mut PhysicalPosition)>();
+            let (mut controller, mut physical) = player.single_mut(world).unwrap();
+            (controller.velocity, controller.yaw) = (Vec3::ZERO, yaw);
+            (physical.previous, physical.current) = (at, at);
+            world.resource_mut::<ControllerInput>().movement = wish;
+        };
+        let walks = |app: &mut App, seconds: f64| {
+            for _ in 0..(seconds / TICK) as usize {
+                app.update();
+            }
+            let world = app.world_mut();
+            let mut player = world.query::<&PhysicalPosition>();
+            player.single(world).unwrap().current
+        };
+        let mut stuck = Vec::new();
+        for place in PLACES.iter().filter(|place| !place.name.is_empty()) {
+            for number in place.first..place.end {
+                let at = seat(number).at.as_vec3();
+                put(&mut app, at, 0.0, Vec2::ZERO);
+                let rests = walks(&mut app, 0.5);
+                // Straight away from the table, or round a corner of it.
+                let (mut reached, mut far) = (vec![rests], 0.0_f32);
+                for _ in 0..3 {
+                    let from = std::mem::take(&mut reached);
+                    for (at, k) in from.iter().flat_map(|at| (0..8).map(move |k| (*at, k))) {
+                        put(&mut app, at, k as f32 * std::f32::consts::FRAC_PI_4, Vec2::Y);
+                        reached.push(walks(&mut app, 0.6));
+                    }
+                    let away = |at: &Vec3| at.xz().distance(rests.xz());
+                    reached.sort_by(|a, b| away(b).total_cmp(&away(a)));
+                    reached.truncate(4);
+                    far = away(&reached[0]);
+                    if far > 1.2 {
+                        break;
+                    }
+                }
+                let pushed = rests.xz().distance(at.xz());
+                if pushed > 0.5 || (rests.y - at.y).abs() > 0.1 || far < 1.2 {
+                    stuck.push(format!(
+                        "seat {number} {}: pushed {pushed:.2} m to {rests}, and walks {far:.2} m",
+                        place.name
+                    ));
+                }
+            }
+        }
+        assert!(stuck.is_empty(), "{stuck:#?}");
+    }
+
     /// M5 acceptance check 1: up the dev building's stair, along the gallery,
     /// through the gallery door and across the hall to its post, on foot.
     #[test]
