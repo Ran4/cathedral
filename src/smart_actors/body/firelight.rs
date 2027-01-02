@@ -11,8 +11,12 @@
 //!
 //! A twin is the same kind of material with other numbers and one more picture, so the renderer
 //! needs no new pipeline for it.
-use super::{figures::ClothesMaterial, *};
-use crate::{city::hungry_ox, ground::Land, smart_actors::SmartActorSet};
+use super::{at_work::Tool, figures::ClothesMaterial, *};
+use crate::{
+    city::hungry_ox,
+    ground::Land,
+    smart_actors::{SmartActorSet, hands::ItemPropAssets},
+};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 #[cfg(test)]
@@ -24,7 +28,7 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
     }
     app.add_systems(
         PostUpdate,
-        light_those_within.after_ignore_deferred(SmartActorSet::Present),
+        (light_those_within, light_their_tools).after_ignore_deferred(SmartActorSet::Present),
     );
 }
 
@@ -185,6 +189,39 @@ pub(in crate::smart_actors) fn shade(left: f32) -> Image {
         TextureFormat::Rgba8Unorm,
         RenderAssetUsages::RENDER_WORLD,
     )
+}
+
+/// What somebody plays, stirs or chops with lies at the work and is no part of who has it in hand
+/// (`at_work.rs`). Without this it kept the sky, and a fiddle was blue beside the sleeve that
+/// bowed it. It has its colours in its corners, where no glow can take them up, so it gives the glow
+/// back in its colour as a whole.
+///
+/// The work never goes to another room, so this is done once, when the tool is laid there.
+fn light_their_tools(
+    mut lit: Local<HashMap<(&'static str, usize), Handle<StandardMaterial>>>,
+    props: Option<Res<ItemPropAssets>>,
+    images: Option<ResMut<Assets<Image>>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut tools: Query<(&Tool, &mut MeshMaterial3d<StandardMaterial>), Added<Tool>>,
+) {
+    let (Some(props), Some(mut images), Some(mut materials)) = (props, images, materials) else {
+        return;
+    };
+    for (tool, mut drawn) in &mut tools {
+        let Some(sky) = hungry_ox::sky_within(tool.at) else {
+            continue;
+        };
+        let step = step_for(sky, None);
+        let of_the_room = lit.entry((tool.key, step)).or_insert_with(|| {
+            let own = materials.get(&drawn.0).cloned().unwrap_or_default();
+            materials.add(StandardMaterial {
+                occlusion_texture: Some(images.add(shade(SKY_LEFT[step]))),
+                emissive: LinearRgba::from_vec3(GLOW * props.colour(tool.key)),
+                ..own
+            })
+        });
+        drawn.0 = of_the_room.clone();
+    }
 }
 
 #[derive(Default)]

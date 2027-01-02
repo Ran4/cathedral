@@ -101,7 +101,8 @@ Sju stycken, 40 till 90 sekunder. Skrivna för spelet, i kyrkotonarter och med l
 - Spåren räknas ut på en egen tråd innan låten börjar, så att ingen bildruta väntar.
 - Genom väggen och golvet hörs bandet dovt, alla som ett enda ljud. Kammaren som går att hyra ligger ovanpå (egen tråd).
 - Under samtal sänks musiken som allt annat ljud.
-- Instrumenten är former i händerna, som verktygen på Cinder Row. Stråken byter håll med noterna och trumpinnen slår på slagen.
+- Instrumenten är former i händerna, som verktygen på Cinder Row. Inne i The Hungry Ox har de rummets varma ljus som den som spelar
+  (`light_their_tools` i `src/smart_actors/body/firelight.rs`). Annars blir de blå av himlen. Stråken byter håll med noterna och trumpinnen slår på slagen.
 - `crates/cathedral-sim/src/music.rs` håller reda på vem som spelar vad och när. Det sparas med staden.
 - **Spak:** `CATHEDRAL_NO_MUSIC=1` stänger av spelmännen för en körning.
 

@@ -1,5 +1,7 @@
 use super::*;
+use crate::smart_actors::hands::setup_item_prop_assets;
 use bevy::time::TimeUpdateStrategy;
+use cathedral_sim::round::{ox_staff, players};
 use std::time::Duration;
 
 /// By the post in the middle of the room, inside the door to the Cut, and in the Cut before it.
@@ -171,6 +173,58 @@ fn what_is_taken_up_within_is_lit_like_the_hand() {
     one.walk(OUTSIDE);
     one.app.update();
     assert_eq!(one.look().1[1], red);
+}
+
+/// The tools are no part of who uses them, and the instruments stood blue in the hands of the band. All
+/// that is used in the house is lit as the sleeve beside it is, and in the street nothing changes.
+#[test]
+fn what_is_played_within_is_as_warm_as_who_plays_it() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .add_systems(Startup, setup_item_prop_assets)
+        .add_systems(Update, light_their_tools);
+    app.update();
+    let lay = |app: &mut App, key, at| {
+        let painted = app.world().resource::<ItemPropAssets>().painted.clone();
+        let tool = app
+            .world_mut()
+            .spawn((Tool { key, at }, MeshMaterial3d(painted)));
+        let tool = tool.id();
+        app.update();
+        let world = app.world();
+        let drawn = world.get::<MeshMaterial3d<StandardMaterial>>(tool).unwrap();
+        world
+            .resource::<Assets<StandardMaterial>>()
+            .get(drawn)
+            .unwrap()
+            .clone()
+    };
+    let outside = lay(&mut app, "work_hammer", OUTSIDE);
+    assert!(outside.occlusion_texture.is_none() && outside.emissive == LinearRgba::BLACK);
+
+    let mut within = 0;
+    let places = players::PLACES.iter().chain(ox_staff::PLACES.iter());
+    for place in places.filter(|place| hungry_ox::sky_within(place.at.as_vec3()).is_some()) {
+        for key in super::super::at_work::tools(place).into_iter().flatten() {
+            within += 1;
+            let lit = lay(&mut app, key, place.at.as_vec3());
+            let images = app.world().resource::<Assets<Image>>();
+            let shade = images.get(lit.occlusion_texture.as_ref().unwrap()).unwrap();
+            assert!(shade.data.as_ref().unwrap()[0] < 90, "{key}");
+            // Nothing that is made of wood, skin and iron throws back more than half of it, or none.
+            let warm = lit.emissive.to_vec3() / GLOW;
+            assert!(lit.emissive.red > lit.emissive.blue, "{key}: {warm}");
+            assert!(
+                warm.min_element() > 0.01 && warm.max_element() < 0.5,
+                "{key}: {warm}"
+            );
+            assert_eq!(lit.base_color_texture, outside.base_color_texture);
+        }
+    }
+    assert!(within >= 7, "{within}");
 }
 
 #[test]

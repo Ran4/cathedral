@@ -144,9 +144,10 @@ pub(crate) struct Blow(pub(crate) Option<(Vec3, f64)>);
 
 /// Something to work with, and where it is used.
 #[derive(Component, Clone, Copy, PartialEq)]
-struct Tool {
-    key: &'static str,
-    at: Vec3,
+pub(super) struct Tool {
+    pub key: &'static str,
+    /// The place of the work, as the round has it.
+    pub at: Vec3,
 }
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
@@ -184,7 +185,7 @@ fn at_rest() -> bool {
 }
 
 /// What is at their work, by its name among the models.
-fn tools(place: &Place) -> [Option<&'static str>; 2] {
+pub(super) fn tools(place: &Place) -> [Option<&'static str>; 2] {
     match place.craft {
         Craft::Cloth if brings_cloth(place.who) => [Some("work_cloth"), None],
         Craft::Fire => [Some("work_iron"), None],
