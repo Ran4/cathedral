@@ -5,10 +5,10 @@ use crate::{
     evening::PlayerEvening,
     smart_actors::{
         actors, hands,
-        model::{WorldSnapshot, actor_id_from_sim},
+        model::WorldSnapshot,
     },
 };
-use bevy::{asset::AssetPlugin, math::DVec3, time::TimeUpdateStrategy};
+use bevy::{asset::AssetPlugin, math::{Affine3A, DVec3}, time::TimeUpdateStrategy};
 use cathedral_sim::{
     self as sim,
     evening::ring::{self, dances},

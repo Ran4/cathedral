@@ -1217,7 +1217,9 @@ pub(super) fn act(world: &mut World, moment: &Moment, act: Act) -> Result<String
             let who = asks.who.clone();
             world.evening.seats.player = None;
             // They go on ahead to the ring.
-            let_go(world, Part::Ring, &who);
+            if !get_up(world, &who) {
+                let_go(world, Part::Ring, &who);
+            }
             if way_in(world, player).is_some() {
                 return join(world, moment);
             }

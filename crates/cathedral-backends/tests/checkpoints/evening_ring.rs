@@ -78,10 +78,12 @@ fn they_dance_by_the_notes_and_go_back() {
     let hands = the_ring(&city);
     println!("RING: {} dance to {:?}", hands.people.len(), hands.dance);
     assert!((4..=8).contains(&hands.people.len()), "{:?}", hands.people);
-    for (place, spot) in players::PLATFORM.iter().zip(DANCE_PLATFORM) {
-        let far = city.position_of(place.who).distance(spot.at);
-        assert!(far < 0.05, "{} is {far:.2} m from their place on the boards", place.who);
-    }
+    // One of them may still be at supper.
+    let all = players::PLATFORM.iter().zip(DANCE_PLATFORM);
+    let far = all.map(|(place, spot)| (place.who, city.position_of(place.who).distance(spot.at)));
+    let far: Vec<(&str, f64)> = far.collect();
+    let up: Vec<&str> = far.iter().filter(|(_, far)| *far < 0.05).map(|(who, _)| *who).collect();
+    assert!(up.len() >= 3 && up.contains(&players::FIDDLER), "{far:?}");
     for (who, _) in &hands.people {
         assert!(evening::ale::is_grown(city.engine.world(), who), "{who} is a child");
         assert!(Company::of(who).is_none(), "{who} plays");
@@ -130,7 +132,7 @@ fn they_dance_by_the_notes_and_go_back() {
     });
     for place in players::PLACES.iter().filter(|place| Company::Ox.members().contains(&place.who)) {
         let far = city.position_of(place.who).distance(place.at);
-        assert!(far < 2.5, "{} is {far:.1} m from their place", place.who);
+        assert!(far < 2.5 || !up.contains(&place.who), "{} is {far:.1} m from their place", place.who);
     }
     for (who, _) in &people {
         assert!(!players::in_the_dance_hall(city.position_of(who.as_str())) || sits(&city, who), "{who}");
