@@ -329,10 +329,8 @@ def fill():
 
 always = [lamp(l[:3], l[3], l[4]) for l in room.always.lights] + [lamp(p, 0.18, much) for p, much in spills if much]
 evening = [lamp(l[:3], l[3], l[4]) for l in room.evening.lights]
-if always:
-    always += [lamp(p, 0.4, much, (1.0, 0.86, 0.66)) for p, much in fill()]
-if evening:
-    evening += [lamp(p, 0.4, much * (0.5 if always else 1.0), (1.0, 0.86, 0.66)) for p, much in fill()]
+# The one fill serves both, and half of it is in the evening's share where something always burns.
+about = [lamp(p, 0.4, much, (1.0, 0.86, 0.66)) for p, much in fill()] if always or evening else []
 # The sky in a window is a lamp as large as the hole.
 panes = []
 for p, to, wide, high, much in skies:
@@ -344,6 +342,7 @@ for p, to, wide, high, much in skies:
     o.rotation_euler = Vector((to[0] - p[0], -(to[2] - p[2]), to[1] - p[1])).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(o)
     panes.append(o)
+ways = []
 # What comes in by day through a way that has no leaf, or one that stands open, as a share of the sky.
 for w in room.w.values():
     for key, a, b, lo, hi, what in w.holes:
@@ -357,7 +356,7 @@ for w in room.w.values():
             o.location = (p[0], -p[2], p[1])
             o.rotation_euler = Vector((to[0] - p[0], -(to[2] - p[2]), to[1] - p[1])).to_track_quat("-Z", "Y").to_euler()
             scene.collection.objects.link(o)
-            panes.append(o)
+            ways.append(o)
 world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
@@ -379,7 +378,7 @@ bpy.context.view_layer.objects.active = leaves
 def bake(these, what):
     if not these:
         return np.zeros((len(q), 3), np.float32)
-    for o in always + evening + panes:
+    for o in always + evening + about + panes + ways:
         o.hide_render = o not in these
     bpy.ops.object.bake(type="DIFFUSE")
     c = np.empty(len(probes) * 4, np.float32)
@@ -388,12 +387,23 @@ def bake(these, what):
     return c.reshape(-1, 3, 4)[:, :, :3].mean(1)
 
 
+# Each kind of light by itself, so that `--parts FILE` can keep them: with the file there, and the same shapes, a room is toned again in
+# no time. The spill and the fill are made with the numbers of the file that kept them.
+PARTS = want("--parts", None)
+kept = dict(np.load(PARTS)) if PARTS and Path(PARTS).exists() else {}
+if kept and kept["day"].shape[0] != len(q):
+    say("the shapes have changed since", PARTS)
+    kept = {}
+if not kept:
+    kept = dict(always=bake(always, "what always burns"), about=bake(about, "what the walls throw about"), day=bake(panes, "the day"), way=bake(ways, "the day from the ways in"), evening=bake(evening, "the evening"))
+    if PARTS:
+        np.savez(PARTS, **{name: light.astype(np.float32) for name, light in kept.items()})
 soft = lambda light, most: light / (1 + light.max(1, keepdims=True) / most)
-day = bake(panes, "the day").mean(1, keepdims=True)
+day = (kept["day"] + kept["way"]).mean(1, keepdims=True)
 LIGHT = np.concatenate([
-    soft(bake(always, "what always burns") * TONE["always"], TONE["glare"]),
-    MOST * (1 - np.exp(-(day * TONE["day"] + (TONE["even"] if panes else 0.0)) / MOST)),
-    soft(bake(evening, "the evening") * TONE["evening"], TONE["glare"]),
+    soft((kept["always"] + kept["about"] * bool(always)) * TONE["always"], TONE["glare"]),
+    MOST * (1 - np.exp(-(day * TONE["day"] + (TONE["even"] if panes or ways else 0.0)) / MOST)),
+    soft((kept["evening"] + kept["about"] * ((0.5 if always else 1.0) if evening else 0.0)) * TONE["evening"], TONE["glare"]),
 ], 1).astype(float)
 
 first, corner, face = 0, [], []

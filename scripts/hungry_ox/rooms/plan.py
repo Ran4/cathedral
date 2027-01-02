@@ -48,15 +48,15 @@ class Spec:
 
 
 ROOMS = dict(
-    kitchen=Spec("the kitchen", (11.12, 19.55), (11.10, 17.80), "lane", 3.08, 320_000, 20),
-    store=Spec("the store", (12.65, 19.55), (0.45, 10.90), "house", 3.05, 300_000, 18, more=(11.12, 12.65, 0.45, 3.10)),
+    kitchen=Spec("the kitchen", (11.12, 19.55), (11.10, 17.80), "lane", 3.08, 400_000, 20),
+    store=Spec("the store", (12.65, 19.55), (0.45, 10.90), "house", 3.05, 380_000, 18, more=(11.12, 12.65, 0.45, 3.10)),
     dance=Spec("the dancing floor", (0.45, 8.45), (17.00, 27.55), "lane", 3.08, 260_000, 18),
     games=Spec("Ede Rook's room", (0.45, 8.86), (10.00, 16.80), "house", 2.80, 280_000, 18),
     brewhouse=Spec("the brewhouse", (0.45, 8.86), (0.45, 9.80), "house", 3.40, 320_000, 20),
     landing=Spec("the west corridor", (0.45, 11.05), (16.00, 17.20), "loft", 2.40, 360_000, 26),
     orange=Spec("the orange room", (0.45, 4.80), (10.50, 15.80), "loft", 2.40, 160_000, 14),
     lilac=Spec("the lilac room", (5.00, 8.90), (10.50, 15.80), "loft", 2.40, 160_000, 14),
-    dormitory=Spec("the long white room", (0.45, 8.90), (17.40, 27.55), "loft", 2.40, 240_000, 16),
+    dormitory=Spec("the long white room", (0.45, 8.90), (17.40, 27.55), "loft", 2.40, 275_000, 16),
     brown=Spec("the brown room", (9.10, 14.80), (21.20, 27.55), "loft", 2.40, 170_000, 14),
     closet=Spec("the cupboard", (9.10, 11.05), (17.40, 21.00), "loft", 2.40, 100_000, 10),
 )

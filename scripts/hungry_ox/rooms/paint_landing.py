@@ -78,20 +78,20 @@ def whitewash():
     return out
 
 
-def daub():
+def daub(sandy=0.30, waves=0.80, deep=1.0):
     """Old lime, as smooth as a hand can make it. What is dark in it is only dust in the hollows, sand, hair and chopped straw, and no spot
     is so large that one knows it again a step further on. Its cracks are not here: those go from a post or a door, and the room has them."""
     wave = 1.5 * (field(41, 3.2) - 0.5) + 1.5 * (field(42, 8) - 0.5)
     # It was smoothed here and left as it was there.
     coarse = np.clip(layers(45, (4, 11)) * 3.4 - 1.2, 0.12, 1)
     sand = (0.20 * (field(43, 260) - 0.5) + 0.26 * (field(44, 640) - 0.5)) * coarse
-    high = wave + 0.30 * trowel()
+    high = wave * deep + 0.30 * deep**0.35 * trowel()
     c = mix((0.826, 0.800, 0.745), (0.886, 0.868, 0.825), layers(51, (5, 14, 40)))
     c = mix(c, (0.800, 0.748, 0.655), 0.10 * np.clip(field(61, 4, stretch=(1, 0.7)) * 2.2 - 1.0, 0, 1))
     # Dust lies in what is low, and the high places are rubbed.
     c = c * (1 + 0.030 * np.clip(wave / 3, -1, 1) + 0.008 * np.clip(trowel() * 2, -1, 1))[..., None]
     c = c * (1 + 0.034 * whitewash())[..., None]
-    c = c * relief(high, 0.80)[..., None] * relief(sand, 0.30)[..., None]
+    c = c * relief(high, waves)[..., None] * relief(sand, sandy)[..., None]
     c = c * (0.965 + 0.07 * field(52, 820))[..., None]
     # Small holes, where a grain of sand came out or a bubble burst.
     some = np.clip(field(72, 7) * 5 - 3.2, 0, 1)
@@ -356,7 +356,8 @@ def mix_(a, b, t):
 
 
 def river():
-    wall = np.clip(daub(), 0, 1)
+    # In the long light of a corridor one sees how the wall goes in and out, and hardly the sand in it.
+    wall = np.clip(daub(0.15, 1.25, 3.4), 0, 1)
     b = water(wall.copy())
     plain = b.c.copy()
     fish(b, 0.27, 0.53, 0.21, YELLOW, 1)
@@ -391,7 +392,7 @@ def coat(c, colour, much, seed, lines, rough):
     bare = c**2.2 * np.array((0.95, 0.90, 0.82)) * 0.95
     t = np.maximum(gone, thin)[..., None]
     out = tone * (1 - t) + bare * t
-    return np.clip(out * (1 - 0.20 * lip) * (1 + 0.12 * shine), 0, 1) ** (1 / 2.2)
+    return np.clip(out * (1 - 0.48 * lip) * (1 + 0.34 * shine), 0, 1) ** (1 / 2.2)
 
 
 def trim():
@@ -416,7 +417,7 @@ def trim():
         rough = layers(630 + k, (26, 70, 190, 500), stretch=(3.2, 0.9))
         new = coat(c, colour, much, k, lines, rough)
         # Grease from the hands, soot above, mud below, and what the toes did.
-        grease = np.clip(hands * 1.1 - 0.5 * rough, 0, 1)[..., None]
+        grease = np.clip((hands * 1.1 - 0.9 * rough) * (0.55 + 0.9 * edge[:, :1]), 0, 1)[..., None]
         new = new * (1 - np.array((0.30, 0.37, 0.44)) * grease) * (1 - np.array((0.34, 0.39, 0.45)) * (np.clip(1 - x / 0.24, 0, 1) * (0.5 + rough))[..., None])
         r = np.random.default_rng(640 + k)
         for _ in range(16):
@@ -577,11 +578,11 @@ def rush():
     f = along % 1
     blades = f * 3 + 0.35 * (field(85, 24) - 0.5)
     blade = np.clip(np.floor(blades).astype(int), 0, 2)
-    tone = r.uniform(0.76, 1.12, (6, 2, rounds))[row, half, strand] * r.uniform(0.88, 1.10, (6, 2, rounds, 4))[row, half, strand, blade]
+    tone = r.uniform(0.88, 1.08, (6, 2, rounds))[row, half, strand] * r.uniform(0.91, 1.07, (6, 2, rounds, 4))[row, half, strand, blade]
     round_ = np.clip(1 - (2 * f - 1) ** 2, 0, 1) ** 0.6 * 0.72 + 0.28 * np.sqrt(np.clip(1 - (2 * (blades % 1) - 1) ** 2, 0, 1))
     plait = 0.62 + 0.38 * np.clip(1 - a**5, 0, 1) - 0.20 * np.exp(-((a / 0.10) ** 2))
     green = r.uniform(0, 1, (6, 2, rounds))[row, half, strand]
-    c = mix((0.77, 0.68, 0.50), (0.66, 0.62, 0.46), np.clip(green * 2.0 - 1.3, 0, 1)) * (tone * (0.40 + 0.66 * round_) * plait)[..., None]
+    c = mix((0.77, 0.68, 0.50), (0.66, 0.62, 0.46), np.clip(green * 2.0 - 1.3, 0, 1)) * (tone * (0.60 + 0.44 * round_) * (0.35 + 0.65 * plait))[..., None]
     c = c * (0.90 + 0.20 * field(83, 70, stretch=(0.25, 1)))[..., None]
     c = mix(c, (0.44, 0.34, 0.20), 0.45 * np.clip(layers(86, (5, 16, 60)) * 3 - 1.7, 0, 1))
     seam = np.exp(-(((1 - a) / 0.09) ** 2)) * (((X * 30 + 0.5 * row) % 1) < 0.40)
