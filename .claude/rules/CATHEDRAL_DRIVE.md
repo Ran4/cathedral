@@ -767,6 +767,10 @@ camera, as chance may do at any start: all shadows are to stay) and `CATHEDRAL_N
 (leave it so, and whatever is only drawn near by, as people are, loses its shadow: what Bevy
 does without `src/scene/namesake.rs`; look towards the sun or across it, for with a low sun
 behind you the wrong place is so near that people keep theirs; the log says when it took),
+`CATHEDRAL_SPENT_VIEWS=1` (for measuring only, and nothing looks different: a lamp with shadows that is hidden keeps its
+six shadow views, and the renderer goes through them in every frame, as Bevy does without `src/scene/spent.rs`. The lantern
+of the player burns behind the opening picture, so that is every run. With `CATHEDRAL_PERF` the line `[sets]` in the log
+says how many `views of lamps` there are, and the line `[shadows] CATHEDRAL_SPENT_VIEWS` says that it took),
 `CATHEDRAL_DRIVE_RES=1920x1080` (drive window resolution — a drive window asks
 to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions
