@@ -358,6 +358,18 @@ for w in room.w.values():
             o.rotation_euler = Vector((to[0] - p[0], -(to[2] - p[2]), to[1] - p[1])).to_track_quat("-Z", "Y").to_euler()
             scene.collection.objects.link(o)
             ways.append(o)
+# A room may have a brighter piece of sky far outside, so that the shape of the window falls on its floor: from where, to where, how broad, how high and how
+# bright. `way` in its TONE says how much of it counts, beside the `day` of the window itself.
+for p, to, wide, high, much in getattr(module, "SKIES", ()):
+    light = bpy.data.lights.new("far", "AREA")
+    light.shape, light.size, light.size_y = "RECTANGLE", wide, high
+    light.energy = pi * wide * high * much
+    o = bpy.data.objects.new("far", light)
+    p, to = HOUSE.at(*p), HOUSE.at(*to)
+    o.location = (p[0], -p[2], p[1])
+    o.rotation_euler = Vector((to[0] - p[0], -(to[2] - p[2]), to[1] - p[1])).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(o)
+    ways.append(o)
 world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True

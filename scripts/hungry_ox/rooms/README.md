@@ -50,6 +50,7 @@ No Rust has to be built. The game reads `assets/places/ox_rooms/ROOM.bin` and `.
   |---|---|
   | `TONE` | How strong each part is: `always`, `day` and `evening`, `glare` (where the brightest is held back), `even` (what the darkest corner has by day), `about` (what the walls throw on) and `way` (the day from the open ways). A dark room wants less `about`, not less of all. |
   | `DAYSPILL` | The share of the sky that comes in by an open way, for each door. |
+  | `SKIES` | Brighter pieces of sky far outside, each `(from, to, broad, high, how bright)`, so that the shape of a window falls on the floor. `way` in `TONE` is their strength. |
   | `BOUNCE` | What a single bounce of the day may bring, 0.03. A large room with few windows gets white specks by day; then 0.004, and a stronger `day`. |
   | `CALM` | How much and how often the day is smoothed from corner to corner, `(0.60, 6)`. `(0.30, 4)` leaves the faint shadow of a ladder on a wall. |
   | `SOFT` | For a material, over how many metres its light is taken together: `dict(stone=0.06)`. It takes the beads from the edge of a shadow that goes aslant, and the steps from a brace that is bent piece by piece. |
