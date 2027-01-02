@@ -109,8 +109,8 @@ def boards():
                 b = mix(b, (0.13, 0.095, 0.075), np.exp(-((dx / 17) ** 2 + (dy / 3.2) ** 2)) * 0.45)
                 turn = r.uniform(0, 1.5)
                 square = np.maximum(np.abs(dx * cos(turn) - dy * sin(turn)), np.abs(dx * sin(turn) + dy * cos(turn)))
-                b = np.where((square < 3.1)[..., None], (0.150, 0.130, 0.115), b)
-                b = np.where(((square < 2.1) & (dy < 0))[..., None], (0.290, 0.265, 0.245), b)
+                b = np.where((square < 4.6)[..., None], (0.110, 0.095, 0.085), b)
+                b = np.where(((square < 2.9) & (dy < 0))[..., None], (0.290, 0.265, 0.245), b)
         for _ in range(16):
             # Chairs, boots, a cask that was rolled.
             a, e, long, turn = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0.01, 0.07), r.normal(0, 0.9)
@@ -123,7 +123,7 @@ def boards():
     joint = np.clip(1.25 - edge / ragged, 0, 1)
     floor = row < 4
     c = np.where(floor[..., None], mix(c * (1 + 0.14 * np.exp(-(((edge - ragged - 3) / 3) ** 2)))[..., None], (0.085, 0.068, 0.052), joint * 0.92), c)
-    spots = np.clip(layers(1370, (9, 30, 90), stretch=(3, 1)) * 0.75 - 0.34, 0, 0.30)
+    spots = np.clip(layers(1370, (9, 30, 90), stretch=(6, 1)) * 0.60 - 0.29, 0, 0.22)
     c = np.where(floor[..., None], mix(c, (0.215, 0.172, 0.132), spots), c)
     # ------------------------------------------------------------ the walls
     for k in range(4):
@@ -185,7 +185,7 @@ def limed():
     c = mix((0.500, 0.505, 0.460), (0.700, 0.700, 0.650), t) * lit(hump * 0.30 + 0.004 * brush + 0.03 * grit, 1.1)[..., None]
     # The coat under it, which is paler and warmer, in scales with an edge.
     off = field(1740, 9) * 0.55 + field(1741, 34) * 0.30 + field(1742, 90) * 0.15
-    here = np.clip((off - 0.850) * 42, 0, 1) * 0.85
+    here = np.clip((off - 0.885) * 42, 0, 1) * 0.80
     c = mix(c, c * (1.20, 1.12, 1.04), here)
     rim = np.clip(here - np.roll(here, (2, 1), (0, 1)), 0, 1)
     c = c * (1 - 0.30 * rim)[..., None]
@@ -241,9 +241,9 @@ def weave():
 
 def wool():
     """Cloth that was fulled until no thread is seen, and has pilled since."""
-    fluff = layers(460, (60, 140, 220))
-    c = mix((0.52, 0.51, 0.49), (0.86, 0.85, 0.82), 0.25 + 0.5 * fluff + 0.3 * (layers(470, (4, 13)) - 0.5))
-    return calm(c * lit(fluff, 0.55)[..., None], 0.70)
+    fluff = 0.5 * field(460, 190, stretch=(1, 2)) + 0.5 * field(461, 190, stretch=(2, 1))
+    c = mix((0.56, 0.55, 0.53), (0.82, 0.81, 0.78), 0.25 + 0.5 * fluff + 0.45 * (layers(470, (3, 9, 26)) - 0.5))
+    return calm(c * lit(fluff, 0.16)[..., None], 0.62)
 
 
 def black():
@@ -296,7 +296,7 @@ def slate():
     """Where the chalk of a thousand scores was wiped off with a sleeve."""
     c = mix((0.17, 0.18, 0.195), (0.27, 0.28, 0.295), layers(610, (5, 30, 90)))
     smear = np.clip(field(620, 7, 1.2, stretch=(0.4, 2.2)) * 1.4 - 0.55, 0, 1) * field(630, 40, stretch=(0.3, 3))
-    return mix(c, (0.62, 0.62, 0.60), smear * 0.75)
+    return mix(c, (0.50, 0.50, 0.49), smear * 0.30)
 
 
 def food():
@@ -544,6 +544,7 @@ def wheel():
     c = mix(c, c * 0.5, np.clip(take(layers(860, (40, 130))) * 3 - 2.1, 0, 1) * 0.5)
     c = mix(c, c.mean(-1, keepdims=True) * np.array((1.10, 1.0, 0.84)), np.full(c.shape[:2], 0.16))
     c = c * (1 - 0.62 * np.clip(1 - yy / 0.42, 0, 1) ** 1.5 - 0.20 * np.clip((yy - 0.8) / 0.2, 0, 1))[..., None]
+    c = c * 0.84 + c.mean(-1, keepdims=True) * np.array((1.06, 0.99, 0.86)) * 0.16
     return np.clip(c * np.array((0.95, 0.89, 0.76)), 0, 1)
 
 
