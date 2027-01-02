@@ -288,7 +288,6 @@ def wall():
     shape, scale = (n, n), n / M
     up = M - np.mgrid[0:n, 0:n][0] / scale
     canvas = Canvas(shape, scale, 11, True)
-    r = np.random.default_rng(4)
     bare = plaster(shape, 100)
     # Before it was orange it had the colour of straw for some years, and that shows at the edge of the scars.
     old = limewash(bare, (0.52, 0.375, 0.205), 140, 0.85 * np.ones(shape))
