@@ -236,7 +236,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     a = p.parse_args()
-    for make, n in ((bhmalt, 512), (bhbarm, 512), (bhcop, 512), (bhwood, 1024), (bhlime, 1024), (bhstone, 1024), (bhsack, 1024)):
+    for make, n in ((bhmalt, 512), (bhbarm, 1024), (bhcop, 512), (bhwood, 1024), (bhlime, 1024), (bhstone, 1024), (bhsack, 1024)):
         sized(n)
         rgb = np.clip(make(), 0, 1)
         if a.png:
