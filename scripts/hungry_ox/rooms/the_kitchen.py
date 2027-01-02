@@ -33,7 +33,7 @@ pictures.add("kitlime", 2.3)
 SHEETS = {name: ("kitfood", cell) for name, cell in FOOD.items()} | {name: ("kitware", cell) for name, cell in WARE.items()}
 # The light is worked out closer than in other rooms: much stands on the tables and the floor, and has its shade there.
 # A kitchen with a fire that always burns and white walls is lighter than a room with two dips.
-TONE = dict(always=1.75, day=560.0, glare=3.0, even=0.050, about=1.15)
+TONE = dict(always=2.5, day=560.0, glare=3.0, even=0.050, about=1.55)
 FILL = [((12.6, 1.6, 14.4), 10_500), ((15.6, 1.9, 14.4), 6_000)]
 FINE = dict(stone=0.20, plaster=0.20, oak=0.30, kitlime=0.18)
 # Over how many metres the light of a corner is made one with that of those about it, so that no shadow has teeth.
@@ -1847,12 +1847,12 @@ def hearth(c):
         """What the smoke of the mouth has done: black over the arch, and up over the edge in tongues."""
         n = float(noise(np.array([[x * 7.5, y * 2.2, 4.0]]), 73)[0]) + 0.6 * float(noise(np.array([[x * 21, y * 7, 9.0]]), 73)[0])
         t = np.clip((y - 0.94) / 0.20, 0, 1) * np.exp(-((abs(x - ox) / (0.34 + 0.40 * max(y - 1.1, 0))) ** 3)) * (1 - 0.10 * np.clip((y - 1.30) / 0.25, 0, 1)) * 1.15
-        return 1 - np.clip(t * (1.02 + 0.55 * n), 0, 0.94) * vec(0.95, 1, 1.03)
+        return 1 - np.clip(t * (1.02 + 0.55 * n), 0, 0.88) * vec(0.95, 1, 1.03)
 
     front = f.on(0, 0, deep)
     daub = vec(0.430, 0.360, 0.270)
-    bricks(c, front, (o0, o1 + 0.03), (0.0, 1.56), 0.0, black, hole)
-    bricks(c, f.on(o0, 0, 0, turn=-90), (0.0, deep), (0.0, 1.56), 0.0, tint=vec(0.62, 0.58, 0.54), plain=True)
+    bricks(c, front, (o0, o1 + 0.03), (0.0, 1.56), 0.0, black, hole, tint=vec(1.38, 1.32, 1.27))
+    bricks(c, f.on(o0, 0, 0, turn=-90), (0.0, deep), (0.0, 1.56), 0.0, tint=vec(0.80, 0.75, 0.70), plain=True)
     k.tint(k.clay, vec(0.07, 0.058, 0.046), 0.0)
     for a, b in ((o0 + 0.006, ox - 0.42), (ox + 0.42, o1 + 0.05)):
         k.clay.face([f.at(a, 0, deep - 0.016), f.at(b, 0, deep - 0.016), f.at(b, 1.555, deep - 0.016), f.at(a, 1.555, deep - 0.016)], f.z, [(0, 0)] * 4)

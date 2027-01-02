@@ -458,7 +458,7 @@ def ash(w, h):
     c = mix((0.66, 0.64, 0.61), (0.57, 0.55, 0.525), clouds(320, (h, w), (3, 7), stretch=(0.5, 1)))
     c = c * lit(clouds(323, (h, w), (18, 60), stretch=(0.5, 1)), 0.10)
     grit = step(0.84, 0.92, cloud(325, (h, w), 70, 1.2, (0.5, 1)))
-    return mix(c, (0.26, 0.245, 0.23), grit * 0.5)
+    return mix(c, (0.26, 0.245, 0.23), grit * 0.18)
 
 
 def straw(w, h):
