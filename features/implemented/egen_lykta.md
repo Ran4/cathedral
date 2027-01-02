@@ -34,6 +34,7 @@ Det är det viktigaste i hela saken, och därför görs det först.
 | **Dis och regn lyser runt den** | En mjuk gloria, starkare ju tätare dimman är, och droppar som glimtar till nära lyktan |
 | **Tänds och slocknar** mjukt: gnistan, den lilla blå lågan, och sedan växer ljuset över väggarna. Veken glöder en stund efter att den slocknat | En kurva på en och en halv sekund |
 | **Nära en vägg** bländar den inte | Ögat vänjer sig: ljuset dras ner när närmaste vägg är nära, och lyktan dras in mot kroppen så att ljuset aldrig hamnar i väggen |
+| **Den man talar med** har ett ansikte och ingen vit fläck | Ögat vänjer sig vid den närmaste som man ser på, närmare än omkring 2,4 m (`FACE_M` och `dazzle_of_a_face` i `src/lantern/rig.rs`). På 1,2 m är ljuset en fjärdedel. På 2,6 m är det helt |
 | **Bakom en** är det inte kolsvart | Ett andra, svagt ljus utan skugga, sex och en halv procent, för det som studsar från väggarna |
 
 Styrkan väljs så att man ser ungefär tio meter av en gränd, ansiktet på den man talar med, och att det bortom är mörkt. Den ska vara svagare än gatlyktorna tillsammans,

@@ -579,6 +579,16 @@ pub fn dazzle(near: f32) -> f32 {
     0.10 + 0.90 * t * (2.0 - t)
 }
 
+/// From so far off the light of the lantern is right for a face, and nearer than that the eye narrows
+/// for it. A white face has no features.
+pub const FACE_M: f32 = 1.8;
+
+/// How much the eye lets in when a face is so far from the wick. `ahead` is how much one looks at
+/// it, from 0 to 1. A face close by is still somewhat lighter than one further off.
+pub fn dazzle_of_a_face(far: f32, ahead: f32) -> f32 {
+    1.0 + ((far.max(0.6) / FACE_M).min(1.0).powf(1.6) - 1.0) * ahead
+}
+
 /// A lantern on the ground is so near it that this much of its light is enough.
 pub const ON_THE_GROUND: f32 = 0.85;
 

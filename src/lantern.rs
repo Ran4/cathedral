@@ -37,6 +37,7 @@ use crate::{
     sleep::Sleep,
     smart_actors::{
         CarriedLight, ChatInputState, SmartActorHudState, SmartActorRuntime, WorldClockState,
+        actors::ActorView,
         body::PresentGesture,
         bridge::{BridgeCommand, BridgeHandle},
         model::{ActorId, actor_id_from_sim},
@@ -127,6 +128,8 @@ pub struct Lantern {
     /// What [`Picture`] is to have, smoothed.
     reach: f32,
     near: f32,
+    /// How much of the light the face that the player looks at leaves the eye.
+    face: f32,
     dark: f32,
     wind: f32,
 }
@@ -864,6 +867,42 @@ fn walls_about(walls: &CollisionWorld, eye: Vec3, wick: Vec3) -> (f32, f32) {
     (free, near)
 }
 
+/// Where somebody has their face, from the middle of a standing body.
+const FACE_Y_M: f32 = 0.62;
+
+/// How much the eye lets in with these people about, when the light is `at`. It goes by whoever takes the
+/// most of it. Nobody does who stands aside or behind the player, or round a corner, and there is no step
+/// between who counts and who does not: people walk in and out of the light all evening.
+fn faces_about(
+    people: impl Iterator<Item = Vec3>,
+    walls: Option<&CollisionWorld>,
+    eye: Vec3,
+    looks: Vec3,
+    at: Vec3,
+) -> f32 {
+    /// Cosines: from here on somebody is looked at, and here they are at the edge of the picture.
+    const MIDDLE: f32 = 0.90;
+    const EDGE: f32 = 0.66;
+    let looks = looks.with_y(0.0).normalize_or(Vec3::NEG_Z);
+    let mut least: f32 = 1.0;
+    for body in people {
+        let face = body + Vec3::Y * FACE_Y_M;
+        let far = face.distance(at);
+        if far >= rig::FACE_M {
+            continue;
+        }
+        let way = (face - eye).with_y(0.0).normalize_or(looks);
+        let t = ((way.dot(looks) - EDGE) / (MIDDLE - EDGE)).clamp(0.0, 1.0);
+        let lets = rig::dazzle_of_a_face(far, t * t * (3.0 - 2.0 * t));
+        let hidden =
+            || walls.is_some_and(|walls| walls.nearest_ray_hit(at, face - at, far - 0.1).is_some());
+        if lets < least && !hidden() {
+            least = lets;
+        }
+    }
+    least
+}
+
 /// Puts together what [`show`] draws.
 #[allow(clippy::too_many_arguments)]
 fn look(
@@ -875,6 +914,7 @@ fn look(
     sky: Sky,
     player: Option<Single<(&PlayerController, &Transform), Without<PlayerCamera>>>,
     camera: Option<Single<&Transform, With<PlayerCamera>>>,
+    people: Query<&Transform, (With<ActorView>, Without<PlayerCamera>)>,
 ) {
     let (Some(player), Some(camera)) = (player, camera) else {
         return;
@@ -933,6 +973,7 @@ fn look(
 
     let Some(wick) = picture.wick() else {
         (lantern.was, lantern.reach, lantern.near) = (None, 1.0, WALL_M);
+        lantern.face = 1.0;
         picture.rain = 0.0;
         return;
     };
@@ -961,6 +1002,12 @@ fn look(
     }
     picture.reach = lantern.reach;
     picture.near = lantern.near;
+    let looks = Quat::from_rotation_y(picture.yaw) * Vec3::NEG_Z;
+    let light = picture.light_at().unwrap_or(wick);
+    let bodies = people.iter().map(|body| body.translation);
+    let face = faces_about(bodies, walls.as_deref(), picture.eye, looks, light);
+    towards(&mut lantern.face, face, 4.0, dt);
+    picture.face = lantern.face;
     let roofed = sky.is_roofed(wick);
     picture.rain = match &sky.weather {
         Some(weather) if !roofed => weather.precipitation.clamp(0.0, 1.0),

@@ -756,3 +756,50 @@ fn the_hand_holds_the_grip() {
         "{inside} corners are in the leather"
     );
 }
+
+/// Whoever one talks to has a face, and no white patch. Nobody else narrows the eye, and who walks by
+/// does it little by little.
+#[test]
+fn the_light_is_right_for_the_face_that_one_looks_at() {
+    let mut street = Street::new();
+    street.app.world_mut().write_message(LanternOrder::Lit);
+    street.seconds(4.0);
+    assert!(street.picture().face > 0.99);
+    let looks = Quat::from_rotation_y(street.picture().yaw) * Vec3::NEG_Z;
+    let aside = Vec3::new(-looks.z, 0.0, looks.x);
+    let body = |at: Vec3| Transform::from_translation(at.with_y(0.91));
+    let one = street
+        .app
+        .world_mut()
+        .spawn((ActorView, body(looks * 9.0)))
+        .id();
+    // What falls on the face, in lux, with a flame at its best.
+    let falls = |street: &mut Street, at: Vec3| {
+        *street.app.world_mut().get_mut::<Transform>(one).unwrap() = body(at);
+        street.seconds(3.0);
+        let picture = street.picture();
+        let far = (body(at).translation + Vec3::Y * FACE_Y_M).distance(picture.light_at().unwrap());
+        let light = rig::LUMENS * picture.face / (4.0 * std::f32::consts::PI * far * far);
+        (picture.face, light)
+    };
+    // There it is as it was, and right.
+    let (face, right) = falls(&mut street, looks * 2.6);
+    assert!(face > 0.99, "{face}");
+    for metres in [1.2, 1.6, 2.0] {
+        let (face, light) = falls(&mut street, looks * metres);
+        println!("{metres} m: {face:.2}, {light:.0} lux, and {right:.0} at 2.6 m");
+        assert!(light < 2.1 * right, "{metres} m: {light}");
+        assert!(light > right, "{metres} m: {light}");
+    }
+    for elsewhere in [looks * -1.5, aside * 1.5, aside * -1.5] {
+        assert!(falls(&mut street, elsewhere).0 > 0.99, "{elsewhere}");
+    }
+
+    // Behind a wall they are not seen.
+    assert!(falls(&mut street, looks * 1.5).0 < 0.6);
+    let wall = looks * 0.9;
+    let half = Vec3::new(3.0, 0.0, 0.1);
+    let mut walls = street.app.world_mut().resource_mut::<CollisionWorld>();
+    walls.add_box(wall - half, wall + half + Vec3::Y * 4.0);
+    assert!(falls(&mut street, looks * 1.5).0 > 0.99);
+}

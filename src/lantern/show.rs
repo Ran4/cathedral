@@ -55,6 +55,8 @@ pub struct Picture {
     /// than that.
     pub reach: f32,
     pub near: f32,
+    /// How much of the light the face that one looks at leaves the eye, from 0 to 1.
+    pub face: f32,
     /// How much a lantern is worth here: 1 at night, and next to nothing in the sun.
     pub dark: f32,
     /// How thick the air is, and how hard it rains on the lantern, from 0 to 1.
@@ -79,6 +81,7 @@ impl Default for Picture {
             shift: Vec3::ZERO,
             reach: 1.0,
             near: 9.0,
+            face: 1.0,
             dark: 1.0,
             fog: 0.0,
             rain: 0.0,
@@ -140,7 +143,7 @@ impl Picture {
             }
             Where::Away => 0.0,
         };
-        rig::LUMENS * self.power * dazzle * self.dark
+        rig::LUMENS * self.power * dazzle.min(self.face) * self.dark
     }
 }
 
