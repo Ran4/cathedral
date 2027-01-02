@@ -570,7 +570,7 @@ def coal():
     # The skin of ash is soft and thickest above. Where it has cracked one sees down into the glow.
     ash = np.clip((t - 0.12) * 2.1 + 0.9 * (layers(746, (5, 12)) - 0.5), 0, 1)
     hot = np.clip(1.15 - 1.9 * t + 0.7 * (field(747, 8) - 0.5), 0, 1)
-    burnt = mix(np.broadcast_to(np.array((0.070, 0.050, 0.044)), black.shape), np.array((0.285, 0.262, 0.240)) * (0.86 + 0.24 * shine)[..., None], ash)
+    burnt = mix(np.broadcast_to(np.array((0.070, 0.050, 0.044)), black.shape), np.array((0.205, 0.190, 0.176)) * (0.86 + 0.24 * shine)[..., None], ash)
     burnt = burnt * (1 - 0.42 * crack)[..., None] + np.array((0.90, 0.17, 0.018)) * (hot * (0.20 + 0.80 * crack))[..., None] + np.array((0.55, 0.10, 0.01)) * (np.clip(crack - 0.55, 0, 1) * (1 - hot) * field(748, 6) * 0.8)[..., None]
     return np.clip(np.where((x < 0.5)[..., None], black, burnt), 0, 1) ** (1 / 2.2)
 
@@ -722,8 +722,8 @@ def curd():
     """Old hard cheese where the knife has gone: it breaks in flakes, and is darker where it has dried."""
     crack = np.abs(field(771, 5) + 0.25 * (field(772, 17) - 0.5) - 0.5)
     c = mix((0.80, 0.625, 0.33), (0.70, 0.50, 0.225), layers(773, (3, 9)))
-    c = c * (1 - 0.35 * np.clip(1 - crack / 0.020, 0, 1) * field(774, 5))[..., None]
-    return c * (1 - 0.30 * np.clip(field(775, 22) * 7 - 5.0, 0, 1))[..., None] * lit(layers(776, (7, 20)) * 1.2, 0.10)[..., None]
+    c = c * (1 - 0.20 * np.clip(1 - crack / 0.020, 0, 1) * field(774, 5))[..., None]
+    return c * (1 - 0.10 * np.clip(field(775, 22) * 7 - 5.0, 0, 1))[..., None] * lit(layers(776, (7, 20)) * 1.2, 0.05)[..., None]
 
 
 def yarn():
@@ -746,7 +746,7 @@ def yarn():
         along = np.arctan2(at @ np.cross(n, (0.3, 0.9, 0.2)), at @ np.cross(n, np.cross(n, (0.3, 0.9, 0.2))))
         ply = 0.90 + 0.14 * np.cos(along * 46 + thread * 5)
         out = np.where(on, (0.34 + 0.66 * np.sin(pi * thread) ** 0.7) * ply * (0.72 + 0.28 * min(1, k / 14)), out * np.where(np.abs(far) < wide + 0.035, 0.80, 1))
-    return grey(out * 0.86)
+    return grey(0.30 + out * 0.50)
 
 
 def rind():
@@ -773,8 +773,52 @@ def cells(sheet):
     return out
 
 
+def wood(high=2048):
+    """The eight kinds of wood of `paint_board.py`, in their places, as one sees them from two steps away: the years are close and faint,
+    and what one sees of it is long streaks, some broad and most of them narrow, that fade out again along the grain."""
+    import paint_board as was
+
+    usual, mild = was.KINDS, []
+    for kind in usual:
+        years = dict(pine=46).get(kind["name"], max(kind["years"] * 1.35, 84))
+        mild.append(dict(kind, years=years, much=kind["much"] * 0.40, pores=kind["pores"] * 0.55, arch=kind["arch"] * 1.1, cracks=(kind["cracks"] + 1) // 2, knots=min(kind["knots"], 2)))
+    was.KINDS = tuple(mild)
+    c = was.board(high)
+    was.KINDS = usual
+    wide = high * 2
+    fx, fy = np.abs(np.meshgrid(np.fft.rfftfreq(wide, was.ACROSS / wide), np.fft.fftfreq(high, was.HIGH / high)))
+
+    def streaks(seed, lo, hi, steep, long):
+        """Streaks from `lo` to `hi` metres broad, and each as long as some `long` times its breadth."""
+        f = np.fft.rfft2(np.random.default_rng(seed).normal(size=(high, wide)))
+        across = np.where(fx > 0, np.maximum(fx, 1e-6), 1e6) ** -steep * np.exp(-((fx * lo) ** 2)) * (1 - np.exp(-((fx * hi) ** 2)))
+        out = np.fft.irfft2(f * across * np.exp(-((fy * np.clip(long / np.maximum(fx, 1e-6), 0.05, 0.8)) ** 2) / 2), s=(high, wide))
+        return (out - out.mean()) / out.std()
+
+    def spots(seed, x, y):
+        f = np.fft.rfft2(np.random.default_rng(seed).normal(size=(high, wide)))
+        out = np.fft.irfft2(f * np.exp(-((fx * x) ** 2 + (fy * y) ** 2) / 2), s=(high, wide))
+        return (out - out.mean()) / out.std()
+
+    fibre, broad = streaks(31, 0.0011, 0.016, 0.35, 34), streaks(32, 0.006, 0.12, 0.5, 9)
+    # It wanders with the grain.
+    X = (np.arange(wide)[None] + np.round(0.0042 * spots(33, 0.16, 0.80) * wide / was.ACROSS).astype(int)) % wide
+    rows = np.arange(high)[:, None]
+    fibre, broad = fibre[rows, X], broad[rows, X]
+    strong = np.clip(1 + 0.45 * spots(34, 0.10, 0.30), 0.2, 2.0)
+    by = 1 + 0.085 * strong * np.tanh(fibre * 0.8) + 0.075 * np.tanh(broad * 0.8) 
+    # Of the clouds that lie on it half are enough.
+    f = np.fft.rfft2(c.mean(2))
+    cloud = np.fft.irfft2(f * np.exp(-((fx * 0.16) ** 2 + (fy * 0.16) ** 2) / 2), s=(high, wide))
+    each = np.repeat(c.mean(2).reshape(high, 8, -1).mean((0, 2)), wide // 8)[None]
+    by = by * np.clip(each / cloud, 0.8, 1.25) ** 0.5
+    # The light streaks are yellower and the dark ones redder.
+    warm = 0.016 * np.tanh(broad)[..., None] * np.array((0.0, 0.6, -0.6))
+    return np.clip(c * by[..., None] * (1 + warm), 0, 1)
+
+
 brcloth, brthing = lambda: cells("brcloth"), lambda: cells("brthing")
-ALL = dict(brlime=brlime, brcloth=brcloth, brthing=brthing)
+ALL = dict(brlime=brlime, brcloth=brcloth, brthing=brthing, brwood=wood)
 
 
 def small(level):
@@ -794,12 +838,17 @@ if __name__ == "__main__":
         rgb_ = np.clip(make(), 0, 1)
         # A step of three in 255 is not seen in cloth and wood, and the file is a third smaller.
         rgb_ = np.round(rgb_ * 85) / 85
-        size(len(rgb_))
+        size(min(len(rgb_), SIDE))
         if a.png:
             from PIL import Image
 
             a.png.mkdir(parents=True, exist_ok=True)
             Image.fromarray(np.uint8(rgb_ * 255 + 0.5)).save(a.png / f"ox_{name}.png")
-        data = paint.ktx2(rgb_)
+        if name == "brwood":
+            from paint_landing import wide_ktx2
+
+            data = wide_ktx2(rgb_)
+        else:
+            data = paint.ktx2(rgb_)
         (paint.OUT / f"ox_{name}.ktx2").write_bytes(data)
         print("ox_" + name, "gives back", (rgb_**2.2).mean((0, 1)).round(3), f"{len(data) / 1e6:.2f} MB")
