@@ -425,7 +425,7 @@ def block(w, h):
 def stock(w, h):
     """Dried cod, split and as hard as a board: the colour of old cream, in long flakes, with a dark line where the spine was."""
     x, y = plane(w, h)
-    c = mix((0.63, 0.57, 0.44), (0.49, 0.42, 0.30), clouds(310, (h, w), (4, 12), stretch=(0.4, 1)))
+    c = mix((0.60, 0.49, 0.31), (0.43, 0.33, 0.19), clouds(310, (h, w), (4, 12), stretch=(0.4, 1)))
     c = c * lit(clouds(311, (h, w), (16, 40), stretch=(0.25, 1)), 0.3)
     c = mix(c, (0.36, 0.27, 0.17), np.exp(-(((y - 0.5) * 22) ** 2)) * 0.55)
     c = mix(c, (0.50, 0.38, 0.22), np.clip(np.abs(y - 0.5) * 2 - 0.72, 0, 1) * 2.0)
