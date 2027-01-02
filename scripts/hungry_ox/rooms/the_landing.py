@@ -29,7 +29,7 @@ FINE["trim"] = 0.22
 STRIPS = ("orange", "lilac", "white", "sea")
 SIGNS = dict(orange=(0.01, 0.01, 0.39, 0.39), lilac=(0.41, 0.01, 0.79, 0.39), white=(0.81, 0.01, 1.19, 0.39), saint=(1.21, 0.01, 1.50, 0.39))
 # The window is small and the corridor narrow, and by day the light from it is what one goes towards. And the lanterns may dazzle.
-TONE = dict(always=1.35, day=390.0, evening=2.3, glare=3.2, even=0.016, about=0.85, way=1.1)
+TONE = dict(always=1.35, day=390.0, evening=2.6, glare=3.2, even=0.016, about=0.85, way=1.1)
 FILL = [((u, 1.3, 16.60), much) for u, much in ((1.3, 7_500), (4.0, 7_500), (7.0, 8_000), (9.9, 8_500))]
 # By day some light comes in from the head of the stair, as a share of what the sky gives.
 DAYSPILL = dict(landing=0.021)
@@ -53,6 +53,8 @@ JOIST = 0.58
 LANTERNS = {1.84: (220_000, False), 5.02: (190_000, True), 9.42: (170_000, True)}
 # In the evening those that always burn have a new candle.
 MORE = 190_000
+# The shadow of the broom goes aslant over the wall.
+SOFT = dict(river=0.06)
 # Where the rain came in, before somebody mended the roof, and comes in still when it blows from the yard.
 LEAK = (9.62, 17.06)
 # Where something hangs or stands before a wall, in U and Y, the lime has corners enough for its shadow, so many metres apart.
@@ -1639,7 +1641,7 @@ def litter(r):
     spots(k, sill, lambda e: (0.17 + e.normal(0, 0.06), -0.05 + e.normal(0, 0.05)), 0.008, GREEN * 0.8, 7, 16)
     rnd = np.random.default_rng(18)
     for _ in range(46):
-        u, v, q, s = rnd.uniform(0.95, 10.95), 16.5 + rnd.choice((-1, 1)) * rnd.uniform(0.30, 0.56), rnd.uniform(0, pi), rnd.uniform(0.015, 0.060)
+        u, v, q, s = rnd.uniform(0.95, 10.95), 16.6 + rnd.choice((-1, 1)) * rnd.uniform(0.28, 0.54), rnd.uniform(0, pi), rnd.uniform(0.015, 0.050)
         k.pole(HOUSE.at(u - s * cos(q), 0.002, v - s * sin(q)), HOUSE.at(u + s * cos(q), 0.003 + 0.004 * rnd.uniform(), v + s * sin(q)), 0.0013, STRAW * rnd.uniform(0.7, 1.5), k.straw, 3, 0.8, ends=False)
 
 
