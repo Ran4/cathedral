@@ -844,11 +844,13 @@ def masonry(r, side):
                     if e0 < hi and e1 > lo:
                         pieces = [p for s, t in pieces for p in ((s, min(t, g0)), (max(s, g1), t)) if p[1] - p[0] > 0.05]
                 todo += [stone(k, s, t, lo, hi, framed(w, (s + t) / 2, lo, (t - s) / 2)) for s, t in pieces]
-                # And what there is room for under a window and over it.
-                for g0, g1, e0, e1 in w.gaps:
-                    s, t = max(a, g0), min(b, g1)
-                    if e0 < hi and e1 > lo and t - s > 0.05:
-                        todo += [stone(k, s, t, *q, True) for q in ((lo, e0), (e1, hi)) if q[1] - q[0] > 0.05]
+        # And what there is room for under a window and over it.
+        for g0, g1, e0, e1 in w.gaps:
+            for lo, hi in ((y, e0), (e1, y + h)):
+                if y < e0 < y + h and hi == e0 or y < e1 < y + h and lo == e1:
+                    if hi - lo > 0.045:
+                        cut = g0 + (g1 - g0) * x_.uniform(0.35, 0.65)
+                        todo += [stone(k, s, t, lo, hi, True) for s, t in ((g0, cut), (cut, g1))]
         y += h
     # What they give back is asked for all of them at once.
     o = w.f.o - HOUSE.o
@@ -890,8 +892,8 @@ def stone(k, a, b, lo, hi, low=False):
     r = k.r
     g = r.uniform(0.001, 0.006)
     w, h = b - a, hi - lo
-    jig = r.uniform(-1, 1, (4, 2)) * min(0.018, w * 0.09, h * 0.12)
-    cut = np.where(r.random((4, 1)) < 0.60, r.uniform(0.03, 0.12, (4, 2)), r.uniform(0.12, 0.36, (4, 2))) * min(w, h)
+    jig = r.uniform(-1, 1, (4, 2)) * min(0.013, w * 0.08, h * 0.10)
+    cut = np.where(r.random((4, 1)) < 0.60, r.uniform(0.03, 0.12, (4, 2)), r.uniform(0.12, 0.24, (4, 2))) * min(w, h)
     c = [vec(x, y) + j for (x, y), j in zip(((a + g, lo + g), (b - g, lo + g), (b - g, hi - g), (a + g, hi - g)), jig)]
     ring = []
     for i in range(4):
@@ -1468,7 +1470,7 @@ def bricks(k, f, x, y, look, gap=lambda lo, hi: (), course=0.078, long=0.245, z=
             free = [p for s, t in free for p in ((s, min(t, a)), (max(s, b), t)) if p[1] - p[0] > 0.02]
         for s, t in free:
             ready(k, k.clay)
-            cuts = np.linspace(s, t, max(1, round((t - s) / 0.40)) + 1)
+            cuts = np.linspace(s, t, max(1, int((t - s) / 0.54)) + 1)  # No shorter: what is so small can be lost.
             for s_, t_ in zip(cuts, cuts[1:]):
                 q = ((s_, lo), (t_, lo), (t_, hi), (s_, hi))
                 k.clay.face([f.at(a, b, z - 0.0045) for a, b in q], f.z, [(0, 0)] * 4, None, [look(a, b) * 0.22 + vec(0.150, 0.126, 0.096) * min(look(a, b).mean() / 0.125, 1.1) for a, b in q])
@@ -1776,16 +1778,29 @@ def ember(k, a, b, r):
     q = p * (1, 1, 1) + seed
     p += (p - (a + (b - a) * ts[:, None])[:, None]) * (0.16 * lumps(q, 71, 0.045))[..., None]
     low = -np.cos(w)[None]
-    hot = np.clip(0.95 * soft(0.75 * low + 0.05 + 0.5 * lumps(q, 72, 0.05)) + np.clip(1 - np.abs(lumps(q, 73, 0.06)) * 5.5, 0, 1) * 0.55, 0, 1)[..., None]
-    grey = soft(0.9 * lumps(q, 74, 0.05) - 0.55 * low)[..., None]
-    c = blend(vec(0.014, 0.010, 0.009), vec(0.135, 0.118, 0.108), grey[..., 0] * 0.85) * (1 - hot) + vec(0.80, 0.185, 0.026) * hot**1.4
+    hot = np.clip(0.80 * soft(1.3 * low - 0.35 + 0.6 * lumps(q, 72, 0.05)), 0, 1)[..., None]
+    grey = soft(1.1 * lumps(q, 74, 0.05) - 0.45 * low - 0.15)[..., None]
+    c = blend(vec(0.012, 0.0085, 0.0075), vec(0.085, 0.074, 0.068), grey[..., 0] * 0.8) * (1 - hot) + vec(0.80, 0.185, 0.026) * hot**1.4
     p[:, -1], c[:, -1] = p[:, 0], c[:, 0]
     for i in range(len(ts) - 1):
         for j in range(n):
             e = ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))
             m.face([p[x] for x in e], sum(p[x] for x in e) / 4 - (a + (b - a) * (ts[i] + ts[i + 1]) / 2), [(0, 0)] * 4, None, [c[x] for x in e])
     for j in range(n):  # The end that looks out of the fire: a rim of ash about a heart that glows.
-        m.face([p[0, j], p[0, j + 1], a + d * 0.012], -d, [(0, 0)] * 3, None, [blend(c[0, j], vec(0.16, 0.135, 0.12), 0.5), blend(c[0, j + 1], vec(0.16, 0.135, 0.12), 0.5), vec(0.30, 0.055, 0.009)])
+        m.face([p[0, j], p[0, j + 1], a + d * 0.012], -d, [(0, 0)] * 3, None, [blend(c[0, j] * 0.15, vec(0.045, 0.038, 0.034), 0.5), blend(c[0, j + 1] * 0.15, vec(0.045, 0.038, 0.034), 0.5), vec(0.008, 0.004, 0.003)])
+    # Where it has burned through to the heart it glows in its cracks, along it and across it.
+    at = lambda t, e: a + (b - a) * t + (o * sin(e) + UP * cos(e)) * r * 1.10
+    for j in range(24):
+        t, e = x_.uniform(0.02, 0.60) ** 1.3, x_.uniform(-1.9, 1.9)
+        across, last, heat = j % 3 == 0, None, x_.uniform(0.35, 1.15)
+        for i in range(4):
+            here = at(min(t, 0.97), e)
+            if last is not None:
+                out = unit(here - a - d * ((here - a) @ d))
+                wide = unit(np.cross(here - last, out)) * x_.uniform(0.0010, 0.0030)
+                m.face([last - wide, last + wide, here + wide, here - wide], out, [(0, 0)] * 4, None, [vec(0.95, 0.20, 0.025) * heat * x_.uniform(0.5, 1.0)] * 4)
+            last = here
+            t, e = (t + x_.uniform(-0.012, 0.012), e + x_.uniform(0.12, 0.30)) if across else (t + x_.uniform(0.02, 0.06), e + x_.normal(0, 0.13))
 
 
 def coals(k, f, y):
