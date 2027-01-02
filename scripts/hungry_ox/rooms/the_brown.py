@@ -44,7 +44,7 @@ TONE = dict(day=92.0, even=0.024, evening=2.3, glare=2.8)
 # What the walls throw about: less than elsewhere, so that the corners far from the window are dim.
 FILL = [((u, 1.3, v), 3_000) for u in (10.5, 13.4) for v in (22.8, 26.0)]
 # The longest side of a triangle when the light is worked out.
-FINE = dict(oak=0.85, rail=0.45, walnut=1.1, deck=0.26, top=0.16, desk=0.066, plaster=0.28)
+FINE = dict(oak=0.95, rail=0.50, walnut=1.1, deck=0.29, top=0.17, desk=0.068, plaster=0.30)
 
 W = on_oak  # A colour on wood, as a share of the light.
 BROWN, TAWNY, RUSSET, PALE = vec(0.105, 0.052, 0.026), vec(0.235, 0.122, 0.055), vec(0.20, 0.070, 0.035), vec(0.60, 0.545, 0.43)
@@ -1346,9 +1346,8 @@ def by_the_window(r):
     for e in ([(0, j) for j in range(m)], [(n - 1, j) for j in range(m)], [(i, 0) for i in range(n)], [(i, m - 1) for i in range(n)]):
         hem(k.linen, f, sheet, e, 0.0034, uv)
     round_basket(k, t.on(0.61, 0.0, 0.33), 0.10, 0.075, vec(1.1, 1.05, 0.95))
-    for j, tone in enumerate((RUSSET * 1.4, PALE, WOAD * 1.3, TAWNY, PALE * 0.8, MADDER)):
-        a = 2 * pi * j / 6 + 0.3
-        skein(k, t.on(0.61 + 0.050 * cos(a), 0.052 + 0.010 * (j % 2), 0.33 + 0.050 * sin(a), turn=40 * j), tone)
+    for j, (tone, x, y, z, s) in enumerate(((RUSSET * 1.4, -0.036, 0.046, -0.032, 1.15), (PALE, 0.034, 0.048, -0.038, 1.05), (WOAD * 1.3, 0.047, 0.050, 0.022, 1.15), (TAWNY, 0.004, 0.045, 0.050, 1.0), (PALE * 0.8, -0.048, 0.049, 0.020, 1.1), (MADDER, 0.002, 0.074, -0.002, 1.1))):
+        skein(k, t.on(0.61 + x, y, 0.33 + z, turn=67 * j), tone, s)
     shears(k, t.on(0.50, 0.004, 0.14, turn=150))
     c = t.on(0.685, 0.0, 0.205)
     k.tint(k.wool, MADDER * 1.1, 0.0)
@@ -1672,7 +1671,7 @@ def brazier(r):
         k.beam(f.at(a[0], 0.032, a[1]), f.at(b[0], 0.032, b[1]), 0.022, 0.05, W(WALNUT), chip=0.005)
     k.tint(k.ash, vec(0.95, 0.85, 0.70), 0.0)
     n = 7
-    sand = lambda x, z: 0.027 + 0.010 * float(noise([(x * 7, 0.2, z * 7)], 9)[0])
+    sand = lambda x, z: max(0.0255, 0.027 + 0.010 * float(noise([(x * 7, 0.2, z * 7)], 9)[0]))
     for i in range(n):
         for j in range(n):
             c = [(-0.35 + 0.70 * (i + a) / n, -0.29 + 0.58 * (j + b) / n) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
@@ -2306,7 +2305,7 @@ def by_the_bed(r):
     k.tint(k.wax, vec(0.66, 0.56, 0.40), 0.0)
     k.lathe(k.wax, l, [(0.025, 0.012), (0.019, 0.022), (0.0175, 0.046), (0.0150, 0.052), (0.011, 0.049), (0.0, 0.046)], 12)
     k.pole(l.at(0, 0.045, 0), l.at(0.001, 0.060, 0), 0.0014, vec(0.05, 0.045, 0.04), k.iron, 4, 1.0)
-    flame(r.evening, l.on(0, 0.056, 0), 80_000)
+    flame(r.evening, l.on(0, 0.056, 0), 95_000)
     # It has burnt there for years, and the lime above it is brown with its smoke.
     to = w.f
     here = lambda p: ((p - to.o) @ to.x - x - 0.155, (p - to.o) @ to.y - 1.40, (p - to.o) @ to.z)
@@ -2318,12 +2317,12 @@ def by_the_bed(r):
     def soot(p):
         a, b, _ = here(p)
         wide_ = 0.045 + 0.10 * b
-        return 0.26 * np.exp(-((a + 0.02 * sin(9 * b)) / wide_) ** 2) * np.clip((b - 0.12) / 0.12, 0, 1) * np.clip(1 - b / 0.80, 0, 1) ** 0.6
+        return 0.14 * np.exp(-((a + 0.02 * sin(9 * b)) / wide_) ** 2) * np.clip((b - 0.12) / 0.12, 0, 1) * np.clip(1 - b / 0.80, 0, 1) ** 0.6
 
     k.tint(k.clay, SOOT, 0.0)
     k.clay.face([to.at(x + 0.155 + a, 1.40 + b, -0.006) for a, b in ((-0.47, -0.15), (0.47, -0.15), (0.47, 0.98), (-0.47, 0.98))], to.z, [(0, 0)] * 4)
     finer(k.plaster, 0.12, lambda p, n: (np.abs(here(p)[0]) < 0.40) & (here(p)[1] > 0.0) & (here(p)[1] < 0.98) & (np.abs(here(p)[2]) < 0.03))
-    finer(k.plaster, 0.075, lambda p, n: (np.abs(here(p)[0] + 0.10) < 0.29) & (here(p)[1] > 0.0) & (here(p)[1] < 0.50) & (np.abs(here(p)[2]) < 0.03))
+    finer(k.plaster, 0.075, lambda p, n: (np.abs(here(p)[0] - 0.02) < 0.22) & (here(p)[1] > 0.0) & (here(p)[1] < 0.36) & (np.abs(here(p)[2]) < 0.03))
     finer(k.oak, 0.22, lambda p, n: (np.linalg.norm(p - l.o, axis=1) < 0.85) & (p[:, 1] > 1.10) & (p[:, 1] < 2.15))
     smudge(k.plaster, 0, soot, plume)
     # Her beads, on a nail below.
@@ -2349,7 +2348,7 @@ def by_the_bed(r):
     g = place(9.50, 0, 22.17, 10)
     tripod(k, g, 0.47, 0.145)
     beaker(k, g.on(0.05, 0.47, -0.02), 0.85, LEAD * 0.9)
-    stick(r, g.on(-0.055, 0.47, 0.03), 170_000, 0.05, s=0.8)
+    stick(r, g.on(-0.055, 0.47, 0.03), 95_000, 0.05, s=0.8)
     f = place(9.98, 0, 24.22)
     k.tint(k.glaze, vec(0.34, 0.235, 0.12), 0.0)
     k.lathe(k.glaze, f, [(0.0, 0.0), (0.075, 0.0), (0.108, 0.05), (0.105, 0.11), (0.125, 0.135), (0.122, 0.142), (0.096, 0.115), (0.0, 0.02)], 18)
@@ -2474,7 +2473,7 @@ def spinning(r):
     round_basket(k, b, 0.19, 0.22, vec(1.0, 0.95, 0.85))
     for j in range(9):
         a_, d_ = 2.4 * j, 0.125 * ((j + 0.3) / 9) ** 0.5
-        tuft(k, b.on(d_ * cos(a_), 0.185 + 0.045 * (1 - d_ / 0.13), d_ * sin(a_), turn=q.uniform(0, 90)), q.uniform(0.062, 0.078), (vec(0.80, 0.74, 0.62), vec(0.40, 0.29, 0.19), vec(0.72, 0.62, 0.47))[j % 3], j)
+        tuft(k, b.on(d_ * cos(a_), 0.185 + 0.045 * (1 - d_ / 0.13), d_ * sin(a_), turn=q.uniform(0, 90)), q.uniform(0.062, 0.078), (vec(0.84, 0.79, 0.69), vec(0.70, 0.64, 0.54), vec(0.78, 0.71, 0.59))[j % 3], j)
     k.drum(b, 0.18, (0, 0.24))
 
 
@@ -2603,8 +2602,9 @@ def stores(r):
         a = (j - 2.5) * 0.15
         top = f.at(0.002 * (j - 2.5), 0.006, 0.030)
         x, z = 0.105 * sin(a) + 0.004 * (j % 2), 0.016 + 0.015 * (j % 2)
-        k.pole(top, f.at(x * 0.8, -0.070, z), 0.0010, HEMP * 1.4, k.rope_batch, 3, 1.0, ends=False)
-        k.pole(f.at(x * 0.8, -0.066, z), f.at(x * 1.9, -0.066 - q.uniform(0.185, 0.205), z), 0.0085, vec(0.78, 0.69, 0.48) * q.uniform(0.9, 1.05), k.wax, 7, 1.18)
+        x *= 0.62
+        k.pole(top, f.at(x * 0.95, -0.070, z), 0.0010, HEMP * 1.4, k.rope_batch, 3, 1.0, ends=False)
+        k.pole(f.at(x * 0.95, -0.066, z), f.at(x * 1.08, -0.066 - q.uniform(0.185, 0.205), z), 0.0085, vec(0.78, 0.69, 0.48) * q.uniform(0.9, 1.05), k.wax, 7, 1.18)
     # Water has come in under the eaves more than one winter. A stain is darkest along its edge.
     def wet(p):
         u, y = (p - P(13.10, 0, 27.5))[0], p[1]
@@ -2732,6 +2732,9 @@ def make(r):
     under_the_bed(r)
     sweeping(r)
     stores(r)
+    finer(k.deck, 0.16, lambda p, n: (p[:, 0] > P(9.1, 0, 0)[0]) & (p[:, 0] < P(9.95, 0, 0)[0]) & (p[:, 2] > P(0, 0, 24.95)[2]) & (p[:, 2] < P(0, 0, 25.95)[2]) & (n[:, 1] > 0.9))
+    finer(k.walnut, 0.30, lambda p, n: (p[:, 2] < P(0, 0, 21.95)[2]) & (p[:, 0] > P(10.1, 0, 0)[0]) & (p[:, 0] < P(11.6, 0, 0)[0]) & (n[:, 2] > 0.3) & (p[:, 1] > 0.25) & (p[:, 1] < 0.85))
+    finer(k.rail, 0.17, lambda p, n: (p[:, 0] > P(14.6, 0, 0)[0]) & (np.abs(p[:, 2] - P(0, 0, 24.70)[2]) < 0.55) & (p[:, 1] > 1.0))
     boat = place(13.62, 1.87, 25.72, 24)
     little_boat(k, boat)
     for x in (-0.27, 0.27):
