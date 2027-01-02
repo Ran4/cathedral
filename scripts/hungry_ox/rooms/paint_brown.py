@@ -593,20 +593,20 @@ def cord():
 
 
 def mat():
-    """A mat of plaited rushes: strips of three, sewn side by side."""
+    """A mat of plaited rushes: narrow plaits, sewn side by side, with the rushes lying close and split here and there."""
     x, y = paint.X, paint.Y
-    strips = 6
-    u = (x * strips) % 1
-    k = np.floor(x * strips).astype(int)
+    strips, rows = 8, 34
+    u = (x * strips + 0.10 * np.sin(TAU * 3 * y)) % 1
+    k = np.floor(x * strips + 0.10 * np.sin(TAU * 3 * y)).astype(int) % strips
     side = np.abs(u - 0.5) * 2
-    chevron = (y * 22 + np.where(u < 0.5, u, 1 - u) * 2.4 * np.where(k % 2, 1, 1)) % 1
-    strand = np.sqrt(np.clip(1 - (2 * chevron - 1) ** 2, 0, 1))
-    n = np.floor(y * 22 + np.where(u < 0.5, u, 1 - u) * 2.4).astype(int) % 22
-    tone = np.random.default_rng(9).uniform(0.72, 1.12, (strips, 22))[k % strips, n]
-    c = mix((0.36, 0.295, 0.19), (0.70, 0.615, 0.44), strand * (0.60 + 0.40 * np.sqrt(np.clip(1 - side**2, 0, 1)))) * tone[..., None]
-    c *= (1 - 0.55 * np.clip((side - 0.90) / 0.10, 0, 1))[..., None]
-    c = mix(c, (0.34, 0.26, 0.16), np.clip(layers(561, (3, 10)) * 2 - 1.1, 0, 0.5))
-    return c * (0.82 + 0.34 * field(562, 90))[..., None]
+    along = y * rows + np.where(u < 0.5, u, 1 - u) * 2.0 + np.where(u < 0.5, 0.5, 0.0) + 0.37 * k + (field(563, 24) - 0.5) * 0.5
+    strand = np.sqrt(np.clip(1 - (2 * (along % 1) - 1) ** 2, 0, 1))
+    n = np.floor(along).astype(int) % rows
+    tone = np.random.default_rng(9).uniform(0.84, 1.10, (strips, rows, 2))[k, n, (u < 0.5).astype(int)]
+    c = mix((0.45, 0.365, 0.235), (0.66, 0.565, 0.39), strand) * tone[..., None]
+    c *= (1 - 0.30 * np.clip((side - 0.80) / 0.20, 0, 1))[..., None]
+    c = mix(c, (0.40, 0.305, 0.19), np.clip(layers(561, (3, 10)) * 2 - 1.1, 0, 0.5))
+    return c * (0.80 + 0.38 * field(562, 110))[..., None]
 
 
 def glaze():

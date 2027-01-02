@@ -48,7 +48,7 @@ FINE = dict(oak=0.95, rail=0.50, walnut=1.1, deck=0.29, top=0.17, desk=0.068, pl
 
 W = on_oak  # A colour on wood, as a share of the light.
 BROWN, TAWNY, RUSSET, PALE = vec(0.105, 0.052, 0.026), vec(0.235, 0.122, 0.055), vec(0.20, 0.070, 0.035), vec(0.60, 0.545, 0.43)
-WAINSCOT, FLOOR, WALNUT, BEAM = vec(0.240, 0.158, 0.095), vec(0.40, 0.290, 0.185), vec(0.155, 0.086, 0.045), vec(0.165, 0.110, 0.068)
+WAINSCOT, FLOOR, WALNUT, BEAM = vec(0.226, 0.162, 0.106), vec(0.39, 0.292, 0.196), vec(0.155, 0.086, 0.045), vec(0.140, 0.103, 0.073)
 SALT, LEAD, WOAD, MADDER = vec(0.30, 0.165, 0.085), vec(0.30, 0.295, 0.275), vec(0.085, 0.13, 0.19), vec(0.26, 0.055, 0.032)
 LATTEN = vec(0.80, 0.90, 1.12)
 P = HOUSE.at
@@ -766,7 +766,7 @@ LONG, BROAD, LIE = 2.20, 1.78, 0.70
 def the_bed(r):
     k, q = r.k, r.k.r
     f = place(BED[0], 0, BED[1])
-    wood = W(WALNUT * 1.15)
+    wood = W(vec(0.196, 0.090, 0.043))
     # The stock: four posts, and rails with a moulding.
     for z in (0.045, BROAD - 0.045):
         slab(k, f, (0.0, 0.09), (0.0, 1.22), (z - 0.045, z + 0.045), wood, chip=0.010)
@@ -2065,13 +2065,17 @@ def sleeve(k, f, over, x0, y0, long, lean, colour, lining, m, seed=0):
 def purse(k, f):
     """A belt with a bag and the keys of a house that stands in water."""
     belt = vec(0.085, 0.045, 0.024)
-    old = None
-    for j in range(13):
-        a = 2 * pi * j / 12
-        p = f.at(0.040 * sin(a), -0.21 - 0.21 * -cos(a), 0.010 + 0.006 * cos(a))
-        if old is not None:
-            k.beam(old, p, 0.005, 0.022, belt, up=f.x if abs((p - old) @ f.y) > abs((p - old) @ f.x) else f.z, m=k.hide, chip=0, ends=False)
-        old = p
+    # Doubled over the peg: two lengths that lie nearly on each other, the one in front turning a little, and its tongue beyond the buckle.
+    for front, points in ((0, ((0.000, 0.004, -0.004), (-0.012, -0.020, -0.006), (-0.019, -0.13, -0.002), (-0.015, -0.27, 0.002), (-0.004, -0.38, 0.010), (0.004, -0.45, 0.016))),
+                          (1, ((0.000, 0.004, 0.004), (0.011, -0.022, 0.006), (0.015, -0.11, 0.010), (0.010, -0.22, 0.016), (0.012, -0.34, 0.017), (0.006, -0.45, 0.020))),
+                          (2, ((0.012, -0.235, 0.022), (0.021, -0.30, 0.026), (0.024, -0.38, 0.021), (0.020, -0.455, 0.027)))):
+        old = None
+        for j, c in enumerate(points):
+            p = f.at(*c)
+            if old is not None:
+                k.beam(old, p, 0.0036, 0.021 if front < 2 else 0.018, belt * (0.8, 1.0, 1.25)[front], up=unit(f.x + f.z * (0.0, 0.35, -0.3)[front] * sin(1.3 * j)), m=k.hide, chip=0, ends=j == len(points) - 1)
+            old = p
+    ring_of(k, f.at(0.011, -0.228, 0.022), f.x, f.y, 0.017, 0.0026, LATTEN * 0.5, k.brass, 8, 4)
     k.tint(k.hide, belt * 1.4, 0.0)
     g = f.on(0.005, -0.60, 0.022)
     k.lathe(k.hide, g, [(0.0, 0.0), (0.045, 0.012), (0.056, 0.05), (0.046, 0.10), (0.020, 0.135), (0.026, 0.155), (0.0, 0.150)], 12)
@@ -2129,7 +2133,7 @@ def dresser(r):
     k, q = r.k, r.k.r
     f = place(10.18, 0, 21.21)
     wide, deep, high = 1.18, 0.43, 0.92
-    wood = W(vec(0.255, 0.165, 0.088))
+    wood = W(vec(0.300, 0.186, 0.086))
     for x in (0.0, wide - 0.055):
         for z in (0.0, deep - 0.055):
             slab(k, f, (x, x + 0.055), (0.0, high - 0.03), (z, z + 0.055), wood, chip=0.006)
@@ -2292,7 +2296,8 @@ def by_the_bed(r):
     slab(k, f, (-0.22, 0.22), (-0.024, 0.0), (0.0, 0.20), wood, chip=0.005, grain=0)
     for s in (-0.15, 0.15):
         slab(k, f, (s - 0.011, s + 0.011), (-0.16, -0.024), (0.0, 0.13), wood * 0.9, chip=0.004, grain=1)
-    g = f.on(0.0, 0.0, 0.065, pitch=-6)
+    # It leans on the wall, so that nobody sees in behind it.
+    g = f.on(0.0, 0.0, 0.055, pitch=-9)
     k.plain(k.oak, g, (-0.125, 0.125), (0.0, 0.25), (-0.012, 0.0), wood, skip="f")
     k.saint.brush = vec(1.6, 1.55, 1.5)
     k.saint.face([g.at(x_, y_, 0.0015) for x_, y_ in ((-0.110, 0.015), (0.110, 0.015), (0.110, 0.235), (-0.110, 0.235))], g.z, [(0, 1), (1, 1), (1, 0), (0, 0)])
@@ -2398,7 +2403,7 @@ def spinning(r):
     """A great wheel would not go up the stair. This is the small one, with its distaff, and wool in a basket."""
     k, q = r.k, r.k.r
     f = place(14.02, 0, 26.72, -72)
-    wood = W(vec(0.20, 0.118, 0.060))
+    wood = W(vec(0.275, 0.182, 0.100))
     # The bench on three legs, higher at the wheel.
     a, b = f.at(-0.36, 0.34, 0), f.at(0.38, 0.46, 0)
     k.beam(a, b, 0.15, 0.040, wood, chip=0.008)
@@ -2559,7 +2564,7 @@ def washing(r):
     """A rail on two feet by the fire, with what she has washed out in the basin: two stockings, a coif, and a cloth."""
     k = r.k
     f = place(12.30, 0, 24.36, 8)
-    wood = W(vec(0.27, 0.18, 0.105))
+    wood = W(vec(0.32, 0.225, 0.135))
     wide = 0.36
     for s in (-1, 1):
         k.pole(f.at(s * wide, 0.02, 0), f.at(s * wide, 0.95, 0), 0.014, wood, n=9, thin=0.92, ends=False)
@@ -2669,9 +2674,11 @@ def underfoot(r):
     up = lambda x, z: 0.011 + 0.006 * max(0.0, float(noise([(x * 2.2, 0.0, z * 2.2)], 14)[0])) + 0.030 * max(0.0, (x - 0.55) / 0.25) ** 2 * max(0.0, (z - 0.15) / 0.25)
     for i in range(n):
         for j in range(m):
-            k.mat.brush = vec(0.92, 0.94, 0.98)
+            k.mat.brush = vec(1.02, 0.90, 0.78)
             c = [(-wide / 2 + wide * (i + a) / n, -deep / 2 + deep * (j + b) / m) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
-            k.mat.face([f.at(x, up(x, z), z) for x, z in c], f.y, [(z, x) for x, z in c])
+            # Trodden grey and flat where her feet come out of bed, and still a little green along the edges.
+            k.mat.face([f.at(x, up(x, z), z) for x, z in c], f.y, [(z, x) for x, z in c],
+                       tones=[0.78 + 0.34 * np.exp(-((x - 0.15) / 0.42) ** 2 - ((z + 0.12) / 0.24) ** 2) + 0.16 * float(noise([(x * 4, 1.0, z * 4)], 31)[0]) for x, z in c])
     edge = [(-wide / 2, -deep / 2), (wide / 2, -deep / 2), (wide / 2, deep / 2), (-wide / 2, deep / 2)]
     for (a, b), (c, d) in zip(edge, edge[1:] + edge[:1]):
         for e in range(5):
