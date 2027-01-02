@@ -150,11 +150,13 @@ fn one_walks_up_to_every_room_and_nowhere_else() {
             assert!(there(u, v), "climbs {climbs}: nobody gets {name}");
         }
         // Into the newer rooms, and to every bed and every place to work there.
+        let mut nobody = Vec::new();
         for (name, at) in rooms::places_upstairs() {
             let near = |by: [f32; 2]| there(at.x + by[0], at.y + by[1]);
             let near = [[0.0, 0.0], [0.1, 0.0], [-0.1, 0.0], [0.0, 0.1], [0.0, -0.1]].into_iter().any(near);
-            assert!(near, "climbs {climbs}: nobody gets to {at} in {name}");
+            nobody.extend((!near).then(|| format!("{at} in {name}")));
         }
+        assert!(nobody.is_empty(), "climbs {climbs}: nobody gets to {nobody:?}");
         for (cell, feet) in &reached {
             let at = cell.as_vec2() * STEP;
             for feet in feet.iter().filter(|feet| **feet > 30) {
@@ -197,7 +199,8 @@ fn the_loft_agrees_with_rooms_json() {
         }
         nodes += 1;
         let (from, to) = (a.at.as_vec3(), b.at.as_vec3());
-        let samples = (from.distance(to) / 0.1).ceil() as usize;
+        // Two who sit at one table are at one place.
+        let samples = ((from.distance(to) / 0.1).ceil() as usize).max(1);
         for k in 0..=samples {
             let body = from.lerp(to, k as f32 / samples as f32);
             let feet = body.y - 0.91;

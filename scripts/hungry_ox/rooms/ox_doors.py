@@ -25,15 +25,18 @@ import plan  # noqa: E402
 from paint_doors import HIGH, LONG, NAILS, PLANK, ROWS  # noqa: E402
 
 pictures.FILES["leaf"] = "ox_leaf"
-GAP, DEEP = 0.03, 0.06  # `LEAF_GAP_M` and `LEAF_M` in `dev_house.rs`.
+GAP, DEEP = -0.01, 0.06  # `LAPS_M` and `LEAF_M` in `dev_house.rs`.
 ALONG, INTO = np.array((0.9961947, -0.08715574)), np.array((0.08715574, 0.9961947))
 LEAVES = [key for key, door in plan.DOORS.items() if door.leaf]
 PAINT = dict(orange="orange", lilac="lilac", white="white", kitchen="sea", games="night")
 # What lies over the bare oak of the others.
 STAIN = dict(store=(0.90, 0.86, 0.80), larder=(1.05, 0.98, 0.88), brew=(1.25, 1.05, 0.82), closet=(1.10, 1.0, 0.90), brown=(0.95, 0.60, 0.40))
-# The lime of every room, and how much of the light it gives back. The older ones have it in another picture.
-LIME = dict(kitchen=("kitlime",), store=("store",), dance=("dalime",), games=("galime",), brewhouse=("bhlime",), landing=("daub", "river"), orange=("orwalls",), lilac=("lilwall",), dormitory=("dormlim",), brown=("brlime",), closet=("clolim",))
+# The lime of every room, and how much of the light it gives back. The older ones have it in another picture. In the corridor the lime
+# is painted over, and there the frames of the doors tell it: their colours are the light itself.
+LIME = dict(kitchen=("kitlime",), store=("store",), dance=("dalime",), games=("galime",), brewhouse=("bhlime",), landing=("trim",), orange=("orwalls",), lilac=("lilwall",), dormitory=("dormlim",), brown=("brlime",), closet=("clolim",))
 GIVES = 0.60
+# Where it is painted.
+PAINTED = dict(games=0.24, lilac=0.42)
 
 
 def read(path):
@@ -308,7 +311,7 @@ class Leaf:
             at, c = at[keep], c[keep]
             far = ((x[:, None] - at[None, :, 0]) / 1.0) ** 2 + ((y[:, None] - at[None, :, 1]) / 0.55) ** 2
             weight = np.exp(-far / 0.30) + 1e-5
-            out[layer] = weight @ c / weight.sum(1, keepdims=True) / GIVES
+            out[layer] = weight @ c / weight.sum(1, keepdims=True) / PAINTED.get(room, GIVES)
         return out
 
 
@@ -335,13 +338,21 @@ def lime(room, layer):
         pictures.FILES.setdefault(picture, "ox_" + picture)
         p, n, uv, c = cache[path][name]
         im = pictures.picture(picture)
-        even = im.mean((0, 1))
+        even = im.mean((0, 1)) if picture != "trim" else GIVES
         h, w = im.shape[:2]
         # In a picture with other things in it one wants only what is as light as lime.
         small = im[: h // 8 * 8, : w // 8 * 8].reshape(h // 8, 8, w // 8, 8, 3).mean((1, 3))
         k = small[(uv[:, 1] % 1 * (h // 8)).astype(int) % (h // 8), (uv[:, 0] % 1 * (w // 8)).astype(int) % (w // 8)]
         pale = k.max(1) > 0.30 if picture in ("store", "orwalls", "lilwall") else np.ones(len(p), bool)
         out.append((p[pale], n[pale], uv[pale], (c * (k if picture in ("store", "orwalls", "lilwall") else even))[pale]))
+    # Lime is a little yellow, and the light of the day is grey in all the files: so the day tells what the lime adds.
+    if room in plan.ROOMS and room != "landing":
+        if layer == "+":
+            seen = np.concatenate([c for *_, c in out]) if out else np.zeros((1, 3))
+            cache[room, "hue"] = seen.mean(0) / seen.mean(0).max() if seen.max() > 0.05 else np.array((1, 0.93, 0.80))
+        else:
+            lime(room, "+")
+        out = [(p, n, uv, c / cache[room, "hue"]) for p, n, uv, c in out]
     cache[room, layer] = out
     return out
 

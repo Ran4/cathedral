@@ -48,6 +48,9 @@ const RAIL_M: f32 = 0.08;
 const LEAF_M: f32 = 0.06;
 /// What a leaf leaves of its doorway, all round, so it never touches a jamb.
 const LEAF_GAP_M: f32 = 0.03;
+/// Those of the new rooms of the Hungry Ox hang at the face of the wall and lie so far over the frame, all round. The room
+/// behind is not drawn while they are shut, and one would look past it at the sky.
+const LAPS_M: f32 = 0.01;
 /// How far past the tether's reach a held player still has a shut door opened
 /// for them.
 const HELD_SLACK_M: f64 = 0.5;
@@ -282,14 +285,15 @@ pub(crate) fn door_leaves() -> Vec<(
             // `between[1]`'s side of the wall, where `Rooms::parse` probes
             // against the jamb line's normal.
             let inward = Vec3::new(along.z, 0.0, -along.x);
+            let gap = if hung.is_some() { -LAPS_M } else { LEAF_GAP_M };
             let hang = |hinge: Vec3, direction: Vec3| {
                 Transform::from_translation(
                     hinge + direction * width * 0.5 + Vec3::Y * high * 0.5,
                 )
                 .with_rotation(Quat::from_rotation_y((-direction.z).atan2(direction.x)))
                 .with_scale(Vec3::new(
-                    width - 2.0 * LEAF_GAP_M,
-                    high - 2.0 * LEAF_GAP_M,
+                    width - 2.0 * gap,
+                    high - 2.0 * gap,
                     LEAF_M,
                 ))
             };
@@ -460,7 +464,7 @@ pub(super) fn build_dev_house(
         };
         let plain = || (meshes.cube.clone(), materials.dark_wood.clone());
         let (mesh, paint) = painted.of(&leaf.door.id).unwrap_or_else(plain);
-        let (board, chalk) = (painted.board(&leaf.door.id), painted.chalk(&leaf.door.id));
+        let id = leaf.door.id.clone();
         let mut hung = commands.spawn((
             Name::new(format!("Door leaf {}", leaf.door.id)),
             Mesh3d(mesh),
@@ -468,12 +472,7 @@ pub(super) fn build_dev_house(
             leaf,
             transform,
         ));
-        if let Some(board) = board {
-            hung.with_child(board);
-        }
-        if let Some(chalk) = chalk {
-            hung.with_child(chalk);
-        }
+        painted.finish(&mut hung, &id);
         commands.spawn((
             Name::new(format!("Doorway barrier {}", doorway.0.0)),
             doorway,

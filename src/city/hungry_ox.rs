@@ -572,7 +572,7 @@ pub(super) fn furnish(
     assets: &AssetServer,
     chandlery: &wickmarket::Stuff,
     trial: Option<&View>,
-) {
+) -> rooms::Coats {
     let lift = trial.map_or(0.0, |view| view.town_lift(HOUSE));
     let place = Transform::from_xyz(CORNER.x, lift, CORNER.y);
     let bytes = if trial.is_some() { TERRACES } else { LEVEL };
@@ -669,7 +669,7 @@ pub(super) fn furnish(
     }
     loft::furnish(commands, meshes, palette, assets, place, &mut skylit);
     let climbs = trial.is_some();
-    rooms::furnish(commands, meshes, palette, assets, place, climbs, &mut skylit);
+    let leaves = rooms::furnish(commands, meshes, palette, assets, place, climbs, &mut skylit);
     commands.insert_resource(Skylit(skylit));
 
     let up = if trial.is_some() { RISE } else { 0.0 };
@@ -713,6 +713,7 @@ pub(super) fn furnish(
             Transform::from_translation(place.translation + vec3(lamp[0], lamp[1], lamp[2]) + up),
         ));
     }
+    leaves
 }
 
 // ------------------------------------------------------------------ what one sees from within

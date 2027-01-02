@@ -237,7 +237,7 @@ def write():
         rows.append("\t".join(["door", "ox_%s_door" % key, *(str(x) for x in (a, b, "uv".index(axis))), *(f"{x:g}" for x in (low, high, *d.along, SILLS.get(key, 0.0), d.high)), d.leaf[1] if d.leaf else "none"]))
         if d.leaf:
             (u0, v0), (u1, v1) = leaf(key)
-            rows.append("\t".join(["leaf", "ox_%s_door" % key, str(place(into(d))), *(f"{x:.4f}" for x in (u0, v0, u1, v1)), d.hinge[0], f"{d.hinge[1]:g}", *(f"{x:g}" for x in d.paint)]))
+            rows.append("\t".join(["leaf", "ox_%s_door" % key, str(place(into(d))), *(f"{x:.4f}" for x in (u0, v0, u1, v1)), d.hinge[0], f"{d.hinge[1]:g}"]))
     for w in WINDOWS:
         rows.append("\t".join(["window", str(place(w.room)), str(sides[w.wall]), *(f"{x:g}" for x in (w.at - w.half, w.at + w.half, *w.y, w.sky))]))
     (PLACES / "ox_rooms.tsv").write_text("\n".join(rows) + "\n")

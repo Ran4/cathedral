@@ -796,7 +796,7 @@ fn build_city(
         trial,
     );
     hung_lanterns::spawn(&mut commands, &mut meshes, &city_materials, evening, trial);
-    hungry_ox::furnish(
+    let ox_leaves = hungry_ox::furnish(
         &mut commands,
         &mut meshes,
         &mut materials,
@@ -868,6 +868,7 @@ fn build_city(
         &mut collision_world,
         &ground,
         &lift,
+        ox_leaves,
         trial,
     );
     scold::spawn(
@@ -4126,6 +4127,7 @@ fn build_named_details(
     collision_world: &mut CollisionWorld,
     ground: &dyn Fn(Vec2) -> f32,
     lift: &dyn Fn(&str) -> f32,
+    ox_leaves: hungry_ox::rooms::Coats,
     trial: Option<&terrain_trial::View>,
 ) {
     north_tower::spawn(commands, mesh_assets, materials, trial);
@@ -4151,7 +4153,7 @@ fn build_named_details(
         build_wharf_cranes(commands, meshes, materials);
     }
     willow::spawn(commands, mesh_assets, materials, plan, trial);
-    let painted = hungry_ox::loft::Leaves::new(mesh_assets, &materials.unlit_paint);
+    let painted = hungry_ox::loft::Leaves::new(mesh_assets, &materials.unlit_paint, ox_leaves);
     dev_house::build_dev_house(
         commands,
         meshes,

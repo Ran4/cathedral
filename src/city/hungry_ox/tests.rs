@@ -20,7 +20,7 @@ const STEP: f32 = 0.1;
 const FROM: Vec2 = vec2(-252.0, -357.0);
 const TO: Vec2 = vec2(-223.0, -319.0);
 /// What all of it may have within, where nothing else is drawn. The Ilvane has 65 000 triangles.
-const TRIANGLES: usize = 72_000;
+const TRIANGLES: usize = 73_000;
 const CORNERS: usize = 100_000;
 
 fn packs() -> [(bool, pack::Pack); 2] {
@@ -639,12 +639,15 @@ impl Drawn {
         let at = from + way * most;
         // A hair at the very edge of a hole is nothing.
         const HAIR: f32 = 0.004;
-        let out = HOLES.iter().filter(|hole| open(hole)).any(|hole| {
+        // Out of the windows of the newer rooms one sees the city.
+        let holes = HOLES.iter().copied().filter(|hole| open(hole));
+        let out = holes.chain(rooms::looks_out()).any(|hole| {
             let y = at.y - if hole.of_the_room { up } else { 0.0 };
             let (along, off) = match hole.edge {
                 0 => (at.x, at.z),
                 1 => (at.z, SIZE.x - at.x),
-                _ => (SIZE.x - at.x, SIZE.y - at.z),
+                2 => (SIZE.x - at.x, SIZE.y - at.z),
+                _ => (SIZE.y - at.z, at.x),
             };
             let [from, to] = hole.along;
             off < 1e-3
@@ -813,7 +816,8 @@ fn the_doors_and_the_warehouse_are_those_of_the_plan() {
     let eye = from_own(MIDDLE);
     let eye = vec3(eye.x, 4.0 + RISE + 1.6, eye.y);
     let prospect = Taproom(RISE).prospect(house, eye).unwrap();
-    assert_eq!(prospect.doors.len(), 5);
+    // The five doors, and the windows of the newer rooms on the ground.
+    assert_eq!(prospect.doors.len(), 5 + rooms::looks_out().count());
     for WayOut {
         corners,
         out,

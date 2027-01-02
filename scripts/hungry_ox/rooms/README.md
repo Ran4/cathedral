@@ -12,6 +12,8 @@ many can work at the same time. What is the same for all lies here:
 | `ox_check.py` | Without light, in seconds: leaks, what sticks out, doors that do not open, places nobody can come to. |
 | `ox_bake.py` | The light. `--draft` while one works, `--write` for the game. |
 | `ox_look.py` | Pictures, as the game draws the room. |
+| `ox_doors.py` | The ten leaves of the doors, with the light of the rooms on both sides of each. Writes `assets/places/ox_doors.bin`. Run it after any room has been baked. |
+| `paint_doors.py` | Their planks and their iron, `assets/textures/ox_leaf.ktx2`. |
 
 ```sh
 cd scripts/hungry_ox/rooms

@@ -131,7 +131,6 @@ pub(super) struct Leaf {
     open: [Vec2; 2],
     /// Whether it hangs at the end of the hole that comes first.
     low: bool,
-    paint: [f32; 3],
 }
 
 pub(super) struct Window {
@@ -197,7 +196,6 @@ impl Plan {
                     id: words[1],
                     open: [vec2(n(3), n(4)), vec2(n(5), n(6))],
                     low: words[7] == "low",
-                    paint: [n(9), n(10), n(11)],
                 }),
                 "window" => {
                     let edge = n(2) as usize;
@@ -988,7 +986,7 @@ pub(super) fn furnish(
     place: Transform,
     climbs: bool,
     skylit: &mut Vec<Handle<StandardMaterial>>,
-) {
+) -> Coats {
     let mut lit_by: [Vec<Handle<StandardMaterial>>; ROOMS] = default();
     let mut same = HashMap::<(char, &str, usize), Handle<StandardMaterial>>::new();
     let flames = palette.add(fire::material());
@@ -1071,7 +1069,9 @@ pub(super) fn furnish(
             }
         });
     }
+    let leaves = paint_the_leaves(meshes, palette, assets, skylit, &mut lit_by);
     commands.insert_resource(Evenings { burning: [0.0; ROOMS], lit: lit_by });
+    leaves
 }
 
 fn light_the_evening(clock: Option<Res<WorldClockState>>, evenings: Option<ResMut<Evenings>>) {
@@ -1098,7 +1098,12 @@ fn show_the_rooms(
     sight: Res<InSight>,
     evenings: Option<Res<Evenings>>,
     mut parts: Query<(&Beyond, &mut Visibility)>,
+    mut leaves: Query<(&Between, &mut Visibility), Without<Beyond>>,
 ) {
+    for (leaf, mut visibility) in &mut leaves {
+        let there = leaf.0.iter().any(|room| sight.sees(*room));
+        visibility.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
+    }
     let Some(evenings) = evenings else { return };
     for (part, mut visibility) in &mut parts {
         let there = sight.sees(part.room) && (!part.evening || evenings.burning[part.room] > 0.0);
@@ -1166,10 +1171,105 @@ pub(in crate::city) fn hung(door: &str) -> Option<Hung> {
     })
 }
 
-/// The colour of a door, and how large it is.
-pub(super) fn painted() -> impl Iterator<Item = (&'static str, [f32; 3], [f32; 2])> {
-    PLAN.leaves.iter().map(|leaf| {
-        let way = PLAN.ways.iter().find(|way| way.id == leaf.id).unwrap();
-        (leaf.id, leaf.paint, [way.hole.size()[1 - way.axis], way.y[1]])
-    })
+/// The leaves of these doors, painted and lit by `scripts/hungry_ox/rooms/ox_doors.py`, each in a cube of one metre. Of every
+/// leaf there is a mesh with the light that always burns, one with the day, and one for each room that has candles at dusk.
+const LEAVES: &[u8] = include_bytes!("../../../assets/places/ox_doors.bin");
+
+struct Coat {
+    mesh: Handle<Mesh>,
+    material: Handle<StandardMaterial>,
+    /// Whose candles it has the light of.
+    dusk: Option<usize>,
+}
+
+/// What the leaves are drawn with: the leaf itself as it is in the dark, and what light is laid on it.
+pub(in crate::city) struct Coats(HashMap<&'static str, (Coat, Vec<Coat>)>);
+
+/// A leaf is drawn while one looks into either of the rooms that it is between.
+#[derive(Component)]
+pub(super) struct Between([usize; 2]);
+
+/// What a mesh of that file is: the number of the door, and the room whose candles it has the light of.
+fn coat(name: &str) -> (usize, Option<usize>) {
+    let [_, door, room @ ..] = name.as_bytes() else {
+        panic!("no door: {name}");
+    };
+    let digit = |b: u8| (b as char).to_digit(16).unwrap() as usize;
+    (digit(*door), room.first().map(|room| digit(*room)))
+}
+
+fn paint_the_leaves(
+    meshes: &mut Assets<Mesh>,
+    palette: &mut Assets<StandardMaterial>,
+    assets: &AssetServer,
+    skylit: &mut Vec<Handle<StandardMaterial>>,
+    lit_by: &mut [Vec<Handle<StandardMaterial>>; ROOMS],
+) -> Coats {
+    let mut same = HashMap::<(u8, Option<usize>), Handle<StandardMaterial>>::new();
+    let mut coats = HashMap::new();
+    for Batch { name, mut mesh, .. } in pack::read(LEAVES, MAGIC, "ox_doors.bin").batches {
+        for colour in &mut mesh.colors {
+            *colour = lit(*colour);
+        }
+        let layer = name.as_bytes()[0];
+        let (door, dusk) = coat(&name);
+        let material = same.entry((layer, dusk)).or_insert_with(|| {
+            let on_top = layer != b' ';
+            let material = palette.add(StandardMaterial {
+                base_color: if on_top { Color::BLACK } else { Color::WHITE },
+                base_color_texture: Some(load_repeating_texture(assets, "textures/ox_leaf.ktx2")),
+                unlit: true,
+                alpha_mode: if on_top { AlphaMode::Add } else { AlphaMode::Opaque },
+                fog_enabled: !on_top,
+                depth_bias: match layer {
+                    b'+' => 1.0,
+                    b'*' => 2.0,
+                    _ => 0.0,
+                },
+                ..default()
+            });
+            match dusk {
+                Some(room) => lit_by[room].push(material.clone()),
+                None if on_top => skylit.push(material.clone()),
+                None => {}
+            }
+            material
+        });
+        let coat = Coat { mesh: meshes.add(mesh.into_mesh()), material: material.clone(), dusk };
+        let id = PLAN.leaves[door].id;
+        if layer == b' ' {
+            coats.insert(id, (coat, Vec::new()));
+        } else {
+            coats.get_mut(id).expect("the leaf comes before its light").1.push(coat);
+        }
+    }
+    Coats(coats)
+}
+
+impl Coats {
+    /// The leaf of a door, if it is one of these, as `dev_house` hangs it.
+    pub(in crate::city) fn of(&self, door: &str) -> Option<(Handle<Mesh>, Handle<StandardMaterial>)> {
+        let (leaf, _) = self.0.get(door)?;
+        Some((leaf.mesh.clone(), leaf.material.clone()))
+    }
+
+    /// Lay the light on a leaf that hangs, which is drawn with the rooms on its two sides from then on.
+    pub(in crate::city) fn light(&self, leaf: &mut EntityCommands, door: &str) {
+        let Some((_, light)) = self.0.get(door) else { return };
+        let way = PLAN.ways.iter().find(|way| way.id == door).unwrap();
+        leaf.insert((Between(way.rooms), Visibility::Hidden));
+        for coat in light {
+            let on = (
+                Name::new(format!("Light on {door}")),
+                Mesh3d(coat.mesh.clone()),
+                MeshMaterial3d(coat.material.clone()),
+                Transform::default(),
+                NotShadowCaster,
+            );
+            match coat.dusk {
+                Some(room) => leaf.with_child((on, Beyond { room, evening: true }, Visibility::Hidden)),
+                None => leaf.with_child(on),
+            };
+        }
+    }
 }

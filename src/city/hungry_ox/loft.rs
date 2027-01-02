@@ -803,6 +803,8 @@ pub(in crate::city) struct Leaves {
     paint: Handle<StandardMaterial>,
     leaves: HashMap<&'static str, Handle<Mesh>>,
     board: Handle<Mesh>,
+    /// Those of the new rooms, which have a light of their own.
+    coats: rooms::Coats,
 }
 
 /// How high the doorway is, if that door is one of these.
@@ -815,6 +817,7 @@ impl Leaves {
     pub(in crate::city) fn new(
         meshes: &mut Assets<Mesh>,
         paint: &Handle<StandardMaterial>,
+        coats: rooms::Coats,
     ) -> Self {
         let wide = |zone: usize| match zone {
             0 => 1.10,
@@ -825,16 +828,12 @@ impl Leaves {
             let size = vec3(wide(zone), high, LEAF_M);
             (id, meshes.add(planks(PAINT[zone], size).into_mesh()))
         });
-        let others = rooms::painted().map(|(id, paint, [wide, high])| {
-            let size = vec3(wide, high, LEAF_M);
-            (id, meshes.add(planks(paint, size).into_mesh()))
-        });
-        let leaves = leaves.into_iter().chain(others).collect();
         let size = vec3(wide(CHAMBER), 2.10, LEAF_M);
         Self {
             paint: paint.clone(),
-            leaves,
+            leaves: leaves.into(),
             board: meshes.add(to_let(size).into_mesh()),
+            coats,
         }
     }
 
@@ -843,12 +842,23 @@ impl Leaves {
         &self,
         door: &str,
     ) -> Option<(Handle<Mesh>, Handle<StandardMaterial>)> {
-        let mesh = self.leaves.get(door)?;
-        Some((mesh.clone(), self.paint.clone()))
+        let old = self.leaves.get(door).map(|mesh| (mesh.clone(), self.paint.clone()));
+        old.or_else(|| self.coats.of(door))
+    }
+
+    /// What lies on it, or hangs on it.
+    pub(in crate::city) fn finish(&self, leaf: &mut EntityCommands, door: &str) {
+        self.coats.light(leaf, door);
+        if let Some(board) = self.board(door) {
+            leaf.with_child(board);
+        }
+        if let Some(chalk) = self.chalk(door) {
+            leaf.with_child(chalk);
+        }
     }
 
     /// The board that hangs on the red door, in the same cube.
-    pub(in crate::city) fn board(&self, door: &str) -> Option<impl Bundle + use<>> {
+    fn board(&self, door: &str) -> Option<impl Bundle + use<>> {
         (door == "ox_chamber_door").then(|| {
             (
                 Name::new("Room to let"),
@@ -861,7 +871,7 @@ impl Leaves {
     }
 
     /// And what may come to stand on it in chalk.
-    pub(in crate::city) fn chalk(&self, door: &str) -> Option<impl Bundle + use<>> {
+    fn chalk(&self, door: &str) -> Option<impl Bundle + use<>> {
         (door == "ox_chamber_door").then(|| {
             (
                 Name::new("Chalk on the red door"),

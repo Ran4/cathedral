@@ -56,7 +56,31 @@ fn every_room_has_its_own_file_and_keeps_within_its_walls() {
         }
     }
     println!("OX ROOMS triangles={triangles} meshes={meshes}");
-    assert!(triangles < 2_400_000 && meshes < 176);
+    assert!(triangles < 3_000_000 && meshes < 196);
+}
+
+/// Every door has its leaf with its light, in the cube that `dev_house` stretches, and the candles of a room on its own doors alone.
+#[test]
+fn every_door_has_a_leaf() {
+    let mut told = vec![String::new(); PLAN.leaves.len()];
+    for Batch { name, mesh, .. } in pack::read(LEAVES, MAGIC, "ox_doors.bin").batches {
+        let (door, dusk) = coat(&name);
+        told[door].push_str(&name[..1]);
+        let id = PLAN.leaves[door].id;
+        let way = PLAN.ways.iter().find(|way| way.id == id).unwrap();
+        assert!(dusk.is_none_or(|room| way.rooms.contains(&room)), "{name}: {id}");
+        assert_eq!(dusk.is_some(), name.starts_with('*'));
+        // The iron stands out from the boards, and the bolt goes into the frame.
+        let most = vec3(0.54, 0.501, 0.90);
+        for at in &mesh.positions {
+            assert!(Vec3::from_array(*at).abs().cmple(most).all(), "{id}: {at:?}");
+        }
+    }
+    for (leaf, told) in PLAN.leaves.iter().zip(told) {
+        // The leaf comes first, and then what light there is.
+        assert!(told.starts_with(' ') && told.matches(' ').count() == 1, "{}: {told:?}", leaf.id);
+        assert!(told.len() > 1, "{} is black by day and at dusk", leaf.id);
+    }
 }
 
 /// The doors and the holes are where people go through them.
