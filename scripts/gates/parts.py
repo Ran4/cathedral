@@ -437,7 +437,8 @@ def portcullis(k, gate):
 def slot(k, gate, windows=()):
     """What it goes in: a groove down the wall on both sides, and across the vault. It leaves out the windows in the north side."""
     x, arch = gate.grate[0], span(gate.inner, gate.half)
-    k.dark.brush = vec(0.03, 0.027, 0.024)
+    # Stone in the shade. Black, it looked like a post that stood before the wall.
+    k.dark.brush = vec(0.62, 0.57, 0.48)
     turn = np.linspace(pi, 0, 25)
     for a, b in zip(turn, turn[1:]):
         (u0, y0), (u1, y1) = arch.at(a, -0.012), arch.at(b, -0.012)
