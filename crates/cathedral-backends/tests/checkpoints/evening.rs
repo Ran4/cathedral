@@ -308,3 +308,6 @@ fn measure_what_an_evening_asks_of_the_model() {
         }
     }
 }
+
+#[path = "evening_shove.rs"]
+mod shove;
