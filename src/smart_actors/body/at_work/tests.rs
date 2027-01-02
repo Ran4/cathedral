@@ -30,6 +30,12 @@ fn places() -> impl Iterator<Item = &'static Place> {
     all.filter(|place| is_known(place.craft))
 }
 
+/// The same with who is at each. At the long board of the Hungry Ox it is whoever plays, tall or short.
+fn everybody() -> impl Iterator<Item = (&'static str, &'static Place)> {
+    let works = places().map(|place| (place.who, place));
+    works.chain(["e1skl", "p0069", "p006h", "p004j"].map(|who| (who, &THE_LONG_BOARD)))
+}
+
 /// What is played at this place, from so long ago.
 fn a_tune_for(place: &Place, now: f64, ago: f64) -> Option<Piece> {
     let company = Company::of(&sim::ActorId::from_raw(place.who))?;
@@ -109,12 +115,17 @@ impl Workshop {
 
     /// Stands whoever has this place there, with the player three metres behind them.
     fn at(&mut self, place: &'static Place) -> Entity {
+        self.with(place.who, place)
+    }
+
+    /// The same with somebody else there.
+    fn with(&mut self, who: &str, place: &'static Place) -> Entity {
         let world = self.app.world_mut();
-        world.resource_mut::<AtWork>().0 = HashSet::from([ActorId(place.who.into())]);
+        world.resource_mut::<AtWork>().0 = HashSet::from([ActorId(who.into())]);
         let mut people = world.query_filtered::<(Entity, &ActorId), With<ActorView>>();
         let (root, _) = people
             .iter(world)
-            .find(|(_, id)| id.0 == place.who)
+            .find(|(_, id)| id.0 == who)
             .unwrap();
         let at = place.at.as_vec3();
         let turned = Quat::from_rotation_y(place.yaw() as f32);
@@ -212,11 +223,10 @@ impl Workshop {
 #[test]
 fn every_hand_is_at_the_work_whoever_it_belongs_to() {
     let mut shop = Workshop::open();
-    for place in places() {
-        let root = shop.at(place);
+    for (who, place) in everybody() {
+        let root = shop.with(who, place);
         // The first seconds the back goes down as far as this one needs.
         shop.run(2.5);
-        let who = place.who;
         let work = Work::of(place, City::Level).unwrap();
         let mut moved = [0.0_f32; 2];
         let mut before = [None; 2];
@@ -309,8 +319,8 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
                 }
             }
         }
-        // It is work and no picture of it, but for whoever leans on a spade.
-        let rests = place.craft == Craft::Lean;
+        // It is work and no picture of it, but for whoever leans on a spade, or looks at where the coin is to go.
+        let rests = matches!(place.craft, Craft::Lean | Craft::Shove);
         assert!(rests || moved[1] > 0.25, "{who} moves {moved:?}");
         shop.close(root);
     }
@@ -321,10 +331,10 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
 #[test]
 fn they_stand_to_their_work_on_soft_knees() {
     let mut shop = Workshop::open();
-    for place in places() {
-        let root = shop.at(place);
+    for (who, place) in everybody() {
+        let root = shop.with(who, place);
         shop.run(2.5);
-        let (who, craft) = (place.who, place.craft);
+        let craft = place.craft;
         let rig = shop.app.world().get::<BodyRig>(root).unwrap();
         let (legs, feet) = (
             [
@@ -371,6 +381,47 @@ fn they_stand_to_their_work_on_soft_knees() {
     }
 }
 
+/// The hand is on the coin from when it is drawn back until it is let go, and goes on after it then. Nothing of it
+/// jumps, and the coin is where the board has it (`src/evening/shove.rs`).
+#[test]
+fn whoever_shoves_keeps_their_hand_on_the_coin() {
+    let mut shop = Workshop::open();
+    for (who, place) in everybody().filter(|(_, place)| place.craft == Craft::Shove) {
+        let root = shop.with(who, place);
+        shop.run(2.5);
+        let high = shop.global(root).translation.y;
+        let frame = frame_of(place, high).compute_affine();
+        let palm = shop.app.world().get::<BodyRig>(root).unwrap().left_palm;
+        let work = Work::of(place, City::Level).unwrap();
+        let mut last: Option<Vec3> = None;
+        for step in 0..=60 {
+            // Back in a second, and off in three ticks.
+            let back = match step {
+                0..40 => shoves::DRAWN_M * step as f32 / 40.0,
+                40..46 => shoves::DRAWN_M * (1.0 - (step - 40) as f32 / 3.0),
+                _ => -shoves::DRAWN_M,
+            };
+            let lifted = if step > 43 { 0.035 } else { 0.0 };
+            let world = shop.app.world_mut();
+            let now = Shoving { back, lifted, looks: 0.0 };
+            world.get_mut::<Worker>(root).unwrap().shoves = now;
+            shop.run(0.05);
+            let tip = Vec3::from(shop.global(palm).transform_point3(FINGERTIPS));
+            let coin = shove::board::in_the_city([shove::board::START_X + f64::from(back), 0.0]);
+            let coin = coin.as_vec3().with_y(frame.translation.y + GROUND_Y + place.bench.unwrap().high as f32);
+            let off = (tip - Vec3::Y * (lifted + 0.003)).distance(coin);
+            assert!(off < 0.02, "{who}: the hand is {off} m from the coin at {back}");
+            let over = shop.over(palm, coin, Vec3::Y);
+            assert!(over > -0.008, "{who}: {over} m in the wood");
+            if let Some(last) = last.replace(tip) {
+                assert!(tip.distance(last) < 0.06, "{who} jumps {} m", tip.distance(last));
+            }
+        }
+        assert!(work.ahead > 0.0);
+        shop.close(root);
+    }
+}
+
 /// Writes one of each craft down for `scripts/figures/look.py scene`, at this many seconds into it:
 /// `FIGURES_OUT=/tmp/w FIGURES_AT=3 … -- --ignored pictures_of_the_work`. `FIGURES_OF=Fiddle` writes
 /// only that one, and `FIGURES_REST=1` whoever plays between two tunes.
@@ -382,12 +433,12 @@ fn pictures_of_the_work() {
     let only = std::env::var("FIGURES_OF").unwrap_or_default();
     let mut shop = Workshop::open();
     let mut done = Vec::new();
-    for place in places() {
+    for (who, place) in everybody() {
         if done.contains(&place.craft) || !format!("{:?}", place.craft).contains(&only) {
             continue;
         }
         done.push(place.craft);
-        let root = shop.at(place);
+        let root = shop.with(who, place);
         if std::env::var_os("FIGURES_REST").is_some() {
             shop.set_busy(root, false);
         }

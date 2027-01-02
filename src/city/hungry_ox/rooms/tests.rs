@@ -329,3 +329,38 @@ fn the_company_is_heard_in_every_room() {
         assert_eq!(high < 1.0, low, "{name}: {high} up");
     }
 }
+
+/// Nobody's coins lie drawn where one shoves, while the cut lines, the tallow and the coins at the head are there still.
+#[test]
+fn the_long_board_is_free_to_shove_on() {
+    use cathedral_sim::evening::shove::board::{END_X, HALF_M, START_X, TOP_M, on_the_board};
+    let games = room("games");
+    for climbs in [true, false] {
+        // The middles of all the faces that lie on the wood, along the board, and how high over it they are.
+        let on_it = |batches: Vec<Batch>| -> Vec<(String, [f64; 2])> {
+            let mut faces = Vec::new();
+            for Batch { name, mesh, .. } in batches {
+                for face in mesh.indices.chunks_exact(3) {
+                    let sum: glam::DVec3 = face.iter().map(|k| Vec3::from(mesh.positions[*k as usize]).as_dvec3()).sum();
+                    let (at, corner) = (sum / 3.0, CORNER.as_dvec2());
+                    let [along, across] = on_the_board(cathedral_sim::Vec3::new(at.x + corner.x, 0.0, at.z + corner.y));
+                    let high = at.y - TOP_M;
+                    if (END_X..1.9).contains(&along) && across.abs() < HALF_M && (0.0009..0.012).contains(&high) {
+                        faces.push((name[1..].to_owned(), [along, high]));
+                    }
+                }
+            }
+            faces
+        };
+        let before = on_it(pack::read(made(games, climbs).bin, MAGIC, "games").batches);
+        let now = on_it(batches(games, climbs));
+        let coins = |faces: &[(String, [f64; 2])], from: f64, to: f64| {
+            faces.iter().filter(|(name, [along, _])| name == "games" && (from..to).contains(along)).count()
+        };
+        assert!(coins(&before, END_X, 0.9) > 200, "{}", coins(&before, END_X, 0.9));
+        assert_eq!(coins(&now, END_X, 0.9), 0);
+        assert_eq!(coins(&now, START_X, 1.9), coins(&before, START_X, 1.9));
+        let others = |faces: &[(String, [f64; 2])]| faces.iter().filter(|(name, _)| name != "games").count();
+        assert_eq!(others(&now), others(&before), "only the coins are gone");
+    }
+}

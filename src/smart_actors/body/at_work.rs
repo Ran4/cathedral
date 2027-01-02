@@ -17,10 +17,15 @@ use crate::{
     },
 };
 use bevy::{light::NotShadowCaster, math::Affine3A};
-use cathedral_sim::round::at_work::{Craft, Place};
+use cathedral_sim::{
+    evening::shove,
+    round::at_work::{Craft, Place, THE_LONG_BOARD},
+};
+use shoves::Shoving;
 use std::sync::OnceLock;
 
 pub(in crate::smart_actors) mod players;
+pub(crate) mod shoves;
 #[cfg(test)]
 mod tests;
 
@@ -47,6 +52,7 @@ pub(super) fn every_stance(pose: &PoseDeltas, rest: &RestPose) -> Vec<(Craft, Po
         Craft::Knead,
         Craft::Chop,
         Craft::Scrub,
+        Craft::Shove,
     ];
     crafts
         .into_iter()
@@ -132,6 +138,8 @@ pub(crate) struct Worker {
     tools: [Option<Entity>; 2],
     /// The tune that they played last, or play now.
     piece: Option<Piece>,
+    /// What the hand does that has the coin.
+    shoves: Shoving,
     /// How many blows have been struck, and whether one of them just now.
     blows: u32,
     rings: bool,
@@ -151,7 +159,9 @@ pub(super) struct Tool {
 }
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
-    app.init_resource::<AtWork>().init_resource::<Blow>();
+    app.init_resource::<AtWork>()
+        .init_resource::<Blow>()
+        .init_resource::<Shoving>();
     if at_rest() {
         return;
     }
@@ -161,7 +171,7 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
             follow_round
                 .before_ignore_deferred(crate::smart_actors::hands::reconcile_hand_props)
                 .in_set(SmartActorSet::ReconcileMirror),
-            hand_out_the_notes
+            (hand_out_the_notes, shoves::hand_it_out)
                 .after_ignore_deferred(crate::smart_actors::music::follow_music)
                 .before_ignore_deferred(animate_body_pose),
             tell_of_blows
@@ -223,6 +233,7 @@ fn follow_round(
     engine: NonSend<LocalEngine>,
     assets: Res<ItemPropAssets>,
     city: Option<Res<City>>,
+    shoving: Res<Shoving>,
     mut at_work: ResMut<AtWork>,
     mut workers: Query<(Entity, &ActorId, &mut Worker)>,
     lying: Query<(Entity, &Tool)>,
@@ -243,6 +254,14 @@ fn follow_round(
         let talks = engine.kept_from_work(time.elapsed_secs_f64());
         let these = round.busy(world, talks).into_iter();
         busy.extend(these.map(|(id, _)| actor_id_from_sim(&id)));
+        // Whoever plays at the long board has come there for that alone.
+        if let Some((who, plays)) = shove::at_the_line(world) {
+            let id = actor_id_from_sim(who);
+            if plays && shoving.is_there() {
+                busy.insert(id.clone());
+            }
+            here.insert(id, &THE_LONG_BOARD);
+        }
     }
     // Nobody has their own things back before they have let go of the work.
     let crafts = here.iter().filter(|(_, place)| is_known(place.craft));
@@ -535,6 +554,12 @@ fn stance(craft: Craft) -> Way {
             -0.050,
             [[0.080, 0.0, 0.15], [0.115, 0.045, 0.50]],
         ),
+        // Close to the board, with the weight ready to go from the left to the right.
+        Craft::Shove => (
+            [0.0, -0.030, 0.0],
+            0.0,
+            [[0.115, 0.035, 0.30], [0.130, -0.060, 0.45]],
+        ),
         Craft::Lean => (
             [0.036, -0.014, 0.0],
             0.060,
@@ -659,6 +684,7 @@ fn moment(craft: Craft, work: Work, t: f32) -> Moment {
         Craft::Knead => knead(work.within(0.40, 0.56), t),
         Craft::Chop => chop(work.within(0.42, 0.58), t),
         Craft::Scrub => scrub(work.within(0.42, 0.58), t),
+        Craft::Shove => shoves::moment(work, shoves::AT_THE_LINE, t),
         craft => cloth(work, t, craft == Craft::Linen),
     }
 }
@@ -1526,6 +1552,7 @@ impl Worker {
             shapes: [Shape::Loose; 2],
             tools: [None; 2],
             piece: None,
+            shoves: shoves::AT_THE_LINE,
             blows: 0,
             rings: false,
         }
@@ -1603,6 +1630,8 @@ impl Worker {
             let played = played.as_ref().map(|(score, t)| (*score, *t));
             let stopped = players::lowered(craft, played, t);
             (players::playing(craft, played), Some((stopped, 0.0)))
+        } else if craft == Craft::Shove {
+            (shoves::moment(work, self.shoves, t), None)
         } else {
             (moment(craft, work, t), pause(craft, work, t))
         };

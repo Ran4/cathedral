@@ -968,12 +968,31 @@ pub(super) fn reach_the_leaves(mesh: &mut MeshData, rooms: &[usize], climbs: boo
     }
 }
 
+/// The coins that lie drawn on the long board of the games room, where one shoves now (`src/evening/shove.rs`), are gone from
+/// there. Those at its head, beside the line, stay. It counts from the floor of the room.
+fn clear_the_long_board(mesh: &mut MeshData) {
+    use cathedral_sim::evening::shove::board::{END_X, HALF_M, TOP_M, on_the_board};
+    let is_coin = |corner: &u32| {
+        let [x, y, z] = mesh.positions[*corner as usize].map(f64::from);
+        let [along, across] = on_the_board(cathedral_sim::Vec3::new(x + f64::from(CORNER.x), 0.0, z + f64::from(CORNER.y)));
+        // Over the planks, and under anything that stands there. The knife lies further up.
+        (TOP_M + 0.0007..TOP_M + 0.0125).contains(&y) && (END_X..0.99).contains(&along) && across.abs() < HALF_M + 0.005
+    };
+    let faces: Vec<[u32; 3]> = mesh.indices.chunks_exact(3).map(|face| [face[0], face[1], face[2]]).collect();
+    mesh.indices = faces.into_iter().filter(|face| !face.iter().all(is_coin)).flatten().collect();
+}
+
 /// The meshes of a room as they are in its file, and the dark behind its walls in one that has only one side.
 fn batches(room: usize, climbs: bool) -> Vec<Batch> {
     let mut batches = pack::read(made(room, climbs).bin, MAGIC, PLAN.rooms[room].name).batches;
     let solid = |batch: &&mut Batch| batch.name.starts_with(' ') && !is_thin(&batch.name[1..]);
     let first = batches.iter_mut().find(solid).expect("a mesh with one side");
     close_behind(room, climbs, &mut first.mesh);
+    if PLAN.rooms[room].name == "games" {
+        // The cuts over the board and what was spilt on it are of another stuff.
+        let coins = batches.iter_mut().filter(|batch| &batch.name[1..] == "games");
+        coins.for_each(|batch| clear_the_long_board(&mut batch.mesh));
+    }
     for batch in &mut batches {
         reach_the_leaves(&mut batch.mesh, &[room], climbs);
     }

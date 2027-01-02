@@ -1488,7 +1488,7 @@ fn weather_wav(clip: WeatherClip) -> Vec<u8> {
     pcm16_wav(&samples, WEATHER_AUDIO_SAMPLE_RATE)
 }
 
-fn pcm16_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
+pub(crate) fn pcm16_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
     let data_len = samples.len() as u32 * 2;
     let mut bytes = Vec::with_capacity(44 + data_len as usize);
     bytes.extend_from_slice(b"RIFF");
