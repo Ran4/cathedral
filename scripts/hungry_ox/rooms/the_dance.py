@@ -7,6 +7,7 @@ stood here lean in the corner. In the middle the boards are pale where the ring 
 Its pictures are its own (`paint_dance.py`): sawn boards, hewn oak, old lime, and one with the painted cloth and a small
 ground for everything else.
 """
+from contextlib import contextmanager
 from math import atan2, ceil, cos, degrees, hypot, pi, sin
 
 import numpy as np
@@ -24,6 +25,7 @@ for name_, metres_ in (("daboard", 2.0), ("dalime", 3.0)):
 OAK = vec(0.300, 0.246, 0.192)
 pictures.KINDS["oak"] = ("board", OAK / pictures.even("board"))
 pictures.KINDS["strip"] = ("daboard", None)
+pictures.KINDS["hewn"] = ("oak", OAK / pictures.even("oak"))
 pictures.KINDS["plaster"] = ("dalime", vec(0.390, 0.330, 0.244) / pictures.even("dalime"))
 pictures.FILES["dastuff"] = "ox_dastuff"
 # The grounds in the lower half of that picture, each so many metres wide. Those with a name of `ox_bake.THIN` are
@@ -107,11 +109,22 @@ class Whole(Marked):
         super().face(points, normal, uv, normals, tones)
 
 
+@contextmanager
+def hewn(k):
+    """In here `k.oak` is the timber that somebody squared with an axe: dark, split and full of knots, with the picture `ox_oak`."""
+    own = k.batches["oak"]
+    k.batches["oak"] = k.batches["hewn"]
+    try:
+        yield
+    finally:
+        k.batches["oak"] = own
+
+
 def skins(k):
     for name, (cell, metres) in CELLS.items():
         k.batches[name] = Skin(cell, metres, k)
     k.batches["sacking"] = Whole(1.0, k)
-    k.batches["strip"] = Strip(2.0, k)
+    k.batches["strip"], k.batches["hewn"] = Strip(2.0, k), Marked(k.oak.tile, k)
     k.sawn = Sawn(k.oak)
 
 
@@ -378,7 +391,7 @@ def worn(u, v):
     """How much a place on the floor has been danced on, 0 to 1: a path as wide as two people where the ring goes, and the ways in."""
     d, a = hypot(u - MID[0], v - MID[1]), atan2(v - MID[1], u - MID[0])
     d -= 0.10 * sin(2 * a + 0.8) + 0.05 * sin(5 * a)  # Nobody dances in a circle that is quite round.
-    ring = (0.30 + 0.70 * np.exp(-((abs(d - 1.85) / 0.52) ** 2))) / (1 + np.exp((d - 2.60) / 0.16))
+    ring = (0.62 + 0.38 * np.exp(-((abs(d - 1.85) / 0.60) ** 2))) / (1 + np.exp((d - 2.60) / 0.16))
     way = lambda v0: 0.85 * np.exp(-(((u - 8.5) / 1.3) ** 4) - (abs(v - v0) / 0.75) ** 3)
     return float(min(1.0, max(ring, way(19.9), way(26.0))))
 
@@ -391,7 +404,7 @@ def boards(r):
     k, rng = r.k, r.r
     u0, u1, v0, v1 = r.spec.box
     m, n, seed = k.daboard, 29, 77
-    dirt, pale, tread = vec(0.078, 0.056, 0.040), vec(0.385, 0.326, 0.258), vec(0.205, 0.154, 0.110)
+    dirt, pale, tread = vec(0.078, 0.056, 0.040), vec(0.330, 0.282, 0.224), vec(0.225, 0.174, 0.127)
     spilt = [(rng.uniform(u0 + 0.6, u1 - 0.5), rng.uniform(19.0, v1 - 0.5), rng.uniform(0.08, 0.20), rng.uniform(0.25, 0.5)) for _ in range(16)]
     spilt = [q for q in spilt if hypot(q[0] - MID[0], q[1] - MID[1]) > 2.5]
     let_in = {13: (24.72, 25.36), 20: (20.66, 21.40)}  # Short pieces where a board was rotten.
@@ -568,17 +581,17 @@ def overhead(r):
     k.tint(k.clay, SOOT * 0.05, 0.0)
     k.clay.face([HOUSE.at(*q) for q in ((u0 - 0.05, high + 0.02, v0 - 0.05), (u1 + 0.05, high + 0.02, v0 - 0.05), (u1 + 0.05, high + 0.02, v1 + 0.05), (u0 - 0.05, high + 0.02, v1 + 0.05))], -UP, [(0, 0)] * 4)
     for n, v in enumerate(GIRDERS):
-        girder(k, v, u0 - 0.02, u1 + 0.02, LOW, high - deep + 0.015, 0.27)
+        with hewn(k):
+            girder(k, v, u0 - 0.02, u1 + 0.02, LOW, high - deep + 0.015, 0.27)
         if n == 1:
             strap(k, v, 2.72, LOW, 0.27)
             strap(k, v, 3.30, LOW, 0.27)
         for side, s in (("west", 1), ("east", -1)):
             w = r.w[side]
             x = w.at(v)
-            k.oak.kind = (1, 2, 0)[n]
-            k.batten(w.f, (x, 0), (x, LOW + 0.02), 0.235, TIMBER * rng.uniform(1.20, 1.42), thick=0.15, cut=0.7)
-            k.oak.kind = None
-            brace(k, w, x)
+            with hewn(k):
+                k.batten(w.f, (x, 0), (x, LOW + 0.02), 0.235, TIMBER * rng.uniform(1.00, 1.25), thick=0.15, cut=0.7)
+                brace(k, w, x)
 
 
 # Where flames burn against the walls, by the side of the room.
@@ -704,16 +717,16 @@ def lime_wall(r, side, dado=(), frieze=True):
             k.clay.face([w.f.at(x, y, -0.008) for x, y in ((x0, lo), (x1, lo), (x1, hi), (x0, hi))], w.f.z, [(0, 0)] * 4)
     for a, b in r.clear(side, 0.0, 0.16):
         k.batten(w.f, (a, 0.075), (b, 0.075), 0.19, vec(0.46, 0.43, 0.39), thick=0.055, cut=0.9)
-    k.batten(w.f, (0, high - 0.26), (long, high - 0.26), 0.19, DARK * 0.85, thick=0.085, cut=1.2)
+    with hewn(k):
+        k.batten(w.f, (0, high - 0.26), (long, high - 0.26), 0.19, DARK * 0.85, thick=0.085, cut=1.2)
     for a, b in dado:
         wainscot(r, w, a, b, posts=[(x, 0.095 if x in at else 0.066) for x in stops], **(dict(wood=vec(0.150, 0.108, 0.077)) if side == "west" else dict(wood=ELM * 0.75, paint=vec(0.097, 0.104, 0.083) if side == "east" else vec(0.33, 0.30, 0.245))))
     for x in stops:
         half = 0.085
         if x not in at and w.free(x, 0.09):
             half = rng.uniform(0.075, 0.0925)
-            k.oak.kind = (1, 0, 2, 5)[int(x * 7) % 4]
-            k.batten(w.f, (x, 0), (x, high - 0.18), half * 2, TIMBER * rng.uniform(1.15, 1.42), thick=0.07, cut=0.7)
-            k.oak.kind = None
+            with hewn(k):
+                k.batten(w.f, (x, 0), (x, high - 0.18), half * 2, TIMBER * rng.uniform(0.95, 1.30), thick=0.07, cut=0.7)
         elif x not in at:
             continue
         # Where the lime has shrunk from the post there is a dark gap, wider here and nothing there.
@@ -1152,7 +1165,7 @@ def hoop(r):
         k.pole(p, top, 0.0055, HEMP * 0.62, k.rope_batch, 5, 1.0, ends=False)
         k.pole(p - UP * 0.085, p, 0.0075, HEMP * 0.58, k.rope_batch, 5, 1.0)
     k.lathe(k.rope_batch, f.on(0, 0.50, 0), [(0.006, -0.03), (0.017, -0.01), (0.019, 0.015), (0.012, 0.04), (0.007, 0.05)], 7)
-    strong = 190_000
+    strong = 180_000
     for j in range(12):
         a = 2 * pi * (j + 0.5) / 12 + rng.uniform(-0.05, 0.05)
         g = f.on((R - 0.008) * cos(a), 0.072, (R - 0.008) * sin(a), turn=degrees(-a), roll=rng.uniform(-6, 6), pitch=rng.uniform(-4, 4))
@@ -1615,13 +1628,15 @@ def tables(r):
 def trestle(k, f, long, high=0.70):
     """A horse for a table: a bar with four legs let into it, and a stretcher at each end."""
     r = k.r
-    base = vec(0.52, 0.43, 0.32) * r.uniform(0.75, 1.0)
+    k.oak.kind = 1
+    base = vec(0.47, 0.42, 0.345) * r.uniform(0.75, 1.0)
     k.beam(f.at(0, high - 0.045, 0), f.at(long, high - 0.045, 0), 0.085, 0.09, base, chip=0.017, cut=0.24)
     for a, s in ((0.14, -1), (long - 0.14, 1)):
         for t in (-1, 1):
             foot(f.at(a + s * 0.07, 0, t * 0.20), 0.025)
             k.beam(f.at(a + s * 0.07, 0, t * 0.20), f.at(a, high - 0.06, t * 0.035), 0.050, 0.055, base * r.uniform(0.75, 1.1), up=f.x, chip=0.011)
         k.beam(f.at(a + s * 0.050, 0.20, -0.165), f.at(a + s * 0.050, 0.20, 0.165), 0.030, 0.050, base * 0.8, up=f.y, chip=0.004)
+    k.oak.kind = None
 
 
 def river_poles(r):
@@ -2040,12 +2055,13 @@ def fell(rows, down, across):
     return np.swapaxes(drape.finer(rows, down, across), 0, 1)
 
 
-def over_edge(seed, wide, front, back, down=13, across=24, flat=0.75, **more):
+def over_edge(seed, wide, front, back, down=13, across=24, flat=0.75, slant=0.0, **more):
     """A cloth that hangs over an edge: `front` of it in the air, and `back` of it on the board behind."""
     p = drape.over(seed, wide, front, back, rows=30, across=32, **more)
     top = int(np.argmax(p[:, :, 1].mean(1)))
     lie = p[:top + 1].copy()
-    p[:top + 1, :, 1], p[:top + 1, :, 2] = 0.006 + np.maximum(0.0, -lie[..., 2]) * flat, lie[..., 1]
+    p[:top + 1, :, 1], p[:top + 1, :, 2] = 0.006 + np.maximum(0.0, -lie[..., 2]) * flat, lie[..., 1] * (1 + slant * np.linspace(-1, 1, lie.shape[1]))
+    p[:top + 1, :, 0] += lie[..., 1] * slant * 0.7 + 0.018 * np.sin(lie[..., 1] * 23 + seed)
     p[top + 1:, :, 2] = np.maximum(p[top + 1:, :, 2], 0.006)
     return fell(p, down, across)
 
@@ -2127,31 +2143,32 @@ def serving(r):
 
 def cask(k, f, r, high, base=WORN * 0.60):
     """A cask of staves, with a belly, along the Y of its frame."""
-    if f.y @ UP > 0.9:
-        foot(f.o, r * 0.84)
-    n, rows = 20, 5
-    belly = lambda t: r * (0.84 + 0.16 * sin(pi * t) ** 0.8)
-    for j in range(n):
-        a, b = (2 * pi * (j + e) / n for e in (0.015, 0.985))
-        k.tint(k.oak, base, 0.16)
-        for i in range(rows):
-            s, t = i / rows, (i + 1) / rows
-            slope = (belly(t) - belly(s)) / (high / rows)
-            o = [f.way(cos(q), -slope, sin(q)) for q in (a, b, b, a)]
-            k.oak.face([f.at(belly(e) * cos(q), high * e, belly(e) * sin(q)) for e, q in ((s, a), (s, b), (t, b), (t, a))], o[0] + o[1], [(r * a, -high * s), (r * b, -high * s), (r * b, -high * t), (r * a, -high * t)], o)
-    for y, s in ((0.03, -1), (high - 0.03, 1)):
-        rr = belly(0.03)
-        for j in range(5):
-            z0, z1 = (rr * (-1 + 2 * (j + e) / 5) for e in (0.01, 0.99))
-            x0, x1 = (max(rr * rr - z * z, 0.0) ** 0.5 for z in (z0, z1))
-            k.tint(k.oak, base * 1.1, 0.12)
-            k.oak.face([f.at(x, y, z) for x, z in ((-x0, z0), (x0, z0), (x1, z1), (-x1, z1))], f.y * s, [(z0, x0), (z0, -x0), (z1, -x1), (z1, x1)])
-        k.tint(k.oak, base * 0.8, 0.03)
-        k.lathe(k.oak, f, [(rr, y + s * 0.03), (rr * 0.93, y + s * 0.03), (rr * 0.95, y)], n)
-    for t in (0.07, 0.24, 0.76, 0.93):
-        k.tint(k.iron, IRON * 1.1, 0.1)
-        slope = belly(t + 0.03) - belly(t - 0.03)
-        k.lathe(k.iron, f, [(belly(t) + 0.004 - slope / 2, high * t - 0.019), (belly(t) + 0.004 + slope / 2, high * t + 0.019)], n)
+    with hewn(k):
+        if f.y @ UP > 0.9:
+            foot(f.o, r * 0.84)
+        n, rows = 20, 5
+        belly = lambda t: r * (0.84 + 0.16 * sin(pi * t) ** 0.8)
+        for j in range(n):
+            a, b = (2 * pi * (j + e) / n for e in (0.015, 0.985))
+            k.tint(k.oak, base, 0.16)
+            for i in range(rows):
+                s, t = i / rows, (i + 1) / rows
+                slope = (belly(t) - belly(s)) / (high / rows)
+                o = [f.way(cos(q), -slope, sin(q)) for q in (a, b, b, a)]
+                k.oak.face([f.at(belly(e) * cos(q), high * e, belly(e) * sin(q)) for e, q in ((s, a), (s, b), (t, b), (t, a))], o[0] + o[1], [(r * a, -high * s), (r * b, -high * s), (r * b, -high * t), (r * a, -high * t)], o)
+        for y, s in ((0.03, -1), (high - 0.03, 1)):
+            rr = belly(0.03)
+            for j in range(5):
+                z0, z1 = (rr * (-1 + 2 * (j + e) / 5) for e in (0.01, 0.99))
+                x0, x1 = (max(rr * rr - z * z, 0.0) ** 0.5 for z in (z0, z1))
+                k.tint(k.oak, base * 1.1, 0.12)
+                k.oak.face([f.at(x, y, z) for x, z in ((-x0, z0), (x0, z0), (x1, z1), (-x1, z1))], f.y * s, [(z0, x0), (z0, -x0), (z1, -x1), (z1, x1)])
+            k.tint(k.oak, base * 0.8, 0.03)
+            k.lathe(k.oak, f, [(rr, y + s * 0.03), (rr * 0.93, y + s * 0.03), (rr * 0.95, y)], n)
+        for t in (0.07, 0.24, 0.76, 0.93):
+            k.tint(k.iron, IRON * 1.1, 0.1)
+            slope = belly(t + 0.03) - belly(t - 0.03)
+            k.lathe(k.iron, f, [(belly(t) + 0.004 - slope / 2, high * t - 0.019), (belly(t) + 0.004 + slope / 2, high * t + 0.019)], n)
 
 
 def round_table(r):
@@ -2212,7 +2229,7 @@ def broom(k, foot, head):
 
 def thrown(k, f, wide, deep, over, base, seed, sleeve=None):
     """A garment on a bench. Y nothing is the top of the bench, and Z nothing its edge."""
-    worn_cloth(k, f, over_edge(seed, wide * 1.15, over, deep * 0.9, gather=0.72, edge=0.008, askew=0.28, sag=0.0), (wide / 20, (deep + over) / 13), base, f.y + f.z)
+    worn_cloth(k, f, over_edge(seed, wide * 1.15, over, deep * 0.9, gather=0.72, edge=0.008, askew=0.28, sag=0.0, slant=0.42 if seed % 2 == 0 else -0.35), (wide / 20, (deep + over) / 13), base, f.y + f.z)
     if sleeve:  # An arm of it has slid down.
         x0, down = sleeve
         g = []
@@ -2637,10 +2654,8 @@ def make(r):
 # The windows are few and small, and by day the eye gets used to it.
 TONE = dict(day=215.0, even=0.095, evening=3.2, glare=1.35)
 # What the walls and bodies throw about: less than elsewhere, for here it is to be dark between the flames.
-FILL = [((1.45 + 2.0 * i * 1.5, 1.4, 18.2 + 2.9 * j), 250) for i in range(3) for j in range(4)]
-# What comes in by day from the public room, as a share of the sky: its windows and bays are on the other side of it.
-DAYSPILL = dict(dance_south=0.010, dance_north=0.010)
-FINE = dict(daboard=0.25, strip=0.30, sacking=0.25, plaster=0.20, oak=0.40)
+FILL = [((1.45 + 2.0 * i * 1.5, 1.4, 18.2 + 2.9 * j), 320) for i in range(3) for j in range(4)]
+FINE = dict(daboard=0.25, strip=0.30, hewn=0.40, sacking=0.25, plaster=0.20, oak=0.40)
 VIEWS = dict(
     stage=((4.6, 1.6, 22.4), (3.5, 1.2, 17.2), 62), poles=((3.2, 1.6, 23.0), (8.4, 1.25, 23.0), 62), ring=((1.6, 1.6, 26.4), (4.9, 1.9, 21.0), 70), settle=((3.0, 1.55, 21.3), (0.5, 0.9, 20.2), 60),
     serving=((2.9, 1.6, 25.1), (0.9, 1.0, 27.4), 60), tables=((5.9, 1.6, 20.4), (7.6, 0.8, 17.3), 62), south=((4.4, 1.6, 22.6), (4.6, 1.3, 27.5), 66), west=((5.2, 1.6, 24.4), (0.5, 1.15, 23.2), 62),
