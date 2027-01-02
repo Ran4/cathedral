@@ -490,11 +490,16 @@ fn in_sight(
         &GlobalTransform,
         Option<&VisibilityRange>,
         Option<&Aabb>,
+        Option<&Visibility>,
     )>();
     let world = app.world();
     let meshes = world.resource::<Assets<Mesh>>();
     let mut rows = BTreeMap::new();
-    for (name, mesh, place, range, bounds) in drawn.iter(world) {
+    for (name, mesh, place, range, bounds, shown) in drawn.iter(world) {
+        // The rooms of the Hungry Ox, which are there only for whoever looks into them.
+        if shown == Some(&Visibility::Hidden) {
+            continue;
+        }
         let Some(mesh) = meshes.get(&mesh.0) else {
             continue;
         };

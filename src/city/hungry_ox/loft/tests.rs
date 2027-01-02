@@ -158,9 +158,11 @@ fn one_walks_up_to_every_room_and_nowhere_else() {
             nobody.extend((!near).then(|| format!("{at} in {name}")));
         }
         assert!(nobody.is_empty(), "climbs {climbs}: nobody gets to {nobody:?}");
+        // In the city that climbs one comes by the store and the kitchen into the public room, whose floor is 60 centimetres up.
+        let ground = if climbs { 100 } else { 30 };
         for (cell, feet) in &reached {
             let at = cell.as_vec2() * STEP;
-            for feet in feet.iter().filter(|feet| **feet > 30) {
+            for feet in feet.iter().filter(|feet| **feet > ground) {
                 let place = from_own(at).extend(*feet as f32 * 0.01 + 0.9).xzy();
                 assert!(
                     zone(place).is_some() || rooms::room_at(place).is_some(),
