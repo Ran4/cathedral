@@ -36,6 +36,10 @@
         // world sound. The ordinary rats never reach the sim regardless.
         swarm_percepts: true,
     ),
+    evening: (
+        // The picture sways softly when you have drunk strong ale. The settings menu (Esc) has this too.
+        sway: true,
+    ),
     smart_actors: (
         enabled: true,
         fake_backend: false,

@@ -639,6 +639,7 @@ impl Plugin for SmartActorsPlugin {
                     config_menu::scroll_save_slots,
                     config_menu::handle_config_menu_buttons,
                     config_menu::persist_backend_selections,
+                    config_menu::switch_the_sway,
                     config_menu::update_config_menu,
                 )
                     .chain(),

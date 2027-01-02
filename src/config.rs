@@ -31,6 +31,7 @@ pub struct AppConfig {
     /// The rat colonies: host-side presentation with one sim-facing switch,
     /// on the `weather` precedent.
     pub vermin: VerminSettings,
+    pub evening: EveningSettings,
     pub smart_actors: SmartActorsConfig,
 }
 
@@ -85,6 +86,20 @@ impl Default for VerminSettings {
     }
 }
 
+/// A long evening at the Hungry Ox (`src/evening.rs`).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct EveningSettings {
+    /// Whether the picture sways for whoever has drunk ale (`src/evening/sway.rs`).
+    pub sway: bool,
+}
+
+impl Default for EveningSettings {
+    fn default() -> Self {
+        Self { sway: true }
+    }
+}
+
 /// The supported ceiling for `vermin.density`. Past ~4× the authored counts
 /// the colonies read as a carpet, and the startup bake's cost scales with the
 /// value — a typo'd `1e20` would saturate the spawn code's float-to-`usize`
@@ -128,6 +143,7 @@ impl Default for AppConfig {
             city: "terraces".into(),
             weather: WeatherSettings::default(),
             vermin: VerminSettings::default(),
+            evening: EveningSettings::default(),
             smart_actors: SmartActorsConfig::default(),
         }
     }
@@ -292,6 +308,20 @@ mod tests {
         )
         .expect("default_config.ron parses");
         assert_eq!(defaults.smart_actors.extra_ambient_npcs, 0);
+    }
+
+    /// A `config.ron` from before the evening has the sway on, as the shipped one does, and one
+    /// that turns it off keeps everything else.
+    #[test]
+    fn a_config_written_before_the_evening_sways() {
+        let old: AppConfig = ron::from_str("(fullscreen: false)").expect("parses");
+        assert!(old.evening.sway);
+        let off: AppConfig = ron::from_str("(evening: (sway: false))").expect("parses");
+        assert!(!off.evening.sway);
+        assert_eq!(off.width, AppConfig::default().width);
+        let defaults = fs::read_to_string(DEFAULT_CONFIG_PATH).expect("it is committed");
+        let defaults: AppConfig = ron::from_str(&defaults).expect("it parses");
+        assert_eq!(defaults.evening, old.evening);
     }
 
     /// LE-05: `config.ron` is player-editable and loaded before the scene

@@ -2,7 +2,8 @@
 //!
 //! Each settings row shows the setting name, a cloud/local pill toggle, and
 //! the live status of the selected backend. Choices persist to `config.ron`;
-//! NPC voices only persist once the engine confirms the switch.
+//! NPC voices only persist once the engine confirms the switch. Under them is a switch for the sway of
+//! the picture when the player has drunk (`src/evening/sway.rs`).
 //!
 //! Below them, one row per save slot with a Load button (D06). The list is
 //! read from the slots' header lines each time the menu opens, and scrolls
@@ -63,6 +64,10 @@ pub(super) struct BackendPill {
 
 #[derive(Component)]
 pub(super) struct RowStatusText(SettingRow);
+
+/// On or off for the sway of the picture after strong ale.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct SwayPill(bool);
 
 /// Where the slot rows go; refilled whenever the menu opens.
 #[derive(Component)]
@@ -139,6 +144,7 @@ pub(super) fn spawn_config_menu(mut commands: Commands, fonts: Option<Res<Cathed
                         "Local Canary-Qwen",
                         &body_font,
                     );
+                    spawn_sway_row(panel, &body_font);
                     panel.spawn((
                         Text::new(format!("Saved cities. {TIME_STANDS_STILL}")),
                         TextFont {
@@ -202,6 +208,28 @@ fn spawn_setting_row(
     local_label: &str,
     font: &FontSource,
 ) {
+    let pill = |choice| BackendPill { row, choice };
+    let pills = [
+        (pill(BackendChoice::Cloud), cloud_label),
+        (pill(BackendChoice::Local), local_label),
+    ];
+    spawn_row_of_pills(panel, label, pills, Some(RowStatusText(row)), font);
+}
+
+fn spawn_sway_row(panel: &mut ChildSpawnerCommands, font: &FontSource) {
+    let pills = [(SwayPill(true), "On"), (SwayPill(false), "Off")];
+    let label = "The picture sways when you have drunk strong ale";
+    spawn_row_of_pills(panel, label, pills, None, font);
+}
+
+/// What the setting is, its two pills, and how it is with it, if there is anything to say of that.
+fn spawn_row_of_pills(
+    panel: &mut ChildSpawnerCommands,
+    label: &str,
+    pills: [(impl Component, &str); 2],
+    status: Option<RowStatusText>,
+    font: &FontSource,
+) {
     panel
         .spawn((
             Name::new(format!("Setting row: {label}")),
@@ -240,11 +268,15 @@ fn spawn_setting_row(
                     BackgroundColor(hud::LOADER_TRACK),
                 ))
                 .with_children(|pill_group| {
-                    spawn_pill(pill_group, row, BackendChoice::Cloud, cloud_label, font);
-                    spawn_pill(pill_group, row, BackendChoice::Local, local_label, font);
+                    for (pill, label) in pills {
+                        spawn_pill(pill_group, pill, label, font);
+                    }
                 });
+            let Some(status) = status else {
+                return;
+            };
             row_node.spawn((
-                RowStatusText(row),
+                status,
                 Text::new(""),
                 TextFont {
                     font: font.clone(),
@@ -262,8 +294,7 @@ fn spawn_setting_row(
 
 fn spawn_pill(
     group: &mut ChildSpawnerCommands,
-    row: SettingRow,
-    choice: BackendChoice,
+    pill: impl Component,
     label: &str,
     font: &FontSource,
 ) {
@@ -271,7 +302,7 @@ fn spawn_pill(
         .spawn((
             Name::new(format!("Pill: {label}")),
             Button,
-            BackendPill { row, choice },
+            pill,
             Node {
                 padding: UiRect::axes(px(14), px(6)),
                 justify_content: JustifyContent::Center,
@@ -549,6 +580,43 @@ pub(super) fn persist_backend_selections(
     }
 }
 
+/// The switch of the sway: a press is kept at once, and the chosen pill is the light one.
+pub(super) fn switch_the_sway(
+    menu: Res<ConfigMenuState>,
+    config: Option<ResMut<PersistedConfig>>,
+    mut pills: Query<(&SwayPill, Ref<Interaction>, &mut BackgroundColor, &Children)>,
+    mut labels: Query<&mut TextColor>,
+    mut hud_state: ResMut<SmartActorHudState>,
+) {
+    let Some(mut config) = config.filter(|_| menu.open) else {
+        return;
+    };
+    let pressed = pills.iter().find_map(|(pill, hand, ..)| {
+        (hand.is_changed() && *hand == Interaction::Pressed).then_some(pill.0)
+    });
+    if let Some(on) = pressed.filter(|on| *on != config.0.evening.sway) {
+        config.0.evening.sway = on;
+        if let Err(error) = config.save() {
+            hud_state.toast(error);
+        }
+    }
+    for (pill, hand, mut background, children) in &mut pills {
+        let (pill, label) = if pill.0 == config.0.evening.sway {
+            (hud::TEXT, PILL_SELECTED_LABEL)
+        } else if *hand == Interaction::None {
+            (Color::NONE, hud::MUTED)
+        } else {
+            (PILL_HOVER, hud::TEXT)
+        };
+        background.0 = pill;
+        for child in children {
+            if let Ok(mut color) = labels.get_mut(*child) {
+                color.0 = label;
+            }
+        }
+    }
+}
+
 #[allow(clippy::type_complexity)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn update_config_menu(
@@ -731,6 +799,45 @@ mod tests {
 
         let mut status_query = app.world_mut().query::<&RowStatusText>();
         assert_eq!(status_query.iter(app.world()).count(), 2);
+
+        let mut sway = app.world_mut().query::<&SwayPill>();
+        let sway: Vec<bool> = sway.iter(app.world()).map(|pill| pill.0).collect();
+        assert_eq!(sway, [true, false]);
+    }
+
+    /// The pill that holds is the light one, and a press on the other is heard only while the menu
+    /// is open. What is kept here is not written to the disk: nothing is changed by the test.
+    #[test]
+    fn the_sway_has_a_switch() {
+        let mut app = App::new();
+        app.init_resource::<ConfigMenuState>()
+            .init_resource::<SmartActorHudState>()
+            .insert_resource(PersistedConfig(crate::config::AppConfig::default()))
+            .add_systems(Startup, spawn_config_menu)
+            .add_systems(Update, switch_the_sway);
+        app.update();
+        let lit = |app: &mut App| {
+            let world = app.world_mut();
+            let mut pills = world.query::<(&SwayPill, &BackgroundColor)>();
+            let lit = pills.iter(world).filter(|(_, color)| color.0 == hud::TEXT);
+            lit.map(|(pill, _)| pill.0).collect::<Vec<_>>()
+        };
+        assert!(lit(&mut app).is_empty(), "the menu is shut");
+        app.world_mut().resource_mut::<ConfigMenuState>().open = true;
+        app.update();
+        assert_eq!(lit(&mut app), [true]);
+        let mut config = app.world_mut().resource_mut::<PersistedConfig>();
+        config.0.evening.sway = false;
+        app.update();
+        assert_eq!(lit(&mut app), [false]);
+        // A press on the one that holds already changes nothing, and so writes nothing.
+        let world = app.world_mut();
+        let mut pills = world.query::<(Entity, &SwayPill)>();
+        let off = pills.iter(world).find(|(_, pill)| !pill.0).unwrap().0;
+        world.entity_mut(off).insert(Interaction::Pressed);
+        app.update();
+        assert!(!app.world().resource::<PersistedConfig>().0.evening.sway);
+        assert_eq!(lit(&mut app), [false]);
     }
 
     #[test]
