@@ -512,7 +512,9 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
             for foot in seat.feet {
                 let sole = point(w, guest, foot, Vec3::NEG_Y * FOOT_HEIGHT);
                 let rung = (wanted.high as f32 - HIGHEST_BENCH).max(0.);
-                assert!((sole.y - GROUND_Y - rung).abs() < 0.002, "{sole:?}");
+                // A child would just reach the rung.
+                let near = if rung > 0. { 0.02 } else { 0.002 };
+                assert!((sole.y - GROUND_Y - rung).abs() < near, "{sole:?}");
             }
             // A free hand on the table lies palm down, and what is carried is just over it. Tib is
             // small, and her arms go up to it.

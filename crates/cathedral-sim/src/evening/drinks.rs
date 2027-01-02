@@ -9,7 +9,24 @@ use crate::{error::ActionError, ids::ActorId, round::Round, world::World};
 /// What is saved of it.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Drinks {}
+pub struct Drinks {
+    /// Who pays for the next round, once a game or a word has settled it.
+    next_round: Option<ActorId>,
+    /// The last round has been called, and nobody is served after it.
+    last_round: bool,
+}
+
+/// The next round is on somebody: they have lost a game, or they have said so.
+#[allow(dead_code, reason = "for the parts that are not built yet")]
+pub(crate) fn next_round_is_on(world: &mut World, who: &ActorId) {
+    world.evening.drinks.next_round = Some(who.clone());
+}
+
+/// The last round of the night is called ([`super::closing`]).
+#[allow(dead_code, reason = "for the parts that are not built yet")]
+pub(crate) fn call_the_last_round(world: &mut World) {
+    world.evening.drinks.last_round = true;
+}
 
 /// What a press of a key does here.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

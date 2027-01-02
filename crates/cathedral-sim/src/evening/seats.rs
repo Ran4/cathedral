@@ -152,8 +152,7 @@ pub fn taken_by<'w>(world: &'w World, number: Number) -> Option<&'w ActorId> {
     if world.evening.seats.player == Some(number) {
         return world.characters.keys().find(|who| world.is_player(who));
     }
-    let sent = world.evening.places().find(|(_, to)| *to == spot);
-    sent.map(|(who, _)| who).or_else(|| {
+    world.evening.kept_for(spot).or_else(|| {
         let mut all = world.characters.iter();
         all.find_map(|(who, character)| {
             let walk = character.state.movement.as_ref();
@@ -300,8 +299,13 @@ pub fn company(world: &World) -> Vec<&ActorId> {
     let place = world.evening.seats.player.and_then(place_of);
     place.map_or_else(Vec::new, |place| {
         (place.first..place.end)
-            .filter_map(|k| taken_by(world, k))
-            .filter(|who| !world.is_player(who))
+            .filter_map(|k| taken_by(world, k).map(|who| (who, seat(k))))
+            .filter(|(who, seat)| {
+                // Whoever is up to dance or to fetch something is not at the table meanwhile.
+                let elsewhere = world.evening.place(who).is_some_and(|at| at != *seat);
+                !world.is_player(who) && !elsewhere
+            })
+            .map(|(who, _)| who)
             .collect()
     })
 }

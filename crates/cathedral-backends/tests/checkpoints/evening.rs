@@ -130,6 +130,13 @@ fn some_of_the_guests_sit_on_until_two() {
     let names: BTreeSet<&str> = full.iter().map(|(who, _)| who.as_str()).collect();
     println!("EVENING: {} there at 20:18: {names:?}", full.len());
     assert!(full.len() >= 9, "{names:?}");
+    let world = city.engine.world();
+    for (who, _) in world.evening.guests.all() {
+        // Tib and Ansel Mott are there every evening, and sit by the dancing floor.
+        let of_the_house = OF_THE_HOUSE.contains(&who.as_str());
+        let grown = evening::ale::is_grown(world, who);
+        assert!(grown || of_the_house, "{who} is a child");
+    }
     // Everybody has a seat of their own, and the game is told to draw them on it.
     let seated = sitters(&city);
     for (who, spot) in &full {
@@ -266,3 +273,38 @@ on_level_ground![
     some_of_the_guests_sit_on_until_two,
     whoever_sits_down_gets_company
 ];
+
+/// For a person to read: what an evening asks of the model when the player sits there and is silent,
+/// against the same hours on the Wickmarket. Here every answer is there in the next poll, so a real
+/// one is asked less often.
+#[test]
+#[ignore = "prints what an evening costs"]
+fn measure_what_an_evening_asks_of_the_model() {
+    let market = assets().nav.place("The Wickmarket").unwrap().node;
+    let market = assets().nav.node_point(market);
+    for (name, at) in [("the long table", None), ("the Wickmarket", Some(market))] {
+        let mut city = before_the_bell(FAR_CORNER);
+        until(&mut city, 2.0);
+        let free = (0..9).find(|&k| seats::taken_by(city.engine.world(), k).is_none());
+        let free = free.expect("there is room at the long table");
+        let command = city.stand_at(at.unwrap_or(seat(free).at));
+        city.step(vec![command]);
+        if at.is_none() {
+            let act = EveningAct::Seats(Act::Sit(free));
+            city.press(act, seat(free).at);
+        }
+        for hour in [3.0, 5.0, 8.0] {
+            let (asked, since) = (city.cognition.prompts().len(), city.now);
+            until(&mut city, hour);
+            let all = city.cognition.prompts();
+            let new = &all[asked..];
+            let chars: usize = new.iter().map(String::len).sum();
+            println!(
+                "COST: {name} until {hour}: {} calls in {:.1} minutes, {} characters each",
+                new.len(),
+                (city.now - since) / 60.0,
+                chars / new.len().max(1),
+            );
+        }
+    }
+}

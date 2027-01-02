@@ -175,6 +175,12 @@ impl Evening {
             .filter_map(|(who, places)| Some((who, *places.values().next_back()?)))
     }
 
+    /// Whose place that is, also while another part has them elsewhere.
+    pub fn kept_for(&self, spot: Spot) -> Option<&ActorId> {
+        let mut all = self.places.iter();
+        all.find_map(|(who, places)| places.values().any(|to| *to == spot).then_some(who))
+    }
+
     /// Where one part wants somebody, whatever comes before it.
     pub fn place_by(&self, part: Part, who: &ActorId) -> Option<Spot> {
         self.places.get(who)?.get(&part).copied()

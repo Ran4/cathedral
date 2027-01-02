@@ -252,6 +252,7 @@ fn come_and_go(
             lines.push(format!("{who} sets out for seat {number}"));
         } else if hour >= guest.goes && !keeps_the_player_company(world, &who)
             || hour >= guest.comes + LOST_H
+                && !OF_THE_HOUSE.iter().any(|(own, _)| *own == who.as_str())
                 && !is_there(world, &who)
                 && world.evening.place(&who) == world.evening.place_by(Part::Guests, &who)
                 && how_far(world, &who, seat(guest.seat.unwrap_or(0)).at)

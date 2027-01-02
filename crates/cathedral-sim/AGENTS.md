@@ -322,7 +322,7 @@ sees, and who builds what.
   `rooms.rs`, which `scripts/hungry_ox/rooms/evening_seats.py` writes.
 - **`guests.rs`**: who comes tonight, for how long, and who moves over to the player's table.
 - **`ale.rs`**: how much somebody has in them. `swallow` is the one way in. Whoever is not `GROWN` gets nothing of it, and no part asks them to
-  drink ale, to play or to stay up.
+  drink ale or to play. Tib and Ansel Mott, who are in the house every evening, sit on the bench by the dancing floor.
 - `evening::lot` is the chance of an evening: the same number whenever it is asked for, so nothing of it is saved.
 - `evening::stage` is for scripted runs (`CATHEDRAL_DRIVE`'s `evening`).
 

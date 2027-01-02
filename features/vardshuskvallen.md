@@ -206,8 +206,9 @@ och rör inte de andras.
   sitter kvar till 02. Ewart Alder och Renn of the Slip kommer in från gränden när klockan har ringt 21.
 * **Meshar:** staden har 4 929 av 5 000. Grunden lägger inte till någon. Mugg och dryck får ta 15, spelen 15 och dansen 5. Resten sparas.
 
-En sak är fortfarande osäker: **kostnaden.** En lång kväll med flera som pratar ger många anrop till språkmodellen. Grunden räknar dem i simulatorn innan
-kvällen går in i develop.
+**Kostnaden är räknad i simulatorn:** sitter man vid långbordet från 20 till 02 frågar staden språkmodellen högst 37 gånger i minuten, lika ofta som på ett fullt
+torg. En hel kväll på 20 minuter blir det högst omkring 750 frågor med 21 000 tecken i varje, och det är knappt en halv dollar med den modell som används nu. Det är ett
+tak: i simulatorn kommer svaren genast, och i spelet tar de några sekunder. Räkna om med provet `measure_what_an_evening_asks_of_the_model`.
 
 ## Senare, inte en del av det här
 

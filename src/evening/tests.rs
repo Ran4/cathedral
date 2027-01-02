@@ -17,7 +17,7 @@ fn taproom() -> App {
         )))
         .init_resource::<PlayerEvening>()
         .add_message::<TeleportPlayer>()
-        .add_systems(Update, (sit_down, be_moved).chain());
+        .add_systems(Update, (be_moved, sit_down).chain());
     let at = seat(0).at.as_vec3() + Vec3::new(0.4, 0.0, 0.3);
     app.world_mut()
         .spawn((PlayerController::default(), Transform::from_translation(at)));
@@ -27,6 +27,7 @@ fn taproom() -> App {
     app
 }
 
+/// As `apply_teleports` does, in the next frame.
 fn be_moved(
     mut moves: MessageReader<TeleportPlayer>,
     mut body: Single<&mut Transform, With<PlayerController>>,
