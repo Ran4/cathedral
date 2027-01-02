@@ -41,8 +41,8 @@ def trowel():
     """What the trowel left, in millimetres: long flat strokes in no order, each with a low ridge where its edge went."""
     r = np.random.default_rng(4)
     high = np.zeros((N, N))
-    for _ in range(64):
-        cx, cy, long, wide, turn, bend = r.uniform(), r.uniform(), r.uniform(0.13, 0.30), r.uniform(0.035, 0.065), r.uniform(-0.55, 0.55) + np.pi * r.integers(2), r.uniform(-0.9, 0.9)
+    for _ in range(95):
+        cx, cy, long, wide, turn, bend = r.uniform(), r.uniform(), r.uniform(0.07, 0.17), r.uniform(0.030, 0.060), r.uniform(0, 2 * np.pi), r.uniform(1.5, 4.0) * r.choice((-1, 1))
         dx, dy = (X - cx + 0.5) % 1 - 0.5, (Y - cy + 0.5) % 1 - 0.5
         a, b = dx * np.cos(turn) + dy * np.sin(turn), -dx * np.sin(turn) + dy * np.cos(turn)
         b = b - bend * a * a
@@ -358,7 +358,7 @@ def mix_(a, b, t):
 
 def river():
     # In the long light of a corridor one sees where the trowel went, and hardly the sand in it.
-    wall = np.clip(daub(0.28, 0.9, 0.5, 1.15, 250), 0, 1)
+    wall = np.clip(daub(0.28, 0.9, 0.6, 0.75, 250), 0, 1)
     b = water(wall.copy())
     plain = b.c.copy()
     fish(b, 0.27, 0.53, 0.21, YELLOW, 1)

@@ -469,10 +469,18 @@ def calm(a, light):
     i = same[(a["i"][a["leaf"]] if "leaf" in a else a["i"]).astype(int)]
     e = np.concatenate([i[:, (0, 1)], i[:, (1, 2)], i[:, (2, 0)]])
     e = np.concatenate([e, e[:, ::-1]])
+    # In a deep shadow nearly all comes by chance. No corner is lighter or darker than all of those beside it.
     for _ in range(3):
-        for part in (slice(0, 3), slice(3, 4), slice(4, 7)):
+        least, most = np.full_like(got, np.inf), np.zeros_like(got)
+        np.minimum.at(least, e[:, 1], got[e[:, 0]])
+        np.maximum.at(most, e[:, 1], got[e[:, 0]])
+        alone = ~np.isfinite(least)
+        got = np.where(alone, got, np.clip(got, np.where(alone, 0, least), np.where(alone, 0, most)))
+    # The light of the sky has no hard shadows, and may be calmed more than that of a flame.
+    for turn in range(6):
+        for part, much_ in ((slice(0, 3), 0.25), (slice(3, 4), 0.60), (slice(4, 7), 0.25))[slice(None) if turn < 3 else slice(1, 2)]:
             v = got[:, part].sum(1)
-            near = np.abs(v[e[:, 0]] - v[e[:, 1]]) < 0.25 * np.maximum(v[e[:, 0]], v[e[:, 1]]) + 0.006
+            near = np.abs(v[e[:, 0]] - v[e[:, 1]]) < much_ * np.maximum(v[e[:, 0]], v[e[:, 1]]) + 0.006
             total, many = got[:, part].copy(), np.ones(n)
             np.add.at(total, e[near, 1], got[e[near, 0], part])
             np.add.at(many, e[near, 1], 1)
