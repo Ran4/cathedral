@@ -597,7 +597,7 @@ fn laid(craft: Craft, work: Work) -> [Transform; 2] {
         Craft::Knead | Craft::Scrub => return [NOTHING; 2],
         // It lies on the board, with its back to the wall.
         Craft::Chop => {
-            let tip = vec3(0.10, work.up + 0.004, -work.ahead - 0.12);
+            let tip = vec3(0.10, work.up + 0.012, -work.ahead - 0.12);
             return [facing(tip, vec3(-0.25, 0.0, -1.0), Vec3::Y), NOTHING];
         }
         // It comes with them and goes with them.
@@ -747,10 +747,13 @@ fn fire(Work { ahead, up, .. }: Work, t: f32) -> Moment {
     );
     // From a low hearth it comes up to where the hand by the hip can have it.
     let low = (-0.07 - up).max(0.0);
+    // Into a hearth at the knees it goes down at a slant, and the hands stay where they can.
+    let deep = (low - 0.12).max(0.0);
+    let low = low - deep;
     let end = vec3(
-        0.27,
-        up + 0.03 + (low - 0.02) * out,
-        -ahead + 0.81 + 0.10 * out,
+        0.27 - 0.09 * deep,
+        up + 0.03 + 0.87 * deep + (low - 0.02) * out,
+        -ahead + 0.81 + 0.12 * deep + 0.10 * out,
     );
     let mut tool = pointing(tip, tip - end);
     tool.rotation *= Quat::from_rotation_y(0.9 * (t * 0.5).sin());
@@ -760,28 +763,28 @@ fn fire(Work { ahead, up, .. }: Work, t: f32) -> Moment {
             // Over it, with the thumb towards them.
             Hold::Tool {
                 which: 0,
-                along: 0.50,
+                along: 0.50 - 0.40 * deep,
                 thumb: -1.0,
             },
             // Beside the hip, with the thumb forwards.
             Hold::Tool {
                 which: 0,
-                along: 0.80,
+                along: 0.80 + 0.30 * deep,
                 thumb: 1.0,
             },
         ],
-        elbows: [vec3(0.7, -1.0, 0.1), vec3(0.9, -0.7, 0.7)],
+        elbows: [vec3(0.7, -1.0, 0.1), vec3(0.9 + 2.5 * deep, -0.7 + 1.4 * deep, 0.7 - 1.5 * deep)],
         // They go in after it and come back with it.
         stands: moved(
             stance(Craft::Fire),
             [
                 0.0,
-                0.006 * out - 0.25 * low,
+                0.006 * out - 0.25 * low - 0.17 * deep,
                 0.018 * out - 0.008 + 0.3 * stirs,
             ],
         ),
         // And they bend further down to it.
-        lean: 0.25 + 1.6 * low - 0.05 * out,
+        lean: 0.25 + 1.6 * low + 1.2 * deep - 0.05 * out,
         twist: -0.42,
         head: 0.40,
         look: 0.50,
@@ -942,28 +945,38 @@ fn stir(Work { ahead, up, .. }: Work, t: f32) -> Moment {
     let tip = vec3(0.15 * side, up - 0.24, -ahead - 0.06 - 0.13 * out);
     // Over a high tun the hands are before the chest, and no higher.
     let high = (up + 0.47).min(0.50);
-    let grip = vec3(0.045 + 0.085 * side, high, -0.335 - 0.055 * out);
+    // By one that comes up to the ribs they hold it shorter, with the elbows out.
+    let tall = smoothstep(0.02, 0.22, up);
+    let by = |low: Vec3, tall_: Vec3| low.lerp(tall_, tall);
+    let grip = vec3(
+        0.045 - 0.095 * tall + 0.085 * side,
+        high + 0.05 * tall,
+        -0.335 + 0.011 * tall - 0.055 * out,
+    );
     Moment {
         tools: [facing(tip, tip - grip, Vec3::Z), NOTHING],
         hands: [
             Hold::Tool {
                 which: 0,
-                along: 0.54,
+                along: 0.54 + 0.02 * tall,
                 thumb: -1.0,
             },
             Hold::Tool {
                 which: 0,
-                along: 0.84,
+                along: 0.84 - 0.12 * tall,
                 thumb: -1.0,
             },
         ],
-        elbows: [vec3(0.8, -0.9, 0.2), vec3(1.0, -0.4, 0.3)],
+        elbows: [
+            by(vec3(0.8, -0.9, 0.2), vec3(3.0, -1.46, 2.26)),
+            by(vec3(1.0, -0.4, 0.3), vec3(1.85, -0.64, -1.52)),
+        ],
         stands: moved(
             stance(Craft::Stir),
             [0.022 * side, -0.004 + 0.006 * out, -0.012 * out],
         ),
         lean: 0.22 + 0.05 * out,
-        twist: -0.10 * side,
+        twist: -0.22 * tall - 0.10 * side,
         head: 0.42,
         look: 0.0,
     }
@@ -1018,7 +1031,8 @@ fn chop(Work { ahead, up, .. }: Work, t: f32) -> Moment {
         up + 0.010,
         -ahead - 0.085 + 0.02 * pushes,
     );
-    let way = vec3(-0.30, -0.10 - 0.26 * heel, -1.0);
+    // It lies across the table, so that the hand can close over it with the arm straight behind.
+    let way = vec3(-0.95, -0.10 - 0.26 * heel, -0.35);
     Moment {
         tools: [facing(tip, way, Vec3::X), NOTHING],
         hands: [

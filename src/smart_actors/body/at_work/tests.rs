@@ -766,6 +766,14 @@ fn a_tool_that_is_left_lies_on_something() {
         let [lies, _] = laid(place.craft, work);
         let long = [0.24, 0.98][usize::from(place.craft == Craft::Fire)];
         let ends = [0.0, long].map(|along| lies.transform_point(Vec3::Y * along));
+        if place.craft == Craft::Stir {
+            // It stands in what it stirs, and leans on the edge of that.
+            let way = ends[1] - ends[0];
+            let at = ends[0] + way * ((-bench.edge as f32 - ends[0].z) / way.z);
+            assert!(at.y > work.up - 0.01, "{}: {at}", place.who);
+            assert!(ends[0].y < work.up, "{}: {}", place.who, ends[0]);
+            continue;
+        }
         // Its weight is on the hearth or the table.
         let middle = (ends[0] + ends[1]) * 0.5;
         assert!(-middle.z > bench.edge as f32, "{}: {middle}", place.who);
