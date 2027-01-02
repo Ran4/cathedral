@@ -23,7 +23,7 @@ pub(super) fn scratches() -> Mesh {
         };
         for n in 0..10 {
             let (p, q) = (edge(n), edge(n + 1));
-            for (k, tint) in [[0.008, 0.005, 0.003], [0.47, 0.41, 0.30]]
+            for (k, tint) in [[0.008, 0.005, 0.003], [0.20, 0.175, 0.13]]
                 .into_iter()
                 .enumerate()
             {
@@ -91,6 +91,9 @@ fn piece<const N: usize>(outline: [[f32; 2]; N], rings: &[(f32, f32, [f32; 3])])
     mesh.into_mesh()
 }
 
+// The paving has 0.03 of white in its picture, and the sun and the lantern are as strong as that asks
+// for. So these are dark for what they are: a pebble six times as light as the stone, and a tile no
+// lighter than it, but red. At twenty-seven times the pebbles looked like lamps.
 pub(super) fn pebble() -> Mesh {
     piece(
         [
@@ -106,11 +109,11 @@ pub(super) fn pebble() -> Mesh {
             [15., -14.],
         ],
         &[
-            (0., 0.64, [0.28, 0.26, 0.21]),
-            (5., 0.95, [0.53, 0.50, 0.44]),
-            (10., 1.0, [0.73, 0.70, 0.63]),
-            (16., 0.78, [0.80, 0.78, 0.71]),
-            (19., 0.40, [0.86, 0.84, 0.77]),
+            (0., 0.64, [0.066, 0.061, 0.049]),
+            (5., 0.95, [0.125, 0.118, 0.104]),
+            (10., 1.0, [0.172, 0.165, 0.148]),
+            (16., 0.78, [0.190, 0.185, 0.168]),
+            (19., 0.40, [0.205, 0.200, 0.183]),
         ],
     )
 }
@@ -126,10 +129,10 @@ pub(super) fn tile() -> Mesh {
             [-21., 9.],
         ],
         &[
-            (0., 0.90, [0.12, 0.019, 0.008]),
-            (2., 1.0, [0.35, 0.058, 0.018]),
-            (11., 1.0, [0.76, 0.20, 0.061]),
-            (13., 0.88, [0.59, 0.052, 0.016]),
+            (0., 0.90, [0.016, 0.004, 0.002]),
+            (2., 1.0, [0.040, 0.009, 0.004]),
+            (11., 1.0, [0.100, 0.031, 0.014]),
+            (13., 0.88, [0.060, 0.013, 0.007]),
         ],
     )
 }

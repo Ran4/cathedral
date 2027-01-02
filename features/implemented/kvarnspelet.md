@@ -121,6 +121,8 @@ Ett parti som spelaren har börjat på sparas med resten av staden.
 * Brädet, pjäserna, ringen och handen: `src/city/morris.rs` och mappen bredvid.
 * I den klättrande staden lutar stenen med The Cut, 4 cm från den ena sidan av brädet till den andra. Brädet, pjäserna och platsen som
   handen pekar på räknas i stenens eget plan (`Flag`), och ett prov mäter varje punkt mot den ritade gatan i båda städerna.
+* Gatans sten har 0,03 av vitt i sin bild. Pjäserna är därför mörka för vad de är: en sten sex gånger så ljus som gatan, och teglet
+  lika mörkt som den, men rött.
 * Texten med reglerna: `[merels]` i `assets/prompts/strings.toml`. Hur man får se allt i en skriptad körning står under `stone` i
   `.claude/rules/CATHEDRAL_DRIVE.md`.
 * Inget nytt golv, inget hinder och ingen ny bakning. Sparningar från 59 går inte att ladda i 60.
