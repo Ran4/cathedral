@@ -8,7 +8,7 @@
 //!
 //! The lantern of the player burns behind the opening picture, so that its programs are built, and is
 //! hidden after that (`crate::lantern`). Its six views were gone through for as long as the game ran:
-//! some 0.8 ms of every frame, wherever the player stood.
+//! some 0.5 ms of every frame, wherever the player stood.
 //!
 //! So they are taken away here. A lamp that is seen again gets new ones, as it did the first time.
 
