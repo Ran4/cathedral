@@ -1,0 +1,482 @@
+kamera	vad	ms_59	ms_60	skillnad	fel	varven
+wickmarket	bildrutan	7.0247	7.5289	+0.4801	0.0275	+0.491 +0.429 +0.560 +0.469
+cut-bell	bildrutan	6.3606	6.9012	+0.5488	0.0455	+0.575 +0.523 +0.655 +0.438
+cut-mitt	bildrutan	5.8701	6.7615	+0.8573	0.2049	+0.379 +1.343 +0.718 +0.997
+hojden	bildrutan	6.4547	7.0354	+0.5350	0.1598	+0.129 +0.897 +0.461 +0.609
+gradine	bildrutan	5.9965	6.7927	+0.7249	0.0810	+0.705 +0.497 +0.889 +0.745
+tornet	bildrutan	6.5651	7.2491	+0.6869	0.1182	+0.495 +0.540 +0.988 +0.834
+valv-stone	bildrutan	5.0607	5.9849	+0.9324	0.1198	+1.276 +1.076 +0.789 +0.783
+cut-syd	bildrutan	6.1362	6.9230	+0.8037	0.1744	+0.744 +0.863 +0.349 +1.194
+bradet	bildrutan	5.6785	6.5383	+0.8624	0.1432	+0.794 +0.930 +1.259 +0.576
+vevliran	bildrutan	7.5786	7.9516	+0.3923	0.1739	+0.422 +0.362 +0.431 -0.288
+oxen-inne	bildrutan	5.0406	6.1017	+1.0514	0.0557	+1.169 +1.126 +0.940 +0.977
+oxen-granden	bildrutan	5.5364	6.6297	+1.1452	0.3391	+1.222 +1.069 +1.584 +0.006
+kammarens-fonster	bildrutan	5.4142	6.4887	+1.0154	0.1226	+0.998 +1.033 +1.378 +0.786
+wickmarket	steg: First	0.0430	0.0448	+0.0014	0.0006	+0.002 -0.000 +0.002 +0.001
+cut-bell	steg: First	0.0420	0.0427	+0.0005	0.0006	+0.000 +0.001 +0.002 -0.001
+cut-mitt	steg: First	0.0407	0.0423	+0.0007	0.0016	-0.001 +0.006 -0.000 +0.002
+hojden	steg: First	0.0420	0.0446	+0.0015	0.0022	-0.003 +0.004 -0.002 +0.006
+gradine	steg: First	0.0403	0.0426	+0.0016	0.0011	+0.000 -0.001 +0.004 +0.003
+tornet	steg: First	0.0415	0.0444	+0.0025	0.0021	+0.001 +0.002 +0.003 +0.010
+valv-stone	steg: First	0.0363	0.0383	+0.0025	0.0014	+0.005 +0.004 -0.001 +0.001
+cut-syd	steg: First	0.0407	0.0421	+0.0015	0.0018	+0.001 +0.002 -0.003 +0.005
+bradet	steg: First	0.0388	0.0409	+0.0029	0.0007	+0.003 +0.003 +0.005 +0.001
+vevliran	steg: First	0.0465	0.0457	-0.0009	0.0020	+0.001 -0.000 -0.002 -0.008
+oxen-inne	steg: First	0.0353	0.0386	+0.0029	0.0008	+0.005 +0.003 +0.002 +0.003
+oxen-granden	steg: First	0.0378	0.0413	+0.0047	0.0032	+0.006 +0.003 +0.007 -0.007
+kammarens-fonster	steg: First	0.0373	0.0413	+0.0037	0.0009	+0.003 +0.005 +0.006 +0.002
+wickmarket	steg: Last	0.0495	0.0513	+0.0017	0.0002	+0.002 +0.001 +0.001 +0.002
+cut-bell	steg: Last	0.0487	0.0500	+0.0011	0.0003	+0.001 +0.000 +0.001 +0.002
+cut-mitt	steg: Last	0.0473	0.0505	+0.0022	0.0018	-0.000 +0.006 -0.001 +0.005
+hojden	steg: Last	0.0489	0.0511	+0.0011	0.0022	-0.005 +0.004 -0.001 +0.004
+gradine	steg: Last	0.0478	0.0503	+0.0025	0.0010	+0.002 -0.001 +0.003 +0.004
+tornet	steg: Last	0.0488	0.0517	+0.0024	0.0010	+0.001 +0.001 +0.003 +0.005
+valv-stone	steg: Last	0.0449	0.0473	+0.0029	0.0018	+0.005 +0.006 -0.001 +0.001
+cut-syd	steg: Last	0.0483	0.0490	+0.0004	0.0023	-0.000 +0.001 -0.004 +0.007
+bradet	steg: Last	0.0451	0.0489	+0.0041	0.0012	+0.004 +0.004 +0.007 +0.001
+vevliran	steg: Last	0.0515	0.0516	+0.0006	0.0019	+0.001 +0.001 +0.000 -0.007
+oxen-inne	steg: Last	0.0458	0.0477	+0.0016	0.0008	+0.005 +0.002 +0.001 +0.001
+oxen-granden	steg: Last	0.0464	0.0491	+0.0039	0.0027	+0.006 +0.002 +0.008 -0.005
+kammarens-fonster	steg: Last	0.0464	0.0493	+0.0026	0.0007	+0.002 +0.002 +0.005 +0.003
+wickmarket	steg: PostUpdate	3.5991	3.8274	+0.2002	0.0614	+0.403 +0.124 +0.235 +0.165
+cut-bell	steg: PostUpdate	3.6528	3.7817	+0.1336	0.0282	+0.175 +0.092 +0.182 +0.072
+cut-mitt	steg: PostUpdate	3.6964	3.8805	+0.1264	0.1532	-0.215 +0.516 +0.043 +0.210
+hojden	steg: PostUpdate	3.6271	3.8154	+0.1355	0.1855	-0.384 +0.440 -0.041 +0.312
+gradine	steg: PostUpdate	3.8063	4.1022	+0.2206	0.0716	+0.208 +0.038 +0.388 +0.233
+tornet	steg: PostUpdate	3.7456	4.0268	+0.2939	0.0952	+0.060 +0.201 +0.387 +0.487
+valv-stone	steg: PostUpdate	3.4204	3.5608	+0.2109	0.0755	+0.322 +0.382 +0.100 +0.089
+cut-syd	steg: PostUpdate	4.0864	4.2188	+0.1914	0.1386	+0.100 +0.283 -0.220 +0.421
+bradet	steg: PostUpdate	3.8384	4.1713	+0.4043	0.0978	+0.324 +0.485 +0.601 +0.151
+vevliran	steg: PostUpdate	4.2179	4.3654	+0.1720	0.2235	+0.244 +0.210 +0.134 -0.693
+oxen-inne	steg: PostUpdate	3.5653	3.8283	+0.3019	0.0413	+0.390 +0.329 +0.275 +0.196
+oxen-granden	steg: PostUpdate	3.5823	3.9692	+0.4300	0.2685	+0.568 +0.291 +0.793 -0.442
+kammarens-fonster	steg: PostUpdate	3.6511	4.0303	+0.2953	0.0894	+0.276 +0.315 +0.599 +0.184
+wickmarket	steg: PreUpdate	0.1819	0.1887	+0.0075	0.0019	+0.010 +0.005 +0.013 +0.005
+cut-bell	steg: PreUpdate	0.1823	0.1893	+0.0070	0.0005	+0.008 +0.008 +0.006 +0.006
+cut-mitt	steg: PreUpdate	0.1894	0.1909	+0.0040	0.0047	-0.006 +0.016 +0.000 +0.008
+hojden	steg: PreUpdate	0.1776	0.1899	+0.0112	0.0070	-0.007 +0.024 +0.004 +0.018
+gradine	steg: PreUpdate	0.1824	0.1910	+0.0084	0.0010	+0.007 +0.007 +0.009 +0.011
+tornet	steg: PreUpdate	0.1862	0.1980	+0.0111	0.0026	+0.006 +0.007 +0.015 +0.017
+valv-stone	steg: PreUpdate	0.1663	0.1790	+0.0127	0.0027	+0.012 +0.018 +0.005 +0.013
+cut-syd	steg: PreUpdate	0.1934	0.1921	+0.0008	0.0034	-0.004 +0.006 -0.005 +0.009
+bradet	steg: PreUpdate	0.1789	0.1915	+0.0126	0.0028	+0.009 +0.016 +0.020 +0.008
+vevliran	steg: PreUpdate	0.1910	0.1944	+0.0055	0.0077	+0.008 +0.008 +0.003 -0.024
+oxen-inne	steg: PreUpdate	0.1655	0.1776	+0.0121	0.0019	+0.015 +0.016 +0.009 +0.009
+oxen-granden	steg: PreUpdate	0.1793	0.1927	+0.0140	0.0071	+0.016 +0.012 +0.018 -0.013
+kammarens-fonster	steg: PreUpdate	0.1732	0.1845	+0.0112	0.0023	+0.010 +0.013 +0.017 +0.006
+wickmarket	steg: RunFixedMainLoop	0.0680	0.0867	+0.0193	0.0027	+0.022 +0.010 +0.021 +0.017
+cut-bell	steg: RunFixedMainLoop	0.0626	0.0769	+0.0150	0.0007	+0.016 +0.014 +0.016 +0.013
+cut-mitt	steg: RunFixedMainLoop	0.0645	0.0856	+0.0215	0.0027	+0.016 +0.028 +0.019 +0.024
+hojden	steg: RunFixedMainLoop	0.0639	0.0813	+0.0159	0.0055	+0.001 +0.026 +0.012 +0.020
+gradine	steg: RunFixedMainLoop	0.0625	0.0825	+0.0184	0.0024	+0.016 +0.012 +0.023 +0.020
+tornet	steg: RunFixedMainLoop	0.0620	0.0808	+0.0186	0.0021	+0.013 +0.017 +0.020 +0.023
+valv-stone	steg: RunFixedMainLoop	0.0512	0.0691	+0.0180	0.0016	+0.019 +0.022 +0.014 +0.017
+cut-syd	steg: RunFixedMainLoop	0.0660	0.0865	+0.0219	0.0032	+0.019 +0.025 +0.011 +0.025
+bradet	steg: RunFixedMainLoop	0.0555	0.0754	+0.0196	0.0013	+0.018 +0.022 +0.021 +0.017
+vevliran	steg: RunFixedMainLoop	0.0715	0.0848	+0.0123	0.0048	+0.015 +0.015 +0.010 -0.005
+oxen-inne	steg: RunFixedMainLoop	0.0513	0.0695	+0.0181	0.0018	+0.023 +0.019 +0.014 +0.017
+oxen-granden	steg: RunFixedMainLoop	0.0631	0.0809	+0.0179	0.0045	+0.017 +0.019 +0.024 +0.003
+kammarens-fonster	steg: RunFixedMainLoop	0.0548	0.0741	+0.0181	0.0016	+0.019 +0.017 +0.024 +0.017
+wickmarket	steg: SpawnScene	0.0314	0.0317	+0.0002	0.0001	+0.000 -0.000 +0.000 +0.000
+cut-bell	steg: SpawnScene	0.0314	0.0318	+0.0003	0.0004	+0.001 +0.001 -0.000 -0.001
+cut-mitt	steg: SpawnScene	0.0317	0.0318	-0.0007	0.0008	-0.001 +0.002 -0.002 +0.000
+hojden	steg: SpawnScene	0.0315	0.0325	+0.0005	0.0011	-0.002 +0.002 -0.001 +0.002
+gradine	steg: SpawnScene	0.0318	0.0326	+0.0009	0.0003	+0.001 +0.000 +0.001 +0.001
+tornet	steg: SpawnScene	0.0314	0.0331	+0.0017	0.0006	-0.000 +0.002 +0.002 +0.003
+valv-stone	steg: SpawnScene	0.0292	0.0310	+0.0019	0.0009	+0.003 +0.004 +0.000 +0.001
+cut-syd	steg: SpawnScene	0.0311	0.0318	+0.0009	0.0016	+0.001 +0.001 -0.005 +0.002
+bradet	steg: SpawnScene	0.0301	0.0321	+0.0020	0.0004	+0.002 +0.003 +0.002 +0.001
+vevliran	steg: SpawnScene	0.0326	0.0320	-0.0006	0.0018	+0.001 -0.000 -0.001 -0.007
+oxen-inne	steg: SpawnScene	0.0294	0.0313	+0.0019	0.0007	+0.004 +0.002 +0.000 +0.002
+oxen-granden	steg: SpawnScene	0.0297	0.0314	+0.0024	0.0018	+0.003 +0.002 +0.003 -0.004
+kammarens-fonster	steg: SpawnScene	0.0305	0.0324	+0.0018	0.0002	+0.002 +0.002 +0.003 +0.002
+wickmarket	steg: StateTransition	0.0013	0.0015	+0.0001	0.0001	+0.000 +0.000 +0.000 +0.000
+cut-bell	steg: StateTransition	0.0013	0.0014	+0.0001	0.0001	+0.000 +0.000 +0.000 +0.000
+cut-mitt	steg: StateTransition	0.0013	0.0015	+0.0002	0.0001	+0.000 +0.000 +0.000 +0.000
+hojden	steg: StateTransition	0.0013	0.0014	+0.0001	0.0001	-0.000 +0.000 +0.000 +0.000
+gradine	steg: StateTransition	0.0013	0.0014	+0.0002	0.0001	-0.000 +0.000 +0.000 +0.000
+tornet	steg: StateTransition	0.0013	0.0014	+0.0002	0.0001	-0.000 +0.000 +0.000 +0.000
+valv-stone	steg: StateTransition	0.0012	0.0014	+0.0002	0.0001	+0.000 +0.000 +0.000 +0.000
+cut-syd	steg: StateTransition	0.0013	0.0014	+0.0001	0.0001	+0.000 +0.000 +0.000 +0.000
+bradet	steg: StateTransition	0.0012	0.0014	+0.0002	0.0001	+0.000 +0.000 +0.000 +0.000
+vevliran	steg: StateTransition	0.0014	0.0015	+0.0000	0.0001	-0.000 +0.000 -0.000 +0.000
+oxen-inne	steg: StateTransition	0.0012	0.0013	+0.0001	0.0001	+0.000 +0.000 +0.000 +0.000
+oxen-granden	steg: StateTransition	0.0013	0.0014	+0.0001	0.0001	+0.000 +0.000 +0.000 +0.000
+kammarens-fonster	steg: StateTransition	0.0012	0.0014	+0.0002	0.0001	+0.000 +0.000 +0.000 +0.000
+wickmarket	steg: Update	0.2445	0.2760	+0.0313	0.0049	+0.034 +0.028 +0.045 +0.022
+cut-bell	steg: Update	0.2713	0.3031	+0.0305	0.0044	+0.030 +0.031 +0.040 +0.018
+cut-mitt	steg: Update	0.2576	0.2846	+0.0233	0.0106	-0.000 +0.050 +0.018 +0.029
+hojden	steg: Update	0.2238	0.2615	+0.0329	0.0104	+0.006 +0.054 +0.024 +0.042
+gradine	steg: Update	0.2797	0.3164	+0.0314	0.0055	+0.027 +0.025 +0.049 +0.036
+tornet	steg: Update	0.2982	0.3475	+0.0427	0.0109	+0.026 +0.025 +0.067 +0.059
+valv-stone	steg: Update	0.2235	0.2588	+0.0358	0.0055	+0.042 +0.046 +0.023 +0.030
+cut-syd	steg: Update	0.2672	0.2947	+0.0289	0.0111	+0.021 +0.037 -0.002 +0.050
+bradet	steg: Update	0.2750	0.3169	+0.0419	0.0066	+0.040 +0.044 +0.063 +0.031
+vevliran	steg: Update	0.2598	0.2869	+0.0284	0.0147	+0.035 +0.029 +0.028 -0.028
+oxen-inne	steg: Update	0.2211	0.2572	+0.0340	0.0043	+0.048 +0.037 +0.028 +0.031
+oxen-granden	steg: Update	0.3359	0.3701	+0.0343	0.0232	+0.042 +0.026 +0.074 -0.037
+kammarens-fonster	steg: Update	0.2340	0.2711	+0.0323	0.0049	+0.028 +0.037 +0.048 +0.027
+wickmarket	steg: between frames	2.7982	3.0628	+0.2336	0.0552	+0.115 +0.382 +0.252 +0.215
+cut-bell	steg: between frames	2.0805	2.4523	+0.3547	0.0175	+0.365 +0.341 +0.417 +0.344
+cut-mitt	steg: between frames	1.5280	2.1896	+0.6645	0.0349	+0.611 +0.717 +0.612 +0.744
+hojden	steg: between frames	2.2522	2.5958	+0.3335	0.0358	+0.332 +0.335 +0.441 +0.268
+gradine	steg: between frames	1.5585	1.9723	+0.4174	0.0131	+0.418 +0.417 +0.411 +0.467
+tornet	steg: between frames	2.1618	2.4929	+0.3312	0.0449	+0.328 +0.260 +0.474 +0.334
+valv-stone	steg: between frames	1.1516	1.7777	+0.6246	0.0407	+0.730 +0.586 +0.663 +0.547
+cut-syd	steg: between frames	1.4966	2.0562	+0.5522	0.0223	+0.506 +0.548 +0.556 +0.614
+bradet	steg: between frames	1.2595	1.6869	+0.4273	0.0449	+0.299 +0.413 +0.515 +0.442
+vevliran	steg: between frames	2.7091	2.9093	+0.1811	0.1062	+0.073 +0.018 +0.290 +0.481
+oxen-inne	steg: between frames	0.9670	1.6175	+0.6407	0.0295	+0.742 +0.613 +0.621 +0.660
+oxen-granden	steg: between frames	1.2708	1.9130	+0.6299	0.0333	+0.602 +0.686 +0.658 +0.535
+kammarens-fonster	steg: between frames	1.1535	1.8003	+0.6422	0.0413	+0.689 +0.596 +0.766 +0.595
+wickmarket	mellan: hand-over	0.3391	0.3420	+0.0039	0.0053	+0.017 -0.004 +0.011 -0.003
+cut-bell	mellan: hand-over	0.3396	0.3436	+0.0025	0.0025	-0.002 +0.004 +0.010 +0.001
+cut-mitt	mellan: hand-over	0.3707	0.3754	-0.0052	0.0154	-0.034 +0.035 -0.020 +0.010
+hojden	mellan: hand-over	0.3226	0.3332	+0.0077	0.0124	-0.028 +0.023 -0.007 +0.023
+gradine	mellan: hand-over	0.3349	0.3471	+0.0081	0.0041	+0.003 +0.002 +0.019 +0.014
+tornet	mellan: hand-over	0.3396	0.3550	+0.0086	0.0082	-0.003 +0.002 +0.015 +0.034
+valv-stone	mellan: hand-over	0.2920	0.3005	+0.0107	0.0070	+0.022 +0.023 -0.004 -0.000
+cut-syd	mellan: hand-over	0.3763	0.3760	+0.0052	0.0153	-0.004 +0.015 -0.038 +0.034
+bradet	mellan: hand-over	0.3106	0.3295	+0.0202	0.0079	+0.025 +0.015 +0.042 +0.005
+vevliran	mellan: hand-over	0.3534	0.3523	-0.0025	0.0143	+0.004 -0.004 -0.001 -0.057
+oxen-inne	mellan: hand-over	0.2951	0.3041	+0.0089	0.0034	+0.016 +0.008 -0.001 +0.010
+oxen-granden	mellan: hand-over	0.3425	0.3529	+0.0169	0.0212	+0.030 +0.004 +0.046 -0.051
+kammarens-fonster	mellan: hand-over	0.3029	0.3125	+0.0057	0.0058	+0.003 +0.008 +0.025 -0.001
+wickmarket	mellan: rest	0.0579	0.0557	-0.0022	0.0009	-0.002 -0.003 -0.002 +0.001
+cut-bell	mellan: rest	0.0540	0.0539	+0.0005	0.0004	+0.001 +0.001 -0.001 +0.000
+cut-mitt	mellan: rest	0.0537	0.0548	+0.0014	0.0006	-0.000 +0.002 +0.001 +0.003
+hojden	mellan: rest	0.0557	0.0561	+0.0009	0.0015	-0.004 +0.002 +0.000 +0.003
+gradine	mellan: rest	0.0527	0.0544	+0.0016	0.0008	+0.001 +0.000 +0.004 +0.002
+tornet	mellan: rest	0.0551	0.0560	+0.0010	0.0009	-0.001 -0.000 +0.002 +0.003
+valv-stone	mellan: rest	0.0496	0.0519	+0.0023	0.0008	+0.003 +0.004 +0.001 +0.001
+cut-syd	mellan: rest	0.0532	0.0549	+0.0020	0.0010	+0.002 +0.002 -0.001 +0.003
+bradet	mellan: rest	0.0501	0.0532	+0.0033	0.0006	+0.003 +0.003 +0.004 +0.001
+vevliran	mellan: rest	0.0598	0.0561	-0.0033	0.0012	-0.002 -0.003 -0.003 -0.007
+oxen-inne	mellan: rest	0.0495	0.0515	+0.0018	0.0006	+0.004 +0.002 +0.001 +0.002
+oxen-granden	mellan: rest	0.0500	0.0534	+0.0039	0.0020	+0.004 +0.004 +0.005 -0.003
+kammarens-fonster	mellan: rest	0.0508	0.0530	+0.0021	0.0005	+0.003 +0.002 +0.003 +0.001
+wickmarket	mellan: wait for the renderer	2.4017	2.6495	+0.2344	0.0518	+0.096 +0.349 +0.246 +0.223
+cut-bell	mellan: wait for the renderer	1.6828	2.0459	+0.3521	0.0205	+0.369 +0.336 +0.422 +0.333
+cut-mitt	mellan: wait for the renderer	1.1020	1.7633	+0.6530	0.0178	+0.645 +0.661 +0.639 +0.717
+hojden	mellan: wait for the renderer	1.8643	2.1927	+0.3227	0.0442	+0.336 +0.309 +0.454 +0.243
+gradine	mellan: wait for the renderer	1.1717	1.5709	+0.4128	0.0203	+0.375 +0.424 +0.402 +0.471
+tornet	mellan: wait for the renderer	1.7624	2.0962	+0.3218	0.0434	+0.359 +0.284 +0.460 +0.271
+valv-stone	mellan: wait for the renderer	0.8172	1.4264	+0.6106	0.0398	+0.696 +0.553 +0.668 +0.540
+cut-syd	mellan: wait for the renderer	1.0381	1.6165	+0.5693	0.0117	+0.567 +0.531 +0.586 +0.572
+bradet	mellan: wait for the renderer	0.8941	1.3180	+0.4247	0.0404	+0.287 +0.400 +0.466 +0.449
+vevliran	mellan: wait for the renderer	2.2956	2.5002	+0.1732	0.1266	+0.066 +0.034 +0.280 +0.584
+oxen-inne	mellan: wait for the renderer	0.6234	1.2614	+0.6315	0.0242	+0.715 +0.606 +0.620 +0.643
+oxen-granden	mellan: wait for the renderer	0.8925	1.4964	+0.5886	0.0258	+0.572 +0.682 +0.604 +0.573
+kammarens-fonster	mellan: wait for the renderer	0.7843	1.4386	+0.6547	0.0313	+0.687 +0.606 +0.743 +0.623
+wickmarket	kort: bin_unpacking	0.2397	0.3623	+0.1212	0.0032	+0.120 +0.119 +0.133 +0.122
+cut-bell	kort: bin_unpacking	0.2369	0.3580	+0.1200	0.0009	+0.119 +0.121 +0.119 +0.123
+cut-mitt	kort: bin_unpacking	0.1950	0.3164	+0.1214	0.0007	+0.122 +0.121 +0.119 +0.123
+hojden	kort: bin_unpacking	0.2205	0.3441	+0.1238	0.0009	+0.121 +0.125 +0.123 +0.125
+gradine	kort: bin_unpacking	0.2089	0.3305	+0.1211	0.0008	+0.121 +0.124 +0.120 +0.121
+tornet	kort: bin_unpacking	0.2309	0.3536	+0.1220	0.0009	+0.122 +0.122 +0.122 +0.125
+valv-stone	kort: bin_unpacking	0.1456	0.2696	+0.1238	0.0009	+0.121 +0.124 +0.124 +0.125
+cut-syd	kort: bin_unpacking	0.2021	0.3245	+0.1219	0.0007	+0.121 +0.124 +0.122 +0.122
+bradet	kort: bin_unpacking	0.1839	0.3058	+0.1215	0.0002	+0.122 +0.122 +0.122 +0.121
+vevliran	kort: bin_unpacking	0.2412	0.3645	+0.1236	0.0005	+0.125 +0.123 +0.124 +0.123
+oxen-inne	kort: bin_unpacking	0.1494	0.2740	+0.1244	0.0002	+0.124 +0.124 +0.124 +0.125
+oxen-granden	kort: bin_unpacking	0.1837	0.3071	+0.1229	0.0007	+0.121 +0.125 +0.124 +0.122
+kammarens-fonster	kort: bin_unpacking	0.1999	0.3226	+0.1225	0.0002	+0.122 +0.123 +0.123 +0.122
+wickmarket	kort: bloom	0.1287	0.1288	-0.0001	0.0001	-0.000 -0.001 +0.000 -0.000
+cut-bell	kort: bloom	0.1288	0.1288	-0.0000	0.0002	-0.000 -0.000 +0.001 -0.000
+cut-mitt	kort: bloom	0.1287	0.1289	+0.0003	0.0002	+0.000 +0.001 +0.000 +0.000
+hojden	kort: bloom	0.1286	0.1284	-0.0001	0.0001	-0.000 +0.000 -0.000 -0.000
+gradine	kort: bloom	0.1285	0.1288	+0.0001	0.0001	+0.000 +0.000 +0.000 +0.000
+tornet	kort: bloom	0.1282	0.1281	-0.0001	0.0004	-0.001 +0.000 -0.000 +0.001
+valv-stone	kort: bloom	0.1284	0.1287	+0.0004	0.0001	+0.000 +0.000 +0.000 +0.000
+cut-syd	kort: bloom	0.1292	0.1286	-0.0006	0.0002	+0.000 -0.000 -0.001 -0.001
+bradet	kort: bloom	0.1286	0.1287	+0.0001	0.0001	+0.000 -0.000 -0.000 +0.000
+vevliran	kort: bloom	0.1290	0.1286	-0.0003	0.0001	-0.000 -0.000 -0.000 -0.000
+oxen-inne	kort: bloom	0.1290	0.1293	+0.0002	0.0001	+0.001 +0.000 +0.000 +0.000
+oxen-granden	kort: bloom	0.1285	0.1286	+0.0001	0.0001	+0.000 +0.000 +0.000 +0.000
+kammarens-fonster	kort: bloom	0.1288	0.1288	+0.0001	0.0001	+0.000 +0.000 -0.000 +0.000
+wickmarket	kort: clustering	0.0630	0.0633	+0.0003	0.0005	-0.000 -0.001 +0.001 +0.001
+cut-bell	kort: clustering	0.0612	0.0606	-0.0006	0.0003	-0.001 -0.001 +0.000 -0.001
+cut-mitt	kort: clustering	0.0591	0.0592	+0.0001	0.0002	+0.000 -0.001 +0.000 +0.000
+hojden	kort: clustering	0.0593	0.0592	-0.0004	0.0003	-0.000 -0.001 +0.000 -0.001
+gradine	kort: clustering	0.0625	0.0625	-0.0000	0.0006	-0.000 -0.001 +0.000 +0.002
+tornet	kort: clustering	0.0625	0.0621	-0.0004	0.0003	-0.001 -0.000 +0.000 -0.000
+valv-stone	kort: clustering	0.0559	0.0561	+0.0001	0.0002	-0.000 +0.000 -0.000 +0.001
+cut-syd	kort: clustering	0.0583	0.0582	-0.0001	0.0002	+0.000 -0.000 -0.000 +0.000
+bradet	kort: clustering	0.0603	0.0602	-0.0003	0.0002	-0.000 -0.000 -0.000 +0.000
+vevliran	kort: clustering	0.0625	0.0630	+0.0004	0.0002	+0.001 +0.000 +0.000 +0.001
+oxen-inne	kort: clustering	0.0579	0.0588	+0.0007	0.0001	+0.000 +0.001 +0.001 +0.001
+oxen-granden	kort: clustering	0.0601	0.0600	+0.0000	0.0002	-0.000 -0.000 +0.000 +0.000
+kammarens-fonster	kort: clustering	0.0602	0.0607	+0.0005	0.0001	+0.000 +0.001 +0.000 +0.001
+wickmarket	kort: early prepass	0.6615	0.6503	-0.0117	0.0018	-0.013 -0.016 -0.008 -0.010
+cut-bell	kort: early prepass	0.4828	0.4828	+0.0006	0.0009	-0.003 +0.001 +0.000 +0.001
+cut-mitt	kort: early prepass	0.1819	0.1803	-0.0017	0.0003	-0.001 -0.001 -0.002 -0.002
+hojden	kort: early prepass	0.6580	0.6424	-0.0155	0.0006	-0.015 -0.015 -0.016 -0.017
+gradine	kort: early prepass	0.2163	0.2173	+0.0008	0.0006	-0.000 +0.000 +0.001 +0.002
+tornet	kort: early prepass	0.5245	0.5234	+0.0007	0.0017	-0.001 -0.003 +0.002 +0.004
+valv-stone	kort: early prepass	0.0802	0.0822	+0.0020	0.0004	+0.001 +0.002 +0.003 +0.002
+cut-syd	kort: early prepass	0.2124	0.2125	-0.0000	0.0006	+0.002 -0.001 -0.000 +0.000
+bradet	kort: early prepass	0.0867	0.0858	-0.0009	0.0007	-0.003 -0.001 -0.001 -0.000
+vevliran	kort: early prepass	0.7910	0.7769	-0.0142	0.0014	-0.018 -0.015 -0.011 -0.013
+oxen-inne	kort: early prepass	0.2218	0.2120	-0.0098	0.0007	-0.012 -0.010 -0.009 -0.009
+oxen-granden	kort: early prepass	0.1947	0.1981	+0.0034	0.0005	+0.005 +0.004 +0.003 +0.003
+kammarens-fonster	kort: early prepass	0.1709	0.1929	+0.0220	0.0007	+0.023 +0.023 +0.020 +0.022
+wickmarket	kort: early_mesh_preprocessing	0.0322	0.0713	+0.0390	0.0001	+0.039 +0.039 +0.039 +0.039
+cut-bell	kort: early_mesh_preprocessing	0.0303	0.0693	+0.0390	0.0002	+0.039 +0.040 +0.039 +0.039
+cut-mitt	kort: early_mesh_preprocessing	0.0265	0.0659	+0.0394	0.0004	+0.040 +0.039 +0.038 +0.039
+hojden	kort: early_mesh_preprocessing	0.0315	0.0705	+0.0391	0.0000	+0.039 +0.039 +0.039 +0.039
+gradine	kort: early_mesh_preprocessing	0.0280	0.0671	+0.0391	0.0001	+0.039 +0.039 +0.039 +0.039
+tornet	kort: early_mesh_preprocessing	0.0274	0.0665	+0.0391	0.0002	+0.039 +0.039 +0.039 +0.040
+valv-stone	kort: early_mesh_preprocessing	0.0242	0.0630	+0.0388	0.0001	+0.039 +0.039 +0.039 +0.039
+cut-syd	kort: early_mesh_preprocessing	0.0271	0.0661	+0.0390	0.0004	+0.038 +0.040 +0.039 +0.039
+bradet	kort: early_mesh_preprocessing	0.0270	0.0660	+0.0390	0.0001	+0.039 +0.039 +0.039 +0.039
+vevliran	kort: early_mesh_preprocessing	0.0323	0.0714	+0.0391	0.0001	+0.039 +0.039 +0.039 +0.039
+oxen-inne	kort: early_mesh_preprocessing	0.0241	0.0630	+0.0388	0.0001	+0.039 +0.039 +0.039 +0.039
+oxen-granden	kort: early_mesh_preprocessing	0.0256	0.0650	+0.0394	0.0002	+0.039 +0.040 +0.039 +0.040
+kammarens-fonster	kort: early_mesh_preprocessing	0.0244	0.0634	+0.0390	0.0003	+0.039 +0.039 +0.039 +0.038
+wickmarket	kort: main_opaque_pass_3d	1.4613	1.4632	-0.0010	0.0066	-0.006 -0.019 +0.004 +0.011
+cut-bell	kort: main_opaque_pass_3d	0.9907	0.9938	+0.0032	0.0009	+0.003 +0.001 +0.003 +0.005
+cut-mitt	kort: main_opaque_pass_3d	0.6815	0.6815	-0.0004	0.0015	-0.003 -0.002 +0.001 +0.004
+hojden	kort: main_opaque_pass_3d	1.2374	1.2468	+0.0127	0.0061	+0.009 +0.006 +0.016 +0.033
+gradine	kort: main_opaque_pass_3d	0.7583	0.7538	-0.0036	0.0022	-0.010 -0.003 -0.004 +0.000
+tornet	kort: main_opaque_pass_3d	1.0947	1.1066	+0.0123	0.0033	+0.008 +0.008 +0.016 +0.021
+valv-stone	kort: main_opaque_pass_3d	0.7524	0.7614	+0.0090	0.0005	+0.009 +0.008 +0.009 +0.010
+cut-syd	kort: main_opaque_pass_3d	0.7253	0.7311	+0.0043	0.0022	+0.005 +0.003 +0.001 +0.011
+bradet	kort: main_opaque_pass_3d	0.6147	0.6220	+0.0079	0.0007	+0.007 +0.009 +0.007 +0.010
+vevliran	kort: main_opaque_pass_3d	1.4509	1.4580	+0.0040	0.0062	-0.008 +0.011 +0.019 -0.003
+oxen-inne	kort: main_opaque_pass_3d	0.4263	0.4159	-0.0105	0.0015	-0.009 -0.012 -0.007 -0.014
+oxen-granden	kort: main_opaque_pass_3d	0.5506	0.5602	+0.0116	0.0024	+0.006 +0.009 +0.014 +0.017
+kammarens-fonster	kort: main_opaque_pass_3d	0.5920	0.6197	+0.0273	0.0008	+0.025 +0.028 +0.027 +0.029
+wickmarket	kort: main_transparent_pass_3d	0.0983	0.0982	-0.0000	0.0003	-0.000 +0.000 -0.001 +0.001
+cut-bell	kort: main_transparent_pass_3d	0.0598	0.0598	-0.0004	0.0007	-0.002 +0.001 +0.001 -0.002
+cut-mitt	kort: main_transparent_pass_3d	0.0444	0.0446	+0.0003	0.0003	-0.001 +0.000 +0.001 +0.000
+hojden	kort: main_transparent_pass_3d	0.1113	0.1116	+0.0004	0.0005	-0.001 +0.001 +0.001 -0.000
+gradine	kort: main_transparent_pass_3d	0.0432	0.0427	-0.0007	0.0002	-0.001 -0.001 -0.001 -0.000
+tornet	kort: main_transparent_pass_3d	0.0903	0.0904	+0.0005	0.0005	-0.001 +0.001 +0.001 +0.000
+valv-stone	kort: main_transparent_pass_3d	0.0297	0.0299	+0.0002	0.0003	-0.001 +0.000 +0.000 +0.000
+cut-syd	kort: main_transparent_pass_3d	0.0410	0.0410	+0.0001	0.0003	-0.001 -0.000 +0.000 +0.000
+bradet	kort: main_transparent_pass_3d	0.0026	0.0055	+0.0028	0.0000	+0.003 +0.003 +0.003 +0.003
+vevliran	kort: main_transparent_pass_3d	0.0459	0.0455	-0.0004	0.0006	-0.001 -0.000 -0.002 +0.001
+oxen-inne	kort: main_transparent_pass_3d	0.0442	0.0448	+0.0007	0.0002	+0.001 +0.001 +0.001 +0.000
+oxen-granden	kort: main_transparent_pass_3d	0.0168	0.0165	-0.0004	0.0001	-0.001 -0.000 -0.000 -0.000
+kammarens-fonster	kort: main_transparent_pass_3d	0.0517	0.0621	+0.0105	0.0001	+0.010 +0.011 +0.010 +0.010
+wickmarket	kort: shadow_directional_light_0_cascade_0	0.2882	0.2908	+0.0043	0.0050	+0.001 +0.003 +0.023 +0.006
+cut-bell	kort: shadow_directional_light_0_cascade_0	0.2185	0.2183	-0.0000	0.0011	+0.000 +0.002 -0.000 -0.003
+cut-mitt	kort: shadow_directional_light_0_cascade_0	0.2253	0.2260	+0.0005	0.0005	-0.000 +0.001 +0.000 +0.002
+hojden	kort: shadow_directional_light_0_cascade_0	0.0714	0.0712	-0.0002	0.0002	-0.000 -0.001 +0.000 -0.000
+gradine	kort: shadow_directional_light_0_cascade_0	0.2511	0.2508	-0.0004	0.0004	-0.001 -0.000 +0.001 -0.001
+tornet	kort: shadow_directional_light_0_cascade_0	0.2065	0.2064	-0.0000	0.0002	+0.000 +0.001 -0.000 -0.000
+valv-stone	kort: shadow_directional_light_0_cascade_0	0.1693	0.1676	-0.0017	0.0002	-0.002 -0.002 -0.002 -0.001
+cut-syd	kort: shadow_directional_light_0_cascade_0	0.2711	0.2707	-0.0005	0.0003	-0.000 -0.001 -0.001 +0.000
+bradet	kort: shadow_directional_light_0_cascade_0	0.3100	0.3094	-0.0012	0.0006	+0.001 -0.001 -0.001 -0.002
+vevliran	kort: shadow_directional_light_0_cascade_0	0.3007	0.2933	-0.0079	0.0053	-0.017 -0.013 +0.006 -0.003
+oxen-inne	kort: shadow_directional_light_0_cascade_0	0.1863	0.1860	-0.0007	0.0010	+0.003 -0.002 -0.001 -0.001
+oxen-granden	kort: shadow_directional_light_0_cascade_0	0.1916	0.1936	+0.0021	0.0004	+0.001 +0.003 +0.002 +0.003
+kammarens-fonster	kort: shadow_directional_light_0_cascade_0	0.1800	0.1824	+0.0023	0.0009	+0.004 +0.004 +0.000 +0.001
+wickmarket	kort: shadow_directional_light_0_cascade_1	0.3582	0.3562	-0.0019	0.0021	-0.005 -0.004 +0.004 +0.000
+cut-bell	kort: shadow_directional_light_0_cascade_1	0.3594	0.3580	-0.0017	0.0016	-0.006 -0.000 +0.001 -0.003
+cut-mitt	kort: shadow_directional_light_0_cascade_1	0.3477	0.3486	+0.0011	0.0004	-0.000 +0.002 +0.001 +0.001
+hojden	kort: shadow_directional_light_0_cascade_1	0.2806	0.2800	-0.0019	0.0021	-0.003 -0.001 +0.003 -0.007
+gradine	kort: shadow_directional_light_0_cascade_1	0.3995	0.4002	+0.0007	0.0029	-0.003 -0.001 +0.003 +0.010
+tornet	kort: shadow_directional_light_0_cascade_1	0.3702	0.3665	-0.0033	0.0018	-0.001 -0.005 -0.006 +0.002
+valv-stone	kort: shadow_directional_light_0_cascade_1	0.2236	0.2243	+0.0003	0.0004	+0.001 -0.000 -0.000 +0.001
+cut-syd	kort: shadow_directional_light_0_cascade_1	0.4206	0.4223	+0.0006	0.0009	+0.001 +0.004 +0.001 +0.000
+bradet	kort: shadow_directional_light_0_cascade_1	0.4481	0.4495	+0.0023	0.0013	-0.001 +0.005 +0.001 +0.003
+vevliran	kort: shadow_directional_light_0_cascade_1	0.4141	0.4147	+0.0008	0.0012	-0.000 +0.003 +0.002 -0.003
+oxen-inne	kort: shadow_directional_light_0_cascade_1	0.2623	0.2630	+0.0008	0.0003	+0.001 +0.001 +0.002 +0.000
+oxen-granden	kort: shadow_directional_light_0_cascade_1	0.3672	0.3568	-0.0103	0.0031	+0.001 -0.009 -0.012 -0.013
+kammarens-fonster	kort: shadow_directional_light_0_cascade_1	0.3549	0.3619	+0.0071	0.0017	+0.005 +0.004 +0.009 +0.011
+wickmarket	kort: shadow_directional_light_0_cascade_2	0.6263	0.6261	+0.0021	0.0019	+0.002 -0.005 +0.003 +0.003
+cut-bell	kort: shadow_directional_light_0_cascade_2	0.7037	0.6994	-0.0023	0.0049	-0.004 +0.003 -0.001 -0.019
+cut-mitt	kort: shadow_directional_light_0_cascade_2	0.5322	0.5333	-0.0002	0.0056	-0.004 -0.001 +0.001 +0.020
+hojden	kort: shadow_directional_light_0_cascade_2	0.5922	0.5911	-0.0029	0.0036	-0.001 -0.005 +0.007 -0.010
+gradine	kort: shadow_directional_light_0_cascade_2	0.6643	0.6712	+0.0058	0.0026	-0.000 +0.006 +0.005 +0.013
+tornet	kort: shadow_directional_light_0_cascade_2	0.7585	0.7570	-0.0015	0.0014	-0.002 +0.003 -0.003 -0.001
+valv-stone	kort: shadow_directional_light_0_cascade_2	0.4396	0.4433	+0.0031	0.0023	+0.001 +0.005 +0.001 +0.011
+cut-syd	kort: shadow_directional_light_0_cascade_2	0.5994	0.6049	+0.0099	0.0039	-0.005 +0.012 +0.009 +0.011
+bradet	kort: shadow_directional_light_0_cascade_2	0.6777	0.6763	-0.0014	0.0019	-0.008 -0.001 +0.001 -0.001
+vevliran	kort: shadow_directional_light_0_cascade_2	0.8070	0.8074	+0.0009	0.0028	+0.006 +0.003 -0.001 -0.007
+oxen-inne	kort: shadow_directional_light_0_cascade_2	0.1637	0.1632	-0.0000	0.0011	-0.002 +0.003 +0.000 -0.000
+oxen-granden	kort: shadow_directional_light_0_cascade_2	0.5213	0.5315	+0.0096	0.0010	+0.009 +0.009 +0.013 +0.011
+kammarens-fonster	kort: shadow_directional_light_0_cascade_2	0.4684	0.4697	+0.0016	0.0008	+0.003 -0.000 +0.002 +0.001
+wickmarket	kort: shadow_directional_light_0_cascade_3	1.0585	1.0571	-0.0003	0.0051	-0.012 -0.007 +0.007 +0.009
+cut-bell	kort: shadow_directional_light_0_cascade_3	1.0318	1.0304	-0.0013	0.0009	-0.002 +0.002 -0.002 -0.001
+cut-mitt	kort: shadow_directional_light_0_cascade_3	0.8827	0.8830	+0.0007	0.0016	-0.004 +0.001 +0.003 +0.000
+hojden	kort: shadow_directional_light_0_cascade_3	0.9955	0.9951	-0.0011	0.0018	-0.002 +0.005 -0.000 -0.003
+gradine	kort: shadow_directional_light_0_cascade_3	1.0499	1.0482	-0.0057	0.0026	+0.001 -0.008 -0.010 -0.003
+tornet	kort: shadow_directional_light_0_cascade_3	0.9628	0.9590	-0.0029	0.0035	-0.006 -0.006 -0.000 +0.009
+valv-stone	kort: shadow_directional_light_0_cascade_3	0.6091	0.6098	+0.0001	0.0016	-0.001 +0.001 -0.002 +0.005
+cut-syd	kort: shadow_directional_light_0_cascade_3	0.9927	0.9912	-0.0016	0.0017	-0.004 +0.000 -0.006 +0.002
+bradet	kort: shadow_directional_light_0_cascade_3	0.8894	0.8890	+0.0001	0.0018	+0.000 +0.000 -0.003 +0.006
+vevliran	kort: shadow_directional_light_0_cascade_3	1.2017	1.2025	+0.0011	0.0010	+0.001 -0.001 +0.004 +0.002
+oxen-inne	kort: shadow_directional_light_0_cascade_3	0.1122	0.1124	+0.0003	0.0001	+0.000 +0.000 +0.000 +0.001
+oxen-granden	kort: shadow_directional_light_0_cascade_3	0.7555	0.7581	+0.0036	0.0024	-0.001 +0.002 +0.005 +0.010
+kammarens-fonster	kort: shadow_directional_light_0_cascade_3	0.5567	0.5643	+0.0074	0.0007	+0.007 +0.008 +0.005 +0.007
+wickmarket	kort: smaa	0.1690	0.1681	-0.0008	0.0002	-0.001 +0.000 -0.001 -0.001
+cut-bell	kort: smaa	0.1611	0.1613	+0.0002	0.0003	-0.001 +0.001 +0.000 +0.000
+cut-mitt	kort: smaa	0.1615	0.1605	-0.0012	0.0003	-0.001 +0.000 -0.001 -0.001
+hojden	kort: smaa	0.1683	0.1677	-0.0006	0.0002	-0.001 +0.000 -0.001 -0.001
+gradine	kort: smaa	0.1641	0.1640	-0.0002	0.0002	-0.000 +0.000 -0.000 -0.000
+tornet	kort: smaa	0.1621	0.1619	-0.0000	0.0004	+0.000 -0.000 -0.001 +0.001
+valv-stone	kort: smaa	0.1643	0.1637	-0.0005	0.0002	-0.001 -0.000 -0.000 -0.001
+cut-syd	kort: smaa	0.1619	0.1618	-0.0002	0.0004	-0.000 +0.001 -0.001 -0.000
+bradet	kort: smaa	0.1589	0.1586	-0.0003	0.0003	-0.000 +0.000 -0.001 -0.000
+vevliran	kort: smaa	0.1657	0.1644	-0.0011	0.0003	-0.001 -0.001 -0.001 -0.002
+oxen-inne	kort: smaa	0.1581	0.1586	+0.0006	0.0004	+0.002 -0.000 +0.001 +0.000
+oxen-granden	kort: smaa	0.1581	0.1585	+0.0006	0.0002	+0.000 +0.001 +0.001 +0.000
+kammarens-fonster	kort: smaa	0.1587	0.1587	+0.0000	0.0001	-0.000 +0.000 +0.000 +0.000
+wickmarket	kort: ssao	0.3736	0.3738	+0.0003	0.0015	+0.001 -0.006 +0.001 -0.000
+cut-bell	kort: ssao	0.3709	0.3722	+0.0008	0.0013	+0.001 +0.000 +0.001 +0.006
+cut-mitt	kort: ssao	0.3734	0.3746	+0.0011	0.0003	+0.001 +0.001 +0.001 +0.002
+hojden	kort: ssao	0.3685	0.3690	+0.0005	0.0029	+0.001 -0.001 -0.000 +0.012
+gradine	kort: ssao	0.3722	0.3741	+0.0025	0.0006	+0.001 +0.003 +0.002 +0.004
+tornet	kort: ssao	0.3682	0.3700	+0.0012	0.0016	+0.001 +0.001 +0.001 +0.008
+valv-stone	kort: ssao	0.3746	0.3744	-0.0001	0.0001	-0.000 +0.000 -0.000 -0.000
+cut-syd	kort: ssao	0.3735	0.3733	-0.0002	0.0007	+0.001 -0.002 -0.001 +0.000
+bradet	kort: ssao	0.3759	0.3752	-0.0004	0.0003	-0.000 -0.001 -0.001 -0.000
+vevliran	kort: ssao	0.3743	0.3741	-0.0005	0.0003	-0.001 -0.001 -0.000 +0.000
+oxen-inne	kort: ssao	0.3777	0.3768	-0.0008	0.0003	-0.000 -0.001 -0.001 -0.001
+oxen-granden	kort: ssao	0.3765	0.3765	+0.0001	0.0002	+0.001 -0.000 -0.000 +0.000
+kammarens-fonster	kort: ssao	0.3734	0.3731	-0.0003	0.0004	+0.000 -0.001 -0.001 -0.000
+wickmarket	kort: tonemapping	0.0278	0.0282	+0.0004	0.0004	+0.001 -0.001 +0.001 +0.000
+cut-bell	kort: tonemapping	0.0276	0.0283	+0.0005	0.0003	+0.001 +0.000 +0.001 -0.000
+cut-mitt	kort: tonemapping	0.0269	0.0276	+0.0007	0.0004	+0.001 -0.000 +0.001 +0.000
+hojden	kort: tonemapping	0.0278	0.0281	+0.0004	0.0002	+0.001 -0.000 +0.001 +0.000
+gradine	kort: tonemapping	0.0273	0.0279	+0.0006	0.0002	+0.001 +0.000 +0.001 +0.000
+tornet	kort: tonemapping	0.0280	0.0284	+0.0003	0.0003	+0.001 -0.000 +0.001 -0.000
+valv-stone	kort: tonemapping	0.0270	0.0270	-0.0001	0.0002	+0.000 +0.000 -0.000 -0.000
+cut-syd	kort: tonemapping	0.0274	0.0279	+0.0005	0.0002	+0.001 +0.000 +0.001 +0.000
+bradet	kort: tonemapping	0.0271	0.0277	+0.0006	0.0002	+0.001 -0.000 +0.001 +0.000
+vevliran	kort: tonemapping	0.0286	0.0285	-0.0001	0.0003	+0.000 -0.001 +0.000 -0.000
+oxen-inne	kort: tonemapping	0.0269	0.0270	+0.0001	0.0001	+0.000 -0.000 +0.000 -0.000
+oxen-granden	kort: tonemapping	0.0269	0.0276	+0.0006	0.0002	+0.001 +0.000 +0.001 +0.000
+kammarens-fonster	kort: tonemapping	0.0269	0.0273	+0.0004	0.0002	+0.001 +0.000 +0.001 -0.000
+wickmarket	kort: ui	0.0288	0.0285	-0.0002	0.0001	+0.000 -0.000 +0.000 -0.000
+cut-bell	kort: ui	0.0284	0.0278	-0.0004	0.0002	-0.000 -0.001 -0.000 -0.001
+cut-mitt	kort: ui	0.0286	0.0277	-0.0009	0.0002	-0.001 -0.001 -0.000 -0.001
+hojden	kort: ui	0.0284	0.0279	-0.0003	0.0001	-0.000 -0.000 -0.000 -0.001
+gradine	kort: ui	0.0286	0.0284	-0.0002	0.0001	-0.000 -0.000 -0.000 +0.000
+tornet	kort: ui	0.0275	0.0267	-0.0005	0.0002	-0.001 -0.000 -0.000 -0.001
+valv-stone	kort: ui	0.0277	0.0272	-0.0004	0.0002	-0.000 -0.001 +0.000 -0.001
+cut-syd	kort: ui	0.0281	0.0279	-0.0002	0.0002	-0.000 -0.000 +0.000 -0.001
+bradet	kort: ui	0.0265	0.0265	+0.0001	0.0001	-0.000 +0.000 +0.000 +0.000
+vevliran	kort: ui	0.0297	0.0289	-0.0008	0.0001	-0.001 -0.001 -0.000 -0.001
+oxen-inne	kort: ui	0.0323	0.0319	-0.0006	0.0002	-0.001 -0.001 -0.001 -0.000
+oxen-granden	kort: ui	0.0304	0.0304	+0.0001	0.0002	-0.000 -0.001 +0.000 +0.000
+kammarens-fonster	kort: ui	0.0279	0.0275	-0.0005	0.0003	-0.001 -0.000 +0.001 -0.000
+wickmarket	kort: upscaling	0.0191	0.0184	-0.0007	0.0002	-0.000 -0.001 -0.001 -0.000
+cut-bell	kort: upscaling	0.0182	0.0176	-0.0005	0.0001	-0.000 -0.001 -0.001 -0.000
+cut-mitt	kort: upscaling	0.0183	0.0177	-0.0006	0.0001	-0.000 -0.001 -0.001 -0.001
+hojden	kort: upscaling	0.0187	0.0181	-0.0006	0.0002	-0.001 -0.000 -0.000 -0.001
+gradine	kort: upscaling	0.0185	0.0179	-0.0007	0.0001	-0.000 -0.001 -0.001 -0.001
+tornet	kort: upscaling	0.0176	0.0172	-0.0004	0.0001	-0.000 -0.000 -0.000 -0.001
+valv-stone	kort: upscaling	0.0176	0.0173	-0.0003	0.0001	-0.000 -0.000 -0.000 -0.000
+cut-syd	kort: upscaling	0.0179	0.0175	-0.0005	0.0001	-0.000 -0.001 -0.001 -0.000
+bradet	kort: upscaling	0.0171	0.0169	-0.0002	0.0001	+0.000 -0.000 +0.000 -0.001
+vevliran	kort: upscaling	0.0184	0.0179	-0.0006	0.0001	-0.000 -0.001 -0.000 -0.001
+oxen-inne	kort: upscaling	0.0229	0.0227	-0.0003	0.0003	+0.001 -0.001 -0.000 -0.000
+oxen-granden	kort: upscaling	0.0200	0.0197	-0.0006	0.0002	-0.000 -0.001 -0.000 -0.001
+kammarens-fonster	kort: upscaling	0.0179	0.0175	-0.0004	0.0002	-0.000 -0.000 -0.001 -0.001
+wickmarket	Mhörn: early prepass	5.5955	5.5979	+0.0024	0.0010	+0.002 +0.002 +0.006 +0.002
+cut-bell	Mhörn: early prepass	4.1396	4.1422	+0.0036	0.0010	+0.004 +0.004 -0.000 +0.004
+cut-mitt	Mhörn: early prepass	1.5728	1.5742	+0.0018	0.0010	+0.002 +0.002 +0.000 +0.005
+hojden	Mhörn: early prepass	5.5109	5.5127	+0.0017	0.0001	+0.002 +0.002 +0.002 +0.002
+gradine	Mhörn: early prepass	1.7232	1.7239	+0.0010	0.0005	+0.001 +0.001 -0.000 +0.002
+tornet	Mhörn: early prepass	4.4463	4.4447	-0.0016	0.0000	-0.002 -0.002 -0.002 -0.002
+valv-stone	Mhörn: early prepass	0.3542	0.3536	-0.0006	0.0000	-0.001 -0.001 -0.001 -0.001
+cut-syd	Mhörn: early prepass	1.8453	1.8448	+0.0002	0.0023	+0.009 -0.000 -0.001 +0.001
+bradet	Mhörn: early prepass	0.7317	0.7310	-0.0007	0.0000	-0.001 -0.001 -0.001 -0.001
+vevliran	Mhörn: early prepass	6.6222	6.6241	+0.0019	0.0004	+0.001 +0.002 +0.002 +0.002
+oxen-inne	Mhörn: early prepass	1.5272	1.5286	+0.0009	0.0017	+0.002 +0.000 +0.005 -0.003
+oxen-granden	Mhörn: early prepass	1.5143	1.5348	+0.0207	0.0004	+0.021 +0.020 +0.021 +0.020
+kammarens-fonster	Mhörn: early prepass	1.4611	1.5677	+0.1066	0.0005	+0.108 +0.107 +0.105 +0.106
+wickmarket	Mhörn: main_opaque_pass_3d	5.5955	5.5979	+0.0024	0.0010	+0.002 +0.002 +0.006 +0.002
+cut-bell	Mhörn: main_opaque_pass_3d	4.1396	4.1422	+0.0036	0.0010	+0.004 +0.004 -0.000 +0.004
+cut-mitt	Mhörn: main_opaque_pass_3d	1.5728	1.5742	+0.0018	0.0010	+0.002 +0.002 +0.000 +0.005
+hojden	Mhörn: main_opaque_pass_3d	5.5109	5.5127	+0.0017	0.0001	+0.002 +0.002 +0.002 +0.002
+gradine	Mhörn: main_opaque_pass_3d	1.7232	1.7239	+0.0010	0.0005	+0.001 +0.001 -0.000 +0.002
+tornet	Mhörn: main_opaque_pass_3d	4.4463	4.4447	-0.0016	0.0000	-0.002 -0.002 -0.002 -0.002
+valv-stone	Mhörn: main_opaque_pass_3d	0.3542	0.3536	-0.0006	0.0000	-0.001 -0.001 -0.001 -0.001
+cut-syd	Mhörn: main_opaque_pass_3d	1.8453	1.8448	+0.0002	0.0023	+0.009 -0.000 -0.001 +0.001
+bradet	Mhörn: main_opaque_pass_3d	0.7317	0.7310	-0.0007	0.0000	-0.001 -0.001 -0.001 -0.001
+vevliran	Mhörn: main_opaque_pass_3d	6.6222	6.6241	+0.0019	0.0004	+0.001 +0.002 +0.002 +0.002
+oxen-inne	Mhörn: main_opaque_pass_3d	1.5272	1.5286	+0.0009	0.0017	+0.002 +0.000 +0.005 -0.003
+oxen-granden	Mhörn: main_opaque_pass_3d	1.5143	1.5348	+0.0207	0.0004	+0.021 +0.020 +0.021 +0.020
+kammarens-fonster	Mhörn: main_opaque_pass_3d	1.4611	1.5677	+0.1066	0.0005	+0.108 +0.107 +0.105 +0.106
+wickmarket	Mhörn: main_transparent_pass_3d	0.0738	0.0738	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+cut-bell	Mhörn: main_transparent_pass_3d	0.0456	0.0456	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+cut-mitt	Mhörn: main_transparent_pass_3d	0.0208	0.0208	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+hojden	Mhörn: main_transparent_pass_3d	0.0610	0.0610	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+gradine	Mhörn: main_transparent_pass_3d	0.0236	0.0236	-0.0000	0.0000	-0.000 -0.000 +0.000 -0.000
+tornet	Mhörn: main_transparent_pass_3d	0.0408	0.0408	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+valv-stone	Mhörn: main_transparent_pass_3d	0.0132	0.0132	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+cut-syd	Mhörn: main_transparent_pass_3d	0.0247	0.0247	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+bradet	Mhörn: main_transparent_pass_3d	0.0187	0.0188	+0.0001	0.0000	+0.000 +0.000 +0.000 +0.000
+vevliran	Mhörn: main_transparent_pass_3d	0.0735	0.0735	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+oxen-inne	Mhörn: main_transparent_pass_3d	0.0703	0.0705	+0.0001	0.0000	+0.000 +0.000 +0.000 +0.000
+oxen-granden	Mhörn: main_transparent_pass_3d	0.0693	0.0694	+0.0001	0.0000	+0.000 +0.000 +0.000 +0.000
+kammarens-fonster	Mhörn: main_transparent_pass_3d	0.0640	0.1459	+0.0818	0.0000	+0.082 +0.082 +0.082 +0.082
+wickmarket	Mhörn: shadow_directional_light_0_cascade_0	0.8732	0.8733	+0.0001	0.0011	+0.000 +0.000 +0.004 +0.000
+cut-bell	Mhörn: shadow_directional_light_0_cascade_0	0.6106	0.6083	-0.0039	0.0019	-0.004 -0.004 +0.002 -0.008
+cut-mitt	Mhörn: shadow_directional_light_0_cascade_0	0.5791	0.5778	-0.0013	0.0017	-0.003 -0.003 +0.000 +0.004
+hojden	Mhörn: shadow_directional_light_0_cascade_0	0.1664	0.1661	-0.0004	0.0001	-0.000 -0.000 -0.000 -0.001
+gradine	Mhörn: shadow_directional_light_0_cascade_0	0.6420	0.6419	-0.0001	0.0000	-0.000 -0.000 -0.000 -0.000
+tornet	Mhörn: shadow_directional_light_0_cascade_0	0.8738	0.8738	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+valv-stone	Mhörn: shadow_directional_light_0_cascade_0	0.2711	0.2702	-0.0010	0.0002	-0.001 -0.001 -0.000 -0.001
+cut-syd	Mhörn: shadow_directional_light_0_cascade_0	0.8783	0.8771	-0.0012	0.0001	-0.001 -0.001 -0.001 -0.001
+bradet	Mhörn: shadow_directional_light_0_cascade_0	1.1380	1.1379	+0.0007	0.0019	-0.002 +0.003 -0.003 +0.005
+vevliran	Mhörn: shadow_directional_light_0_cascade_0	1.2496	1.2569	+0.0052	0.0077	-0.006 +0.030 +0.008 +0.002
+oxen-inne	Mhörn: shadow_directional_light_0_cascade_0	0.4735	0.4759	+0.0024	0.0013	+0.003 +0.002 +0.005 -0.001
+oxen-granden	Mhörn: shadow_directional_light_0_cascade_0	0.7098	0.7393	+0.0295	0.0000	+0.030 +0.030 +0.029 +0.029
+kammarens-fonster	Mhörn: shadow_directional_light_0_cascade_0	0.6300	0.6547	+0.0247	0.0000	+0.025 +0.025 +0.025 +0.025
+wickmarket	Mhörn: shadow_directional_light_0_cascade_1	1.2111	1.2111	+0.0000	0.0011	-0.000 +0.000 +0.004 +0.000
+cut-bell	Mhörn: shadow_directional_light_0_cascade_1	1.2990	1.3006	+0.0017	0.0001	+0.002 +0.002 +0.002 +0.002
+cut-mitt	Mhörn: shadow_directional_light_0_cascade_1	1.0961	1.0953	-0.0008	0.0012	+0.002 -0.000 -0.001 -0.004
+hojden	Mhörn: shadow_directional_light_0_cascade_1	0.9355	0.9346	-0.0011	0.0004	-0.001 -0.001 +0.000 -0.002
+gradine	Mhörn: shadow_directional_light_0_cascade_1	1.4150	1.4151	+0.0003	0.0001	+0.000 +0.000 -0.000 +0.000
+tornet	Mhörn: shadow_directional_light_0_cascade_1	1.5358	1.5354	-0.0004	0.0001	-0.001 -0.000 -0.000 -0.000
+valv-stone	Mhörn: shadow_directional_light_0_cascade_1	0.4284	0.4277	-0.0007	0.0001	-0.001 -0.001 -0.000 -0.001
+cut-syd	Mhörn: shadow_directional_light_0_cascade_1	1.6526	1.6512	-0.0012	0.0008	+0.001 -0.002 -0.001 -0.002
+bradet	Mhörn: shadow_directional_light_0_cascade_1	1.7644	1.7525	-0.0099	0.0111	+0.014 -0.023 +0.003 -0.034
+vevliran	Mhörn: shadow_directional_light_0_cascade_1	1.6368	1.6380	-0.0009	0.0069	-0.012 +0.021 +0.002 -0.004
+oxen-inne	Mhörn: shadow_directional_light_0_cascade_1	0.4061	0.4081	+0.0020	0.0000	+0.002 +0.002 +0.002 +0.002
+oxen-granden	Mhörn: shadow_directional_light_0_cascade_1	1.2987	1.3224	+0.0233	0.0036	+0.018 +0.018 +0.029 +0.032
+kammarens-fonster	Mhörn: shadow_directional_light_0_cascade_1	1.3031	1.3281	+0.0249	0.0005	+0.026 +0.025 +0.024 +0.024
+wickmarket	Mhörn: shadow_directional_light_0_cascade_2	3.3942	3.3954	+0.0014	0.0009	+0.001 +0.001 +0.005 +0.001
+cut-bell	Mhörn: shadow_directional_light_0_cascade_2	3.6945	3.6940	-0.0005	0.0001	-0.000 -0.001 -0.000 -0.000
+cut-mitt	Mhörn: shadow_directional_light_0_cascade_2	2.5255	2.5239	-0.0016	0.0008	-0.002 -0.003 -0.001 +0.001
+hojden	Mhörn: shadow_directional_light_0_cascade_2	2.8605	2.8577	-0.0045	0.0016	-0.005 -0.004 +0.001 -0.006
+gradine	Mhörn: shadow_directional_light_0_cascade_2	3.8146	3.8152	+0.0005	0.0002	+0.000 +0.001 +0.001 +0.000
+tornet	Mhörn: shadow_directional_light_0_cascade_2	4.1750	4.1744	-0.0007	0.0001	-0.001 -0.001 -0.000 -0.001
+valv-stone	Mhörn: shadow_directional_light_0_cascade_2	1.2405	1.2396	-0.0010	0.0002	-0.001 -0.001 -0.001 -0.002
+cut-syd	Mhörn: shadow_directional_light_0_cascade_2	3.1853	3.1837	-0.0019	0.0003	-0.001 -0.002 -0.003 -0.002
+bradet	Mhörn: shadow_directional_light_0_cascade_2	3.8873	3.8858	-0.0015	0.0004	-0.003 -0.001 -0.002 -0.001
+vevliran	Mhörn: shadow_directional_light_0_cascade_2	4.4489	4.4504	+0.0010	0.0067	-0.009 +0.022 +0.003 -0.001
+oxen-inne	Mhörn: shadow_directional_light_0_cascade_2	0.5671	0.5676	+0.0006	0.0000	+0.001 +0.001 +0.001 +0.001
+oxen-granden	Mhörn: shadow_directional_light_0_cascade_2	2.4699	2.5003	+0.0304	0.0012	+0.032 +0.032 +0.029 +0.028
+kammarens-fonster	Mhörn: shadow_directional_light_0_cascade_2	2.0710	2.0956	+0.0246	0.0003	+0.025 +0.025 +0.024 +0.024
+wickmarket	Mhörn: shadow_directional_light_0_cascade_3	6.4030	6.4054	+0.0025	0.0011	+0.002 +0.002 +0.007 +0.003
+cut-bell	Mhörn: shadow_directional_light_0_cascade_3	6.5992	6.5987	-0.0019	0.0020	-0.002 -0.002 +0.004 -0.006
+cut-mitt	Mhörn: shadow_directional_light_0_cascade_3	4.9284	4.9271	-0.0012	0.0021	-0.001 -0.001 -0.001 +0.007
+hojden	Mhörn: shadow_directional_light_0_cascade_3	5.6861	5.6878	+0.0016	0.0001	+0.001 +0.002 +0.002 +0.001
+gradine	Mhörn: shadow_directional_light_0_cascade_3	6.0854	6.0858	+0.0010	0.0005	+0.002 +0.001 -0.000 +0.002
+tornet	Mhörn: shadow_directional_light_0_cascade_3	6.4703	6.4725	+0.0021	0.0004	+0.002 +0.003 +0.001 +0.002
+valv-stone	Mhörn: shadow_directional_light_0_cascade_3	2.4531	2.4515	-0.0019	0.0003	-0.002 -0.002 -0.001 -0.002
+cut-syd	Mhörn: shadow_directional_light_0_cascade_3	5.7543	5.7513	-0.0030	0.0020	+0.004 -0.004 -0.002 -0.005
+bradet	Mhörn: shadow_directional_light_0_cascade_3	6.2554	6.2560	+0.0006	0.0004	-0.001 +0.001 +0.001 +0.001
+vevliran	Mhörn: shadow_directional_light_0_cascade_3	7.4008	7.4032	+0.0000	0.0077	-0.011 +0.025 +0.003 -0.003
+oxen-inne	Mhörn: shadow_directional_light_0_cascade_3	0.2947	0.2949	+0.0006	0.0003	+0.001 +0.000 -0.000 +0.001
+oxen-granden	Mhörn: shadow_directional_light_0_cascade_3	4.0952	4.1233	+0.0281	0.0004	+0.027 +0.028 +0.028 +0.029
+kammarens-fonster	Mhörn: shadow_directional_light_0_cascade_3	3.7434	3.7612	+0.0177	0.0040	+0.014 +0.013 +0.030 +0.022
+wickmarket	Mhörn: ui	0.0020	0.0020	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+cut-bell	Mhörn: ui	0.0021	0.0022	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+cut-mitt	Mhörn: ui	0.0019	0.0020	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+hojden	Mhörn: ui	0.0019	0.0020	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+gradine	Mhörn: ui	0.0021	0.0022	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+tornet	Mhörn: ui	0.0019	0.0020	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+valv-stone	Mhörn: ui	0.0020	0.0020	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+cut-syd	Mhörn: ui	0.0022	0.0022	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+bradet	Mhörn: ui	0.0021	0.0021	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
+vevliran	Mhörn: ui	0.0025	0.0024	-0.0001	0.0000	-0.000 -0.000 -0.000 -0.000
+oxen-inne	Mhörn: ui	0.0027	0.0028	+0.0000	0.0000	-0.000 +0.000 +0.000 -0.000
+oxen-granden	Mhörn: ui	0.0027	0.0032	+0.0005	0.0000	+0.001 +0.001 +0.001 +0.001
+kammarens-fonster	Mhörn: ui	0.0021	0.0021	+0.0000	0.0000	+0.000 +0.000 +0.000 +0.000
