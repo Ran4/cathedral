@@ -40,7 +40,7 @@ No Rust has to be built. The game reads `assets/places/ox_rooms/ROOM.bin` and `.
   those with a picture of ours, and for `clay`, it is the share of the light that the thing gives back. For `wicker` and `tile` a brush of 1 is the picture as it is. Each picture costs up to three meshes. A picture of one's own: `pictures.add("felt", 0.6)` at the top of the
   file of the room, and a `paint_ROOM.py` that makes `assets/textures/ox_felt.ktx2` with the functions of `paint.py`.
 * What always burns goes in `r.always` (`lantern(r, …)`, a fire: see `hearth` in `../room.py`, which has the light, the embers and `k.fires` for the flames that the game moves). What somebody lights at dusk is made with `candle(r, frame, lumens)`.
-* `k.solid(frame, x, z, y)` and `k.drum(frame, radius, y)` are what stops a body. Everything over knee height that one could walk into has one, in large simple pieces.
+* `k.solid(frame, x, z, y)` and `k.drum(frame, radius, y)` are what stops a body. Everything over knee height that one could walk into has one, in large simple pieces. A stool, a pail or a basket, lower than 0.57 m and no wider than 0.52, does not stop the player (`gives_way` in `src/city/hungry_ox/rooms.rs`), and those who live in the city go round it.
 * `r.spot("work", u, v, looks)` is where somebody works; `sit` and `lie` have `seat=(u, v)` and how `high` it is. People come to all of them by foot.
 * The doors with a leaf are drawn by the game. Each swings into the room as far as `plan.py` says, and `ox_check.py` tells if something is in its way.
 * `VIEWS` are the eyes that are worth looking from, and `TONE` and `FILL` (see `ox_bake.py`) are there for a room that needs its own.

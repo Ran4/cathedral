@@ -651,6 +651,28 @@ CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=300 \
 
 The four who sleep up there come up the stair at two in the morning and are out in the street again by half past seven. Between those, `tp -230.77 4.81 -340.89 -135 -34` looks down on Gude Mere (`p001l`) in her bed.
 
+Round the taproom and on the loft the Hungry Ox has eleven rooms more (`features/vardshuskvallen.md`, part 9), in the same places in both cities.
+Downstairs are the kitchen, the store, the dancing floor, Ede Rook's room and the brewhouse, and upstairs a second corridor that goes west from
+the first, with the orange, the lilac and the long white room, and from the first corridor the brown room and the closet. Their doors
+have no locks. Most are shut until somebody goes through, and O opens them. The door at the head of the stair is nailed up for good, and the line under the crosshair says so. A room is drawn only for whoever
+can look into it, through one open way after the other, so a picture from a place inside a wall shows nothing. What burns there at any hour
+is a few lanterns and the fires, and from the dusk on the candles are lit as well. On foot:
+
+```sh
+tp -230.00 1.65 -338.30 -74 -29; key Quote         # the kitchen, to its hearth
+tp -234.97 1.03 -350.97 -161 -4; key Quote         # the store behind it, from the passage
+tp -242.15 1.65 -329.76 17 -4; key Quote           # the dancing floor, to where the musicians stand
+tp -240.07 1.03 -339.83 139 -24; key Quote         # Ede Rook's room, over the table for dice
+tp -243.43 1.03 -347.82 55 -10; key Quote          # the brewhouse, to its copper
+tp -236.33 4.81 -336.07 95 -4; key Quote           # the west corridor, from the head of the stair
+tp -244.71 4.81 -335.51 103 -25; key Quote         # and its seat in the window
+tp -245.91 4.81 -337.76 -48 -11; key Quote         # the orange room
+tp -240.18 4.81 -338.82 44 -19; key Quote          # the lilac room
+tp -242.36 4.81 -333.86 -177 -7; key Quote         # the long white room with nine beds
+tp -235.52 4.81 -327.98 52 -17; key Quote          # the brown room, to its bed
+tp -236.14 4.81 -332.85 39 -15; key Quote          # the closet
+```
+
 The orders pack (M7) goes over the rooms pack, in this order:
 `CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_orders.json` (a person
 has one post, and it posts nobody the rooms pack does). Ewart Toll (`bn9et`)
@@ -799,6 +821,8 @@ the banners, as before) and `CATHEDRAL_SHEER=0.3` (to try another strength than 
 whoever walks into them. The line `[tanners]` in the log says that it took),
 `CATHEDRAL_NO_LOFT=1` (for measuring only: the tenter loft over the fifth and sixth cloth halls is not drawn, nor the louvres before it.
 What stops a body there stops it all the same. The line `[loft]` in the log says that it took),
+`CATHEDRAL_NO_OX_ROOMS=1` (for measuring only: the eleven rooms behind the public room and on the loft of the Hungry Ox are not drawn, nor
+their doors. What stops a body there stops it all the same. The line `[ox]` in the log says that it took),
 `CATHEDRAL_OLD_GATES=1` (for measuring, or to lay two pictures side by side: the great gates are the plain boxes and planks that they were,
 `src/city/gates/works.rs`. What stops a body is the same with it and without. The line `[gates]` in the log says that it took),
 `CATHEDRAL_OLD_WALL=1` (the same for the wall of the city and its towers, `src/city/wall_stone.rs`. The line `[wall]` in the log says that it took. The Reed Postern

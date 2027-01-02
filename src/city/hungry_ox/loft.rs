@@ -11,7 +11,7 @@
 
 pub(crate) mod chamber;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use super::{
     ALONG, CORNER, HOUSE, INTO, LEAST, SIZE, Solid, TO_THE_CUT, lit, own,

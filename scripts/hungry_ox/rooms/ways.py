@@ -31,9 +31,11 @@ BEFORE = 0.95
 # Where one waits in the passage and in the public room, along the front and into the house.
 FEET = dict(store=(10.1, 1.825), games=(10.04, 10.65), brew=(10.02, 5.85), kitchen=(15.26, 19.0), dance_north=(9.75, 19.9), dance_south=(9.75, 26.0))
 # In the public room nobody sees the street, and the streets of the city do not go in there. These lead from the end of the passage,
-# between the tables, to the feet there.
-TAP = dict(ox_tap_in=(10.06, 18.9), ox_tap_middle=(11.55, 21.9), ox_tap_low=(11.5, 24.3))
-TAPS = [("ox_tap_in", "ox_kitchen_foot"), ("ox_tap_in", "ox_dance_north_foot"), ("ox_tap_in", "ox_tap_middle"), ("ox_tap_middle", "ox_tap_low"), ("ox_tap_low", "ox_dance_south_foot")]
+# between the tables, to the feet there, and out into the lane behind the house, where those of the house come in.
+TAP = dict(ox_tap_in=(10.06, 18.9), ox_tap_middle=(11.55, 21.9), ox_tap_low=(11.5, 24.3), ox_tap_lane=(12.5, 29.1))
+TAPS = [("ox_tap_in", "ox_kitchen_foot"), ("ox_tap_in", "ox_dance_north_foot"), ("ox_tap_in", "ox_tap_middle"), ("ox_tap_middle", "ox_tap_low"), ("ox_tap_low", "ox_dance_south_foot"), ("ox_tap_low", "ox_tap_lane")]
+# And along the passage.
+TAPS += [("ox_tap_in", "ox_games_foot"), ("ox_games_foot", "ox_brew_foot"), ("ox_brew_foot", "ox_foot"), ("ox_foot", "ox_store_foot")]
 # In the corridor of the loft, and the node there that each hangs on.
 HALL = dict(landing=((11.85, 16.6), "ox_before_dunn"), closet=((11.85, 19.825), "ox_turn"), brown=((13.1, 20.35), "ox_turn"))
 

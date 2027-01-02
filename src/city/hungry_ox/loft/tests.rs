@@ -312,11 +312,10 @@ fn the_file_is_whole_and_of_a_size_for_the_house() {
     }
 }
 
-/// Nobody up there sees past the walls into the empty house or at the sky, but out of the windows
-/// and down the stair to the passage.
-#[test]
-fn the_loft_has_no_holes() {
-    use crate::city::hungry_ox::{LEVEL, MAGIC as OX, tests::Drawn};
+/// What is drawn at any hour of the public room, the passage and the old part of the loft, on level ground, and whether each mesh
+/// has two sides.
+pub(in crate::city::hungry_ox) fn of_the_older_rooms() -> Vec<(MeshData, bool)> {
+    use crate::city::hungry_ox::{LEVEL, MAGIC as OX};
     let mut meshes = Vec::new();
     for Batch { name, mut mesh, .. } in pack::read(LEVEL, OX, "hungry_ox_level.bin").batches {
         if name.starts_with('+') || name == "flame" {
@@ -325,13 +324,22 @@ fn the_loft_has_no_holes() {
         open_the_stair(&mut mesh);
         meshes.push((mesh, name == "plain" || name == "glow"));
     }
-    meshes.extend(rooms::drawn(false));
     for Batch { name, mesh, .. } in pack::read(LOFT, MAGIC, "hungry_ox_loft.bin").batches {
         if name[1..].starts_with(' ') {
             let thin = !name.ends_with("oak") && !name.ends_with("lime");
             meshes.push((mesh, thin));
         }
     }
+    meshes
+}
+
+/// Nobody up there sees past the walls into the empty house or at the sky, but out of the windows
+/// and down the stair to the passage.
+#[test]
+fn the_loft_has_no_holes() {
+    use crate::city::hungry_ox::tests::Drawn;
+    let mut meshes = of_the_older_rooms();
+    meshes.extend(rooms::drawn(false));
     let drawn = Drawn::all(&meshes);
     let eyes = [
         vec3(10.2, 1.6, 3.85),
@@ -597,7 +605,9 @@ fn a_place_in_the_loft_is_the_same_in_the_sim_and_in_the_drawn_city() {
     let lift = view.town_lift(HOUSE);
     let rooms = Rooms::parse(ROOMS_JSON).unwrap();
     let mut all = 0;
-    for node in rooms.nodes.iter().filter(|node| node.id.starts_with("ox_")) {
+    // One of them stands in the lane behind the house, on the ground of the street.
+    let within = |at: cathedral_sim::Vec3| own(at.as_vec3().xz()).y < SIZE.y;
+    for node in rooms.nodes.iter().filter(|node| node.id.starts_with("ox_") && within(node.at)) {
         let drawn = ground.raise(node.at);
         // The kitchen and the dancing floor are as high as the public room.
         let at = node.at.as_vec3();

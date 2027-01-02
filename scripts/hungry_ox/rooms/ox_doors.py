@@ -26,17 +26,18 @@ from paint_doors import HIGH, LONG, NAILS, PLANK, ROWS  # noqa: E402
 
 pictures.FILES["leaf"] = "ox_leaf"
 GAP, DEEP = -0.01, 0.06  # `LAPS_M` and `LEAF_M` in `dev_house.rs`.
+LATH = -0.062  # So far the laths go into the hole, where the wall begins at -0.03.
 ALONG, INTO = np.array((0.9961947, -0.08715574)), np.array((0.08715574, 0.9961947))
 LEAVES = [key for key, door in plan.DOORS.items() if door.leaf]
 PAINT = dict(orange="orange", lilac="lilac", white="white", kitchen="sea", games="night")
 # What lies over the bare oak of the others.
-STAIN = dict(store=(0.90, 0.86, 0.80), larder=(1.05, 0.98, 0.88), brew=(1.25, 1.05, 0.82), closet=(1.10, 1.0, 0.90), brown=(0.95, 0.60, 0.40))
+STAIN = dict(orange=(1.15, 0.92, 0.72), store=(0.90, 0.86, 0.80), larder=(1.05, 0.98, 0.88), brew=(1.25, 1.05, 0.82), closet=(1.10, 1.0, 0.90), brown=(0.95, 0.60, 0.40))
 # The lime of every room, and how much of the light it gives back. The older ones have it in another picture. In the corridor the lime
 # is painted over, and there the frames of the doors tell it: their colours are the light itself.
 LIME = dict(kitchen=("kitlime",), store=("store",), dance=("dalime",), games=("galime",), brewhouse=("bhlime",), landing=("trim",), orange=("orwalls",), lilac=("lilwall",), dormitory=("dormlim",), brown=("brlime",), closet=("clolim",))
 GIVES = 0.60
 # Where it is painted.
-PAINTED = dict(games=0.24, lilac=0.42, orange=0.45)
+PAINTED = dict(games=0.24, lilac=0.27, orange=0.28)
 
 
 def read(path):
@@ -196,10 +197,11 @@ class Leaf:
             if r.uniform() < 0.5:
                 rows[k], rows[k - 1] = rows[k - 1], rows[k]
         rows = [*rows, self.latch]
-        # Light goes in the corners by the ledges last of all.
-        near = lambda s: 0.62 + 0.38 * min(1.0, min(min(abs(s - a), abs(s - b)) for a, b in ledges) / 0.05)
-        breaks = [e + d for a, b in ledges for e, d in ((a, -0.05), (b, 0.05))]
-        plain = np.linspace(-h / 2, h / 2, 9)[1:-1]
+        # Light goes in the corners by the ledges last of all, and a ledge throws a shadow on the planks under it.
+        under, over = ((0, 0.016, 0.05), (0.40, 0.74, 1.0)), ((0, 0.014, 0.04), (0.62, 0.86, 1.0))
+        near = lambda s: min(np.interp(a - s, *under) if s <= a else np.interp(s - b, *over) if s >= b else 1.0 for a, b in ledges)
+        breaks = [e + d * k for a, b in ledges for e, d, far in ((a, -1, under[0]), (b, 1, over[0])) for k in far[1:]]
+        plain, planks = np.linspace(-h / 2, h / 2, 9)[1:-1], []
         for k in range(5):
             x0, x1 = edges[k] + 0.0012, edges[k + 1] - 0.0012
             foot, top = -h / 2 + r.uniform(0.0, 0.009), h / 2 - r.uniform(0.0, 0.006)
@@ -207,20 +209,30 @@ class Leaf:
             # One side has every plank whole, and the other what is between the ledges.
             warp = r.uniform(-0.0012, 0.0012)
             self.board(rows[k], (x0, x1), (foot, top), (-0.012, other + warp), "y", flip, tone, breaks=plain)
-            for a, b in zip([foot, *[b for _, b in ledges]], [*[a for a, _ in ledges], top]):
-                self.board(rows[k], (x0, x1), (a, b), (-0.010, on + warp), "y", not flip if k < 4 else False, tone * r.uniform(0.95, 1.03), breaks=[*breaks, *plain], shade=near)
+            for j, (a, b) in enumerate(zip([foot, *[b for _, b in ledges]], [*[a for a, _ in ledges], top])):
+                turned, here = not flip if k < 4 else False, tone * r.uniform(0.95, 1.03)
+                self.board(rows[k], (x0, x1), (a, b), (-0.010, on + warp), "y", turned, here, breaks=[*breaks, *plain], shade=near)
+                planks.append((j, rows[k], x0, x1, on + warp, turned, here, a, b))
             for y in NAILS:
                 for across in (0.22, 0.78):
                     x, up = x0 + (x1 - x0) * across + r.uniform(-0.004, 0.004), y - h / 2 + r.uniform(-0.006, 0.006)
                     self.nail(x, up, other + warp, -1)
                     self.nail(x, up, out, 1, 0.0060)
+        # Laths round the other side, which go into the hole when the door is shut, and keep out the draught. The lining of the wall ends
+        # two centimetres before the leaf, and past the edge one would see the sky, for the room behind is not drawn then.
+        x, y, thick = w / 2 + GAP - 0.004, h / 2 + GAP - 0.004, 0.018
+        for a, b in ((-x, -x + thick), (x - thick, x)):
+            self.board(self.rows[0], (a, b), (-y, y), (other + 0.006, LATH), "y", tone=r.uniform(0.70, 0.80), chip=0.003, breaks=plain)
+        for a, b, tone in ((-y, -y + thick, 0.30), (y - thick, y, 0.85)):
+            self.board(self.rows[-1], (-x + thick, x - thick), (a, b), (other + 0.006, LATH), "x", tone=tone, chip=0.003)
         # What one sees between two planks.
         for z, s in ((-0.013, -1), (-0.009, 1)):
             self.face([(-w / 2, -h / 2, z), (w / 2, -h / 2, z), (w / 2, h / 2, z), (-w / 2, h / 2, z)], (0, 0, s), [self.wood(self.rows[0], 0.1, 0.1)] * 4, [0.02] * 4)
         cuts = np.linspace(-w / 2, w / 2, 6)
         for j, (a, b) in enumerate(ledges):
             self.board(self.rows[j % len(self.rows)], (-w / 2 + r.uniform(0.008, 0.02), w / 2 - r.uniform(0.012, 0.03)), (a, b), (on - 0.002, out), "x", j % 2 == 0, r.uniform(0.90, 1.08), chip=0.006, breaks=cuts[1:-1], from_=0.36 + 0.14 * j)
-        self.brace(ledges, on, out - 0.004)
+        self.brace(ledges, on, out - 0.004, planks, near)
+        self.gap(planks, ledges, out, near)
         for j in (0, 2):
             self.strap((ledges[j][0] + ledges[j][1]) / 2, 0.60 * w, out)
         # The latch lies on the ledge in the middle, and goes into the frame.
@@ -236,7 +248,46 @@ class Leaf:
         self.ring(w / 2 - 0.145, y - 0.018, out, 1, 0.034, 0.0045)
         self.ring(w / 2 - 0.092, NAILS[1] + 0.055 - h / 2, other, -1)
 
-    def brace(self, ledges, z0, z1):
+    def shadow(self, plank, corners, near, lift=0.0007):
+        """A shadow on one plank: corners with X, Y and how much of the light is left, and what of it lies on the plank."""
+        _, row, x0, x1, z, turned, tone, *_ = plank
+        for edge, sign in ((x0 + 0.004, 1), (x1 - 0.004, -1)):
+            kept = []
+            for p, q in zip(corners, corners[1:] + corners[:1]):
+                a, b = (p[0] - edge) * sign, (q[0] - edge) * sign
+                if a >= 0:
+                    kept.append(p)
+                if (a >= 0) != (b >= 0):
+                    kept.append(tuple(np.array(p) + (np.array(q) - np.array(p)) * (a / (a - b))))
+            corners = kept
+            if len(corners) < 3:
+                return
+        across = [0.02 + 0.96 * (x - x0 - 0.004) / (x1 - x0 - 0.008) for x, *_ in corners]
+        uv = [self.wood(row, y + self.high / 2, 1 - t if turned else t) for (_, y, _), t in zip(corners, across)]
+        self.face([(x, y, z + lift) for x, y, _ in corners], (0, 0, 1), uv, [tone * self.stain * near(y) * left for _, y, left in corners])
+
+    def gap(self, planks, ledges, out, near):
+        """The leaf lies in its frame with a narrow gap round it, now wider and now less, and no light gets in there."""
+        w, r = self.wide, self.r
+        y = np.linspace(-self.high / 2, self.high / 2 - 0.006, 14)
+        for plank, side in [(p, -1) for p in planks if p[2] < -w / 2 + 0.01] + [(p, 1) for p in planks if p[3] > w / 2 - 0.01]:
+            inner = [r.uniform(0.0125, 0.0165) for _ in y]
+            for (a, i), (b, j) in zip(zip(y, inner), zip(y[1:], inner[1:])):
+                low, high = max(a, plank[7]), min(b, plank[8])
+                if high - low < 0.004:
+                    continue
+                i, j = (np.interp(at, (a, b), (i, j)) for at in (low, high))
+                # From the edge in to where the leaf comes out of the dark, and on to where nothing is left of it.
+                for (a0, b0, l0), (a1, b1, l1) in (((0.004, 0.004, 0.05), (i, j, 0.10)), ((i, j, 0.10), (i + 0.014, j + 0.014, 1.0))):
+                    at = lambda off: side * (w / 2 - off)
+                    self.shadow(plank, [(at(a0), low, l0), (at(b0), high, l0), (at(b1), high, l1), (at(a1), low, l1)], near, 0.0011)
+        for plank in planks:
+            if plank[0] == len(ledges):
+                top = plank[8]
+                for (o0, l0), (o1, l1) in zip(((0.003, 0.05), (0.014, 0.12), (0.034, 1.0)), ((0.014, 0.12), (0.034, 1.0))):
+                    self.shadow(plank, [(plank[2], top - o0, l0), (plank[3], top - o0, l0), (plank[3], top - o1, l1), (plank[2], top - o1, l1)], near, 0.0011)
+
+    def brace(self, ledges, z0, z1, planks, near):
         """From the lowest hinge up to the latch, and once more over that: they keep it from sinking."""
         w, r = self.wide, self.r
         for j in (0, 1):
@@ -247,6 +298,14 @@ class Leaf:
             long = np.linalg.norm(b - a)
             # Its ends are cut level, and lie on the ledges.
             side = np.array((half * long / abs(b - a)[1], 0))
+            # It throws its shadow down on the planks, and a little of one up.
+            for s_, reach, left in ((1, (0, 0.016, 0.050), (0.40, 0.72, 1.0)), (-1, (0, 0.012, 0.030), (0.62, 0.86, 1.0))):
+                off = lambda d: side * s_ * (1 + d / half)
+                for d0, d1, l0, l1 in zip(reach, reach[1:], left, left[1:]):
+                    for k in range(8):
+                        p, q = a + (b - a) * (k / 8), a + (b - a) * ((k + 1) / 8)
+                        for plank in (plank for plank in planks if plank[0] == j + 1):
+                            self.shadow(plank, [(*(p + off(d0)), l0), (*(q + off(d0)), l0), (*(q + off(d1)), l1), (*(p + off(d1)), l1)], near)
             t = np.linspace(0, 1, n + 1)
             for t0, t1 in zip(t, t[1:]):
                 p = [a + (b - a) * t0, a + (b - a) * t1]

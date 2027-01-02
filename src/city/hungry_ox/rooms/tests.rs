@@ -72,8 +72,8 @@ fn every_door_has_a_leaf() {
         let way = PLAN.ways.iter().find(|way| way.id == id).unwrap();
         assert!(dusk.is_none_or(|room| way.rooms.contains(&room)), "{name}: {id}");
         assert_eq!(dusk.is_some(), name.starts_with('*'));
-        // The iron stands out from the boards, and the bolt goes into the frame.
-        let most = vec3(0.54, 0.501, 0.90);
+        // The iron stands out from the boards, the bolt goes into the frame, and the laths go into the hole.
+        let most = vec3(0.54, 0.501, 1.04);
         for at in &mesh.positions {
             assert!(Vec3::from_array(*at).abs().cmple(most).all(), "{id}: {at:?}");
         }
@@ -83,6 +83,81 @@ fn every_door_has_a_leaf() {
         assert!(told.starts_with(' ') && told.matches(' ').count() == 1, "{}: {told:?}", leaf.id);
         assert!(told.len() > 1, "{} is black by day and at dusk", leaf.id);
     }
+}
+
+/// The room behind a shut door is not drawn, so nobody may see past the edge of the leaf from either side, however close they stand
+/// to the wall.
+#[test]
+fn no_slit_is_left_beside_a_shut_door() {
+    use crate::city::hungry_ox::{loft::tests::of_the_older_rooms, tests::Drawn};
+    let older = Drawn::all(&of_the_older_rooms());
+    let rooms: Vec<Drawn> = (0..ROOMS).map(|room| Drawn::all(&drawn_in(room, false).collect::<Vec<_>>())).collect();
+    let (mut looks, mut slits) = (0, Vec::new());
+    for Batch { name, mut mesh, .. } in pack::read(LEAVES, MAGIC, "ox_doors.bin").batches {
+        if !name.starts_with(' ') {
+            continue;
+        }
+        let id = PLAN.leaves[coat(&name).0].id;
+        let way = PLAN.ways.iter().find(|way| way.id == id).unwrap();
+        let (axis, along, hole) = (way.axis, 1 - way.axis, way.hole);
+        let here = way.rooms.iter().filter(|room| **room < ROOMS);
+        let floor = here.map(|room| PLAN.rooms[*room].lift(false)).fold(0.0, f32::max);
+        // As `dev_house` hangs it.
+        let hung = hung(id).unwrap();
+        let [hinge, end] = hung.shut.map(|at| at - CORNER);
+        let (x, wide) = ((end - hinge).normalize(), hinge.distance(end));
+        let middle = (hinge + end) * 0.5;
+        for at in &mut mesh.positions {
+            let plan = middle + x * (at[0] * (wide + 0.02)) + vec2(-x.y, x.x) * (at[2] * 0.06);
+            *at = [plan.x, floor + hung.high * 0.5 + at[1] * (hung.high + 0.02), plan.y];
+        }
+        let leaf = Drawn::all(&[(mesh, false)]);
+        for (side, &near) in way.rooms.iter().enumerate() {
+            let drawn = rooms.get(near).unwrap_or(&older);
+            // On which side of the wall it is: one of the two is always new.
+            let beyond = |out: f32| {
+                let mut at = hole.center();
+                at[axis] += out * 0.5;
+                at
+            };
+            let is_high = |room: usize| PLAN.rooms[room].holds(beyond(1.0), 0.0);
+            let out = if near < ROOMS { is_high(near) } else { !is_high(way.rooms[1 - side]) };
+            let (out, wall, far) = if out { (1.0, hole.max[axis], hole.min[axis]) } else { (-1.0, hole.min[axis], hole.max[axis]) };
+            let place = |along_: f32, y: f32, off: f32| {
+                let mut plan = Vec2::ZERO;
+                plan[axis] = off;
+                plan[along] = along_;
+                vec3(plan.x, floor + y, plan.y)
+            };
+            let (from, to) = (hole.min[along], hole.max[along]);
+            for (off, aside, up) in [0.3, 0.8].into_iter().flat_map(|off| {
+                let aside = [-0.3, 0.1, 0.5, 0.9, 1.3];
+                aside.into_iter().flat_map(move |aside| [0.3, 1.5].map(|up| (off, aside, up)))
+            }) {
+                let eye = place(from + (to - from) * aside, up, wall + out * off);
+                for k in 0..120 {
+                    let t = (k / 4) as f32 / 29.0;
+                    for by in [-0.008, 0.0, 0.008] {
+                        let (a, y) = match k % 4 {
+                            0 => (from - by, hung.high * t),
+                            1 => (to + by, hung.high * t),
+                            2 => (from + (to - from) * t, -by),
+                            _ => (from + (to - from) * t, hung.high + by),
+                        };
+                        let to = place(a, y, far) - eye;
+                        let (way, most) = (to.normalize(), to.length() + 0.25);
+                        looks += 1;
+                        if !leaf.stops(eye, way, most) && !drawn.stops(eye, way, most) {
+                            slits.push((id, eye, place(a, y, far)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("OX DOORS looks={looks} slits={}", slits.len());
+    let by: std::collections::BTreeMap<_, _> = slits.iter().map(|slit| (slit.0, slit)).collect();
+    assert!(slits.is_empty(), "{} looks go past the edge of a leaf: {by:?}", slits.len());
 }
 
 /// The doors and the holes are where people go through them.

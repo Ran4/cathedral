@@ -1,5 +1,5 @@
-Status: 2027-01-01 · **Rummen i del 9 byggs sedan 21:23, på utvecklarens begäran. Resten är bara nedskrivet och inte beslutat.** Det som finns i dag är läst och
-räknat i bygge 59 (`037416e1`).
+Status: 2027-01-02 · **Rummen i del 9 är byggda i molnet på utvecklarens begäran, men inte sedda i spelet. Resten är bara nedskrivet och inte beslutat.** Det som
+fanns före rummen är läst och räknat i bygge 59 (`037416e1`).
 
 # En lång kväll på värdshuset
 
@@ -160,8 +160,10 @@ Gästerna i rummen är bara berättade genom sakerna som ligger där. Inga nya p
 * Kockarna, diskarna och bryggarna har flyttat från krogrummet till köket och brygghuset, och arbetar där: de knådar, hackar, skurar och rör i mäsken.
 * Sovsalen är för gäster som sitter länge och inte hinner hem före utegångsförbudet. Ännu sover ingen där, för gästerna går hem som förut.
 * De tio dörrarna mellan rummen har blad av målade bräder med järn, i ljuset från rummen på båda sidor (`scripts/hungry_ox/rooms/ox_doors.py`).
-* Ett rum ritas bara när man kan se in i det, genom öppna dörrar och hål. COUNTED
-* Folk når rummen genom `rooms.json`. Gångvägarna i staden är inte ombakade.
+* Ett rum ritas bara när man kan se in i det, genom öppna dörrar och hål. Räknat är de elva rummen 2 857 399 trianglar i 174 meshar, och dörrbladen
+  74 954 i 30. Bilderna på väggar, golv och saker tar omkring 430 MB på grafikkortet. Inget av det är mätt på datorn.
+* Pallar, hinkar och korgar stoppar inte spelaren i de nya rummen, för de står så tätt vid borden att halva spelrummet annars var stängt.
+* Folk når rummen genom `rooms.json`, från gatan, från gränden bakom huset och genom gången. Gångvägarna i staden är inte ombakade.
 * `CATHEDRAL_NO_OX_ROOMS=1` ritar inget av dem, för att mäta vad de kostar. Platserna att titta från står i `.claude/rules/CATHEDRAL_DRIVE.md`.
 * Sparningar från innan rummen fanns går inte att ladda, för staden har fått nya vägar.
 

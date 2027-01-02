@@ -547,11 +547,20 @@ pub(in crate::city) const ALWAYS: [f32; ROOMS] = [0.55, 0.0, 0.25, 0.0, 0.45, 0.
 /// How bright with those.
 pub(in crate::city) const LIT: f32 = 0.6;
 
-/// What stands in the rooms: the outline in the plan of the city, the foot and the top over the floor of the house.
+/// Whether whoever goes by pushes it aside with a foot: a stool, a pail or a basket, but no pan of coals. They stand so close to the tables that half of
+/// the games room and of the dormitory was shut to a player who stopped at each. Those who live in the city go round them (`ways.py`).
+fn gives_way(thing: &[f32]) -> bool {
+    let corners = || thing[2..].chunks_exact(2).map(Vec2::from_slice);
+    let middle = corners().sum::<Vec2>() / corners().count() as f32;
+    thing[0] < 0.05 && thing[1] < 0.57 && corners().all(|corner| corner.distance(middle) < 0.26)
+}
+
+/// What stands in the rooms and stops a body: the outline in the plan of the city, the foot and the top over the floor of the house.
 pub(super) fn things(climbs: bool) -> impl Iterator<Item = Solid> {
     (0..ROOMS).flat_map(move |room| {
         let lift = PLAN.rooms[room].lift(climbs);
-        made(room, climbs).told("thing").map(move |n| {
+        let things = made(room, climbs).told("thing").filter(|n| !gives_way(n));
+        things.map(move |n| {
             let ring = n[2..].chunks_exact(2);
             let ring = ring.map(|p| [CORNER.x + p[0], CORNER.y + p[1]]);
             (ring.collect(), n[0] + lift, n[1] + lift)
@@ -835,8 +844,8 @@ fn close_behind(room: usize, climbs: bool, mesh: &mut MeshData) {
                         low - HAIR,
                         high + HAIR,
                     ]);
-                    // Under the boards in the doorway, as far as the step at its other side.
-                    let (a, b) = (way.hole.min[along], way.hole.max[along]);
+                    // Under the boards in the doorway, as far as the step at its other side, and in under the walls beside it.
+                    let (a, b) = (way.hole.min[along] - 0.05, way.hole.max[along] + 0.05);
                     let (y, far) = (low - BEHIND, way.hole.size()[axis] - 0.05);
                     face([at(a, y, BEHIND), at(b, y, BEHIND), at(b, y, far), at(a, y, far)], Vec3::Y);
                 }
@@ -889,18 +898,21 @@ fn batches(room: usize, climbs: bool) -> Vec<Batch> {
     batches
 }
 
-/// All that is drawn in them at any hour, over the floor of the house, and whether each mesh has two sides.
+/// All that is drawn in one of them at any hour, over the floor of the house, and whether each mesh has two sides.
+#[cfg(test)]
+fn drawn_in(room: usize, climbs: bool) -> impl Iterator<Item = (MeshData, bool)> {
+    let lift = PLAN.rooms[room].lift(climbs);
+    let always = batches(room, climbs).into_iter().filter(|batch| batch.name.starts_with(' ') && batch.name != " flame");
+    always.map(move |Batch { name, mut mesh, .. }| {
+        mesh.positions.iter_mut().for_each(|at| at[1] += lift);
+        (mesh, is_thin(&name[1..]))
+    })
+}
+
+/// The same in all of them.
 #[cfg(test)]
 pub(super) fn drawn(climbs: bool) -> Vec<(MeshData, bool)> {
-    let of = |room: usize| {
-        let lift = PLAN.rooms[room].lift(climbs);
-        let always = batches(room, climbs).into_iter().filter(|batch| batch.name.starts_with(' ') && batch.name != " flame");
-        always.map(move |Batch { name, mut mesh, .. }| {
-            mesh.positions.iter_mut().for_each(|at| at[1] += lift);
-            (mesh, is_thin(&name[1..]))
-        })
-    };
-    (0..ROOMS).flat_map(of).collect()
+    (0..ROOMS).flat_map(|room| drawn_in(room, climbs)).collect()
 }
 
 /// A mesh, a lamp or a fire of one of the rooms. Those of the evening are there while somebody has lit them.
