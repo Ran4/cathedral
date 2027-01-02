@@ -434,8 +434,11 @@ pub fn show(
     );
 
     let at = picture.light_at().filter(|_| burns);
-    put(shown.light, at.map(Transform::from_translation));
-    put(shown.fill_light, at.map(Transform::from_translation));
+    // In the sun it throws no light, and a lamp of no light has its six shadow maps drawn all the same.
+    let shines = picture.dark > 0.0;
+    let light = at.filter(|_| shines).map(Transform::from_translation);
+    put(shown.light, light);
+    put(shown.fill_light, light);
     put(
         shown.shade,
         at.map(|at| {
@@ -464,7 +467,7 @@ pub fn show(
     );
     put(
         shown.near_light,
-        in_hand.filter(|_| burns).map(|h| {
+        in_hand.filter(|_| burns && shines).map(|h| {
             let wick = h.lantern.transform_point(WICK + picture.shift);
             let place = rig::before_the_camera(Transform::from_translation(wick), picture.pitch);
             Transform::from_translation(place.translation * SCALE)

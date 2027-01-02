@@ -606,10 +606,22 @@ fn the_sun_outshines_it() {
         seen.map(|(light, _)| light.intensity).sum::<f32>()
     };
     assert!(bright(&mut street) > 1.0e6);
+    let burning = |street: &mut Street| {
+        let world = street.app.world_mut();
+        let mut lights = world.query_filtered::<&Visibility, With<OwnLight>>();
+        let lights = lights.iter(world);
+        lights.filter(|seen| **seen != Visibility::Hidden).count()
+    };
+    assert!(burning(&mut street) > 0);
     street.app.insert_resource(at(12.0, 1.0));
     street.seconds(8.0);
     assert_eq!(bright(&mut street), 0.0);
     assert!(street.lantern().is_lit());
+    // A lamp of no light would have its six shadow maps drawn all the same.
+    assert_eq!(burning(&mut street), 0);
+    street.app.insert_resource(at(22.0, 0.05));
+    street.seconds(8.0);
+    assert!(bright(&mut street) > 1.0e6);
 }
 
 fn room(walls: impl FnOnce(&mut CollisionWorld)) -> CollisionWorld {

@@ -21,7 +21,7 @@ import struct
 import subprocess
 from pathlib import Path
 
-KNOWN = "4perf7systems9time_each17h"
+KNOWN = re.compile(r"4perf7systems9time_each(17h|$)")
 # The place of `System::run_unsafe` among the methods of a system, after three words about
 # its type.
 RUN = 10 * 8
@@ -75,6 +75,10 @@ def arguments(text: str) -> list[str]:
 
 def named(symbol: str) -> str:
     """The functions in the symbol of a system's type, each the last argument of its own."""
+    if symbol.startswith("_R"):
+        # So does a newer compiler write it, and binutils can read that.
+        symbol = tool("c++filt", symbol)[0].replace("->", "to")
+        symbol = re.sub(r"\[[0-9a-f]{6,}\]", "", symbol)
     symbol = re.sub(r"17h[0-9a-f]{16}E?(\.llvm\.\d+)?$", "", symbol)
     symbol = symbol.replace("$u20$.$GT$$u20$", " to ")
     signs = {"LT": "<", "GT": ">", "LP": "(", "RP": ")", "C": ",", "RF": "&", "BP": "*"}
@@ -84,7 +88,7 @@ def named(symbol: str) -> str:
     symbol = symbol.replace("..", "::")
     kinds = r"(?:FunctionSystem|ExclusiveFunctionSystem)<"
     lists = [arguments(symbol[found.end() :]) for found in re.finditer(kinds, symbol)]
-    functions = [found[-1] for found in lists if found]
+    functions = [found[-1].strip() for found in lists if found]
     return " | ".join(functions)[:160] or symbol[-80:]
 
 
@@ -146,6 +150,11 @@ class Program:
     def name(self, methods: int) -> str:
         """Of the system with these methods: sure, or at least where to look."""
         drop, run = self.words.get(methods), self.words.get(methods + RUN)
+        # In the newer names the whole type of the system stands before its method.
+        whole = [symbol for symbol in self.symbols.get(run, []) if symbol.startswith("_R")]
+        if whole:
+            found = " or ".join(named(symbol) for symbol in whole[:3])
+            return found if len(whole) == 1 else f"perhaps {found}"
         symbols = [symbol for symbol in self.symbols.get(drop, []) if "drop_in_place" in symbol]
         if len(symbols) == 1 and len(self.dropped.get(drop, ())) == 1:
             return named(symbols[0])
@@ -161,7 +170,7 @@ def tool(*command) -> list[str]:
 
 def names(path: Path, table: dict) -> list[str]:
     program = Program(path)
-    known = [a for a, symbols in program.symbols.items() if any(KNOWN in s for s in symbols)]
+    known = [a for a, symbols in program.symbols.items() if any(KNOWN.search(s) for s in symbols)]
     if not known:
         raise SystemExit(f"{path} has no perf::systems::time_each")
     base = table["time_each"] - known[0]
