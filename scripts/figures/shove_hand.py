@@ -4,8 +4,8 @@
 # ///
 """The player's right hand on a coin at the long board of the Hungry Ox, for `src/evening/shove/rig.rs`.
 
-It is made as the two that hold the map (`map_hands.py`): two fingertips lie on the coin behind its middle, and
-the others are drawn in. Writes assets/figures/shove_hand.bin, with one block as they have:
+It is made as the two that hold the map (`map_hands.py`): flat and low over the wood, so that the player sees the
+coin before the fingers and not under them, with two fingertips on it behind its middle. Writes assets/figures/shove_hand.bin, with one block as they have:
 
     SHOVHAND, then u32 corners, u32 indices, corners of 9 x f32, indices of u32
 
@@ -16,12 +16,12 @@ import map_hands
 
 map_hands.SHAPES["shoving"] = dict(
     fingers=(
-        (27.5, -86, 73, 8.7, -1.4, (17, 25, 13)),
-        (9.5, -90, 80, 9.0, 1.0, (22, 30, 16)),
-        (-9.0, -87, 75, 8.6, -0.8, (40, 50, 28)),
-        (-26.0, -79, 59, 7.6, -2.8, (46, 52, 30)),
+        (27.5, -86, 73, 8.7, 3.0, (9, 13, 8)),
+        (9.5, -90, 80, 9.0, 0.8, (10, 14, 9)),
+        (-9.0, -87, 75, 8.6, -2.2, (11, 16, 10)),
+        (-26.0, -79, 59, 7.6, -7.0, (12, 17, 11)),
     ),
-    thumb=((24, -38, 8), 65, 10.5, (4, 12, 14), 30, -52),
+    thumb=((24, -38, 8), 65, 10.5, (4, 8, 10), 40, -40),
     ball=8,
 )
 

@@ -51,13 +51,13 @@ const LOOKS_S: f32 = 0.85;
 const LOOKS_UP_S: f32 = 0.55;
 /// Where the eyes are while the hand is on the coin, and while they follow it: how far along the board, and how
 /// high over the wood.
-const AIMS: Vec2 = Vec2::new(2.46, 0.695);
-const FOLLOWS: Vec2 = Vec2::new(2.05, 0.775);
+const AIMS: Vec2 = Vec2::new(2.6, 0.70);
+const FOLLOWS: Vec2 = Vec2::new(1.85, 0.80);
 /// Nobody leans further than that.
 const LEANS_M: f32 = 0.75;
 /// So much of the board they see about the coin, from below to above, however far off it is.
 const SEES_M: f32 = 0.95;
-const SEES_LEAST: f32 = 15.5_f32.to_radians();
+const SEES_LEAST: f32 = 13.5_f32.to_radians();
 /// What the mouse does by itself on a table, in pixels, is no wish to look elsewhere.
 const STIRS: f32 = 3.0;
 /// The middle of the beds.
@@ -518,8 +518,7 @@ fn follow_the_coin(
     }
     let to = match &eyes.follows {
         Some(follows) if follows.back == 0.0 => Some(FOLLOWS),
-        // The further back the coin is drawn, the further back is the weight.
-        _ => (*reach > 0.0).then_some(AIMS + 0.9 * *back * Vec2::X),
+        _ => (*reach > 0.0).then_some(AIMS),
     };
     let leant = eyes.leans != Vec3::ZERO;
     eyes.lean(to, &place(&land), stands, seconds);
@@ -533,7 +532,7 @@ fn looks_at(run: &Run, now: f64, place: &Transform, eye: Vec3) -> ([f32; 2], f32
     let coin = run.coin(0, now).unwrap_or_default();
     // It is more and more the beds that they look at, the nearer it comes to them.
     let near = smoothstep(0.9, -0.6, coin.x);
-    let at = coin.lerp(Vec3::X * BEDS_X, 0.35 * near);
+    let at = coin.lerp(Vec3::X * BEDS_X, 0.6 * near);
     let way = place.transform_point(at) - eye;
     let to = [(-way.x).atan2(-way.z), way.y.atan2(way.xz().length())];
     (to, way.length())
@@ -618,7 +617,7 @@ impl Board {
             None => (line(self.back), 0.0),
         };
         let fingers = (self.reach > 0.0)
-            .then_some((coin + away + Vec3::Y * lifted, near * (1.0 - 12.0 * lifted)));
+            .then_some((coin + away + Vec3::Y * lifted, near * (1.0 - 22.0 * lifted)));
         let (of, held) = match &view.with {
             _ if view.hand.is_some() && going.is_none() => (0, fingers.map(|(at, _)| at)),
             Some((_, Phase::StepsUp | Phase::DrawsBack)) => {
@@ -652,8 +651,8 @@ fn shades(seen: &Seen, theirs: &Shoving) -> Vec<rig::Shade> {
             turn: -rig::ARM_YAW,
             dark: dark * near,
         };
-        all.push(hand(0.045, vec2(0.10, 0.075), 1.0));
-        all.push(hand(0.165, vec2(0.20, 0.12), 0.75));
+        all.push(hand(0.075, vec2(0.10, 0.062), 1.0));
+        all.push(hand(0.20, vec2(0.17, 0.085), 0.7));
     }
     if theirs.is_there() {
         // Theirs reaches in from the long side on the right, and is behind the coin.
@@ -688,7 +687,7 @@ fn draw(
         Option<&mut MeshMaterial3d<StandardMaterial>>,
     )>,
     meshes: Option<ResMut<Assets<Mesh>>>,
-    mut shaded: Local<Vec<rig::Shade>>,
+    mut shaded: Local<Option<Vec<rig::Shade>>>,
 ) {
     let (Some(stuffs), Some(camera), Some(mut meshes)) = (stuffs, camera, meshes) else {
         return;
@@ -728,11 +727,11 @@ fn draw(
         return;
     }
     let shades = shades(&seen, &theirs);
-    if *shaded != shades {
+    if shaded.as_ref() != Some(&shades) {
         if let Some(mut mesh) = meshes.get_mut(&stuffs.shades) {
             *mesh = rig::shades_mesh(&shades);
         }
-        *shaded = shades;
+        *shaded = Some(shades);
     }
     let points = view.points.unwrap_or_default();
     if board.chalked != Some(points) {

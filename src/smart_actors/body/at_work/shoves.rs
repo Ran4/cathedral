@@ -9,6 +9,17 @@ pub(crate) const DRAWN_M: f32 = 0.10;
 /// How far to the left of them a coin lies that is at the line.
 const LINE_M: f32 = 0.306;
 
+#[cfg(test)]
+fn tuned(name: &str, own: f32) -> f32 {
+    let all = std::env::var("TUNE").unwrap_or_default();
+    let found = all.split(',').find_map(|one| one.strip_prefix(name)?.strip_prefix('=')?.parse().ok());
+    found.unwrap_or(own)
+}
+#[cfg(not(test))]
+fn tuned(_: &str, own: f32) -> f32 {
+    own
+}
+
 /// What their hand does.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Shoving {
@@ -50,6 +61,12 @@ pub(super) const AT_THE_LINE: Shoving = Shoving {
     looks: 0.0,
 };
 
+/// Which way the back of a hand looks whose fingers point along `fingers`, and whose heel is so much higher than
+/// its fingertips: hands that bear no more than that do not bend at the wrist as if they were nailed down.
+fn raised(fingers: Vec3, angle: f32) -> Vec3 {
+    Vec3::Y * angle.cos() + fingers.normalize() * angle.sin()
+}
+
 pub(super) fn moment(Work { ahead, up, .. }: Work, now: Shoving, t: f32) -> Moment {
     let Shoving {
         back,
@@ -63,17 +80,17 @@ pub(super) fn moment(Work { ahead, up, .. }: Work, now: Shoving, t: f32) -> Mome
         hands: [
             Hold::Flat {
                 at: vec3(-LINE_M - back, up + 0.003 + lifted, -ahead),
-                up: Vec3::Y,
-                fingers: vec3(0.42, 0.0, -0.78),
+                up: raised(vec3(tuned("lfx", 0.42), 0.0, -0.78), tuned("la", 0.35)),
+                fingers: vec3(tuned("lfx", 0.42), 0.0, -0.78),
             },
             // The other one leans on the rail.
             Hold::Flat {
-                at: vec3(0.08, up + 0.018, -0.262),
-                up: Vec3::Y,
-                fingers: vec3(-1.6, 0.0, -0.90),
+                at: vec3(tuned("x", 0.10), up + tuned("y", 0.018), tuned("z", -0.315)),
+                up: raised(vec3(tuned("fx", -1.3), 0.0, -0.90), tuned("ra", 0.1)),
+                fingers: vec3(tuned("fx", -1.3), 0.0, -0.90),
             },
         ],
-        elbows: [vec3(1.0, 0.0, 0.5), vec3(1.0, 0.2, 0.4)],
+        elbows: [vec3(1.0, tuned("ley", 0.0), 0.5), vec3(1.0, tuned("ey", 0.2), 0.4)],
         stands: moved(stance(Craft::Shove), [sways, -0.012, 0.0]),
         lean: 0.42,
         twist: 0.16 - 0.34 * looks,

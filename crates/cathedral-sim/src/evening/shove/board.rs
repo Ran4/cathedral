@@ -280,7 +280,7 @@ pub fn speed_of(strength: u8) -> f64 {
 
 /// How far behind the line the hand draws the coin back for it.
 pub fn drawn_back_m(strength: u8) -> f64 {
-    0.030 + 0.0028 * f64::from(strength.min(STRENGTHS - 1))
+    0.020 + 0.0036 * f64::from(strength.min(STRENGTHS - 1))
 }
 
 /// A place on the board in the city, as the plan of the level one has it. Its height is that of the wood.
