@@ -27,7 +27,8 @@ CELLS = dict(
     wool=("brcloth", 0, 0, Q, Q, 0.42, 0.42), linen=("brcloth", Q, 0, Q, Q, 0.40, 0.40), brocade=("brcloth", 2 * Q, 0, Q, Q, 0.44, 0.44), cover=("brcloth", 3 * Q, 0, Q, Q, 0.52, 0.52),
     fleece=("brcloth", 0, Q, Q, Q, 0.42, 0.42), towel=("brcloth", Q, Q, Q, Q, 0.50, 0.50), hide=("brcloth", 2 * Q, Q, Q, Q, 0.40, 0.40), cushion=("brcloth", 3 * Q, Q, Q, Q, 1, 1),
     hanging=("brcloth", 0, 2 * Q, 3 * Q, 2 * Q, 1, 1), runner=("brcloth", 3 * Q, 2 * Q, Q, Q, 1, 1), tick=("brcloth", 3 * Q, 3 * Q, Q, Q, 0.30, 0.30),
-    clay=("brthing", 0, 0, Q, Q, 0.5, 0.5), iron=("brthing", Q, 0, Q, Q, 0.4, 0.4), coal=("brthing", 2 * Q, 0, Q, Q, 1, 1), room=("brthing", 3 * Q, 0, Q, Q, 1, 1),
+    clay=("brthing", 0, 0, Q, Q, 0.5, 0.5), iron=("brthing", Q, 0, Q, Q, 0.4, 0.4), coal=("brthing", 2 * Q, 0, Q, Q, 1, 1), room=("brthing", 3 * Q, 0, Q // 2, Q // 2, 1, 1), mirror=("brthing", 3 * Q, Q // 2, Q // 2, Q // 2, 1, 1),
+    crumb=("brthing", 7 * Q // 2, 0, Q // 2, Q // 2, 0.19, 0.19), curd=("brthing", 7 * Q // 2, Q // 2, Q // 2, Q // 2, 0.13, 0.13),
     withy=("brthing", 0, Q, Q, Q, 0.30, 0.30), cord=("brthing", Q, Q, Q, Q, 0.10, 0.10), mat=("brthing", 2 * Q, Q, Q, Q, 0.46, 0.46), glaze=("brthing", 3 * Q, Q, Q, Q, 0.28, 0.28),
     ash=("brthing", 0, 2 * Q, Q, Q, 0.4, 0.4), crust=("brthing", Q, 2 * Q, Q, Q, 0.25, 0.25), leaf=("brthing", 2 * Q, 2 * Q, Q, Q, 0.25, 0.25), saint=("brthing", 3 * Q, 2 * Q, Q, Q, 1, 1),
     straw=("brthing", 0, 3 * Q, Q, Q, 0.35, 0.35), rind=("brthing", Q, 3 * Q, Q, Q, 0.3, 0.3),
@@ -94,12 +95,18 @@ def wool():
 
 
 def linen():
+    """Linen that was folded, and slept in: here and there a crease runs straight for a hand's breadth, light on its one side and dark on the other."""
     c = 0.80 * threads(411, 0.10)
-    # It was folded, and slept in.
-    crease = layers(415, (4, 9, 18))
-    fold = sum(np.clip(1 - np.abs(field(416 + e, n) - 0.5) * s, 0, 1) ** 2 * w for e, (n, s, w) in enumerate(((3, 34, 0.085), (6, 26, 0.06))))
-    c = c * (1 - fold + np.roll(fold, 5, 0) * 0.7)
-    return grey(c * (0.985 + 0.03 * layers(414, (3, 9)))) * lit(crease * 1.3, 0.07)[..., None] * np.array((1.0, 0.975, 0.915))
+    x, y = paint.X, paint.Y
+    r = np.random.default_rng(412)
+    crease = np.zeros_like(x)
+    for _ in range(26):
+        a, b, turn, long, wide = r.random(), r.random(), r.uniform(0, pi), r.uniform(0.05, 0.20), r.uniform(0.006, 0.016)
+        dx, dy = (x - a + 0.5) % 1 - 0.5, (y - b + 0.5) % 1 - 0.5
+        along, off = dx * np.cos(turn) + dy * np.sin(turn), dy * np.cos(turn) - dx * np.sin(turn)
+        off = off + 0.6 * along * along / long * r.uniform(-1, 1)
+        crease += r.uniform(0.5, 1.0) * off / wide * np.exp(0.5 - 0.5 * (off / wide) ** 2) * np.exp(-((along / long) ** 2) * 1.6)
+    return grey(c * (1 + 0.085 * crease) * (0.985 + 0.03 * layers(414, (3, 9)))) * lit(layers(415, (3, 7, 15)) * 1.3, 0.085)[..., None] * np.array((1.0, 0.975, 0.915))
 
 
 def ogee(x, y):
@@ -496,12 +503,8 @@ def reflected(p, n, eye):
     return seen_from_the_middle(p + r * np.maximum(wall.min(-1, keepdims=True), 0.05) - np.array(MIDDLE))
 
 
-def room():
-    """All that is round about, as a thing of pewter or latten shows it: the window, the pale lime over dark boards, the beams and the red bed."""
-    x, y = 2 * paint.X - 1, 1 - 2 * paint.Y
-    far = np.minimum(np.hypot(x, y), 1) ** (1 / 0.62)
-    flat = np.maximum(np.hypot(x, y), 1e-9)
-    d = np.stack([np.sin(pi * far) * x / flat, np.sin(pi * far) * y / flat, np.cos(pi * far)], -1)
+def round_about(d):
+    """What one sees from the middle of the room along each of the ways `d`: the window, the pale lime over dark boards, the beams, the red bed."""
     lo, hi, c = (np.array(e) for e in (*WITHIN, MIDDLE))
     with np.errstate(divide="ignore", invalid="ignore"):
         t = np.where(d > 0, (hi - c) / d, (lo - c) / d)
@@ -520,11 +523,33 @@ def room():
     out = np.where((which == 1)[..., None], np.where((d[..., 1] > 0)[..., None], roof, floor), out)
     (a, e), (b, f) = PANE
     there = (which == 2) & (d[..., 2] > 0) & (u > a) & (u < b) & (high > e) & (high < f)
-    out = np.where(there[..., None], (1.0, 1.0, 0.97), out)
-    # It is beaten and scoured, and no mirror.
-    for axis in (0, 1, 0, 1, 0, 1):
-        out = sum(np.roll(out, k, axis) * w for k, w in ((-2, 0.08), (-1, 0.24), (0, 0.36), (1, 0.24), (2, 0.08)))
-    return np.clip(out, 0, 1) ** (1 / 2.2)
+    bars = np.abs((u - a) % 0.25 - 0.125) > 0.112
+    return np.where(there[..., None], np.where(bars[..., None], (0.25, 0.25, 0.25), (1.0, 1.0, 0.97)), out)
+
+
+def blurred(c, times):
+    for axis in (0, 1) * times:
+        c = sum(np.roll(c, k, axis) * w for k, w in ((-2, 0.08), (-1, 0.24), (0, 0.36), (1, 0.24), (2, 0.08)))
+    return c
+
+
+def room():
+    """All that is round about, as pewter and latten show it that have been scoured with sand: one sees where it is light and not what it is."""
+    x, y = 2 * paint.X - 1, 1 - 2 * paint.Y
+    far = np.minimum(np.hypot(x, y), 1) ** (1 / 0.62)
+    flat = np.maximum(np.hypot(x, y), 1e-9)
+    c = blurred(round_about(np.stack([np.sin(pi * far) * x / flat, np.sin(pi * far) * y / flat, np.cos(pi * far)], -1)), 9)
+    return np.clip(c ** 0.72 * 1.25, 0, 1) ** (1 / 2.2)
+
+
+def mirror():
+    """The same in her mirror of tin, which is small and round as a lid."""
+    x, y = 2 * paint.X - 1, 1 - 2 * paint.Y + 0.10
+    far, flat = np.hypot(x, y) * 1.05, np.maximum(np.hypot(x, y), 1e-9)
+    c = round_about(np.stack([np.sin(far) * x / flat, np.sin(far) * y / flat, np.cos(far)], -1))
+    spots = np.clip(layers(751, (5, 13)) * 6 - 4.2, 0, 1)
+    c = blurred(c, 1) * (0.62 - 0.30 * np.clip(np.hypot(x, y - 0.10) - 0.55, 0, 1))[..., None]
+    return np.clip(mix(c, (0.07, 0.06, 0.05), 0.12 + 0.5 * spots), 0, 1) ** (1 / 2.2)
 
 
 def coal():
@@ -539,10 +564,11 @@ def coal():
     shine = layers(745, (9, 40))
     black = np.array((0.050, 0.047, 0.046)) * (0.55 + 1.15 * shine)[..., None] * (1 - 0.85 * crack)[..., None]
     t = np.clip((x - 0.5) * 2, 0, 1)
-    ash = np.clip((t - 0.30) * 1.9 + 1.5 * (layers(746, (6, 17)) - 0.5) - 0.55 * crack, 0, 1)
-    hot = np.clip(1.25 - 2.1 * t + 0.9 * (field(747, 11) - 0.5), 0, 1)
-    burnt = mix(np.broadcast_to(np.array((0.030, 0.026, 0.025)), black.shape), np.array((0.50, 0.475, 0.44)) * (0.80 + 0.35 * shine)[..., None], ash)
-    burnt = burnt + np.array((0.95, 0.20, 0.022)) * (hot * (0.25 + 0.75 * crack))[..., None] + np.array((0.0, 0.16, 0.03)) * (np.clip(hot - 0.6, 0, 1) * crack)[..., None]
+    # The skin of ash is soft and thickest above. Where it has cracked one sees down into the glow.
+    ash = np.clip((t - 0.12) * 2.1 + 0.9 * (layers(746, (5, 12)) - 0.5), 0, 1)
+    hot = np.clip(1.15 - 1.9 * t + 0.7 * (field(747, 8) - 0.5), 0, 1)
+    burnt = mix(np.broadcast_to(np.array((0.070, 0.050, 0.044)), black.shape), np.array((0.42, 0.395, 0.365)) * (0.86 + 0.24 * shine)[..., None], ash)
+    burnt = burnt * (1 - 0.42 * crack)[..., None] + np.array((0.90, 0.17, 0.018)) * (hot * (0.20 + 0.80 * crack))[..., None] + np.array((0.55, 0.10, 0.01)) * (np.clip(crack - 0.55, 0, 1) * (1 - hot) * field(748, 6) * 0.8)[..., None]
     return np.clip(np.where((x < 0.5)[..., None], black, burnt), 0, 1) ** (1 / 2.2)
 
 
@@ -573,20 +599,25 @@ def cord():
 
 
 def mat():
-    """A mat of plaited rushes: narrow plaits, sewn side by side, with the rushes lying close and split here and there."""
+    """A mat of plaited rushes: flat plaits of three broad strands, sewn side by side, and the rushes in each strand lie along it."""
     x, y = paint.X, paint.Y
-    strips, rows = 8, 34
-    u = (x * strips + 0.10 * np.sin(TAU * 3 * y)) % 1
-    k = np.floor(x * strips + 0.10 * np.sin(TAU * 3 * y)).astype(int) % strips
-    side = np.abs(u - 0.5) * 2
-    along = y * rows + np.where(u < 0.5, u, 1 - u) * 2.0 + np.where(u < 0.5, 0.5, 0.0) + 0.37 * k + (field(563, 24) - 0.5) * 0.5
-    strand = np.sqrt(np.clip(1 - (2 * (along % 1) - 1) ** 2, 0, 1))
-    n = np.floor(along).astype(int) % rows
-    tone = np.random.default_rng(9).uniform(0.84, 1.10, (strips, rows, 2))[k, n, (u < 0.5).astype(int)]
-    c = mix((0.45, 0.365, 0.235), (0.66, 0.565, 0.39), strand) * tone[..., None]
-    c *= (1 - 0.30 * np.clip((side - 0.80) / 0.20, 0, 1))[..., None]
-    c = mix(c, (0.40, 0.305, 0.19), np.clip(layers(561, (3, 10)) * 2 - 1.1, 0, 0.5))
-    return c * (0.80 + 0.38 * field(562, 110))[..., None]
+    strips, rows = 6, 9
+    bent = x * strips + 0.05 * (field(565, 4) - 0.5)
+    u, k = bent % 1, np.floor(bent).astype(int) % strips
+    right, way = u > 0.5, np.where(k % 2, -1, 1)
+    near = np.abs(u - 0.5) * 2
+    # Each strand goes from the edge down under the middle, and the next one over it from the other side.
+    slope = way * near * 1.15
+    along = y * rows + slope + np.where(right, 0.5, 0.0) + 0.29 * k + (field(563, 9) - 0.5) * 0.16
+    t, n = along % 1, np.floor(along).astype(int) % rows
+    body = np.clip(np.minimum(t, 1 - t) / 0.16, 0, 1) ** 0.7
+    tone = np.random.default_rng(9).uniform(0.78, 1.14, (strips, rows, 2))[k, n, right.astype(int)]
+    rush = 0.5 + 0.5 * np.sin(TAU * (t * 5 + 0.25 * (field(566, 14) - 0.5)))
+    c = mix((0.60, 0.505, 0.335), (0.69, 0.60, 0.42), field(567, 7)) * tone[..., None]
+    c = c * (0.86 + 0.16 * rush)[..., None] * (0.52 + 0.48 * body)[..., None]
+    c *= (1 - 0.34 * np.clip((near - 0.86) / 0.14, 0, 1) - 0.10 * np.clip((0.10 - near) / 0.10, 0, 1))[..., None]
+    c = mix(c, (0.42, 0.33, 0.21), np.clip(layers(561, (3, 8)) * 1.8 - 1.0, 0, 0.45))
+    return c * (0.93 + 0.14 * field(562, 120, 1, (4, 1)))[..., None]
 
 
 def glaze():
@@ -675,6 +706,23 @@ def straw():
     return np.clip(c * 0.6 + 0.4 * np.array((0.62, 0.54, 0.39)) * (0.8 + 0.4 * field(622, 30, 1, (6, 1)))[..., None], 0, 1)
 
 
+def crumb():
+    """The inside of a loaf of rye and barley: grey-brown, close, with holes of every size."""
+    c = mix((0.66, 0.535, 0.37), (0.78, 0.665, 0.49), layers(761, (6, 18)))
+    for seed, n, much in ((762, 15, 4.6), (763, 34, 3.6)):
+        hole = np.clip(field(seed, n) * 7 - much, 0, 1)
+        c = c * (1 - 0.48 * hole + 0.20 * np.roll(hole, -2, 0) * (1 - hole))[..., None]
+    return c * (0.92 + 0.16 * field(764, 90))[..., None]
+
+
+def curd():
+    """Old hard cheese where the knife has gone: it breaks in flakes, and is darker where it has dried."""
+    crack = np.abs(field(771, 5) + 0.25 * (field(772, 17) - 0.5) - 0.5)
+    c = mix((0.80, 0.625, 0.33), (0.70, 0.50, 0.225), layers(773, (3, 9)))
+    c = c * (1 - 0.35 * np.clip(1 - crack / 0.020, 0, 1) * field(774, 5))[..., None]
+    return c * (1 - 0.30 * np.clip(field(775, 22) * 7 - 5.0, 0, 1))[..., None] * lit(layers(776, (7, 20)) * 1.2, 0.10)[..., None]
+
+
 def rind():
     """Wax, tallow and cheese: nearly even, a little greasy."""
     return grey(0.78 + 0.10 * (layers(631, (5, 18)) - 0.5) + 0.03 * (field(633, 90) - 0.5))
@@ -693,7 +741,7 @@ def cells(sheet):
         else:
             c = globals()[name](a, b)
         c = np.clip(c, 0, 1)
-        mode = "edge" if name in ("hanging", "cushion", "saint", "towel", "runner", "room", "coal") else "wrap"
+        mode = "edge" if name in ("hanging", "cushion", "saint", "towel", "runner", "room", "mirror", "coal") else "wrap"
         out[y:y + h, x:x + w] = np.pad(c, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode)
         print(f"  {name:8} {(c**2.2).mean((0, 1)).round(3)}")
     return out
