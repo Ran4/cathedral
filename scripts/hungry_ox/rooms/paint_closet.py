@@ -14,7 +14,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 import paint  # noqa: E402
-from paint import N, OUT, X, Y, field, layers, lit, mix, strands  # noqa: E402
+from paint import N, OUT, X, Y, field, layers, lit, mix  # noqa: E402
 
 
 def clolin():
@@ -61,7 +61,7 @@ def clofold():
         for kind, (tall, folds) in enumerate(((0.019, 1), (0.036, 2), (0.050, 3), (0.066, 4))):
             seed = 9000 + 100 * kind
             r = np.random.default_rng(seed)
-            lie = np.concatenate([[0], np.cumsum(r.dirichlet([5.0] * folds))])
+            lie = np.concatenate([[0], np.cumsum(r.dirichlet([3.2] * folds))])
             edges = [(line(seed + 1 + j, 0.10) * 0.16 + line(seed + 31 + j, 0.035) * 0.05) * min(lie[j] - lie[j - 1], lie[j + 1] - lie[j]) + lie[j] if 0 < j < folds else lie[j] + 0 * u[None] for j in range(folds + 1)]
             if side:
                 # Each fold is a cloth that goes to the back and comes again, twice where it was folded twice.
@@ -96,13 +96,13 @@ def clofold():
             near = np.pad(deep, ((48, 48), (0, 0)), constant_values=-0.001)
             reach = [max(1, round(x / tall * high)) for x in (0.0012, 0.0028, 0.0055)]
             hole = sum(np.clip((np.maximum(near[48 - e:48 - e + high], near[48 + e:48 + e + high]) - deep) / (e * tall / high) * 0.75, 0, 1) for e in [min(48, x) for x in reach]) / 3
-            shade = (0.34 + 0.80 * light * (1 - 0.52 * shut)) * (1 - 0.50 * hole) * tone
+            shade = (0.45 + 0.68 * light * (1 - 0.36 * shut)) * (1 - 0.34 * hole) * tone
             strips.append(shade.reshape(high // 2, 2, wide // 2, 2).mean((1, 3)))
     shade = np.concatenate(strips)
     big = lambda a: np.kron(a, np.ones((2, 2)))
     warp, weft = big(field(601, 230, stretch=(1, 9))), big(field(602, 230, stretch=(9, 1)))
     warp, weft = (q + 0.5 * (np.random.default_rng(s).random((1024, 1024)) - 0.5) * 0.6 for s, q in ((911, warp), (912, weft)))
-    c = mix((0.83, 0.785, 0.69), (0.875, 0.845, 0.775), big(layers(610, (3, 6))))
+    c = mix((0.845, 0.815, 0.745), (0.885, 0.865, 0.815), big(layers(610, (3, 6))))
     c = c * (1 + 0.10 * (warp - 0.5) + 0.12 * (weft - 0.5))[..., None]
     # Where the light does not come to, the cloth itself throws it to and fro and makes it warm.
     return np.clip(c * np.clip(shade, 0.02, 1.12)[..., None] ** np.array([0.92, 1.0, 1.09]), 0, 1)
@@ -120,8 +120,8 @@ def smooth(a, much):
 
 
 def clocrum():
-    """The pillows, and the cloths that somebody has dropped: each has its own piece of it (`CELLS`), and the light and the shade in that come
-    from the folds into which it fell in `the_closet.py`, of which the mesh has only the large ones."""
+    """The pillows: each kind has its own half of it (`CELLS`), and the light and the shade in that come from the creases into which it fell in
+    `the_closet.py`, of which the mesh has only the large ones."""
     import the_closet
     from shell import Room
 
@@ -153,25 +153,43 @@ def clocrum():
         fine, coarse = smooth(p, place_ * 0.55), smooth(p, place_ * 2.4)
         (one, way), (two, _) = light(fine), light(coarse)
         hollow = np.clip(((coarse - fine) * way).sum(2) / 0.0035, -1, 1)
-        shade = np.clip(one / two, 0.60, 1.28) * (1 - 0.30 * np.maximum(hollow, 0) + 0.06 * np.maximum(-hollow, 0))
-        if name in ("heap", "flung"):
-            # A hem, turned twice and sewn, and in the one from the pile the lines along which it was folded.
-            metres = 0.72 / w if name == "heap" else 0.35 / w
-            u, v = np.minimum(np.arange(w), np.arange(w)[::-1])[None] * metres, np.minimum(np.arange(h), np.arange(h)[::-1])[:, None] * metres
-            edge = np.minimum(u, v)
-            shade = shade * (1 - 0.20 * np.exp(-((edge - 0.0095) / 0.0011) ** 2)) * np.where(edge < 0.009, 0.96, 1)
-            if name == "flung":
-                for along in (np.arange(w)[None] / w, np.arange(h)[:, None] / h):
-                    for at in (0.335, 0.66):
-                        shade = shade * (1 + 0.06 * np.exp(-((along - at) / 0.007) ** 2) - 0.08 * np.exp(-((along - at - 0.015) / 0.008) ** 2))
+        shade = np.clip(one / two, 0.62, 1.15) * (1 - 0.30 * np.maximum(hollow, 0) + 0.06 * np.maximum(-hollow, 0))
         c[y : y + h, x : x + w] *= shade[..., None] ** np.array([0.92, 1.0, 1.08])
     return np.clip(c, 0, 1)
 
 
 def clostr():
-    """Rye straw as the sheaf has it, all one way, with the joints of the stalks."""
-    c = strands(650, 2300, ((0.74, 0.60, 0.34), (0.82, 0.70, 0.45), (0.60, 0.46, 0.24), (0.66, 0.57, 0.35), (0.52, 0.38, 0.20)), (0.005, 0.0105), (0.22, 0.9), (0.085, 0.055, 0.025), 0.075)
-    return np.clip(c * (0.86 + 0.28 * layers(651, (5, 20)))[..., None], 0, 1)
+    """Rye straw as the sheaf has it: whole stalks beside and over each other, nearly all one way, round and shining, with a joint here and
+    there and the dark between them. 45 cm of it."""
+    n, r = 1024, np.random.default_rng(650)
+    metre = n / 0.45
+    c = np.empty((n, n, 3))
+    c[:] = (0.10, 0.060, 0.026)
+    tones = np.array(((0.80, 0.655, 0.385), (0.86, 0.735, 0.475), (0.66, 0.505, 0.265), (0.72, 0.610, 0.370), (0.56, 0.415, 0.215), (0.77, 0.600, 0.310)))
+    np.arange(n)
+    for e in range(1500):
+        last = e / 1500  # The first lie deepest, and get the least light.
+        half = r.uniform(0.0017, 0.0027) * metre
+        long = n if r.random() < 0.55 else int(r.uniform(0.25, 0.8) * n)
+        start = int(r.integers(n))
+        t = np.arange(long)
+        bend = r.normal(0, 0.006) * n * np.sin(2 * np.pi * t / n + r.uniform(0, 6)) + (0 if long == n else r.normal(0, 0.030) * t)
+        middle = r.uniform(0, n) + bend
+        own = tones[r.integers(len(tones))] * r.uniform(0.80, 1.12) * (0.42 + 0.58 * last ** 0.7)
+        along = 1 + 0.10 * np.sin(2 * np.pi * (t / n * r.integers(1, 4)) + r.uniform(0, 6))
+        for joint in np.cumsum(r.uniform(0.10, 0.22, 5)) * metre - r.uniform(0, 0.1) * metre:
+            along = along * (1 - 0.30 * np.exp(-(((t - joint) / 2.2) ** 2)) + 0.16 * np.exp(-(((t - joint - 7) / 5) ** 2)))
+        columns = (start + t) % n
+        for row in range(-int(half) - 3, int(half) + 4):
+            y = np.floor(middle).astype(int) + row
+            s = (y + 0.5 - middle) / half
+            at = (y % n, columns)
+            inside = np.abs(s) < 1
+            # Its shadow falls on what it lies on, and more of it on the one side.
+            c[at] = np.where(inside[:, None], c[at], c[at] * (1 - 0.34 * np.clip(1 - (np.abs(s) - 1) * half / 3.0, 0, 1) * np.where(s > 0, 1.0, 0.55))[:, None])
+            light = 0.50 + 0.50 * np.sqrt(np.clip(1 - s * s, 0, 1)) - 0.16 * s + 0.22 * np.exp(-(((s + 0.35) / 0.22) ** 2))
+            c[at] = np.where(inside[:, None], own * (light * along)[:, None], c[at])
+    return np.clip(c, 0, 1)
 
 
 def clopot():
