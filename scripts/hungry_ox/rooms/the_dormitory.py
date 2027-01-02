@@ -1640,6 +1640,18 @@ def make_bed(k, b, cloths):
             still = softened(cover, 40)
             cover[:, :, 1] += 0.90 * flat_ * (still[:, :, 1] - cover[:, :, 1])
             cover[:, :, 2] += 0.90 * flat_ * (still[:, :, 2] - cover[:, :, 2])
+        if b.name == "west_1":
+            n, m = cover.shape[:2]
+            wide_ = float(np.median(np.linalg.norm(np.diff(cover, axis=1), axis=2).sum(1)))
+            s, hang, bend_ = np.linspace(0, wide_, m), (wide_ - b.wide) / 2, 0.035
+            # Down over the edge in a quarter of a round.
+            over = lambda d: (bend_ * np.sin(np.clip(d / bend_, 0, pi / 2)) + 0 * d, bend_ * (1 - np.cos(np.clip(d / bend_, 0, pi / 2))) + np.maximum(d - bend_ * pi / 2, 0))
+            out, low = over(np.maximum(np.maximum(hang + bend_ - s, s - (wide_ - hang - bend_)), 0))
+            z_ = np.where(s < hang + bend_, bend_ - out, np.where(s > wide_ - hang - bend_, b.wide - bend_ + out, s - hang))
+            x_ = cover[:, m // 4:-(m // 4), 0].mean(1)
+            X, Z = np.broadcast_to(x_[:, None], (n, m)), np.broadcast_to(z_[None], (n, m))
+            soft_ = noise(np.stack([X * 3.1, Z * 3.1, 0 * X], -1).reshape(-1, 3), 3).reshape(n, m) * 0.011 + noise(np.stack([X * 7, Z * 11, 0 * X], -1).reshape(-1, 3), 4).reshape(n, m) * 0.004
+            cover = np.stack([X + 0.02 * np.sin(Z * 4), np.broadcast_to(b.top + 0.022 - low[None], (n, m)) + soft_ + 0.016 * np.exp(-((Z - b.wide / 2) / 0.30) ** 2), Z], -1)
         cover = pleated(clear_of(cover, b), b)
         if b.foot > b.top:
             # It goes down between the straw and the board at the foot.
@@ -1677,7 +1689,7 @@ def make_bed(k, b, cloths):
     top = p[:, :, 1] > (p[:, :, 1].max() + p[:, :, 1].min()) / 2
     g = np.random.default_rng(b.seed * 7 + 3)
     mid, (big, far, deep_) = p.reshape(-1, 3).mean(0) + (g.uniform(-0.05, 0.05), 0, g.uniform(-0.15, 0.15)), (g.uniform(0.10, 0.17), g.uniform(0.12, 0.24), g.uniform(0.018, 0.052))
-    p = p - np.stack([0 * top, top * deep_ * np.exp(-((p[:, :, 0] - mid[0]) / big) ** 2 - ((p[:, :, 2] - mid[2]) / far) ** 2), 0 * top], -1) * (b.sleep not in ("made", "bare"))
+    p = p - np.stack([0 * top, top * deep_ * np.exp(-((p[:, :, 0] - mid[0]) / big) ** 2 - ((p[:, :, 2] - mid[2]) / far) ** 2), 0 * top], -1) * (b.sleep not in ("made", "bare") and b.seed % 3 != 1)
     colour = dict(west_2=GREIGE * 1.15, corner=CREAM * 0.9, east_2=CREAM * 0.9, window=GREIGE * 1.3).get(b.name, WHITE * 0.88)
     way = np.clip(1 - 0.25 * np.exp(-((p[:, :, 2] - p[:, :, 2].mean()) ** 2) / 0.012), 0, 1)
     if not bare:
@@ -1778,7 +1790,7 @@ def shaded(k, f, box, y0, high=0.45, cell=0.02, tight=0.022, wide=0.085, much=0.
 
     dark = (1 - 0.62 * np.clip(soft(touch, tight) * 2.2, 0, 1)) * (1 - much * np.clip(soft(near, wide) * 1.5, 0, 1))
     if cast:
-        dark = dark * (1 - 0.52 * np.clip(soft(sun, 0.012) * 1.2, 0, 1))
+        dark = dark * (1 - 0.66 * np.clip(soft(sun, 0.012) * 1.2, 0, 1))
 
     def at(u, v):
         x, y = np.clip((u - u0) / cell, 0, shape[0] - 1.001), np.clip((v - v0) / cell, 0, shape[1] - 1.001)
@@ -1913,7 +1925,7 @@ def white(r, side, stains=(), posts=(), gone=(), signs=(), hangs=()):
         lines += [x + s * e for s in (-1, 1) for e in (half - 0.05, half + 0.055)]
     lines = [x for j, x in enumerate(lines) if all(abs(x - e) > 0.035 for e in lines[:j])]
     below = [lo - 0.14 for key, _, _, lo, _, _ in w.holes if key == "window"][:1]
-    lines = [(x, x, 0.0, 0.0) for x in lines if 0.03 < x < w.long - 0.03] + [(0.0, 0.0, y, y) for y in below] + [(0.0, 0.0, y, y) for y in (0.125, r.high - 0.31, r.high - 0.185)]
+    lines = [(x, x, 0.0, 0.0) for x in lines if 0.03 < x < w.long - 0.03] + [(0.0, 0.0, y, y) for y in below] + [(0.0, 0.0, y, y) for y in (0.125, 0.365, r.high - 0.31, r.high - 0.185)]
     k.panel(w.f, w.long, r.high + LAP, w.gaps + holes + lines, on_lime(LIMEWASH), z=0.0, step=0.335, grime=0.42)
     end = len(m.p)
     # The corners next to a sign move to its edges. One that lay behind it would be dark, and so would the wall for a hand's breadth about it.
@@ -1983,6 +1995,8 @@ def shutters(r):
                 continue
             for s, x in ((1, a), (-1, b)):
                 hue = vec(0.50, 0.39, 0.28) * k.r.uniform(0.85, 1.05)
+                k.tint(k.oak, hue * 0.8, 0)
+                k.oak.face([w.f.at(x + s * 0.004, lo, 0.0), w.f.at(x + s * 0.004, hi, 0.0), w.f.at(x + s * 0.004, hi, -0.062), w.f.at(x + s * 0.004, lo, -0.062)], w.f.x * s, [(0, 0), (0, 1.1), (0.06, 1.1), (0.06, 0)])
                 for j in range(2):
                     z0, z1 = -0.055 - 0.165 * j, -0.055 - 0.165 * (j + 1)
                     y0, y1 = lo + 0.012 + k.r.uniform(0, 0.008), hi - 0.02 - k.r.uniform(0, 0.01)
@@ -2073,9 +2087,11 @@ def lath(k, w, x, y, a, b, hue, seed=1):
     k.tint(m, on_lime(vec(1, 1, 1)), 0.0)
     m = m.to if isinstance(m, Ours) else m
     m.brush, m.shift = vec(1, 1, 1), np.zeros(2)
+    near = [(p + (x_ - p) * 0.22, q + (y_ - q) * 0.22) for (p, q), (x_, y_) in zip(inner, edge)]  # What the light does at the rim stays there.
     for j in range(n):
         i = (j + 1) % n
-        m.face([w.at(*edge[j], 0), w.at(*edge[i], 0), w.at(*inner[i], 0.002), w.at(*inner[j], 0.002)], w.z, [hue.picture(*p, x) for p in (edge[j], edge[i], inner[i], inner[j])], tones=[hue(*p) for p in (edge[j], edge[i], inner[i], inner[j])])
+        for (one, a_), (two, b_) in (((edge, 0), (near, 0)), ((near, 0), (inner, 0.002))):
+            m.face([w.at(*one[j], a_), w.at(*one[i], a_), w.at(*two[i], b_), w.at(*two[j], b_)], w.z, [hue.picture(*p, x) for p in (one[j], one[i], two[i], two[j])], tones=[hue(*p) for p in (one[j], one[i], two[i], two[j])])
         m.face([w.at(*inner[j], 0.002), w.at(*inner[i], 0.002), w.at(*inner[i], -0.014), w.at(*inner[j], -0.014)], w.way(x - inner[j][0], y - inner[j][1], 0), [(0, 0), (0.05, 0), (0.05, 0.02), (0, 0.02)], tones=[hue(*inner[j]) * e for e in (0.85, 0.85, 0.55, 0.55)])
 
 
@@ -2251,7 +2267,16 @@ def garment(k, name, w, x, y, them, colour, per=(8, 8), thick=0.006, z=0.02, tri
             deep = ((p - np.mean([np.roll(p, s, 0) for s in range(-3, 4)], 0)) * ways_of(p, True)).sum(2)
             tone = tone * np.clip(1 + 16 * deep, 0.55, 1.25)
         edge = lambda i, j, m=m, e=e, n=len(p): (lining if lining is not None and e == 0 and j < 2 and not n // 5 <= i < n - n // 5 else trim if trim is not None and (j >= m - (2 if e else 1) or (e == 0 and j < 1)) else colour)
-        lay(k, name, f, p, edge if trim is not None or lining is not None else colour, per=per, both=True, thick=thick, folds=0.95, tone=tone, around=about, flat=0.0160 if about else 0.0145)
+        lay(k, name, f, p, edge if trim is not None or lining is not None else colour, per=per, both=True, thick=thick, folds=0.95, tone=tone, around=about, flat=0.0160 if about else 0.0120)
+        if not about:
+            k.tint(k.clay, np.asarray(colour) * 0.45, 0)
+            heights = np.linspace(-0.10 * long, -0.93 * long, 4)
+            ends = []
+            for h in heights:
+                row = p[np.abs(p[:, :, 1] - h) < 0.06]
+                ends.append((np.quantile(row[:, 0], 0.07), np.quantile(row[:, 0], 0.93), np.quantile(row[:, 2], 0.10)))
+            for (a0, b0, z0), (a1, b1, z1), h0, h1 in zip(ends, ends[1:], heights, heights[1:]):
+                k.clay.face([f.at(a0, h0, z0), f.at(b0, h0, z0), f.at(b1, h1, z1), f.at(a1, h1, z1)], f.z, [(0, 0)] * 4)
         if buttons and e == 0:
             front = len(p) // 2
             line = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p[front], axis=0), axis=1))])
@@ -2385,7 +2410,7 @@ def make(r):
         hung.setdefault(side, []).append((x + [0.04, -0.06, 0.02, 0.0, 0.0, 0.05, -0.03, 0.03, -0.02][j], dict(west=1.34, end=1.36, east=1.33)[side]))
         heads[b.name] = side, *hung[side][-1]
     at, bare = lambda side, *places: tuple(W[side].at(p) for p in places), {}
-    bare["front"] = white(r, "front", dirt["front"], at("front", 0.56, 3.98, 8.80), [(W["front"].at(2.9), 1.98, 0.6)] and [], signs=hung.get("front", ()), hangs=[(W["front"].at(0.78) + (W["front"].at(3.72) - W["front"].at(0.78)) * (j + 0.5) / 8, e) for j, e in ((0, 0.17), (2, 0.17), (3, 0.10), (4, 0.08), (5, 0.10), (7, 0.19))])
+    bare["front"] = white(r, "front", dirt["front"], at("front", 0.56, 3.98, 8.80), [(W["front"].at(2.9), 1.98, 0.6)] and [], signs=hung.get("front", ()), hangs=[(W["front"].at(0.78) + (W["front"].at(3.72) - W["front"].at(0.78)) * (j + 0.5) / 8, e) for j, e in ((0, 0.17), (3, 0.10), (4, 0.08), (5, 0.10), (7, 0.19))])
     bare["west"] = white(r, "west", dirt["west"], at("west", 17.52, 19.95, 21.72, 23.28, 25.15, 27.44), [(W["west"].at(20.62), 1.66, 0.62)], signs=hung.get("west", ()), hangs=[(W["west"].at(19.95), 0.17), (W["west"].at(21.50), 0.15)])
     bare["east"] = white(r, "east", dirt["east"], at("east", 17.52, 20.62, 22.45, 24.36, 26.2, 27.44), [(W["east"].at(23.3), 0.98, 0.5)] and [], signs=hung.get("east", ()), hangs=[(W["east"].at(24.36), 0.19)])
     bare["end"] = white(r, "end", dirt["end"], at("end", 0.56, 1.72, 3.45, 5.06, 6.98, 8.78), [], signs=hung.get("end", ()))
@@ -2460,17 +2485,17 @@ def by_the_door(r, got):
     top = 0.103
     brown, black, tan, red = vec(0.300, 0.180, 0.105), vec(0.165, 0.135, 0.112), vec(0.400, 0.270, 0.165), vec(0.330, 0.150, 0.095)
     for x, high, size, c, slump, turn, lean, cuff, seed in (
-        (0.16, 0.20, 1.02, brown, 1.0, 16, 0.3, None, 1), (0.68, 0.34, 1.06, black, 1.7, 9, -0.45, None, 13),
-        (1.52, 0.13, 0.84, red, 0.4, 31, 0.0, None, 22), (1.92, 0.19, 1.0, tan * 0.8, 1.1, -13, 0.4, None, 31)):
+        (0.16, 0.20, 1.02, brown, 1.0, 16, 0.3, None, 1), (0.50, 0.29, 1.06, black, 1.5, 9, -0.30, None, 13), 
+        (1.36, 0.13, 0.84, red, 0.4, 31, 0.0, None, 22), (1.92, 0.19, 1.0, tan * 0.8, 1.1, -13, 0.4, None, 31)):
         for s in (-1, 1):
             g = f.on(x0 + x + s * 0.064 * size, top, z + 0.005 + k.r.uniform(-0.035, 0.030), turn=turn + s * 4 + k.r.uniform(-13, 13))
-            boot(k, g, high * size, size, c * k.r.uniform(0.85, 1.08), slump * k.r.uniform(0.5, 1.5), lean * k.r.uniform(0.6, 1.3) + 0.15 * s, s, cuff, 1.0, seed + (s > 0), n=12)
+            boot(k, g, high * size, size, c * k.r.uniform(0.85, 1.08), slump * k.r.uniform(0.5, 1.5), lean * k.r.uniform(0.6, 1.3) + 0.15 * s, s, cuff, 1.0, seed + (s > 0), n=16)
     # The tall ones of whoever came last are where they came off: one stands, and the other leans on it.
     boot(k, f.on(x0 + 2.62, 0, 0.50, turn=38), 0.36, 1.05, brown * 0.9, 0.9, 0.4, -1, tan * 0.8, 1.0, 44, n=12)
     boot(k, f.on(x0 + 2.22, 0.062, 0.74, turn=-25, roll=88), 0.36, 1.05, brown * 0.85, 0.25, 0.2, 1, tan * 0.8, 1.0, 46, n=12)
     # Somebody has wooden ones.
     for s in (-1, 1):
-        clog(k, f.on(x0 + 1.18 + s * 0.066, top, z + 0.01 * s, turn=7 - 6 * s), s, vec(0.31, 0.225, 0.145), 5 + s)
+        clog(k, f.on(x0 + 0.84 + s * 0.066, top, z + 0.01 * s, turn=7 - 6 * s), s, vec(0.31, 0.225, 0.145), 5 + s)
     # In the corner behind them the tub that serves for all at night, with its lid, and the broom.
     g = HOUSE.on(0.80, 0, 17.74)
     round_(k, k.oak, g, [(0.155, 0), (0.17, 0.02), (0.185, 0.20), (0.18, 0.38), (0.165, 0.38), (0.16, 0.30)], 16, 0.01, tones=[0.6, 0.8, 1, 1, 0.8, 0.6])
@@ -2531,8 +2556,13 @@ def pool(k, f, r, y, colour=vec(0.10, 0.105, 0.098), seed=1):
             t0, t1 = 2 * pi * j / n, 2 * pi * (j + 1) / n
             c = [(a, t0), (a, t1), (b, t1), (b, t0)] if b else [(a, t0), (a, t1), (0, 0)]
             k.tint(k.clay, colour, 0)
-            pale = lambda q, t: 1.3 + 2.4 * np.clip(q * cos(t + seed) * 1.3, -0.45, 1) ** 1 + 0.35 * sin(q * 9 + seed)
+            pale = lambda q, t: 1.25 + 1.1 * np.clip(q * cos(t + seed) * 1.3, -0.35, 1) + 0.2 * sin(q * 9 + seed)
             k.clay.face([f.at(r * q * cos(t), y, r * q * sin(t)) for q, t in c], f.y, [(0, 0)] * len(c), tones=[pale(q, t) for q, t in c])
+    # A window in it, with its bar.
+    a = seed * 2.1
+    for lo, hi in ((-0.66, -0.05), (0.03, 0.52)):
+        k.tint(k.clay, np.asarray(colour) * 0.55 + vec(0.30, 0.31, 0.30), 0)
+        k.clay.face([f.at(r * (x * cos(a) - z * sin(a)), y + 0.0008, r * (x * sin(a) + z * cos(a))) for x, z in ((lo, -0.10), (hi, -0.02), (hi + 0.03, 0.70), (lo + 0.05, 0.62))], f.y, [(0, 0)] * 4, tones=[0.42, 0.50, 0.95, 0.80])
 
 
 @made_of(ASH)
@@ -3134,5 +3164,5 @@ VIEWS = dict(
 )
 FINE = dict(dormclo=0.3, oak=2.0, dormlim=2.0)
 # The daylight falls off from the windows, and little comes back from the corners.
-TONE = dict(always=2.3, day=150.0, even=0.014, evening=2.5, glare=4.5, about=0.5)
+TONE = dict(always=2.3, day=85.0, even=0.004, evening=2.1, glare=7.0, about=0.25)
 FILL = [((u, 1.32, v), 9_500 if u < 2 and v < 19 else 2_800 if v < 19 or (u < 2 and v < 22) else 750) for u in (1.85, 4.67, 7.49) for v in (18.7, 21.2, 23.7, 26.2)]
